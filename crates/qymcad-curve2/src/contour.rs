@@ -54,6 +54,15 @@ impl Winding {
     pub fn of_signed(turn: f64) -> Winding {
         if turn < 0.0 { Winding::Clockwise } else { Winding::CounterClockwise }
     }
+
+    /// The other way round.
+    #[must_use]
+    pub fn turned_over(self) -> Winding {
+        match self {
+            Winding::CounterClockwise => Winding::Clockwise,
+            Winding::Clockwise => Winding::CounterClockwise,
+        }
+    }
 }
 
 /// Why edges did not make a contour.

@@ -195,6 +195,15 @@ fn bring_body(ctx: &SectionCtx<'_>, shown: &[ShownBody], body: BodyRef) -> Resul
     Ok(Bring { source, name, recipe, copy: CopyHeld::Pending, placed, extent, outline, sides: OwnOutlines::default() })
 }
 
+/// The part `request` picks brought in again as the CAD holds its body or its sheet now.
+fn reimport_asked(request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<CamOp, Refusal> {
+    let picked = picked_part(request, held, ctx)?;
+    let sheet = held.part(picked.part).is_some_and(|part| part.source.shape.sheet().is_some());
+    let gone = || if sheet { told(&SheetSaid::Gone) } else { told(&MachiningSaid::BodyUnbuilt) };
+    let now = picked.now.ok_or_else(gone)?;
+    Ok(CamOp::Reimport(ReimportAsk { part: picked.part, body: bring(ctx, &ctx.facts.shown_bodies(), now)? }))
+}
+
 /// The part of the section copied from the first source picked, and what stands for it in the CAD now - a sheet as
 /// thick as the request types, or as it is: a row of the plan names its part by its source, one part to each.
 fn picked_part(request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<PickedPart, Refusal> {
@@ -303,29 +312,37 @@ impl CamSectionOp {
         Ok(CamOp::Import(ImportAsk { bodies, unseen }))
     }
 
+    /// The machine and the controller `request` chooses for the project, against what the section holds now.
+    fn kit_chosen(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<CamOp, Refusal> {
+        let now = held_by(held);
+        let picked = KitPicked::of(&request.choices, self.kits(ctx), Some(&now));
+        let ask = kit_asked(&picked.ok_or_else(|| told(&KitSaid::MachineGone))?, &now, self.kits(ctx))?;
+        Ok(CamOp::Record(RecordOp::ChooseKit(ask)))
+    }
+
+    /// The copy of the setup `request` names, with the bytes of the machine it keeps of its own: one written for the
+    /// machine of the project is copied with none.
+    fn setup_copied(
+        &self,
+        request: &SectionRequest,
+        held: &CamSection,
+        ctx: &SectionCtx<'_>,
+    ) -> Result<CamOp, Refusal> {
+        let id: SetupId = named(request)?;
+        let own = Some(held.kit_in(id)).filter(|kit| kit.home != KitHome::Project);
+        let kit = own.and_then(|own| kept_bytes(&own, self.kits(ctx)));
+        Ok(CamOp::Record(RecordOp::DuplicateSetup(SetupCopyAsk { id, kit })))
+    }
+
     /// The operation of the CAM `request` asks of the section `held`.
     fn cam_op(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<CamOp, Refusal> {
         let read = ChainRead::of_section(ctx, SectionHeld { section: held, own: &self.section });
         match self.step {
             CamStep::Import => self.import_asked(request, ctx),
-            CamStep::Reimport => {
-                let picked = picked_part(request, held, ctx)?;
-                let sheet = held.part(picked.part).is_some_and(|part| part.source.shape.sheet().is_some());
-                let gone = || if sheet { told(&SheetSaid::Gone) } else { told(&MachiningSaid::BodyUnbuilt) };
-                let now = picked.now.ok_or_else(gone)?;
-                Ok(CamOp::Reimport(ReimportAsk {
-                    part: picked.part,
-                    body: bring(ctx, &ctx.facts.shown_bodies(), now)?,
-                }))
-            }
+            CamStep::Reimport => reimport_asked(request, held, ctx),
             CamStep::Remove => Ok(CamOp::Remove(RemoveAsk { part: picked_part(request, held, ctx)?.part })),
             CamStep::LayPart => Ok(CamOp::Lay(crate::lay_tool::lay_asked(request, read)?)),
-            CamStep::ChooseKit => {
-                let now = held_by(held);
-                let picked = KitPicked::of(&request.choices, self.kits(ctx), Some(&now));
-                let ask = kit_asked(&picked.ok_or_else(|| told(&KitSaid::MachineGone))?, &now, self.kits(ctx))?;
-                Ok(CamOp::Record(RecordOp::ChooseKit(ask)))
-            }
+            CamStep::ChooseKit => self.kit_chosen(request, held, ctx),
             CamStep::AddSetup => {
                 let setup = self.setup_asked(request, SetupOf { held, id: None }, ctx)?;
                 let first = self.first_kit(request, held, ctx)?;
@@ -359,18 +376,14 @@ impl CamSectionOp {
                 Ok(CamOp::Record(RecordOp::UseRows(RowsUseAsk { rows: every_named(request), used })))
             }
             CamStep::DuplicateRow => Ok(CamOp::Record(RecordOp::DuplicateRow(named(request)?))),
-            CamStep::DuplicateSetup => {
-                let id: SetupId = named(request)?;
-                // a setup written for the machine of the project is copied with none of its own
-                let own = Some(held.kit_in(id)).filter(|kit| kit.home != KitHome::Project);
-                let kit = own.and_then(|own| kept_bytes(&own, self.kits(ctx)));
-                Ok(CamOp::Record(RecordOp::DuplicateSetup(SetupCopyAsk { id, kit })))
-            }
+            CamStep::DuplicateSetup => self.setup_copied(request, held, ctx),
             CamStep::FindHoles => Ok(CamOp::Record(RecordOp::AddRows(found_asked(request, read)?.rows()))),
             CamStep::LayTemplate => {
                 Ok(CamOp::Record(RecordOp::AddRows(crate::templates::template_asked(request, read)?.drafts.rows)))
             }
-            CamStep::ChangeCopies => Ok(CamOp::Record(RecordOp::ChangeCopies(crate::patterns::copies_asked(request)?))),
+            CamStep::ChangeCopies => {
+                Ok(CamOp::Record(RecordOp::ChangeCopies(crate::patterns::copies_asked(request, read)?)))
+            }
             CamStep::RemoveTool => Ok(CamOp::Record(RecordOp::RemoveTool(named(request)?))),
             CamStep::UpdateTool => Ok(CamOp::Record(RecordOp::ChangeTool(Box::new(updated(named(request)?, read)?)))),
             CamStep::ReplaceTool => {

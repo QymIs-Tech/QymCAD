@@ -58,23 +58,26 @@ fn a_controller_of_the_persons_folder_is_chosen_for_the_project_and_its_program_
 }
 
 /// EVERY BUILT-IN CONTROLLER IS CHOSEN ON THE BAR OF "CHOOSE MACHINE" AND WRITES THE CONTOUR, from the click: the
-/// controller chosen, Enter; the program of the contour written with the extension of the controller. The one a
-/// project is written for with none chosen, GRBL, is chosen last, as the usual one.
+/// controller chosen, Enter; the program of the contour written with the extension of the controller. The one a project
+/// is written for with none chosen, GRBL, is chosen last, as the usual one. A Sinumerik takes a name of letters, digits
+/// and `_` begun by two letters; the other controllers take the name of the operation as it stands.
 #[test]
 fn every_built_in_controller_is_chosen_for_the_project_and_its_program_takes_its_extension() {
     struct Case {
         id: &'static str,
         extension: &'static str,
+        /// The first characters of the name of the file.
+        begins: &'static str,
     }
-    let case = |id, extension| Case { id, extension };
+    let case = |id, extension| Case { id, extension, begins: "01_" };
     let cases = [
         case("linuxcnc", "ngc"),
         case("fanuc-0i", "nc"),
         case("mach3", "tap"),
         case("mach4", "tap"),
         case("haas-ngc", "nc"),
-        case("sinumerik-iso", "mpf"),
-        case("sinumerik", "mpf"),
+        Case { id: "sinumerik-iso", extension: "mpf", begins: "OP01_" },
+        Case { id: "sinumerik", extension: "mpf", begins: "OP01_" },
         case("grbl", "nc"),
     ];
     // with no machine chosen GRBL is the usual controller, listed first as itself and not again by its id
@@ -91,7 +94,9 @@ fn every_built_in_controller_is_chosen_for_the_project_and_its_program_takes_its
         let written_for = cam_section(&driver).project_kit().kit.controller().as_str().to_owned();
         let name = written_name(&mut driver);
         let extension = Path::new(&name).extension().and_then(|extension| extension.to_str()).map(str::to_owned);
-        if written_for != case.id || extension.as_deref() != Some(case.extension) {
+        let identifier = name.chars().all(|one| one.is_ascii_alphanumeric() || one == '_' || one == '.');
+        let named = name.starts_with(case.begins) && (case.begins == "01_" || identifier);
+        if written_for != case.id || extension.as_deref() != Some(case.extension) || !named {
             faults.push(format!(
                 "{}: the project is written for {written_for:?}, the program written as {name}",
                 case.id

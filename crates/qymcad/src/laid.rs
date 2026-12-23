@@ -7,8 +7,9 @@
 
 use std::sync::Arc;
 
+use qymcad_math::Span3;
 use qymcad_ops::ShapeDrawn;
-use qymcad_scene::{LaidBody, LaidPlate, PlateFramed};
+use qymcad_scene::{LaidBody, LaidLook, PlateFramed};
 use qymcad_tool::{LaidBy, Stand};
 
 use crate::program::World;
@@ -105,10 +106,21 @@ pub(crate) struct SeenCopy {
     shape: usize,
 }
 
-/// The copies of parts `now` lays: the bodies that frame the view, not a clamp, a stock or a cutter.
+/// The copies of parts `now` lays: bodies that frame the view, not a clamp, a stock or a cutter.
 fn copies(now: &LaidNow) -> impl Iterator<Item = SeenCopy> + '_ {
-    let framing = now.bodies.iter().filter(|body| body.look.frames_the_view());
-    framing.map(|body| SeenCopy { item: body.item, shape: Arc::as_ptr(&body.built).addr() })
+    let framing = now.bodies.iter().filter(|body| body.look.frames_the_view() && !held_against(body));
+    framing.map(seen_copy)
+}
+
+/// Whether `body` is laid beside a copy to be held against it: no copy itself, and it frames the view each time it is
+/// laid.
+fn held_against(body: &LaidBody) -> bool {
+    matches!(body.look, LaidLook::Against { .. })
+}
+
+/// What tells `body` from another laid under its item.
+fn seen_copy(body: &LaidBody) -> SeenCopy {
+    SeenCopy { item: body.item, shape: Arc::as_ptr(&body.built).addr() }
 }
 
 /// Whether a copy of a part was laid since the add-on was entered.
@@ -127,35 +139,67 @@ impl CopiesSeen {
     }
 }
 
-/// THE SPAN OF THE PLATE `now` LOOKS AT, with copies laid `seen` so far: the table of the machine being chosen, or
-/// standing before any part was on it; not when every copy is hidden by its tick, so a tick moves no camera.
-fn plate_looked_at(now: &LaidNow, seen: CopiesSeen) -> Option<qymcad_math::Span3> {
-    let bare = seen == CopiesSeen::Never && now.waiting.is_empty() && copies(now).next().is_none();
-    let looked_at = |plate: &LaidPlate| bare || plate.framed == PlateFramed::Whole;
-    now.stand.map(|stand| stand.plate).filter(looked_at).map(|plate| plate.span)
+/// Whether what is laid shows its plate alone, with copies laid `seen` so far: the table standing before any part was on
+/// it; not when every copy is hidden by its tick, so a tick moves no camera.
+fn bare(laid: &LaidNow, seen: CopiesSeen) -> bool {
+    seen == CopiesSeen::Never && laid.waiting.is_empty() && copies(laid).next().is_none()
+}
+
+/// The box of the plate of what is laid.
+fn plate_span(laid: &LaidNow) -> Option<Span3> {
+    laid.stand.map(|stand| stand.plate.span)
+}
+
+/// Whether the whole plate of what is laid is looked at: the table of the machine being chosen.
+fn plate_whole(laid: &LaidNow) -> bool {
+    laid.stand.is_some_and(|stand| stand.plate.framed == PlateFramed::Whole)
+}
+
+/// WHETHER THE PLATE ASKS FOR THE VIEW TO BE FRAMED as `laid` takes the place of what is laid now. Looked at whole from
+/// now on ([`PlateFramed::Whole`]), it does, be it the very plate that stood there; looked at still, for another plate
+/// alone. Looked at no more, it does when no step changed the document since it last was - the machine let go, the view
+/// comes back onto the parts - and does not when one did: applied, the table stays in the view whole, be it as large as the
+/// one before. A bare table does as it changes for another.
+fn plate_reframes(world: &World, laid: &LaidNow, before: CopiesSeen) -> bool {
+    let another = plate_span(laid) != plate_span(&world.laid);
+    match (plate_whole(&world.laid), plate_whole(laid)) {
+        (false, true) => true,
+        (true, true) => another,
+        (true, false) => world.laid_whole_at == Some(world.session.read().head().rev),
+        (false, false) => another && (bare(laid, CopiesSeen::of(&world.laid_seen)) || bare(&world.laid, before)),
+    }
 }
 
 /// WHAT IS LAID NOW becomes `laid`. A copy of a part never laid before while the add-on worked in stays the same - a
-/// part brought in - has the view framed again, so what came in is seen; a copy laid again after a tick hid it, a
-/// clamp, a stock or a cutter laid moves no camera, nor does a shape gone, every copy gone with it; a plate looked at
-/// ([`PlateFramed`]) that comes, changes for another or is looked at no more has it framed again too. The view of the
-/// add-on is seated in the frame it asks over them: a part turned over on its table is seen as it lies there.
+/// part brought in - has the view framed again, so what came in is seen, and so has a body held against a copy each
+/// time it is laid; a copy laid again after a tick hid it, a clamp, a stock or a cutter laid moves no camera, nor does
+/// a shape gone, every copy gone with it; the plate has it framed as [`plate_reframes`] says. The view of the add-on is
+/// seated in the frame it asks over them: a part turned over on its table is seen as it lies there.
 pub(crate) fn lay(world: &mut World, laid: LaidNow) {
     let by_bench = world.laid.by == LaidBy::Workbench && laid.by == LaidBy::Workbench;
     let before = CopiesSeen::of(&world.laid_seen);
     let new_copies: Vec<SeenCopy> = copies(&laid).filter(|copy| !world.laid_seen.contains(copy)).collect();
-    let brought = by_bench && !new_copies.is_empty();
+    let beside = |laid: &LaidNow| -> Vec<SeenCopy> {
+        laid.bodies.iter().filter(|body| held_against(body)).map(seen_copy).collect()
+    };
+    let stood = beside(&world.laid);
+    let put_beside = beside(&laid).iter().any(|body| !stood.contains(body));
+    // the first copies stand in place of the bare table the view was framed on, whoever laid what stood before them
+    let first = before == CopiesSeen::Never && laid.by == LaidBy::Workbench;
+    let brought = (by_bench || first) && !new_copies.is_empty();
     if laid.by == LaidBy::Workbench {
         world.laid_seen.extend(new_copies);
     }
-    let another_plate =
-        plate_looked_at(&laid, CopiesSeen::of(&world.laid_seen)) != plate_looked_at(&world.laid, before);
-    if world.add_on.is_some() && (another_plate || brought) {
+    let by_plate = plate_reframes(world, &laid, before);
+    if world.add_on.is_some() && (by_plate || brought || put_beside) {
         world.laid_fit = LaidFit::Wanted;
     }
     if world.add_on.is_some() {
         let seat = laid.stand.map(|stand| stand.frame);
         let _seated = world.session.section_view(qymcad_session::SectionView::Seated(seat));
+    }
+    if plate_whole(&laid) {
+        world.laid_whole_at = Some(world.session.read().head().rev);
     }
     world.laid = laid;
 }
@@ -171,11 +215,12 @@ pub(crate) struct InHand<'a> {
     pub(crate) stand: Option<Stand>,
 }
 
-/// THE BODIES LAID NOW where the person stands: those the tool in hand lays itself, else, as it says what it holds,
-/// what each workbench names, drawn by the session; a shape the kernel refused is left out.
+/// THE BODIES LAID NOW where the person stands: those the tool in hand lays itself in place of the others, else, as it
+/// says what it holds, what each workbench names, drawn by the session, and those the tool lays beside them; a shape
+/// the kernel refused is left out.
 pub(crate) fn laid_now(world: &World, hand: &InHand<'_>) -> LaidNow {
     let InHand { held, lays, stand } = *hand;
-    if let Some(own) = lays {
+    if let Some(own) = lays.filter(|own| own.laid_by() == LaidBy::Tool) {
         return LaidNow { bodies: own.bodies.clone(), stand, by: LaidBy::Tool, ..LaidNow::default() };
     }
     let asked = world.with_bench(held, |view| world.registry.laid(view));
@@ -192,6 +237,7 @@ pub(crate) fn laid_now(world: &World, hand: &InHand<'_>) -> LaidNow {
         now.records.extend(laid.records);
         now.carried.extend(laid.carried);
     }
+    now.bodies.extend(lays.into_iter().flat_map(|own| own.bodies.iter().cloned()));
     now
 }
 

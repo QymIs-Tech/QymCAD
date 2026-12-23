@@ -8,7 +8,7 @@ use qymcad_phrase::{Key, key};
 use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
     ActionCode, BarGroup, BenchAsk, Binding, CommandId, CommandPlace, CommandRow, IconId, LitBy, Needs, Origin,
-    Registrar, Runs, Shelf, TakeRequest, Tool, ToolContract, ToolHead, ToolId, ToolRequest, ToolRun, ToolSpec,
+    Registrar, RowKind, Runs, Shelf, TakeRequest, Tool, ToolContract, ToolHead, ToolId, ToolRequest, ToolRun, ToolSpec,
     WorkbenchId,
 };
 
@@ -102,6 +102,12 @@ pub(crate) fn bar_row(spec: &ToolSpec, command: &BarCommand) -> Result<CommandRo
         runs: Runs::Tool(ToolRun { tool: spec.id.clone(), preset: None }),
         ..action_row(&spec.id.bench, command)?
     })
+}
+
+/// THE COMMAND `row` OFFERED ON A SKETCH TOO: in the menu of the row of a sketch in the tree of the CAD.
+pub(crate) fn on_a_sketch(mut row: CommandRow) -> CommandRow {
+    row.places.push(CommandPlace::CadTreeMenu(vec![RowKind::Sketch]));
+    row
 }
 
 /// THE ROW OF THE COMMAND `command` that runs the action of the same code of the Machining

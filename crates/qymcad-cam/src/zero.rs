@@ -100,7 +100,7 @@ impl ZeroAt {
     pub const DEFAULT: ZeroAt = ZeroAt::Stock(BoxPoint::DEFAULT);
 }
 
-/// A corner of the top of the stock, by the names a file of version 7 kept.
+/// A corner of the top of the stock, by the names a file keeps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum TopCorner {
     FrontLeft,
@@ -109,8 +109,8 @@ enum TopCorner {
     BackRight,
 }
 
-/// The zero as a file keeps it: the five points of the top by the names version 7 gave them, so a file of a setup
-/// whose zero is one of them is written as it always was; the 22 others and a point picked by names of their own.
+/// The zero as a file keeps it: the five points of the top by names of their own, the 22 others by their place on
+/// the box, a point picked as itself.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 enum ZeroStored {
     TopCorner(TopCorner),
@@ -143,7 +143,7 @@ impl From<ZeroAt> for ZeroStored {
     }
 }
 
-/// The name version 7 gave `point`, for the five points of the top it named; `None` for the others.
+/// The name a file gives `point`, for the five points of the top it named; `None` for the others.
 fn old_top(point: BoxPoint) -> Option<ZeroStored> {
     let BoxPoint { x, y, z: Along::Most } = point else { return None };
     match x {

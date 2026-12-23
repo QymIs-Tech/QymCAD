@@ -8,14 +8,14 @@ mod common;
 
 use common::{brought, chain, places, span};
 use qymcad_cam::{
-    Before, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, FaceRecord, FaceTo, HeightAt, HeightFrom, Margins,
-    MarginsAsked, OpCopies, OpHeights, OpTemplate, OpZero, OperationDraft, OperationId, OperationInput, OperationKind,
-    OperationParts, PartCopyId, RecordOp, RoughWay, RowUse, RowsUseAsk, Setup, SetupAsk, SetupId, Stock, SurfaceRecord,
-    SurfaceWay, TemplateStep, TouchDoubt, TouchFace, TouchFault, TouchOff, ZeroHeight, apply, laid_path, read_section,
-    write_section,
+    Before, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, CopiesAsk, CopiesOrder, CopyCut, FaceRecord, FaceTo,
+    HeightAt, HeightFrom, Margins, MarginsAsked, NcProgram, OpCopies, OpCut, OpHeights, OpTemplate, OpZero,
+    OperationDraft, OperationId, OperationInput, OperationKind, OperationParts, PartCopyId, ProgramNumber, ProgramOps,
+    RecordOp, RoughWay, RowUse, RowsUseAsk, Setup, SetupAsk, SetupId, Stock, SurfaceRecord, SurfaceWay, TemplateStep,
+    TouchDoubt, TouchFace, TouchFault, TouchOff, ZeroHeight, apply, laid_path, read_section, write_section,
 };
-use qymcad_doc::NameId;
-use qymcad_math::{Length, Plane, Point3, Unit3, Vec3, tol};
+use qymcad_doc::{NameId, PatternNumbers, RowNumbers};
+use qymcad_math::{Length, Plane, Point3, Unit3, Vec2, Vec3, tol};
 use qymcad_toolpath::{Coolant, FlatLevels, RunKind, SpindleTurn};
 
 /// The stock over the part, mm: the top of the part at 10, the top of the stock at 16.
@@ -92,7 +92,12 @@ impl Bench {
     }
 
     fn touch(&self, id: OperationId) -> TouchOff {
-        self.section.touched_off(self.section.operation(id).expect("the row").zero_in(id)).expect("measured")
+        self.touch_at(id, CopyCut::Every)
+    }
+
+    /// What is done for the zero before `id` is cut at the copies `cut`.
+    fn touch_at(&self, id: OperationId, cut: CopyCut) -> TouchOff {
+        self.section.touched_off(self.section.operation(id).expect("the row").zero_in(id), cut).expect("measured")
     }
 
     fn doubt(&self, id: OperationId) -> Option<TouchDoubt> {
@@ -193,6 +198,73 @@ fn an_operation_from_the_zero_as_set_after_one_touched_off_elsewhere_tells_to_se
     let leave = RowsUseAsk { rows: vec![on_step], used: RowUse::Suppressed };
     bench.section = apply(&bench.section, &CamOp::Record(RecordOp::UseRows(leave))).expect("a row left out").section;
     assert_eq!(bench.touch(bare), TouchOff::AsSet);
+}
+
+#[test]
+fn operations_cut_copy_by_copy_tell_to_set_back_the_zero_the_copy_before_moved() {
+    for order in [CopiesOrder::WholePart, CopiesOrder::EachOperation] {
+        let mut bench = bench(ZeroHeight::AsSet);
+        let first = bench.add(bench.contour(6.0, OpZero::AsSetup));
+        let on_step = bench.add(bench.contour(DOWN_TO, OpZero::OnFace(bench.step())));
+        let row = RowNumbers { count: 3, step: Vec2 { x: 0.0, y: 40.0 } };
+        let copies = OpCopies::Laid(PatternNumbers::Linear { first: row, second: None });
+        let ask = CopiesAsk { rows: vec![first, on_step], copies, order };
+        bench.section = apply(&bench.section, &CamOp::Record(RecordOp::ChangeCopies(ask))).expect("copies").section;
+        let after = bench.add(bench.contour(DOWN_TO, OpZero::AsSetup));
+        let back = TouchOff::SetBack { faced: None };
+        for one in bench.section.cuts_in(bench.setup) {
+            let said = bench.touch_at(one.operation, one.cut);
+            if one.operation == on_step {
+                assert!(matches!(said, TouchOff::OnFace { .. }), "{one:?}: {said:?}");
+                continue;
+            }
+            // the first operation finds the zero moved at every copy but the first; the one after both always
+            let moved = one.operation == after || matches!(one.cut, CopyCut::At(copy) if copy > 0);
+            assert_eq!(said, if moved { back } else { TouchOff::AsSet }, "{order:?}: {one:?}");
+        }
+        // the row of the sheet stands for all its copies
+        let of_row = if order == CopiesOrder::WholePart { back } else { TouchOff::AsSet };
+        assert_eq!(bench.touch(first), of_row, "{order:?}");
+    }
+}
+
+/// A PROGRAM OF SOME OF THE OPERATIONS CUTS THEM WHEN THE SETUP DOES: with any of three left out - two cut by whole
+/// parts, one between them or not, the last touched off on a face - every file of the program tells what is done for
+/// the zero as it is found then, and the files run in the order of the setup.
+#[test]
+fn a_program_of_some_operations_tells_of_the_zero_as_the_whole_setup_leaves_it() {
+    for between_copied in [false, true] {
+        let mut bench = bench(ZeroHeight::AsSet);
+        let first = bench.add(bench.contour(6.0, OpZero::AsSetup));
+        let between = bench.add(bench.contour(5.0, OpZero::AsSetup));
+        let on_step = bench.add(bench.contour(DOWN_TO, OpZero::OnFace(bench.step())));
+        let row = RowNumbers { count: 2, step: Vec2 { x: 0.0, y: 40.0 } };
+        let copies = OpCopies::Laid(PatternNumbers::Linear { first: row, second: None });
+        let rows = if between_copied { vec![first, between, on_step] } else { vec![first, on_step] };
+        let ask = CopiesAsk { rows, copies, order: CopiesOrder::WholePart };
+        bench.section = apply(&bench.section, &CamOp::Record(RecordOp::ChangeCopies(ask))).expect("copies").section;
+        let whole = bench.section.cuts_in(bench.setup);
+        let number = ProgramNumber::new(1000).expect("a number");
+        let program =
+            NcProgram { name: None, setup: bench.setup, ops: ProgramOps::Chosen(vec![first, on_step]), number };
+        let made = apply(&bench.section, &CamOp::Record(RecordOp::AddProgram(program))).expect("a program").section;
+        let plans = made.program_plans();
+        let files: Vec<OpCut> =
+            plans[0].files.iter().map(|file| OpCut { operation: file.operation, cut: file.cut }).collect();
+        let wanted: Vec<OpCut> = whole.into_iter().filter(|one| one.operation != between).collect();
+        assert_eq!(files, wanted, "the operation between copied: {between_copied}");
+        // cut copy by copy the first one finds the zero moved at the second copy
+        let back = files.iter().filter(|one| {
+            one.operation == first && bench.touch_at(one.operation, one.cut) == TouchOff::SetBack { faced: None }
+        });
+        assert_eq!(back.count(), usize::from(between_copied), "the operation between copied: {between_copied}");
+        // one of them alone has nothing between its copies: one file for every copy
+        let alone = ProgramOps::Chosen(vec![first]);
+        let program = NcProgram { name: None, setup: bench.setup, ops: alone, number };
+        let made = apply(&bench.section, &CamOp::Record(RecordOp::AddProgram(program))).expect("a program").section;
+        let cuts: Vec<CopyCut> = made.program_plans()[0].files.iter().map(|file| file.cut).collect();
+        assert_eq!(cuts, [CopyCut::Every], "the operation between copied: {between_copied}");
+    }
 }
 
 #[test]

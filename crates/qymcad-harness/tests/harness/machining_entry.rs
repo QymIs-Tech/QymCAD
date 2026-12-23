@@ -8,7 +8,7 @@ use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point3;
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, ChoiceKey, Code, FieldKey, Lit, ModeIs, ModeKey, SwitchIs, SwitchKey, code};
-use qymcad_toolpath::{Between, EntrySlope, InnerCorners};
+use qymcad_toolpath::{Between, Compensation, EntrySlope, InnerCorners};
 
 use crate::machining::{block_in_hand, contours, enter, facings, pockets, reopened, slots, the_one};
 
@@ -127,6 +127,17 @@ fn the_leads_of_the_walls_of_a_pocket_are_none_until_chosen_kept_and_shown_again
         if Near { to: 1.5 }.holds(radius.mm) && Near { to: 2.0 }.holds(length.mm));
     assert!(kept, "{:?}", led.leads);
     assert_eq!(led, PocketRecord { leads: led.leads, ..plain }, "the leads change the rest");
+
+    // the walls told to the controller along those leads
+    reopened(&mut driver, key!("cam-plan-pocket-row"));
+    choose(&mut driver, Chosen { group: code!("compensation"), choice: code!("in-control") });
+    enter(&mut driver);
+    let told = the_one(pockets(&driver));
+    assert_eq!(told, PocketRecord { compensation: Compensation::InControl, ..led.clone() });
+    reopened(&mut driver, key!("cam-plan-pocket-row"));
+    choose(&mut driver, Chosen { group: code!("compensation"), choice: code!("in-computer") });
+    enter(&mut driver);
+    assert_eq!(the_one(pockets(&driver)), led, "the compensation let go");
 
     // one lead let go: the other stands in the box as it was
     reopened(&mut driver, key!("cam-plan-pocket-row"));

@@ -12,13 +12,14 @@ use qymcad_tool::kit::BLOCK;
 use qymcad_tool::{Aim, FieldKey, code};
 
 use crate::machining::cut_pixels;
+use crate::machining_entry::{Chosen, choose};
 
 /// What a cut is asked of and how deep, and the face of the part it goes past.
 struct Case {
     says: &'static str,
     aim: Aim,
     tool: qymcad_value::Code,
-    /// Cut inside the chain: the switch of a contour.
+    /// Cut inside the chain: the side of a contour.
     inside: qymcad_tool::Lit,
     /// The diameter of the cutter, as typed.
     wide: &'static str,
@@ -45,13 +46,16 @@ fn wrongly_said(driver: &mut qymcad_harness::Driver, cases: Vec<Case>) -> Vec<St
     let mut faults = Vec::new();
     for case in cases {
         driver.clear_selection().expect("the selection let go");
+        let sided = case.tool == code!("contour");
         let run = RunOn { aim: &case.aim, command: case.tool, ends: RunEnds::InHand };
         qymcad_harness::run_on(driver, run).expect("the cut taken");
-        // the switch comes back as the cut before it left it
-        let inside = driver.say(key!("cam-contour-inside"));
-        let lit = driver.widget(&inside).and_then(|node| node.ticked).map(|is| is == qymcad_settings::Switched::On);
-        if lit.is_some_and(|lit| lit != (case.inside == qymcad_tool::Lit::On)) {
-            driver.press_words(&inside).expect("the side of the cut");
+        // the side comes back as the contour before it left it
+        if sided {
+            let choice = match case.inside {
+                qymcad_tool::Lit::On => code!("inside"),
+                qymcad_tool::Lit::Off => code!("outside"),
+            };
+            choose(driver, Chosen { group: code!("side"), choice });
         }
         driver.type_field(&FieldKey::of(code!("diameter")), case.wide).expect("the cutter typed");
         faults.extend(wrong_words(driver, Typed { says: case.says, depth: case.depth, past: case.past }));
@@ -499,4 +503,46 @@ fn a_facing_taken_on_a_round_side_goes_down_to_the_top_of_its_part_and_no_deeper
     assert!(depth.is_some_and(|depth| (depth - margin).abs() < 1e-6), "the depth offered is {depth:?}, not {margin}");
     assert!(said.is_none(), "a cut into the part is said of a facing to its top: {said:?}");
     assert!(matches!(record.to, qymcad_cam::FaceTo::TopOf(_)), "the facing goes to {:?}", record.to);
+}
+
+/// A POCKET OVER TWO PARTS WHOSE TOPS STAND AT TWO HEIGHTS IS HELD AGAINST EACH AT ITS OWN: the second block 5 higher,
+/// the depth typed past its top and short of the top of the first - it is told how deep it goes into the higher one.
+#[test]
+fn a_pocket_over_two_parts_says_how_deep_it_goes_into_the_higher_one() {
+    let mut blocks = crate::machining_flats::side_by_side("machining-into-part-two", 5.0);
+    let driver = &mut blocks.driver;
+    crate::machining_contour::select_all(driver, &blocks.tops);
+    driver.run_named(qymcad::harness::MACHINING, code!("pocket")).expect("the pocket taken");
+    driver.settle().expect("the program comes to rest");
+    let wrong: Vec<String> = [
+        Typed { says: "to the higher top", depth: OVER, past: None },
+        Typed { says: "3 into the higher one", depth: OVER + 3.0, past: Some(Past::Face(OVER)) },
+    ]
+    .into_iter()
+    .filter_map(|typed| wrong_words(driver, typed))
+    .collect();
+    blocks.driver.quit();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A CONTOUR THAT CLEARS THE STOCK TO ITS EDGE CUTS WHATEVER STANDS IN IT: round one block of two set up together it
+/// tells of the other; with one pass along the walls it does not.
+#[test]
+fn passes_to_the_edge_of_the_stock_tell_of_another_part_standing_in_it_and_one_pass_does_not() {
+    let mut blocks = crate::machining_flats::side_by_side("machining-into-part-aside", 0.0);
+    let driver = &mut blocks.driver;
+    let taken = RunOn { aim: &Aim::Face(blocks.near), command: code!("contour"), ends: RunEnds::InHand };
+    qymcad_harness::run_on(driver, taken).expect("the contour taken");
+    driver.type_field(&FieldKey::of(code!("diameter")), "1").expect("a cutter that passes between them");
+    driver.type_field(&FieldKey::of(code!("depth")), "4").expect("a depth under the tops of both");
+    let told = |driver: &mut qymcad_harness::Driver, choice| {
+        choose(driver, Chosen { group: code!("aside"), choice });
+        driver.settle().expect("the program comes to rest");
+        crate::machining::says(driver, &driver.say(key!("cam-aside-neighbour")))
+    };
+    let edge = told(driver, code!("stock-edge"));
+    let one = told(driver, code!("one"));
+    blocks.driver.quit();
+    assert!(edge, "the other part in the stock is not told");
+    assert!(!one, "one pass along the walls tells of the other part");
 }

@@ -33,7 +33,7 @@ const TABLE: &str = "tool-";
 pub(crate) enum ToolSaid {
     /// The choice names a tool the table no longer holds, or a cutter of no library of the shelf.
     Gone,
-    /// The tool to update from its library was typed or carried from an older file: no library holds it.
+    /// The tool to update from its library was typed: no library holds it.
     NotOfLibrary,
     /// The library the tool came from is no longer on the shelf, or holds its cutter no more.
     LibraryGone,
@@ -118,7 +118,7 @@ pub(crate) fn cutter_of(shelves: &dyn ShelfDoor, from: &LibraryRecord) -> Option
 ///
 /// # Errors
 ///
-/// A tool of no table, one typed or of an older file, a library or a cutter no longer on the shelf; a tool as its
+/// A tool of no table, one typed, a library or a cutter no longer on the shelf; a tool as its
 /// library holds it already is the refusal of the section's (`ToolUnchanged`).
 pub(crate) fn updated(id: CamToolId, read: ChainRead<'_>) -> Result<ToolChangeAsk, Refusal> {
     let tool = read.section.tool(id).ok_or_else(|| told(&ToolSaid::Gone))?;

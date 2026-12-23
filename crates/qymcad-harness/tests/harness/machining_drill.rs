@@ -407,3 +407,34 @@ fn the_holes_of_two_parts_selected_before_a_command_of_holes_are_made_each_in_it
         assert_eq!(undone, 0, "{command:?}: one undo does not take both back");
     }
 }
+
+/// A THREAD IS CUT ON A ROD, from the click: the rim of a bar 20 across selected, "Mill a thread" run, "On a rod"
+/// chosen of the drop-down, Enter - one thread milling as wide as the bar, on its outside.
+#[test]
+fn a_thread_on_a_rod_is_milled_as_wide_as_the_rod_once_the_rod_is_chosen() {
+    let mut driver = crate::start("machining-thread-on-a-rod");
+    Fixture::CylinderBody.build(&mut driver).expect("the bar 20 across, 10 high about (20, 15)");
+    qymcad_harness::part_set_up(&mut driver, &Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 })).expect("set up");
+    let rim = Aim::Edge(Point3 { x: 20.0, y: 5.0, z: 10.0 });
+    let ends = qymcad_harness::RunEnds::InHand;
+    let run = qymcad_harness::RunOn { aim: &rim, command: code!("thread-mill"), ends };
+    qymcad_harness::run_on(&mut driver, run).expect("the tool in hand");
+    let on_rod = crate::machining_entry::Chosen { group: code!("thread-side"), choice: code!("on-rod") };
+    crate::machining_entry::choose(&mut driver, on_rod);
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let section = cam_section(&driver);
+    let threads: Vec<_> = section
+        .operations()
+        .filter_map(
+            |entry| if let OperationKind::Thread(record) = &entry.op.kind { Some(record.clone()) } else { None },
+        )
+        .collect();
+    let said = driver.harness().words_since(0);
+    driver.quit();
+    assert_eq!(threads.len(), 1, "not one thread milling: {said:?}");
+    let thread = &threads[0];
+    assert_eq!(thread.thread.side, qymcad_curve2::thread::ThreadSide::External, "the thread is not on the rod");
+    assert!((thread.thread.nominal.mm - 20.0).abs() < 1e-6, "a thread of {} on a rod of 20", thread.thread.nominal.mm);
+    assert_eq!(thread.holes.holes.len(), 1, "not on the one rod");
+}

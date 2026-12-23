@@ -514,7 +514,7 @@ pub(crate) fn record_row<R: PlanRecord>(named: Named<R>, text: Phrase) -> Option
 }
 
 /// The words of the name `name` a person gave.
-fn given(name: &Name) -> Phrase {
+pub(crate) fn given(name: &Name) -> Phrase {
     Phrase::new(key!("cam-plan-part-row")).with("name", Arg::from(shown_name(name)))
 }
 
@@ -533,7 +533,12 @@ pub(crate) fn name_of_setup(section: &CamSection, id: SetupId) -> Option<Phrase>
 /// THE NAME OF THE OPERATION `op` standing `place`-th of the operations of the plan from 0, the manual steps not
 /// counted: the one given, else "Contour 1" - what its row shows and what a file of it is named by.
 pub(crate) fn operation_name(place: usize, op: &CamOperation) -> Phrase {
-    let word = match &op.kind {
+    op.name.as_ref().map_or_else(|| placed(kind_word(&op.kind), place), given)
+}
+
+/// The words an operation of `kind` with no name of its own is named by, with a place for its number ([`placed`]).
+pub(crate) fn kind_word(kind: &OperationKind) -> Key {
+    match kind {
         OperationKind::Contour(_) => key!("cam-plan-contour-row"),
         OperationKind::Pocket(_) => key!("cam-plan-pocket-row"),
         OperationKind::Flats(_) => key!("cam-plan-flats-row"),
@@ -546,8 +551,7 @@ pub(crate) fn operation_name(place: usize, op: &CamOperation) -> Phrase {
         OperationKind::Bore(_) => key!("cam-plan-bore-row"),
         OperationKind::Thread(_) => key!("cam-plan-thread-row"),
         OperationKind::Surface(record) => SurfaceSort::of(&record.way).words().plan,
-    };
-    op.name.as_ref().map_or_else(|| placed(word, place), given)
+    }
 }
 
 /// An operation of the plan with the name it goes by there.
@@ -620,7 +624,7 @@ pub(crate) fn worked_named(section: &CamSection, setup: SetupId) -> impl Iterato
 }
 
 /// The words `word` with the place `place` from 0 as their number from 1.
-fn placed(word: Key, place: usize) -> Phrase {
+pub(crate) fn placed(word: Key, place: usize) -> Phrase {
     Phrase::new(word).with("number", Arg::count(qymcad_value::count32(place + 1)))
 }
 

@@ -42,7 +42,7 @@ fn the_copy_selected_before_setup_is_taken_at_once_and_enter_makes_one_setup_of_
     assert_eq!(setup.parts, vec![part.id], "the setup is of the copy selected");
     let margins = setup.stock.margins().expect("a stock grown by margins");
     assert_eq!(margins, Margins::DEFAULT, "the margins offered on a first setup");
-    let qymcad_cam::PartExtent::Measured(extent) = part.part.extent else { panic!("the part is measured") };
+    let extent = part.part.extent;
     let laid = section.measured(setup).expect("the setup measures");
     let side = Margins::DEFAULT.side().mm;
     let wanted = Span3 {
@@ -83,7 +83,7 @@ fn the_box_of_set_up_stands_beside_the_copy_it_holds() {
     let section = cam_section(&driver);
     let part = section.parts().next().expect("the part brought in");
     setup_on_the_copy(&mut driver);
-    let qymcad_cam::PartExtent::Measured(extent) = part.part.extent else { panic!("the part is measured") };
+    let extent = part.part.extent;
     let camera = driver.view().expect("the view").camera;
     let corners: Vec<egui::Pos2> =
         extent.corners().iter().map(|corner| qymcad_ui::pos_of(camera.project(*corner).screen)).collect();
@@ -154,7 +154,7 @@ fn the_copy_of_a_part_placed_along_an_assembly_stands_where_the_part_stood() {
     qymcad_harness::bring_in_at(&mut driver, &second).expect("the second block is brought in");
     let section = cam_section(&driver);
     let part = section.parts().next().expect("GUARD: the second block came in");
-    let qymcad_cam::PartExtent::Measured(extent) = part.part.extent else { panic!("the part is measured") };
+    let extent = part.part.extent;
     assert!(
         (extent.min.x - 60.0).abs() <= tol::SAME_POINT.mm,
         "the copy is measured where the block stood: {extent:?}"
@@ -197,7 +197,7 @@ fn the_margins_typed_and_the_zero_chosen_make_the_setup() {
     let middle_of_top = qymcad_cam::BoxPoint { x: Along::Middle, y: Along::Middle, z: Along::Most };
     assert_eq!(setup.zero, qymcad_cam::ZeroAt::Stock(middle_of_top), "the zero chosen");
     let part = section.parts().next().expect("the part");
-    let qymcad_cam::PartExtent::Measured(extent) = part.part.extent else { panic!("the part is measured") };
+    let extent = part.part.extent;
     let laid = section.measured(setup).expect("the setup measures");
     let wanted = Span3 {
         min: Point3 { x: extent.min.x - 5.0, y: extent.min.y - 5.0, z: extent.min.z },
@@ -539,6 +539,28 @@ fn every_ball_of_the_box_of_the_stock_clicked_puts_the_zero_on_its_point() {
     assert!(off.is_empty(), "the zero stands off the ball clicked: {off:?}");
 }
 
+/// A CLICK UNDER THE BOX OF A TOOL IS NO CLICK IN THE VIEW: "Set up" on the copy, a point of space behind the margin
+/// field of its box - the driver refuses the click in words, and with the tool put down the same point is clicked.
+#[test]
+fn a_click_of_the_view_under_the_box_of_the_tool_is_refused_and_not_given_to_the_box() {
+    let mut driver = block_in_machining("machining-setup-click-under-box");
+    setup_on_the_copy(&mut driver);
+    let caption = driver.say(qymcad_phrase::key!("cam-setup-side"));
+    let field = driver.field_at_geometry(&caption).and_then(|node| node.bounds).expect("the field of the margin");
+    let camera = driver.view().expect("the view").camera;
+    let screen = qymcad_ui::screen_of(field.center());
+    let behind = camera.on_ray_at_depth(screen, camera.project(Point3::ORIGIN).depth);
+    let under = driver.click_aim(&Aim::Space(behind));
+    driver.escape().expect("the tool put down");
+    driver.put_down().expect("nothing in hand");
+    driver.settle().expect("the program comes to rest");
+    let open = driver.click_aim(&Aim::Space(behind));
+    driver.quit();
+    let covered = matches!(under, Err(qymcad_harness::DriverError::Covered { .. }));
+    assert!(covered, "a click under the box of the tool: {under:?}");
+    assert!(open.is_ok(), "the same point with nothing in hand: {open:?}");
+}
+
 /// THE X OF A SETUP SET DOWN BY A FACE FOLLOWS THE EDGE PICKED: "Set up" on the copy of the block, "On a face", its
 /// front face clicked, X "Along an edge" and an edge of the front face clicked, Enter - the setup stands on the front
 /// face, the spindle over the back, its X along that edge; "Against an edge" on the same edge turns X round and keeps
@@ -625,4 +647,68 @@ fn every_field_of_set_up_stands_in_its_one_box() {
     driver.quit();
     assert!(shown > 2, "GUARD: the fields of the setup are shown: {shown}");
     assert!(apart.is_empty(), "fields of Set up stand apart of its box: {apart:?}");
+}
+
+/// How low and how high the points of the paths shown stand.
+#[derive(Clone, Copy, Debug)]
+struct Reach {
+    lowest: f64,
+    highest: f64,
+}
+
+/// A STOCK TURNED OVER UNDER A ZERO THAT STAYS DRAWS ITS PATH AGAIN: the zero in the middle of the stock and no margin
+/// over the top, the setup turned over keeps its zero and its box - its axes alone turn - and the path of its contour
+/// comes from under the block, no more from over it.
+#[test]
+fn a_stock_turned_over_with_the_same_zero_draws_its_path_from_the_other_side() {
+    let mut driver = block_in_machining("machining-setup-turned-same-zero");
+    let block = qymcad_tool::kit::BLOCK;
+    let size = Point3 { x: block.width, y: block.depth, z: block.height };
+    setup_on_the_copy(&mut driver);
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("top")), "0").expect("no margin over the top");
+    let middle = Aim::Handle {
+        handle: qymcad_tool::HandleKey::new("zero-middle-middle-middle").expect("a code"),
+        near: Span3 { min: Point3::ORIGIN, max: size }.centre(),
+    };
+    driver.click_aim(&middle).expect("the ball of the middle of the stock clicked");
+    driver.settle().expect("the program comes to rest");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    // with no stock over the top the contour is cut to a depth of its own
+    let top = Aim::Face(block.top());
+    let taken = qymcad_harness::RunOn { aim: &top, command: code!("contour"), ends: qymcad_harness::RunEnds::InHand };
+    qymcad_harness::run_on(&mut driver, taken).expect("the contour taken on the top");
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("depth")), "5").expect("the depth typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    driver.put_down().expect("nothing in hand");
+    driver.clear_selection().expect("nothing selected");
+    driver.settle().expect("the program comes to rest");
+    let laid = |driver: &Driver| {
+        let section = cam_section(driver);
+        let setup = section.setups().next().expect("the setup").setup;
+        section.measured(setup).expect("it measures")
+    };
+    let heights = |driver: &Driver| {
+        let runs = crate::machining_tree::path_points(driver);
+        let heights: Vec<f64> = runs.iter().flat_map(|run| run.iter()).map(|at| at.z).collect();
+        Reach {
+            lowest: heights.iter().copied().fold(f64::INFINITY, f64::min),
+            highest: heights.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+        }
+    };
+    let upright = laid(&driver);
+    let from_over = heights(&driver);
+    turned_over(&mut driver);
+    driver.put_down().expect("nothing in hand");
+    driver.clear_selection().expect("nothing selected");
+    driver.settle().expect("the program comes to rest");
+    let over = laid(&driver);
+    let from_under = heights(&driver);
+    driver.quit();
+    assert!(upright.zero.distance(over.zero) <= tol::SAME_POINT.mm, "GUARD: the zero moved: {:?}", over.zero);
+    assert!(same_span(Against { want: upright.block, got: over.block }), "GUARD: the box changed: {:?}", over.block);
+    let over_alone = from_over.highest > block.height + 1.0 && from_over.lowest > 0.0;
+    assert!(over_alone, "GUARD: the path does not come from over the block alone: {from_over:?}");
+    assert!(from_under.lowest < -1.0, "the path of the turned stock does not come from under it: {from_under:?}");
 }

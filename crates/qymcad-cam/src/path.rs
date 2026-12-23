@@ -14,6 +14,7 @@ use qymcad_toolpath::{
 
 use crate::curves::{RunsSorted, contours_of, regions_bound};
 use crate::height_refs::{HeightRefs, fed_from, feed_level, heights_of, specified};
+use crate::pocket_path::{PocketInput, pocket_path};
 use crate::rest_path::{RestAt, rest_pocket_path};
 use crate::surface_path::PartMesh;
 use crate::uncut::Uncut;
@@ -265,6 +266,7 @@ pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
         spindle: turn,
         compensation: contour.compensation,
         between: contour.between,
+        aside: crate::aside::passes_of(contour, tool, setup).map_err(value)?,
     };
     let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path: as_typed(path, contour.overcut) })?;
     Ok(PathOf::moves(toolpath, setup))
@@ -301,13 +303,15 @@ pub(crate) struct SidesAsked<'a> {
 }
 
 /// Curves of one taking laid in their setup.
-struct TakingLaid<'a> {
+pub(crate) struct TakingLaid<'a> {
     /// The curves as taken.
     curves: &'a CurvesTaken,
     /// The map they are laid by.
     map: Map2,
     /// Their runs, in the XY plane of the setup.
-    runs: Vec<Contour<u32>>,
+    pub(crate) runs: Vec<Contour<u32>>,
+    /// What the heights over them are measured from.
+    pub(crate) refs: HeightRefs,
 }
 
 /// The takings of an operation laid in its setup, in the order taken.
@@ -323,18 +327,26 @@ fn takings_laid<'a>(
     setup: SetupLaid,
     parts: &OperationParts,
 ) -> Result<LaidTakings<'a>, CamRefusal> {
-    let mut first: Option<HeightRefs> = None;
-    let mut takings = Vec::new();
-    for curves in curves {
+    let takings = takings_each(curves, setup, parts)?;
+    let refs = takings.first().ok_or(CamRefusal::NoChain)?.refs;
+    if takings.iter().any(|one| (one.refs.chain - refs.chain).abs() > tol::SAME_POINT.mm) {
+        return Err(CamRefusal::ChainsAtLevels);
+    }
+    Ok(LaidTakings { takings, refs })
+}
+
+/// The takings of an operation laid in its setup, each from its own part and at its own level.
+pub(crate) fn takings_each<'a>(
+    curves: &'a [CurvesTaken],
+    setup: SetupLaid,
+    parts: &OperationParts,
+) -> Result<Vec<TakingLaid<'a>>, CamRefusal> {
+    let laid = curves.iter().map(|curves| {
         let part = parts.part(curves.part).ok_or(CamRefusal::NoSuchPart { part: curves.part })?;
         let laid = plane_laid(curves, setup, part)?;
-        if first.is_some_and(|first| (first.chain - laid.refs.chain).abs() > tol::SAME_POINT.mm) {
-            return Err(CamRefusal::ChainsAtLevels);
-        }
-        first.get_or_insert(laid.refs);
-        takings.push(TakingLaid { curves, map: laid.map, runs: runs_laid(curves, laid)? });
-    }
-    Ok(LaidTakings { takings, refs: first.ok_or(CamRefusal::NoChain)? })
+        Ok(TakingLaid { curves, map: laid.map, runs: runs_laid(curves, laid)?, refs: laid.refs })
+    });
+    laid.collect()
 }
 
 /// THE CURVES OF A CONTOUR LAID IN ITS SETUP ([`takings_laid`]): within one taking the pieces standing in holes first,
@@ -350,7 +362,7 @@ pub(crate) fn contour_laid(
     let SidesAsked { curves: taken, side: asked_side } = asked;
     let LaidTakings { takings, refs } = takings_laid(taken, setup, parts)?;
     let mut sided: Vec<Vec<SidedChain<u32>>> = Vec::new();
-    for TakingLaid { curves, map, runs } in takings {
+    for TakingLaid { curves, map, runs, refs: _ } in takings {
         let RunsSorted { beside, round } = curves.sorted(runs);
         let side = side_along(asked_side, map);
         let mut chains: Vec<SidedChain<u32>> = beside.into_iter().map(|chain| SidedChain { chain, side }).collect();
@@ -405,87 +417,6 @@ fn side_along(side: ContourSide, map: Map2) -> Side {
     match (side, map.handedness()) {
         (ContourSide::Outside, Handedness::Kept) | (ContourSide::Inside, Handedness::Mirrored) => Side::Left,
         (ContourSide::Outside, Handedness::Mirrored) | (ContourSide::Inside, Handedness::Kept) => Side::Right,
-    }
-}
-
-/// What the path of a pocket is computed from: the record, the setup it is cut in as measured, the parts its curves
-/// lie on.
-#[derive(Clone, Copy, Debug)]
-pub struct PocketInput<'a> {
-    /// The record of the pocket.
-    pub pocket: &'a PocketRecord,
-    /// The tool it cuts with.
-    pub tool: &'a CamTool,
-    /// The setup as it stands: its stock and its zero.
-    pub setup: SetupLaid,
-    /// The parts the curves lie on.
-    pub parts: &'a OperationParts,
-    /// The way the spindle turns as it cuts: climb and conventional are told from it.
-    pub turn: SpindleTurn,
-}
-
-/// THE PATH OF A POCKET: its curves laid in the XY plane of its setup, each taking from its own part, all at the level
-/// of the first, the regions they bound cleared by the 2D pocket in the order taken, its heights resolved as a
-/// contour's are.
-///
-/// # Errors
-///
-/// [`CamRefusal::ChainNotOfCopy`], [`CamRefusal::ChainNotLevel`], [`CamRefusal::ChainNotClosed`] or
-/// [`CamRefusal::LoopsCross`] for the curves, [`CamRefusal::ChainsAtLevels`] for takings at two levels,
-/// [`CamRefusal::Value`] for a value or the order of the heights refused,
-/// [`CamRefusal::Pocket`] for the refusal of the strategy.
-pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
-    let toolpath = pocket_laid(input)?.job(input)?.toolpath().map_err(|pocket| CamRefusal::Pocket { pocket })?;
-    Ok(PathOf::moves(toolpath, input.setup))
-}
-
-/// The curves of a pocket laid in its setup.
-pub(crate) struct PocketLaid {
-    /// The regions they bound, in the order taken.
-    pub(crate) regions: Vec<Region<u32>>,
-    /// What the heights are measured from.
-    pub(crate) refs: HeightRefs,
-}
-
-/// The curves of `input` laid in its setup, each taking from its own part, all at the level of the first.
-pub(crate) fn pocket_laid(input: PocketInput<'_>) -> Result<PocketLaid, CamRefusal> {
-    let LaidTakings { takings, refs } = takings_laid(&input.pocket.curves, input.setup, input.parts)?;
-    let mut regions: Vec<Region<u32>> = Vec::new();
-    for taking in takings {
-        regions.extend(regions_bound(&taking.runs)?);
-    }
-    Ok(PocketLaid { regions, refs })
-}
-
-impl PocketLaid {
-    /// Its regions laid at every map of `at`: at every copy of the operation.
-    pub(crate) fn at_every(self, at: &[Map2]) -> PocketLaid {
-        let regions = at.iter().flat_map(|map| self.regions.iter().map(|region| region.transformed(*map))).collect();
-        PocketLaid { regions, ..self }
-    }
-
-    /// The 2D pocket the record of `input` asks over them.
-    pub(crate) fn job(&self, input: PocketInput<'_>) -> Result<PocketJob<'_, u32>, CamRefusal> {
-        let PocketInput { pocket, tool, turn, .. } = input;
-        let value = |value| CamRefusal::Value { value };
-        let values = pocket.job_values(tool).map_err(value)?;
-        Ok(PocketJob {
-            regions: &self.regions,
-            tool: values.tool,
-            heights: heights_of(pocket.heights, self.refs).map_err(value)?,
-            step_down: values.step_down,
-            stepover: pocket.stepover(tool).map_err(value)?,
-            clearing: pocket.clearing,
-            stock_to_leave: pocket.stock_to_leave,
-            finish: pocket.finishing(tool).map_err(value)?,
-            entry: pocket.entry.entry().map_err(value)?,
-            corners: pocket.corners,
-            feeds: values.feeds,
-            direction: pocket.direction,
-            spindle: turn,
-            between: pocket.between,
-            leads: pocket.leads.leads().map_err(value)?,
-        })
     }
 }
 
@@ -546,6 +477,7 @@ fn slot_path(input: SlotInput<'_>) -> Result<PathOf, CamRefusal> {
         spindle: turn,
         between: slot.between,
         leads: qymcad_toolpath::Leads::DIRECT,
+        compensation: qymcad_toolpath::Compensation::InComputer,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;
     Ok(PathOf::moves(toolpath, setup))
@@ -771,6 +703,7 @@ fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<
         spindle: turn,
         compensation: qymcad_toolpath::Compensation::InComputer,
         between,
+        aside: None,
     };
     let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path })?;
     Ok(PathOf::moves(toolpath, setup))

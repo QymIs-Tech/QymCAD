@@ -50,9 +50,10 @@ impl TablePlace {
 
 /// What a setup is made of: what a tool asks and what the section keeps.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "SetupStored", into = "SetupStored")]
+#[serde(deny_unknown_fields)]
 pub struct Setup {
     /// The name the person gave it; `None`: shown by its place among the setups.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<Name>,
     /// The parts it machines, each once, by id; one at least. Kept in the order of their ids.
     pub parts: Vec<PartCopyId>,
@@ -64,14 +65,19 @@ pub struct Setup {
     pub offset: WorkOffset,
     /// A machine and a controller of its own, kept by a project whose setups were each given one; `None`: written for
     /// those of the project ([`CamSection::kit_in`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kit: Option<SetupKit>,
     /// The side of the parts the spindle comes from: their top, or their bottom - the parts turned over.
+    #[serde(default)]
     pub side: SetupSide,
     /// What its stock is made of: the feeds and the speeds of its operations are offered by it. `None`: not chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<StockMaterial>,
     /// Where it lies on the table.
+    #[serde(default, skip_serializing_if = "TablePlace::is_middle")]
     pub place: TablePlace,
     /// Where the tools of the cuts after a facing are touched off for their Z zero.
+    #[serde(default, skip_serializing_if = "ZeroHeight::is_as_set")]
     pub zero_height: ZeroHeight,
 }
 
@@ -240,8 +246,8 @@ impl From<FaceDown> for FaceDownStored {
 /// A MACHINE AND A CONTROLLER PROGRAMS ARE WRITTEN FOR.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SetupKit {
-    /// A controller of the shelf by its id, no machine: that of a setup of a section of version 5 or before, or one
-    /// chosen with no machine; programs are written with the controller of the shelf of that id, no machine checked.
+    /// A controller of the shelf by its id, chosen with no machine; programs are written with the controller of the
+    /// shelf of that id, no machine checked.
     Unbound {
         /// The controller, by the post's own id of it.
         controller: ResourceId,
@@ -283,74 +289,6 @@ impl SetupKit {
             SetupKit::Unbound { .. } => None,
             SetupKit::Copied(copy) => Some(&copy.machine),
         }
-    }
-}
-
-/// A setup as a file keeps it: written for the machine of the project, or with a kit of its own, or - by version 5 and
-/// before - with the id of its controller alone. Written and read by this one shape, so what is written reads back.
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SetupStored {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    name: Option<Name>,
-    parts: Vec<PartCopyId>,
-    stock: Stock,
-    zero: ZeroAt,
-    offset: WorkOffset,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    kit: Option<SetupKit>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::codec::bare")]
-    controller: Option<ResourceId>,
-    #[serde(default)]
-    side: SetupSide,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    material: Option<StockMaterial>,
-    #[serde(default, skip_serializing_if = "TablePlace::is_middle")]
-    place: TablePlace,
-    #[serde(default, skip_serializing_if = "ZeroHeight::is_as_set")]
-    zero_height: ZeroHeight,
-}
-
-impl From<Setup> for SetupStored {
-    fn from(setup: Setup) -> SetupStored {
-        SetupStored {
-            name: setup.name,
-            parts: setup.parts,
-            stock: setup.stock,
-            zero: setup.zero,
-            offset: setup.offset,
-            kit: setup.kit,
-            controller: None,
-            side: setup.side,
-            material: setup.material,
-            place: setup.place,
-            zero_height: setup.zero_height,
-        }
-    }
-}
-
-impl TryFrom<SetupStored> for Setup {
-    type Error = StoredFault;
-
-    /// The step of a setup of version 5 or before to version 6: the id of its controller is a kit of no machine.
-    fn try_from(stored: SetupStored) -> Result<Setup, StoredFault> {
-        let kit = match (stored.kit, stored.controller) {
-            (None, Some(controller)) => Some(SetupKit::Unbound { controller }),
-            (kit, None) => kit,
-            (Some(_), Some(_)) => return Err(StoredFault::NoKit),
-        };
-        Ok(Setup {
-            name: stored.name,
-            parts: stored.parts,
-            stock: stored.stock,
-            zero: stored.zero,
-            offset: stored.offset,
-            kit,
-            side: stored.side,
-            material: stored.material,
-            place: stored.place,
-            zero_height: stored.zero_height,
-        })
     }
 }
 
@@ -524,8 +462,7 @@ pub struct SetupEntry<'a> {
 
 impl CamSection {
     /// THE CHECK OF A SETUP in the section, for an operation that makes or changes it and for a file read: its name
-    /// ([`name_refused`]), its own values, then why it does not measure (a part not in the section, a part kept
-    /// unmeasured).
+    /// ([`name_refused`]), its own values, then why it does not measure (a part not in the section).
     pub(crate) fn setup_refused(&self, setup: &Setup) -> Option<CamRefusal> {
         name_refused(setup.name.as_ref())
             .or_else(|| setup.refused())
@@ -552,8 +489,7 @@ impl CamSection {
     ///
     /// # Errors
     ///
-    /// [`CamRefusal::NoParts`] for a setup of no part, [`CamRefusal::NoSuchPart`] for a part not in the section,
-    /// [`CamRefusal::PartUnmeasured`] for a part kept before parts were measured.
+    /// [`CamRefusal::NoParts`] for a setup of no part, [`CamRefusal::NoSuchPart`] for a part not in the section.
     pub fn measured(&self, setup: &Setup) -> Result<SetupLaid, CamRefusal> {
         self.measured_within(setup, self.setups().count())
     }
@@ -588,7 +524,7 @@ impl CamSection {
         let mut over = Box3::Empty;
         for part in parts {
             let held = self.part(*part).ok_or(CamRefusal::NoSuchPart { part: *part })?;
-            let reached = held.reach(turn).ok_or(CamRefusal::PartUnmeasured { part: *part })?;
+            let reached = held.reach(turn);
             over = reached.into_iter().fold(over, |over, at| over.with(seen.point(at + by)));
         }
         let Box3::Spanned(over) = over else { return Err(CamRefusal::NoParts) };
@@ -605,8 +541,7 @@ impl CamSection {
         let mut points = Vec::new();
         for part in &setup.parts {
             let held = self.part(*part).ok_or(CamRefusal::NoSuchPart { part: *part })?;
-            let rim = held.seen_along(along).ok_or(CamRefusal::PartUnmeasured { part: *part })?;
-            points.extend(rim.into_iter().map(|at| plane.project(seen.point(at))));
+            points.extend(held.seen_along(along).into_iter().map(|at| plane.project(seen.point(at))));
         }
         Ok(qymcad_math::hull(points))
     }

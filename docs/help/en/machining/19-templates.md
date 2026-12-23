@@ -12,12 +12,16 @@ next part and the same operations are made there in one step.
    for all its rows.
 2. Right-click and choose **Save as template**.
 
-The template is written into your library **My templates** (the folder `cam/templates`), named by its first
-operation. Each step remembers how it finds its geometry on another part:
+The template is written into your library **My templates** (the folder `cam/templates`), named by its first operation.
+Rename or delete a template in the window **Libraries** on the tab **Templates**. Each step remembers how it finds its
+geometry on another part:
 
 - **drilling, boring and thread milling** of holes of one diameter find every hole of that diameter;
 - **flat areas** found on the whole part find them again;
 - **every other operation** takes the curves you select when the template is laid.
+
+Where you typed no depth, it is worked out anew on the new part: a pocket goes to the floor of the new recess, a contour
+through the new sheet. A depth you typed is kept as it is.
 
 ## How to lay a template on a part
 
@@ -27,6 +31,20 @@ operation. Each step remembers how it finds its geometry on another part:
 3. Press **Apply template** on the bar, or choose it in the menu of the setup.
 4. Choose the template on the command bar. The path of every step is drawn at once.
 5. Press Enter. All rows are added as one step; **Undo** takes them back. Esc changes nothing.
+
+## Ready templates
+
+The list on the command bar already holds a starting set:
+
+| Template | What it does | What to select |
+| --- | --- | --- |
+| Face, contour roughing and finishing | takes the top of the stock down to the part, cuts the outline with 0.3 mm left and then to size | the lower face of the part: the outline is cut down to it |
+| Pocket roughing and wall finishing | clears the pocket with 0.3 mm left and cuts its walls to size | an edge of the pocket |
+| Flat areas and outline | cuts every flat area and then the outline | the lower face of the part: the outline is cut down to it |
+| M6 thread, M8 thread | spots, drills, countersinks and taps | nothing: the template finds the holes of 5 mm (M6) and 6.8 mm (M8) itself |
+
+For a sheet select its outline: it is cut through. The milling is done with a 6 mm end mill. Feeds and speeds are worked
+out from the material of the setup; with no material, check them yourself.
 
 ## When it did not work
 

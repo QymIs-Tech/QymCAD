@@ -7,7 +7,9 @@ mod common;
 use common::{Swap, source_of, swapped};
 use qymcad_home::{Resource, ResourceBytes};
 use qymcad_phrase::{Said, Tone};
-use qymcad_post::{BlockName, Controller, ControllerProblem, NumberRole, Placeholder, Template, TemplateFault};
+use qymcad_post::{
+    BlockName, Controller, ControllerProblem, CycleName, NumberRole, Placeholder, Template, TemplateFault,
+};
 
 /// One broken file and the problem it must meet.
 struct Row {
@@ -50,6 +52,36 @@ fn rows() -> Vec<Row> {
             },
         },
         Row {
+            what: "a call of a cycle naming a value no cycle has",
+            swap: Swap {
+                from: "native: []",
+                to: "written: Calls, native: [(kind: Drill, code: \"C({cycle.depth})\")]",
+            },
+            problem: ControllerProblem::BadCycleCall {
+                cycle: CycleName::Drill,
+                fault: TemplateFault::Unknown { name: "cycle.depth".to_owned() },
+            },
+        },
+        Row {
+            what: "a call of a cycle of one stroke naming a peck",
+            swap: Swap {
+                from: "native: []",
+                to: "written: Calls, native: [(kind: Drill, code: \"C({cycle.first})\")]",
+            },
+            problem: ControllerProblem::BadCycleCall {
+                cycle: CycleName::Drill,
+                fault: TemplateFault::Unknown { name: "cycle.first".to_owned() },
+            },
+        },
+        Row {
+            what: "a call of a cycle with a brace never closed",
+            swap: Swap { from: "native: []", to: "written: Calls, native: [(kind: Tap, code: \"C({cycle.pitch\")]" },
+            problem: ControllerProblem::BadCycleCall {
+                cycle: CycleName::Tap,
+                fault: TemplateFault::Unclosed { at: 2 },
+            },
+        },
+        Row {
             what: "more decimals than any word",
             swap: Swap { from: "axis: (decimals: 3,", to: "axis: (decimals: 7," },
             problem: ControllerProblem::BadNumberFormat { role: NumberRole::Axis },
@@ -64,6 +96,12 @@ fn rows() -> Vec<Row> {
             swap: Swap { from: "max_sweep_deg: 360.0", to: "max_sweep_deg: 361.0" },
             problem: ControllerProblem::SweepOutOfRange,
         },
+    ]
+}
+
+/// Those of the names, the offsets and the numbers of a program.
+fn rows_of_names() -> Vec<Row> {
+    vec![
         Row {
             what: "arcs as lines of no sag",
             swap: Swap { from: "fallback: Refuse", to: "fallback: Lines(sag_mm: 0.0)" },
@@ -78,6 +116,21 @@ fn rows() -> Vec<Row> {
             what: "an extension with a dot",
             swap: Swap { from: "extension: \"nc\"", to: "extension: \"n.c\"" },
             problem: ControllerProblem::BadExtension,
+        },
+        Row {
+            what: "a name of a file begun by one letter",
+            swap: Swap { from: "line_end: Lf,", to: "line_end: Lf, file_name: Identifier(begin: \"P\", max: 24)," },
+            problem: ControllerProblem::BadFileName,
+        },
+        Row {
+            what: "a name of a file begun by a digit",
+            swap: Swap { from: "line_end: Lf,", to: "line_end: Lf, file_name: Identifier(begin: \"1P\", max: 24)," },
+            problem: ControllerProblem::BadFileName,
+        },
+        Row {
+            what: "a name of a file with no room for the operation",
+            swap: Swap { from: "line_end: Lf,", to: "line_end: Lf, file_name: Identifier(begin: \"OP\", max: 9)," },
+            problem: ControllerProblem::BadFileName,
         },
         Row {
             what: "a replacement the comment rule refuses",
@@ -115,7 +168,7 @@ fn rows() -> Vec<Row> {
 
 #[test]
 fn a_file_that_does_not_hold_is_refused_with_the_problem_that_names_its_place() {
-    for row in rows() {
+    for row in rows().into_iter().chain(rows_of_names()) {
         let read = Controller::parse(swapped("grbl", row.swap).as_bytes());
         assert_eq!(read.err(), Some(row.problem.clone()), "{}", row.what);
         assert_eq!(row.problem.tone(), Tone::Refusal);

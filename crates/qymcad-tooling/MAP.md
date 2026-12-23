@@ -93,7 +93,7 @@ A LIBRARY OF RECORDS OF ONE KIND: its id, its name and its records, each under a
 
 THE NAMES OF THE RECORDS OF A LIBRARY as a person reads them: a name typed as typed, a built-in name by its key of
 
-- `const KNOWN_NAMES: [Key; 34]` - The keys of the catalogue the built-in records name themselves by: a key written in a file of the person's that is not here is shown as written.
+- `const KNOWN_NAMES: [Key; 40]` - The keys of the catalogue the built-in records name themselves by: a key written in a file of the person's that is not here is shown as written.
 - `fn shown(name: &RecordName, described: impl FnOnce() -> DisplayName) -> DisplayName` - The name of `name`, or of `described` for a record with none ([`RecordName::shown`] over the built-in names).
 - `pub fn described(tool: &ToolRecord) -> Phrase` - A CUTTER DESCRIBED: its kind - of a flat end mill by the way its chips go too - its diameter and its flutes ("Flat end mill 6 mm, 2 flutes", "Compression end mill 6 mm, 2 flutes").
 - `pub fn made_of(material: CutterMaterial) -> Phrase` - WHAT A CUTTER IS MADE OF, in words ("Solid carbide").

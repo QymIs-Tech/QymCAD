@@ -186,8 +186,8 @@ pub(crate) struct HeldRow {
     pub(crate) row: PlanRow,
 }
 
-/// A row as a file keeps it: an operation under `op`, as every version before the manual steps wrote it, or a step
-/// under `manual`; a row left out says so, one worked says nothing, as before any could be left out.
+/// A row as a file keeps it: an operation under `op` or a step under `manual`; a row left out says so, one worked says
+/// nothing.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RowStored {

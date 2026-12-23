@@ -3,9 +3,9 @@
 //! asking of the strategy ([`RestPocket`]) - one path moved to the copies would cut at each what is left at the first.
 
 use qymcad_curve2::Map2;
-use qymcad_toolpath::{RestPocket, RestRefusal};
+use qymcad_toolpath::{RestPocket, RestRefusal, Toolpath};
 
-use crate::path::pocket_laid;
+use crate::pocket_path::pockets_laid;
 use crate::uncut::Uncut;
 use crate::{CamRefusal, PathOf, PocketInput, StockFound};
 
@@ -18,7 +18,8 @@ pub(crate) struct RestAt<'a> {
     pub(crate) at: &'a [Map2],
 }
 
-/// THE PATH OF THE POCKET `input` BY THE REST at every copy of `rest`, all of them planned against one stock.
+/// THE PATH OF THE POCKET `input` BY THE REST at every copy of `rest`, all of them planned against one stock; the
+/// takings of unlike bottoms are cleared one after another, one with nothing left passed by.
 ///
 /// # Errors
 ///
@@ -30,17 +31,27 @@ pub(crate) fn rest_pocket_path(
     stopped: &dyn Fn() -> bool,
 ) -> Result<PathOf, CamRefusal> {
     let RestAt { found, at } = rest;
-    let laid = pocket_laid(input)?.at_every(at);
-    let pocket = laid.job(input)?;
-    let read = found.read(input.setup, pocket.tool.radius())?;
-    let cleared = RestPocket { pocket, stock: &read.left, ignored: read.cell }.toolpath(stopped);
-    let cleared = cleared.map_err(|refusal| match refusal {
-        RestRefusal::Stopped => CamRefusal::Stopped,
-        rest @ (RestRefusal::NothingLeft
-        | RestRefusal::NotReached { .. }
-        | RestRefusal::Bars { .. }
-        | RestRefusal::Pocket(_)) => CamRefusal::Rest { rest },
-    })?;
-    let uncut = Uncut::rooms(cleared.unreached);
-    Ok(PathOf { uncut, ..PathOf::moves(cleared.path, input.setup) })
+    let mut paths = Vec::new();
+    let mut unreached = 0;
+    let mut none_cut = RestRefusal::NothingLeft;
+    for laid in pockets_laid(input)? {
+        let laid = laid.at_every(at);
+        let pocket = laid.job(input)?;
+        let read = found.read(input.setup, pocket.tool.radius())?;
+        match (RestPocket { pocket, stock: &read.left, ignored: read.cell }).toolpath(stopped) {
+            Ok(cleared) => {
+                unreached += cleared.unreached;
+                paths.push(cleared.path);
+            }
+            Err(RestRefusal::Stopped) => return Err(CamRefusal::Stopped),
+            Err(RestRefusal::NothingLeft) => {}
+            Err(RestRefusal::NotReached { diameter, rooms }) => {
+                unreached += rooms;
+                none_cut = RestRefusal::NotReached { diameter, rooms: unreached };
+            }
+            Err(rest @ (RestRefusal::Bars { .. } | RestRefusal::Pocket(_))) => return Err(CamRefusal::Rest { rest }),
+        }
+    }
+    let path = Toolpath::joined(paths).ok_or(CamRefusal::Rest { rest: none_cut })?;
+    Ok(PathOf { uncut: Uncut::rooms(unreached), ..PathOf::moves(path, input.setup) })
 }

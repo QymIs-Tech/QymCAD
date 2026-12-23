@@ -12,7 +12,7 @@ use std::f64::consts::PI;
 
 use qymcad_curve2::boolean2::{self, Op, Operands};
 use qymcad_curve2::thread::{ThreadSide, ThreadSpec};
-use qymcad_curve2::{Contour, Curve, Segment2, TaggedEdge};
+use qymcad_curve2::{Bulge, Closure, Contour, TaggedEdge};
 use qymcad_math::{Box2, Point2};
 
 /// The steps the radius of an ISO groove is cut into when its width is summed radius by radius: 4000 steps over the
@@ -76,7 +76,7 @@ pub(super) fn outer_iso(thread: Iso) -> f64 {
 /// at the radius of its centroid once per pitch. `None` when the profile is no closed contour.
 pub(super) fn of_profile(spec: &ThreadSpec, length: f64) -> Option<f64> {
     let geometry = spec.geometry();
-    let edges = geometry.groove.iter().map(|curve| TaggedEdge { curve: curve.clone(), tag: () }).collect();
+    let edges = geometry.groove.iter().map(|curve| TaggedEdge { curve: curve.clone(), tag: 0 }).collect();
     let groove = Contour::new(edges).ok()?;
     let Box2::Spanned(span) = groove.bounds() else { return None };
     let across = Across { from: span.min.x - MARGIN, to: span.max.x + MARGIN };
@@ -112,22 +112,13 @@ struct Band {
 }
 
 /// The rectangle `along` the axis by `radial` out, counter-clockwise.
-fn band(rectangle: Band) -> Option<Contour<()>> {
+fn band(rectangle: Band) -> Option<Contour<usize>> {
     let Band { along, radial } = rectangle;
-    let start = Point2 { x: along.from, y: radial.from };
-    let round = [
-        start,
+    let corners = [
+        Point2 { x: along.from, y: radial.from },
         Point2 { x: along.to, y: radial.from },
         Point2 { x: along.to, y: radial.to },
         Point2 { x: along.from, y: radial.to },
-        start,
     ];
-    let edges = round
-        .windows(2)
-        .filter_map(|side| match side {
-            [from, to] => Some(TaggedEdge { curve: Curve::Line(Segment2 { from: *from, to: *to }), tag: () }),
-            _ => None,
-        })
-        .collect();
-    Contour::new(edges).ok()
+    Contour::of_bulges(&corners.map(|at| Bulge { at, bulge: 0.0 }), Closure::Closed).ok()
 }

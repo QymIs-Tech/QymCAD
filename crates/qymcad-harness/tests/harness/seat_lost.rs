@@ -49,7 +49,7 @@ enum Answer {
 
 /// The sketch on the top of the block with a circle, finished, the extrusion of the block deleted alone from its row:
 /// the sketch stands without its support. The sketch's id.
-fn sketch_left_without_support(driver: &mut Driver) -> qymcad_doc::AnyId {
+pub(crate) fn sketch_left_without_support(driver: &mut Driver) -> qymcad_doc::AnyId {
     Fixture::SketchOnBlockTop.build(driver).expect("the sketch on the top of the block");
     crate::circle_drawn(driver, Point2 { x: 20.0, y: 15.0 }, 4.0);
     while driver.finish_open().is_ok() {}
@@ -67,7 +67,7 @@ fn sketch_left_without_support(driver: &mut Driver) -> qymcad_doc::AnyId {
 
 /// The extrusion of the block deleted alone from its row: its part stepped into first when it is not worked in, the
 /// row pressed, Delete, and the delete answered yes, alone.
-fn extrusion_deleted_alone(driver: &mut Driver) {
+pub(crate) fn extrusion_deleted_alone(driver: &mut Driver) {
     let extrusion = driver.last_node(Some(FeatureCode::Prism)).expect("the extrusion of the block");
     // the row of the extrusion stands in the tree of its part: the part stepped into first when it is not worked in
     let elsewhere = driver

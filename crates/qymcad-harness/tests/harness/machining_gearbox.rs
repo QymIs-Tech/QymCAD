@@ -3,7 +3,7 @@
 //! part lies where it stands in the CAD, every setup and every operation is of its own part, the view shows the part of
 //! the active setup alone, the project saved and opened holds it all, and the programs of each setup are its own files.
 
-use qymcad_cam::{CamSection, PartCopyId, PartExtent};
+use qymcad_cam::{CamSection, PartCopyId};
 use qymcad_harness::{
     Corners, Driver, NewDoc, ProgramsInto, Round, RunEnds, RunOn, active_setup_place, block, bring_in_at, cylinder,
     files_in, machining_on, press_machining, programs_written, run_on,
@@ -85,10 +85,7 @@ fn assembled(name: &str) -> Driver {
 
 /// The box of the copy of `part`.
 fn span_of(section: &CamSection, part: PartCopyId) -> Span3 {
-    match section.part(part).expect("the part").extent {
-        PartExtent::Measured(span) => span,
-        PartExtent::Unmeasured => panic!("a part brought in is measured"),
-    }
+    section.part(part).expect("the part").extent
 }
 
 /// EVERY PART HAS ITS OWN WORK: as many setups and operations as parts, the setup and the operation standing `n`-th of

@@ -2,8 +2,9 @@
 // Sinumerik 840D sl / 828D in its own language.
 // Facts checked against:
 //   [30] Sinumerik 840D: `;` comments, G54-G57 and G505-G599 settable offsets, T.. M6 then D1 (the length of the
-//        edge), G4 F in seconds, M30; its own drilling cycles (CYCLE81 ...) are called with words this file cannot
-//        write, so every cycle is spelt out in G0/G1
+//        edge), G4 F in seconds, M30
+//   [Cycles 11/2006, 2.1.2-2.1.7 and 2.2; Job Planning 03/2013, 1.24.3.4 and the calls of the cycles] CYCLE81-CYCLE85
+//        by their brackets, MCALL in force over the holes that follow and ended by MCALL alone
 // Not checked in a Sinumerik manual: G710/G700 (the units with the feed), SUPA G0 Z0 D0 to the top of Z at the end,
 // how many of G505-G599 a machine has (machine data: the 95 here are the most), the highest N.
 // Written from these facts; no code or text of another post.
@@ -18,6 +19,9 @@ Controller(
         max_line: None,
         spacing: Spaced,
         line_end: Lf,
+        // the name of a program [Programming Manual Fundamentals 03/2013, 2.1]: Latin letters, digits and `_`, the first
+        // two letters, at most 24 characters; one begun by a digit is reached by CALL alone
+        file_name: Identifier(begin: "OP", max: 24),
     ),
     numbers: (
         axis: (decimals: 3, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
@@ -30,9 +34,30 @@ Controller(
     motion: (rapid: "G0", linear: "G1", clockwise: "G2", counter: "G3"),
     modal: (motion: WhenChanged, feed: WhenChanged, axes: WhenChanged),
     arcs: (centre: Incremental, planes: [Xy, Xz, Yz], max_sweep_deg: 360.0, fallback: Refuse),
-    // no cycle of its own is written: every cycle spelt out, so the words of the return and the cancel are never
-    // written
-    cycles: (native: [], otherwise: Expand, back_to: (initial: "G98", retract: "G99"), cancel: "G80", points: WhenChanged),
+    // the cycles by their calls: the level of the return, the plane the feed begins at, no clearance above it (0), the
+    // bottom as a place along Z; then of CYCLE82 the pause, of CYCLE83 the bottom of the first peck, the pecks after it
+    // alike (0), no pause at the bottom nor at the top (0, 0), the first at the whole feed (1), the chip removed (1) or
+    // broken (0), of CYCLE84 the spindle after it M3 (3) or M4 (4), the pitch in millimetres (the last 1) turning right
+    // or left (-), the spindle set at 0 deg, its speed, the same on the way out (0), of CYCLE85 the pause and the feeds
+    // down and out. The feed of CYCLE81-CYCLE83 is the F in force, so it stands in a block before them. A call writes
+    // no word of the return
+    cycles: (
+        written: Calls,
+        native: [
+            (kind: Drill, code: "MCALL CYCLE81({cycle.back},{cycle.retract},0,{cycle.bottom})"),
+            (kind: DrillDwell, code: "MCALL CYCLE82({cycle.back},{cycle.retract},0,{cycle.bottom},,{cycle.dwell})"),
+            (kind: Peck, code: "MCALL CYCLE83({cycle.back},{cycle.retract},0,{cycle.bottom},,{cycle.first},,0,0,0,1,1)"),
+            (kind: ChipBreak, code: "MCALL CYCLE83({cycle.back},{cycle.retract},0,{cycle.bottom},,{cycle.first},,0,0,0,1,0)"),
+            (kind: Tap, code: "MCALL CYCLE84({cycle.back},{cycle.retract},0,{cycle.bottom},,0,3,,{cycle.pitch},0,{cycle.speed},0,,1)"),
+            (kind: TapLeft, code: "MCALL CYCLE84({cycle.back},{cycle.retract},0,{cycle.bottom},,0,4,,-{cycle.pitch},0,{cycle.speed},0,,1)"),
+            (kind: FeedOut, code: "MCALL CYCLE85({cycle.back},{cycle.retract},0,{cycle.bottom},,0,{cycle.feed},{cycle.feed})"),
+            (kind: FeedOutDwell, code: "MCALL CYCLE85({cycle.back},{cycle.retract},0,{cycle.bottom},,{cycle.dwell},{cycle.feed},{cycle.feed})"),
+        ],
+        otherwise: Expand,
+        back_to: (initial: "G98", retract: "G99"),
+        cancel: "MCALL",
+        points: WhenChanged,
+    ),
     tool_change: (first_move: XyThenZ, length: ByBlocks),
     spindle: (clockwise: "M3", counter: "M4", stop: "M5", order: SpeedFirst),
     coolant: (flood: Some("M8"), mist: None, off: "M9"),

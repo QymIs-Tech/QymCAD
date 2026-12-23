@@ -9,9 +9,10 @@ use serde::Serialize;
 
 use crate::{RonWrong, ron_text};
 
-/// A value to put in the place of the value of a field of the record itself.
+/// A value to put in the place of the value of a field of the record, or of a record inside it.
 pub struct Put {
-    /// The field.
+    /// The field: its name, or the names of the fields it stands inside and its own, parted by dots
+    /// (`program.spacing`).
     pub field: &'static str,
     /// The value, as RON writes it.
     pub value: String,
@@ -23,27 +24,28 @@ pub fn quoted(text: &str) -> String {
     format!("\"{}\"", text.escape_debug())
 }
 
-/// `text` with every value of `puts` in the place of the value its field of the record holds.
+/// `text` with every value of `puts` in the place of the value its field holds. A field inside another put with it is
+/// not put: the outer value stands.
 ///
 /// # Errors
 ///
 /// The first field of `puts` the record does not hold: no text is given rather than one that still says the old value.
 pub fn with_values(text: &str, puts: &[Put]) -> Result<String, RonWrong> {
-    let fields = fields_of(text);
-    let is = |held: &Field, put: &Put| text.get(held.name.clone()) == Some(put.field);
-    if let Some(lost) = puts.iter().find(|put| !fields.iter().any(|held| is(held, put))) {
-        return Err(RonWrong::Missing { field: lost.field });
-    }
-    let mut written = String::with_capacity(text.len());
-    let mut from = 0;
-    for held in fields {
-        let Some(put) = puts.iter().find(|put| is(&held, put)) else { continue };
-        written.push_str(text.get(from..held.value.start).unwrap_or_default());
-        written.push_str(&put.value);
-        from = held.value.end;
-    }
-    written.push_str(text.get(from..).unwrap_or_default());
-    Ok(written)
+    let edits = puts.iter().map(|put| {
+        let place = value_at(text, put).ok_or(RonWrong::Missing { field: put.field })?;
+        Ok(Edit { place, with: put.value.clone() })
+    });
+    Ok(spliced(text, edits.collect::<Result<_, RonWrong>>()?))
+}
+
+/// Where the value of the field of `put` stands in `text`: its name, or names parted by dots, each the field of the
+/// record the one before it holds; `None` for a field that is not there.
+fn value_at(text: &str, put: &Put) -> Option<Range<usize>> {
+    put.field.split('.').try_fold(0..text.len(), |place, name| {
+        let record = text.get(place.clone())?;
+        let held = fields_of(record).into_iter().find(|held| record.get(held.name.clone()) == Some(name))?;
+        Some(place.start + held.value.start..place.start + held.value.end)
+    })
 }
 
 /// `text` with the field of `put` added as the last field of the record: on a line of its own after its last value or

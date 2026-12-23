@@ -4,6 +4,7 @@
 //! settings and its help come with it. It holds its head, its panels "Work plan" and
 //! "Tools", its window the parts are brought in from and its window of the libraries.
 
+mod aside_fields;
 mod box_arrows;
 mod cam_step;
 mod card_fields;
@@ -16,6 +17,8 @@ mod clear_fields;
 mod command;
 mod compare;
 mod compare_tool;
+mod controller_card;
+mod cut_side;
 mod cut_tool;
 mod cuts;
 mod cutter_card;
@@ -70,7 +73,10 @@ mod op_setup;
 mod op_spindle;
 mod op_zero;
 mod output;
+mod past_part;
 mod path_view;
+mod pattern_centre;
+mod pattern_points;
 mod pattern_tool;
 mod patterns;
 mod picked;
@@ -115,6 +121,7 @@ mod swept;
 mod tab_fields;
 mod table;
 mod taken;
+mod template_card;
 mod template_tool;
 mod templates;
 mod tool_parts;

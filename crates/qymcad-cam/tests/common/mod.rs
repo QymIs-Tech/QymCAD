@@ -1,5 +1,5 @@
 //! What the checks of the section share: parts brought in and set up, the rows of the plan put on them, and the text of
-//! a section written now, written again as an older version wrote it.
+//! a section with fields taken out of it.
 
 pub(crate) mod bench;
 pub(crate) mod solid;
@@ -11,9 +11,9 @@ use qymcad_cam::{
     CopyTaken, CurveRun, CurvesFrom, CurvesTaken, DrillRecord, EngraveRecord, FlatTaken, FlatsRecord, HoleEndKept,
     HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, ImportAsk, KitAsk, KitBytes, KitCopy, KitHome, KitPart, Made,
     OperationDraft, OperationId, OperationInput, OperationKind, OperationParts, PartCopyId, PartSource, PathOf,
-    PocketRecord, RecordOp, ResourceText, SECTION_VERSION, Setup, SetupAsk, SetupId, SetupKit, SetupLaid, SetupSide,
-    ShapeSource, StockForm, SurfaceRecord, SurfaceWay, TablePlace, ThreadKept, ThreadRecord, apply, kit_name,
-    read_section, write_section,
+    PocketRecord, RecordOp, ResourceText, Setup, SetupAsk, SetupId, SetupKit, SetupLaid, SetupSide, ShapeSource,
+    StockForm, SurfaceRecord, SurfaceWay, TablePlace, ThreadKept, ThreadRecord, apply, kit_name, read_section,
+    write_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId, SectionChange, SideFile, SidePut};
@@ -22,9 +22,9 @@ use qymcad_math::{Bits128, Box3, Frame3, Length, Placement, Point2, Point3, Span
 use qymcad_toolpath::{AxisFeeds, Coolant, Feed, RunKind};
 
 /// The text `text` of a section written now with every field of `fields` taken out wherever it stands (a field that
-/// opens a bracket taken out to its closing line) and the version `version` written in place of this one's.
+/// opens a bracket taken out to its closing line).
 #[must_use]
-pub(crate) fn as_version(text: &str, fields: &[&str], version: u32) -> String {
+pub(crate) fn without_fields(text: &str, fields: &[&str]) -> String {
     let mut out: Vec<&str> = Vec::new();
     let mut skipping: Option<usize> = None;
     for line in text.lines() {
@@ -46,7 +46,7 @@ pub(crate) fn as_version(text: &str, fields: &[&str], version: u32) -> String {
             skipping = Some(indent);
         }
     }
-    out.join("\n").replacen(&format!("version: {SECTION_VERSION}"), &format!("version: {version}"), 1)
+    out.join("\n")
 }
 
 /// A section with parts brought in, and their ids in the order brought.

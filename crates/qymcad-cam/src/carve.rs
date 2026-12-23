@@ -114,6 +114,7 @@ pub(crate) fn chamfer_path(input: ChamferInput<'_>) -> Result<PathOf, CamRefusal
         spindle: turn,
         compensation: qymcad_toolpath::Compensation::InComputer,
         between: qymcad_toolpath::Between::Lift,
+        aside: None,
     };
     // the cutter the profile is told of is as wide as the cone at the foot of the chamfer: an outline it does not fit
     // is one the axis of the cone stands too far off
@@ -128,6 +129,7 @@ pub(crate) fn chamfer_path(input: ChamferInput<'_>) -> Result<PathOf, CamRefusal
         | ProfileRefusal::HelixOnCentreline
         | ProfileRefusal::HelixHitsPart { .. }
         | ProfileRefusal::TabsTooMany { .. }
+        | ProfileRefusal::TooManyAside { .. }
         | ProfileRefusal::Input(_)
         | ProfileRefusal::PieceNotLaid { .. }
         | ProfileRefusal::Move(_)

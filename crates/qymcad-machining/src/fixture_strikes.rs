@@ -13,6 +13,7 @@ use crate::kept::OwnSection;
 use crate::kit::Flying;
 use crate::named::worked_named;
 use crate::setup_bodies::{BodiesOf, HandClamp};
+use crate::surfaces::FinestCuts;
 
 /// What the count reads: the section and its side files, the seat of derived values and the machine of the setup.
 #[derive(Clone, Copy)]
@@ -56,6 +57,7 @@ pub(crate) fn strikes_said(hand: HandClamp, read: StrikesRead<'_>) -> Notice {
 fn strikes_of(hand: HandClamp, read: StrikesRead<'_>) -> Strikes {
     let section = read.of.held;
     let paths = read.own.paths_of(read.of);
+    let finest = FinestCuts::of(section);
     let mut names = Vec::new();
     for named in worked_named(section, hand.fixture.setup) {
         let Ok(at) = paths.at(named.entry) else { continue };
@@ -64,7 +66,7 @@ fn strikes_of(hand: HandClamp, read: StrikesRead<'_>) -> Strikes {
             Seen::Waiting => return Strikes::Counting,
             Seen::Refused(_) => continue,
         };
-        let ask = ClashRead { of: read.of, facts: read.facts, flying: read.flying, hand: Some(hand) };
+        let ask = ClashRead { of: read.of, finest: &finest, facts: read.facts, flying: read.flying, hand: Some(hand) };
         match clashes_seen(&at, &found, ask) {
             Seen::Ready(clashes) if clashes.found.iter().any(|run| on_clamp(run.kind)) => names.push(named.name),
             Seen::Ready(_) | Seen::Refused(_) => {}

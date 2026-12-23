@@ -7,10 +7,10 @@
 use qymcad_doc::{SideName, SidePut};
 
 use crate::{
-    CamOperation, CamRefusal, CamSection, CamTool, CamToolId, Fixture, FixtureChangeAsk, FixtureId, KitAsk, KitHome,
-    Made, ManualStep, MoveAsk, NcProgram, OpCopies, OpZero, OperationDraft, OperationId, OperationKind, PlanRow,
-    ProgramChangeAsk, ProgramId, ProgramsFolder, RenameAsk, RowsCarryAsk, RowsUseAsk, Setup, SetupCopyAsk, SetupId,
-    TakenFrom, TouchFault, rows,
+    CamOperation, CamRefusal, CamSection, CamTool, CamToolId, CopiesOrder, Fixture, FixtureChangeAsk, FixtureId,
+    KitAsk, KitHome, Made, ManualStep, MoveAsk, NcProgram, OpCopies, OpZero, OperationDraft, OperationId,
+    OperationKind, PlanRow, ProgramChangeAsk, ProgramId, ProgramsFolder, RenameAsk, RowsCarryAsk, RowsUseAsk, Setup,
+    SetupCopyAsk, SetupId, TakenFrom, TouchFault, rows,
 };
 
 /// A ROW OF THE PLAN TO BE ADDED: an operation, its tool found in the table or put in, or a manual step.
@@ -330,6 +330,8 @@ pub struct CopiesAsk {
     pub rows: Vec<OperationId>,
     /// Where they are cut.
     pub copies: OpCopies,
+    /// In what order the copies of those standing one after another are cut.
+    pub order: CopiesOrder,
 }
 
 /// Why the operations of `ask` may not be laid at its copies: none named, one not an operation, the copies none, or
@@ -340,10 +342,14 @@ fn copies_refused(section: &CamSection, ask: &CopiesAsk) -> Option<CamRefusal> {
     if let Some(id) = gone {
         return Some(CamRefusal::NoSuchOperation { operation: *id });
     }
-    if let Some(refusal) = ask.copies.refused() {
+    let mut kinds = ask.rows.iter().filter_map(|id| section.operation(*id)).map(|op| &op.kind);
+    if let Some(refusal) = kinds.find_map(|kind| ask.copies.refused_for(kind)) {
         return Some(refusal);
     }
-    let same = ask.rows.iter().all(|id| section.operation(*id).is_some_and(|op| op.copies == ask.copies));
+    let same = ask
+        .rows
+        .iter()
+        .all(|id| section.operation(*id).is_some_and(|op| op.copies == ask.copies && op.order == ask.order));
     same.then_some(CamRefusal::OperationUnchanged { operation: *first })
 }
 
@@ -353,7 +359,7 @@ fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> O
     let unchanged = |held: &CamOperation| {
         section.draft(held).is_some_and(|held| {
             held.tool.same(&section.numbered(&ask.op.tool))
-                && ask.op == OperationDraft { tool: ask.op.tool.clone(), copies: ask.op.copies, ..held }
+                && ask.op == OperationDraft { tool: ask.op.tool.clone(), copies: ask.op.copies.clone(), ..held }
         })
     };
     match section.operation(ask.id) {
@@ -416,18 +422,11 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordS
         }
         RecordOp::ChangeOperation(ask) => {
             // its copies are its own: a tool that changes what it does keeps where it is cut again
-            let copies = section.operation(ask.id).map_or(ask.op.copies, |held| held.copies);
+            let copies = section.operation(ask.id).map_or(&ask.op.copies, |held| &held.copies).clone();
             put_draft(section, ask.id, &OperationDraft { copies, ..ask.op.clone() })?;
             Ok(RecordStep::of(Made::Operation(ask.id)))
         }
-        RecordOp::ChangeCopies(ask) => {
-            for id in &ask.rows {
-                let mut op = section.operation(*id).cloned().ok_or(CamRefusal::NoSuchOperation { operation: *id })?;
-                op.copies = ask.copies;
-                section.put_row(*id, PlanRow::Operation(Box::new(op)));
-            }
-            Ok(RecordStep::of(Made::Operations(ask.rows.clone())))
-        }
+        RecordOp::ChangeCopies(ask) => copies_changed(section, ask),
         RecordOp::AddManual(step) => {
             let id = section.fresh_operation().ok_or(CamRefusal::NoMoreIds)?;
             section.put_row(id, PlanRow::Manual(step.clone()));
@@ -483,6 +482,17 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordS
     }
 }
 
+/// The operations of `ask` laid at its copies in its order.
+fn copies_changed(section: &mut CamSection, ask: &CopiesAsk) -> Result<RecordStep, CamRefusal> {
+    for id in &ask.rows {
+        let mut op = section.operation(*id).cloned().ok_or(CamRefusal::NoSuchOperation { operation: *id })?;
+        op.copies = ask.copies.clone();
+        op.order = ask.order;
+        section.put_row(*id, PlanRow::Operation(Box::new(op)));
+    }
+    Ok(RecordStep::of(Made::Operations(ask.rows.clone())))
+}
+
 /// The operations of the setup `id` ordered by their tools.
 fn ordered_by_tools(section: &mut CamSection, id: SetupId) -> Result<RecordStep, CamRefusal> {
     let order = section.by_tools(id).ok_or(CamRefusal::OrderUnchanged { setup: id })?;
@@ -530,11 +540,14 @@ fn setup_made(section: &mut CamSection, ask: &SetupAsk) -> Result<RecordStep, Ca
     Ok(step)
 }
 
-/// The draft `op` put under `id`, its tool found in the table or put in.
+/// The draft `op` put under `id`, its tool found in the table or put in; an operation held there keeps the order of its
+/// copies, which a draft does not ask.
 fn put_draft(section: &mut CamSection, id: OperationId, op: &OperationDraft) -> Result<(), CamRefusal> {
     let tool = section.numbered(&op.tool);
     let tool = section.tool_for(&tool).ok_or(CamRefusal::NoMoreIds)?;
-    section.put_row(id, PlanRow::Operation(Box::new(op.clone().operation(tool))));
+    let order = section.operation(id).map_or_else(CopiesOrder::default, |held| held.order);
+    let op = CamOperation { order, ..op.clone().operation(tool) };
+    section.put_row(id, PlanRow::Operation(Box::new(op)));
     Ok(())
 }
 

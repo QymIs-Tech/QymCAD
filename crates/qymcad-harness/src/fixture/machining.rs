@@ -45,7 +45,7 @@ pub fn press_machining(driver: &mut Driver) -> Result<(), DriverError> {
 }
 
 /// THE MACHINE OR THE CONTROLLER `chosen` CHOSEN FOR THE PROJECT: "Choose machine" taken, the choice made on its bar,
-/// Enter.
+/// Enter; the view, left on the whole of its table, framed on the parts from the menu of the view.
 ///
 /// # Errors
 /// The first gesture that could not be made.
@@ -54,6 +54,8 @@ pub fn choose_machine(driver: &mut Driver, chosen: &ModeIs) -> Result<(), Driver
     driver.settle()?;
     driver.set_mode(chosen)?;
     driver.enter()?;
+    driver.settle()?;
+    driver.menu(&[key!("menu-view"), key!("menu-fit-view")])?;
     driver.settle()
 }
 
@@ -200,12 +202,31 @@ pub const TALLER: f64 = 5.0;
 /// The first gesture that could not be made.
 pub fn made_taller(driver: &mut Driver) -> Result<(), DriverError> {
     press_machining(driver)?;
-    let node = driver.last_node(Some(qymcad_doc::FeatureCode::Prism))?;
-    driver.open_row(node)?;
-    let height = qymcad_tool::kit::BLOCK.height + TALLER;
-    driver.type_field(&qymcad_tool::FieldKey::of(code!("length")), &format!("{height}"))?;
-    driver.enter()?;
+    block_as_high_as(driver, BlockOf::Last, qymcad_tool::kit::BLOCK.height + TALLER)?;
     press_machining(driver)
+}
+
+/// Which of the blocks extruded in the CAD.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockOf {
+    /// The one extruded first: the block itself, whatever is cut into it after.
+    First,
+    /// The one extruded last.
+    Last,
+}
+
+/// THE BLOCK `which` OF THE CAD MADE `height` HIGH by reopening its extrusion, the CAD worked in.
+///
+/// # Errors
+/// The first gesture that could not be made.
+pub fn block_as_high_as(driver: &mut Driver, which: BlockOf, height: f64) -> Result<(), DriverError> {
+    let node = match which {
+        BlockOf::First => driver.first_node(qymcad_doc::FeatureCode::Prism)?,
+        BlockOf::Last => driver.last_node(Some(qymcad_doc::FeatureCode::Prism))?,
+    };
+    driver.open_row(node)?;
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("length")), &format!("{height}"))?;
+    driver.enter()
 }
 
 /// THE BLOCK ON A SETUP, MADE TALLER IN THE CAD after: [`block_on_setup`], then [`made_taller`]; nothing selected.
@@ -469,10 +490,7 @@ pub fn machining_section(driver: &Driver) -> Option<qymcad_cam::CamSection> {
 #[must_use]
 pub fn first_copy_box(driver: &Driver) -> Option<qymcad_math::Span3> {
     let section = machining_section(driver)?;
-    match section.parts().next()?.part.extent {
-        qymcad_cam::PartExtent::Measured(span) => Some(span),
-        qymcad_cam::PartExtent::Unmeasured => None,
-    }
+    Some(section.parts().next()?.part.extent)
 }
 
 /// THE PLACE OF THE SETUP NEW WORK GOES INTO among the setups, from 0; `None` with no setup made.

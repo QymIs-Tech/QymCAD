@@ -12,8 +12,8 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
 use qymcad_cam::{
-    CamSection, NcProgram, OperationEntry, OperationId, ProgramNumber, ProgramOf, ProgramOps, ProgramPlan,
-    ProgramsFolder, SetupId,
+    CamSection, CopyCut, NcProgram, OperationEntry, OperationId, ProgramFile, ProgramNumber, ProgramOf, ProgramOps,
+    ProgramPlan, ProgramsFolder, SetupId,
 };
 use qymcad_doc::{Name, Refusal};
 use qymcad_phrase::{Arg, DisplayName, Notice, Phrase, Said, Tone, key};
@@ -160,6 +160,8 @@ pub(crate) struct FileAt {
     pub(crate) of: ProgramOf,
     /// The operation.
     pub(crate) operation: OperationId,
+    /// The copies of it.
+    pub(crate) cut: CopyCut,
 }
 
 /// What the window is opened on.
@@ -229,8 +231,10 @@ impl ProgramsWindow {
             OpenedOn::Setup(setup) => plans.iter().find(|plan| plan.setup == setup).map(|plan| Shown::Program(plan.of)),
             OpenedOn::Operation(operation) => plans
                 .iter()
-                .find(|plan| plan.files.iter().any(|file| file.operation == operation))
-                .map(|plan| Shown::File(FileAt { of: plan.of, operation })),
+                .find_map(|plan| {
+                    plan.files.iter().find(|file| file.operation == operation).map(|file| file_at(plan, file))
+                })
+                .map(Shown::File),
         };
         let mut desk = self.desk(view);
         desk.shown = shown;
@@ -381,7 +385,7 @@ impl ProgramsWindow {
     /// Of a file: its text line by line, or why it is not written.
     fn file_rows(&self, made: &ProgramsMade, at: FileAt) -> Vec<UiRow> {
         let mut files = made.programs.iter().filter(|program| program.of == at.of).flat_map(|program| &program.files);
-        let Some(file) = files.find(|file| file.operation == at.operation) else {
+        let Some(file) = files.find(|file| file.operation == at.operation && file.cut == at.cut) else {
             return vec![UiRow::Note(Phrase::new(key!("cam-programs-how")))];
         };
         match &file.made {
@@ -683,15 +687,18 @@ fn said(refusal: &dyn Said) -> BenchAsk {
     BenchAsk::Say(Notice::of(&told(refusal)))
 }
 
+/// The file `file` of the program `plan`.
+fn file_at(plan: &ProgramPlan, file: &ProgramFile) -> FileAt {
+    FileAt { of: plan.of, operation: file.operation, cut: file.cut }
+}
+
 /// The row of the tree `picked` names: a program by its place, a file by its place among every file.
 fn shown_of(plans: &[ProgramPlan], picked: &ListPicked) -> Option<Shown> {
     if let Some(index) = picked.item.number(PROGRAM_ROW) {
         return plans.get(usize::try_from(index).ok()?).map(|plan| Shown::Program(plan.of));
     }
     let index = usize::try_from(picked.item.number(FILE_ROW)?).ok()?;
-    let mut files = plans
-        .iter()
-        .flat_map(|plan| plan.files.iter().map(move |file| FileAt { of: plan.of, operation: file.operation }));
+    let mut files = plans.iter().flat_map(|plan| plan.files.iter().map(move |file| file_at(plan, file)));
     files.nth(index).map(Shown::File)
 }
 

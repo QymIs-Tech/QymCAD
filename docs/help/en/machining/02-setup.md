@@ -158,5 +158,3 @@ button; its parts stay brought in. **Undo** takes either back.
 - **"Select the zero on a part of this setup".** Click a hole, an edge or a face of a part the setup machines.
 - **"The path runs ... past the ... the axis travels".** Split the work into setups, or choose a larger machine.
 - **"The stock reaches ... past the table".** Move or turn it on the table, or choose a larger machine.
-- **"The part was brought in by an older version".** Bring the part in again from its row in the **Work plan**, then
-  make the setup.

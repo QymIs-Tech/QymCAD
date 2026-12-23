@@ -69,7 +69,9 @@ fn tip_of(driver: &mut Driver, name: &str) -> Vec<String> {
 
 #[test]
 fn the_bar_of_the_machining_captions_its_groups_in_the_order_of_the_work() {
-    let mut driver = crate::start("machining-bar-groups");
+    // with the names of its groups the bar is higher than a window of 800: every group is shown in a higher one
+    let screen = qymcad::harness::ScreenSize { height: 1080.0, ..qymcad_harness::SCREEN };
+    let mut driver = crate::start_on("machining-bar-groups", screen);
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     driver.settings_page(key!("settings-sec-panels")).expect("the page of the panels");
     driver.press(key!("settings-bar-group-names")).expect("the names of the groups shown");

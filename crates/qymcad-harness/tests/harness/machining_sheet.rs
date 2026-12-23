@@ -4,7 +4,7 @@
 //! sheet the stock is offered as thick as it, a contour through it and a pocket halfway. A sketch changed in the CAD
 //! marks its sheet until it is brought in again; a body built of the sketch later leaves the sheet alone.
 
-use qymcad_cam::{CamSection, OperationKind, PartExtent, ShapeSource};
+use qymcad_cam::{CamSection, OperationKind, ShapeSource};
 use qymcad_doc::{AnyId, Id, SketchRec};
 use qymcad_harness::{Driver, RunEnds, RunOn};
 use qymcad_math::work::{WorkKind, done_here};
@@ -72,10 +72,7 @@ fn held(section: &CamSection) -> Held {
         ShapeSource::Sheet(sheet) => Some(sheet.thickness().mm),
         ShapeSource::Body(_) => None,
     });
-    let extent = first.and_then(|part| match part.extent {
-        PartExtent::Measured(span) => Some(span),
-        PartExtent::Unmeasured => None,
-    });
+    let extent = first.map(|part| part.extent);
     Held { parts: section.parts().count(), thickness, extent }
 }
 
@@ -391,10 +388,10 @@ fn a_contour_of_a_sketch_is_of_its_own_sheet_and_not_of_the_other_one_set_up() {
 }
 
 /// TWO SHEETS OF TWO THICKNESSES LIE ON THE TABLE WITH THEIR TOPS AT TWO HEIGHTS: sheets 3 mm and 8 mm thick set up
-/// together - a pocket over both is refused in words, one operation cutting chains of one height; a pocket over the
-/// thicker alone goes halfway through it, 4 mm under its top.
+/// together - a pocket over both goes halfway through each, 1.5 mm and 4 mm under their tops, said before Enter; it
+/// reopens with no depth typed; at a depth of 6 mm typed both are cleared to one level.
 #[test]
-fn a_pocket_over_two_sheets_of_two_thicknesses_is_refused_in_words_and_one_over_a_sheet_goes_halfway_through_it() {
+fn a_pocket_over_two_sheets_of_two_thicknesses_goes_halfway_through_each_and_to_one_level_at_a_depth_typed() {
     let mut driver = drawn("machining-sheet-two-pocket");
     two_sheets(&mut driver);
     bring_in(&mut driver);
@@ -405,47 +402,67 @@ fn a_pocket_over_two_sheets_of_two_thicknesses_is_refused_in_words_and_one_over_
     // each top where its sheet lies on the table: the one made thicker stands higher
     let top_at = |x: f64| {
         let section = cam_section(&driver);
-        let span = section.parts().find_map(|entry| match entry.part.extent {
-            PartExtent::Measured(span) if span.min.x <= x && x <= span.max.x => Some(span),
-            PartExtent::Measured(_) | PartExtent::Unmeasured => None,
-        });
+        let span = section.parts().map(|entry| entry.part.extent).find(|span| span.min.x <= x && x <= span.max.x);
         span.expect("a sheet under the place").max.z
     };
-    let thin = Aim::Face(Point3 { x: 5.0, y: 35.0, z: top_at(5.0) });
-    let thick_top = top_at(85.0);
-    let thicker = Aim::Face(Point3 { x: 85.0, y: 35.0, z: thick_top });
-    let refused = driver.say(key!("cam-chains-at-levels"));
-    let mut said_refused = false;
+    let (thin_top, thick_top) = (top_at(5.0), top_at(85.0));
+    assert!((thick_top - thin_top - 5.0).abs() < 1e-6, "GUARD: the tops stand at {thin_top} and {thick_top}");
+    let both = [(5.0, thin_top), (85.0, thick_top)].map(|(x, z)| Aim::Face(Point3 { x, y: 35.0, z }));
     for command in [code!("setup"), code!("pocket")] {
-        crate::machining_contour::select_all(&mut driver, &[thin.clone(), thicker.clone()]);
-        driver.run_named(qymcad::harness::MACHINING, command).expect("the command run");
+        crate::machining_contour::select_all(&mut driver, &both);
+        driver.run_named(qymcad::harness::MACHINING, command.clone()).expect("the command run");
         driver.settle().expect("settled");
-        let said = driver.harness().told_count();
-        driver.enter().expect("Enter");
-        driver.settle().expect("settled");
-        said_refused = driver.harness().words_since_in(said, qymcad_phrase::Tone::Refusal).contains(&refused);
+        if command == code!("pocket") {
+            let own = driver.say(key!("cam-pocket-own-bottoms"));
+            assert!(crate::machining::says(&driver, &own), "a bottom of its own for each sheet is not said");
+        }
+        crate::machining::enter(&mut driver);
     }
-    assert!(said_refused, "a pocket over chains at two heights is not refused in words");
-    assert_eq!(cam_section(&driver).operations().count(), 0, "a refused pocket made an operation");
-    driver.escape().expect("the pocket let go");
+    let made = pocket_kept(&driver);
+    assert_eq!(made.bottoms.len(), 2, "a bottom to each sheet");
+    let LowestOf { thin, thick } = lowest_of_both(&driver);
+    assert!((thin - thin_top + 1.5).abs() < 1e-6, "the thin sheet is cleared to {thin}, its top at {thin_top}");
+    assert!((thick - thick_top + 4.0).abs() < 1e-6, "the thick sheet is cleared to {thick}, its top at {thick_top}");
+    crate::machining::reopened(&mut driver, key!("cam-plan-pocket-row"));
+    crate::machining::enter(&mut driver);
+    assert_eq!(pocket_kept(&driver).bottoms, made.bottoms, "reopened and entered, its bottoms are others");
+    crate::machining::reopened(&mut driver, key!("cam-plan-pocket-row"));
+    let levelled = driver.say(key!("cam-pocket-levelled"));
+    assert!(!crate::machining::says(&driver, &levelled), "bottoms kept as they are are told levelled");
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("depth")), "6").expect("the depth typed");
     driver.settle().expect("settled");
-    crate::machining_contour::select_all(&mut driver, &[thicker]);
-    driver.run_named(qymcad::harness::MACHINING, code!("pocket")).expect("the command run");
-    driver.settle().expect("settled");
-    driver.enter().expect("Enter");
-    driver.settle().expect("settled");
-    let section = cam_section(&driver);
-    let thick: Vec<f64> = section
-        .parts()
-        .filter_map(|entry| match entry.part.source.shape {
-            ShapeSource::Sheet(sheet) => Some(sheet.thickness().mm),
-            ShapeSource::Body(_) => None,
-        })
-        .collect();
-    assert_eq!(thick, vec![3.0, 8.0], "GUARD: the sheets are of two thicknesses");
-    let reached = lowest(&driver);
+    assert!(crate::machining::says(&driver, &levelled), "the bottoms brought to one level are not told");
+    crate::machining::enter(&mut driver);
+    let LowestOf { thin, thick } = lowest_of_both(&driver);
     driver.quit();
-    assert!((reached - thick_top + 4.0).abs() < 1e-6, "the pocket goes down to {reached}, not 4 under {thick_top}");
+    assert!((thin - thick).abs() < 1e-6, "at a depth typed the sheets are cleared to {thin} and {thick}");
+}
+
+/// The one pocket the section holds.
+fn pocket_kept(driver: &Driver) -> qymcad_cam::PocketRecord {
+    let pockets = crate::machining::cam_operations(driver, |kind| {
+        if let OperationKind::Pocket(one) = kind { Some(one.clone()) } else { None }
+    });
+    crate::machining::the_one(pockets)
+}
+
+/// The lowest the cutter goes over each of two sheets, in the world.
+struct LowestOf {
+    thin: f64,
+    thick: f64,
+}
+
+/// The lowest the cutter goes over the first and over the second of the sheets of [`two_sheets`], the second the
+/// thicker.
+fn lowest_of_both(driver: &Driver) -> LowestOf {
+    let section = cam_section(driver);
+    let entry = section.operations().next().expect("the operation");
+    let runs = crate::machining::path_in_world(&section, entry).into_iter();
+    let cut = runs.filter(|run| run.kind == qymcad_toolpath::RunKind::Cut);
+    let cuts: Vec<Point3> = cut.flat_map(|run| run.points).collect();
+    let lowest =
+        |second: bool| cuts.iter().filter(|p| (p.x > 70.0) == second).map(|p| p.z).fold(f64::INFINITY, f64::min);
+    LowestOf { thin: lowest(false), thick: lowest(true) }
 }
 
 /// A SHEET BROUGHT IN IS NOT MEASURED AGAIN BY A STEP THAT LEAVES ITS SKETCH ALONE: a body built of the sketch passes
@@ -565,4 +582,46 @@ fn a_changed_sketch_marks_its_sheet_until_it_is_brought_in_again_and_a_body_buil
     let row = sheet_row(&driver, 6.0);
     assert!(!row_marked(&mut driver, &MarkAsked { row: &row, says: &says_changed }), "brought in again it is marked");
     driver.quit();
+}
+
+/// The lines drawn by their points alone over the box `within`.
+fn drawn_lines(driver: &Driver, within: egui::Rect) -> usize {
+    let shapes = &driver.harness().seen().shapes;
+    let line = |shape: &egui::Shape| matches!(shape, egui::Shape::Path(path) if path.points.len() > 2);
+    shapes
+        .iter()
+        .filter(|clipped| line(&clipped.shape) && within.contains_rect(clipped.shape.visual_bounding_rect()))
+        .count()
+}
+
+/// How far under the top of the window the picture beside the tree begins, points: its title and the line of the search
+/// stand over it.
+const OVER_PICTURE: f32 = 70.0;
+
+/// THE WINDOW SHOWS THE OUTLINE OF A SHEET: the row of the sketch picked in the window, its two contours - the
+/// rectangle and the circle, the letters left out - are drawn on the row and once more, large, beside the tree.
+#[test]
+fn the_window_shows_the_outlines_of_a_sheet_on_its_row_and_beside_the_tree() {
+    let mut driver = drawn("machining-sheet-picture");
+    bring_in(&mut driver);
+    let name = sketch_row(&driver);
+    let row = place(&driver, &name).expect("the row of the sketch");
+    let line = egui::Rect::from_min_max(egui::pos2(0.0, row.top() - 10.0), egui::pos2(row.left(), row.bottom() + 10.0));
+    let small = drawn_lines(&driver, line);
+    driver.click(row.center()).expect("the row picked");
+    driver.settle().expect("settled");
+    let title = driver.say(key!("cam-import-title"));
+    let window = driver.window(&title).expect("the window");
+    // under the title of the window and over the name of the sketch written below its picture
+    let named =
+        driver.widgets(&name).into_iter().filter_map(|node| node.bounds).filter(|rect| rect.left() > row.right());
+    let under = named.map(|rect| rect.top()).fold(window.bottom(), f32::min);
+    let beside = egui::Rect::from_min_max(
+        egui::pos2(row.right(), window.top() + OVER_PICTURE),
+        egui::pos2(window.right(), under),
+    );
+    let large = drawn_lines(&driver, beside);
+    driver.quit();
+    assert_eq!(small, 2, "the row does not show the two outlines of the sheet");
+    assert_eq!(large, 2, "the picture beside the tree does not show the two outlines of the sheet");
 }

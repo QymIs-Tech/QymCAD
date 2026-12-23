@@ -189,7 +189,7 @@ fn a_file_with_a_step_of_bad_words_of_no_setup_or_of_an_id_given_twice_or_a_row_
     let step_text = step_text.split_inclusive("words: \"step 0\",").next().expect("the words of the step");
     let both = text(&[cut]).replacen("op: (", &format!("manual: ({step_text}),\nop: ("), 1);
     assert_eq!(read_section(both.as_bytes()), Err(CamRefusal::Unreadable), "a row of both");
-    let neither = common::as_version(&steps, &["manual"], qymcad_cam::SECTION_VERSION);
+    let neither = common::without_fields(&steps, &["manual"]);
     assert_ne!(neither, steps, "GUARD: the step is taken out");
     assert_eq!(read_section(neither.as_bytes()), Err(CamRefusal::Unreadable));
     // a step of a setup the section does not hold, and one under the id of another row
@@ -201,6 +201,6 @@ fn a_file_with_a_step_of_bad_words_of_no_setup_or_of_an_id_given_twice_or_a_row_
     let twice = format!("{}raw: 0,{}", &two[..last], &two[last + "raw: 1,".len()..]);
     assert!(read_section(two.as_bytes()).is_ok(), "GUARD: the two rows read");
     assert_eq!(read_section(twice.as_bytes()), Err(CamRefusal::Unreadable), "two rows of one id");
-    // an operation is written as every version before the steps wrote it, with no mark of an option
+    // an operation is written with no mark of an option
     assert!(text(&[cut]).contains("op: ("), "an operation is not written as before");
 }

@@ -18,7 +18,7 @@ use hollows::{CellCut, Hollows};
 pub use hollows::{Column, Gap, TileLayer, TileMaterial};
 
 /// Cells along a side of a tile: 4096 heights, 16 KiB. A cut of a 6 mm cutter at cells of 0.1 mm touches one to four
-/// tiles for every 6.4 mm of its way, and only those are drawn again.
+/// tiles for every 6.4 mm of its way, and only those and the ones beside them are drawn again.
 pub const TILE: usize = 64;
 
 /// The most cells along a side of a grid: the heights of a block take at most 16 MiB.

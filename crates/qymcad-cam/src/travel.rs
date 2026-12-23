@@ -8,8 +8,8 @@ use qymcad_math::Length;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ChamferRecord, ContourRecord, DrillHeights, EngraveRecord, FaceRecord, FlatsRecord, HeightAt, HelicalHeights,
-    OpHeights, OperationKind, PocketRecord, SlotRecord,
+    ChamferRecord, ContourRecord, DrillHeights, EngraveRecord, FaceRecord, FlatsRecord, GivenBy, HeightAt,
+    HelicalHeights, OpHeights, OperationKind, PocketRecord, SlotRecord,
 };
 
 /// Where the cutter of a cut feeds down from.
@@ -110,6 +110,16 @@ impl OperationKind {
             OperationKind::Chamfer(_) | OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => {
                 None
             }
+        }
+    }
+
+    /// THE BOTTOM OFFERED ALONG ITS CURVES PUT IN IT: a cut whose bottom the program gave takes `bottom`; one whose
+    /// bottom the person typed, and an operation that keeps no such height, stays as it is.
+    pub fn offer_bottom(&mut self, bottom: HeightAt) {
+        if let Some(heights) = self.cut_heights_mut()
+            && heights.bottom_by == GivenBy::Offered
+        {
+            heights.bottom = bottom;
         }
     }
 

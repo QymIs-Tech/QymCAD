@@ -3,7 +3,8 @@
 //! setup made of the copy, its rim chamfered and the chamfer undone, a contour cut inside its floor along its inner
 //! wall, its floor cleared as an adaptive pocket, its sketch selected in the CAD, engraved, V-carved and the carving
 //! undone, and the window given back to the CAD.
-//! On a project of their own the holes of two parts are drilled by one command (`drill_steps`).
+//! On a project of their own the holes of two parts are drilled by one command (`drill_steps`), on another a sheet of
+//! a sketch is cut through (`sheet_steps`).
 //! The one job owned here: the steps of the Machining.
 
 use qymcad_cam::{OpCopies, OpZero};
@@ -18,12 +19,16 @@ use super::{HOUSING_DEPTH, HOUSING_TALLER, HOUSING_WIDTH};
 mod chosen;
 mod drill_steps;
 mod lay_steps;
+mod rim_steps;
 mod setup_steps;
+mod sheet_steps;
 mod surface_steps;
 
 pub(super) use drill_steps::holes_of_two_parts;
+pub(super) use sheet_steps::sheet_cut_through;
 
 use chosen::{cleared_adaptive, faced_from_its_feed_height, faced_staying_down, led_in_by_an_arc};
+use rim_steps::chamfer_the_rim;
 use surface_steps::{colour_by_what_is_left, cut_over_and_undo};
 
 /// The floor of the housing shelled 2 from its top: its bottom stands 2 thick.
@@ -74,7 +79,8 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     let by_an_arc = ModeIs { group: ModeKey::of(code!("lead-in")), choice: ChoiceKey::of(code!("arc")) };
     let contour = Cut {
         command: code!("contour"),
-        switch: Some(key!("cam-contour-inside")),
+        switch: None,
+        arrow: Some(code!("side-arrow")),
         tool: None,
         choice: Some(by_an_arc),
     };
@@ -88,7 +94,8 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     pattern_and_undo(driver, watch);
     let contours = first_tool(driver).map(|id| format!("tool-{}", id.raw()));
     let adaptive = ModeIs { group: ModeKey::of(code!("clearing")), choice: ChoiceKey::of(code!("adaptive")) };
-    let pocket = Cut { command: code!("pocket"), switch: None, tool: contours.as_deref(), choice: Some(adaptive) };
+    let pocket =
+        Cut { command: code!("pocket"), switch: None, arrow: None, tool: contours.as_deref(), choice: Some(adaptive) };
     let cleared = cut_the_floor(driver, &pocket)
         .and_then(|()| cleared_adaptive(driver))
         .and_then(|()| holds(driver, 4))
@@ -101,7 +108,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     let kept = put_the_pocket_in_its_setup(driver);
     watch.step(
         driver,
-        "the pocket reopened, put in the housing's setup, cooled by a flood, its spindle turned counter-clockwise, its Z zero as set",
+        "the pocket reopened, put in the housing's setup, cooled by a flood, its spindle counter-clockwise, its zero as set",
         kept,
     );
     let carried = carry_the_pocket_first(driver);
@@ -267,11 +274,12 @@ fn own_cutters(driver: &Driver) -> usize {
     shelf.items.iter().map(|shelved| shelved.item.records().len()).sum()
 }
 
-/// A cut of the floor of the housing: its command, the switch ticked where one is named, the tool chosen on its bar
-/// by its key where one is named, a choice of its box made where one is named.
+/// A cut of the floor of the housing: its command, the switch ticked and the arrow clicked where one is named, the tool
+/// chosen on its bar by its key where one is named, a choice of its box made where one is named.
 struct Cut<'a> {
     command: qymcad_value::Code,
     switch: Option<qymcad_phrase::Key>,
+    arrow: Option<qymcad_value::Code>,
     tool: Option<&'a str>,
     choice: Option<ModeIs>,
 }
@@ -281,7 +289,13 @@ fn face_and_undo(driver: &mut Driver, watch: &mut Watch) {
     let stay_down = ModeIs { group: ModeKey::of(code!("between")), choice: ChoiceKey::of(code!("stay-down")) };
     let faced = cut_the_floor(
         driver,
-        &Cut { command: code!("face"), switch: Some(key!("cam-face-one-way")), tool: None, choice: Some(stay_down) },
+        &Cut {
+            command: code!("face"),
+            switch: Some(key!("cam-face-one-way")),
+            arrow: None,
+            tool: None,
+            choice: Some(stay_down),
+        },
     )
     .and_then(|()| faced_staying_down(driver))
     .and_then(|()| faced_from_its_feed_height(driver))
@@ -397,6 +411,11 @@ fn cut_the_floor(driver: &mut Driver, cut: &Cut<'_>) -> Result<(), DriverError> 
             driver.press(switch)?;
             driver.settle()?;
         }
+        if let Some(arrow) = &cut.arrow {
+            let near = Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: FLOOR };
+            driver.click_aim(&Aim::Handle { handle: qymcad_tool::HandleKey::of(arrow.clone()), near })?;
+            driver.settle()?;
+        }
         if let Some(tool) = cut.tool {
             let choice = qymcad_value::Code::new(tool).map_err(|_| DriverError::NotACode { code: "tool" })?;
             let group = ModeKey::of(code!("tool"));
@@ -413,42 +432,6 @@ fn cut_the_floor(driver: &mut Driver, cut: &Cut<'_>) -> Result<(), DriverError> 
         driver.clear_selection()?;
         driver.settle()
     })
-}
-
-/// THE RIM OF THE HOUSING CHAMFERED: its top clicked from above at the back, where it stands 2 wide between the
-/// outside and the opening, "Chamfer" run on it and Enter: a cone along its outline outside and round its opening.
-fn chamfer_the_rim(driver: &mut Driver) -> Result<(), DriverError> {
-    driver.looking_from(qymcad_view::StandardView::Top, |driver| {
-        let rim = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH - 1.0, z: HOUSING_TALLER });
-        zoomed_onto_the_rim(driver)?;
-        run_on(driver, RunOn { aim: &rim, command: code!("chamfer"), ends: RunEnds::InHand })?;
-        driver.enter()?;
-        driver.settle()?;
-        driver.clear_selection()?;
-        driver.settle()
-    })
-}
-
-/// How wide the rim of the housing stands on the screen before it is clicked, logical points: wide enough that a click
-/// in its middle picks its face, not one of its edges.
-const RIM_SEEN: f32 = 16.0;
-/// The most turns of the wheel the rim is zoomed onto by.
-const RIM_ZOOMS: u32 = 40;
-
-/// THE VIEW ZOOMED ONTO THE RIM by the wheel over it, as a person does to click a band 2 wide on a table seen whole,
-/// until the band stands [`RIM_SEEN`] wide on the screen.
-fn zoomed_onto_the_rim(driver: &mut Driver) -> Result<(), DriverError> {
-    let at = |y: f64| Point3 { x: HOUSING_WIDTH / 2.0, y, z: HOUSING_TALLER };
-    for _ in 0..RIM_ZOOMS {
-        let unseen = |p: Point3| DriverError::NotInView { aim: Aim::Face(p) };
-        let outer = driver.on_screen(at(HOUSING_DEPTH)).ok_or_else(|| unseen(at(HOUSING_DEPTH)))?;
-        let inner = driver.on_screen(at(HOUSING_DEPTH - 2.0)).ok_or_else(|| unseen(at(HOUSING_DEPTH - 2.0)))?;
-        if outer.distance(inner) >= RIM_SEEN {
-            return Ok(());
-        }
-        driver.wheel(outer.lerp(inner, 0.5), 1.0)?;
-    }
-    Ok(())
 }
 
 /// HOLES SOUGHT ON THE HOUSING FROM THE TOP OF ITS SETUP: its side clicked, "Find holes" run - its holes go through the
@@ -554,7 +537,7 @@ fn pattern_the_contour(driver: &mut Driver) -> Result<(), DriverError> {
     driver.enter()?;
     driver.settle()?;
     let found: Vec<OpCopies> = machining_section(driver)
-        .map_or_else(Vec::new, |section| section.operations().map(|entry| entry.op.copies).collect());
+        .map_or_else(Vec::new, |section| section.operations().map(|entry| entry.op.copies.clone()).collect());
     let two = OpCopies::Laid(qymcad_doc::PatternNumbers::Linear {
         first: qymcad_doc::RowNumbers { count: 2, step: qymcad_math::Vec2 { x: COPY_STEP, y: 0.0 } },
         second: None,
@@ -745,10 +728,7 @@ fn write_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
 /// holds it alone.
 fn the_housing_brought(driver: &mut Driver) -> Result<StepKind, DriverError> {
     let kind = holds(driver, 1)?;
-    let extent = machining_section(driver).and_then(|section| match section.parts().next()?.part.extent {
-        qymcad_cam::PartExtent::Measured(span) => Some(span),
-        qymcad_cam::PartExtent::Unmeasured => None,
-    });
+    let extent = machining_section(driver).and_then(|section| Some(section.parts().next()?.part.extent));
     let wanted = Point3 { x: HOUSING_WIDTH, y: HOUSING_DEPTH, z: HOUSING_TALLER };
     let size = extent.map(|span| span.max - span.min);
     let fits = size.is_some_and(|size| {

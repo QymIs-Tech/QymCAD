@@ -77,12 +77,13 @@ mod surface;
 mod sweep;
 mod tabs;
 mod thread_mill;
+mod told_line;
 mod tool;
 mod vcarve;
 mod waterline;
 
 pub use bore::{BoreClear, BoreJob, BoreRefusal, HoleLevels, RoundAt, RoundEnd};
-pub use clock::{ChangeSeconds, Clocked, Moment, Spent, Stretch};
+pub use clock::{ChangeSeconds, Clocked, Moment, PathLink, Spent, Stretch};
 pub use compensation::{CompSide, CompSpan, Compensation, Told, ToldStep};
 pub use course::{Course, Helix};
 pub use cutter::{
@@ -115,7 +116,7 @@ pub use parallel::{ParallelJob, ParallelRefusal, RowsApart};
 pub use pencil::{JointAngle, PencilJob, PencilRefusal, SidePasses};
 pub use pocket::{ClearBy, PocketJob, PocketRefusal, RestBar, RestPocket, RestRefusal};
 pub use preset::{CutterPreset, PresetChip, PresetFor};
-pub use profile::{Direction, ProfileJob, ProfileRefusal, Side, SidedChain};
+pub use profile::{Aside, Direction, ProfileJob, ProfileRefusal, Side, SidedChain, StockOutline};
 pub use program::{
     CompWord, Coolant, CycleReturn, DrillCycle, DrillSpec, Dwell, Peck, Program, ProgramRefusal, ProgramWriter,
     Spindle, SpindleTurn, Step, ToolChange,

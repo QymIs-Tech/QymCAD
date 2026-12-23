@@ -101,6 +101,7 @@ pub fn user_case(driver: &mut Driver) -> Result<CaseReport, DriverError> {
     machining::bring_the_housing_in(driver, &mut watch, housing.ok());
     let _picture = driver.save_picture("user-case");
     machining::holes_of_two_parts(driver, &mut watch);
+    machining::sheet_cut_through(driver, &mut watch);
     let steps = watch.steps();
     Ok(CaseReport { steps, faults: watch.into_faults() })
 }

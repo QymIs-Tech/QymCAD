@@ -139,14 +139,7 @@ pub(crate) fn changed_and_brought_again(driver: &mut Driver, change: impl FnOnce
 
 /// The block made 15 high in the CAD.
 pub(crate) fn made_higher(driver: &mut Driver) {
-    let of_kind = |read: qymcad_session::SessionView<'_>| {
-        let prism = |node: &qymcad_doc::Node| node.kind.code() == qymcad_doc::FeatureCode::Prism;
-        read.doc().timeline().in_order().find(|node| prism(node)).map(|node| node.id)
-    };
-    let block = driver.harness().read(of_kind).flatten().expect("the extrusion of the block");
-    driver.open_row(qymcad_doc::AnyId::Node(block)).expect("the extrusion reopened");
-    driver.type_field(&FieldKey::of(code!("length")), &format!("{GROWN}")).expect("the block made higher");
-    driver.enter().expect("Enter");
+    qymcad_harness::block_as_high_as(driver, qymcad_harness::BlockOf::First, GROWN).expect("the block made higher");
 }
 
 /// How high the block is made, mm.
@@ -206,7 +199,7 @@ fn a_cut_whose_corner_is_rounded_is_carried_onto_its_whole_loop_with_the_depth_i
     let others =
         [Point2 { x: width, y: depth * 0.9 }, Point2 { x: width * 0.9, y: depth }, Point2 { x: 0.0, y: depth * 0.1 }];
     for edge in others {
-        driver.click_aim(&rim(edge)).expect("an edge of the top picked");
+        driver.click_past_box(&rim(edge)).expect("an edge of the top picked");
     }
     driver.type_field(&FieldKey::of(code!("depth")), "3").expect("the depth typed");
     driver.enter().expect("Enter");

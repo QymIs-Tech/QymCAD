@@ -10,6 +10,7 @@ use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Angle, Bits128, Box2, Frame3, Length, Placement, Point2, Point3, Span3, Unit3, Vec2, tol};
 use qymcad_ops::{RegionRuns, RunsAsk, SketchRead, plate_contours};
 use qymcad_phrase::{Phrase, Said, Tone, key};
+use qymcad_tool::DrawnLine;
 
 use crate::section::told;
 use crate::taken::{InPart, run_in_part};
@@ -122,6 +123,18 @@ pub(crate) fn sides(read: SketchRead<'_>, sheet: SheetSource) -> Result<OwnOutli
     let run = runs_of(read, sheet)?;
     let plate = plate_of(&run, sheet);
     Ok(OwnOutlines::of(|plane| plate.seen_on(plane.moved(run.placed))))
+}
+
+/// THE OUTLINES OF `sheet` AS A DRAWING in the plane of its sketch: a line to a contour, its curves laid as points,
+/// first and last at its ends.
+///
+/// # Errors
+///
+/// Those of [`seen`].
+pub(crate) fn outlines(read: SketchRead<'_>, sheet: SheetSource) -> Result<Vec<DrawnLine>, Refusal> {
+    let run = runs_of(read, sheet)?;
+    let laid = |run: &CurveRun| run.curves.iter().flat_map(|curve| curve.polyline(tol::SAG_MAX)).collect();
+    Ok(run.runs.iter().map(|run| DrawnLine { points: laid(run) }).collect())
 }
 
 /// The plate `sheet` cuts where its component stands in the world, by the runs of its sketch.

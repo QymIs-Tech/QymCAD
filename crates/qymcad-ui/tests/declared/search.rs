@@ -127,7 +127,7 @@ fn a_list_of_a_thousand_bodies_asks_the_pictures_of_those_in_sight_alone() {
         .map(|number| {
             let body = BodyRef { node: ids.fresh(), slot: BodySlot { index: 0 } };
             let text = Phrase::new(key!("tree-item")).with("n", Arg::count(number));
-            let extras = ItemExtras { picture: Some(body), ..ItemExtras::default() };
+            let extras = ItemExtras { picture: Some(qymcad_tool::PictureOf::Body(body)), ..ItemExtras::default() };
             ListItem { id: row(&format!("body-{number}")), text, extras, ..shape.clone() }
         })
         .collect();

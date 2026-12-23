@@ -28,6 +28,8 @@ Parts selected in the view or in the tree of the CAD before you press **Bring pa
 A flat part - of plywood, plastic or sheet metal - need not be built as a body: a sketch with a closed contour is
 enough. While a part has no body, its sketches that hold a closed contour stand under it in the window.
 
+The row of a sketch shows the outlines the sheet is cut by; press it to see them large on the right.
+
 1. Tick the sketch, or press its row. **Sheet thickness** appears under the list of what is ticked: 3 mm at first.
 2. Type the thickness of your material and press **Bring in**.
 
@@ -79,11 +81,12 @@ contour again** or **Take the holes again** in the menu of each.
 
 ## Seeing what changed before bringing it in again
 
-Select the part and press **Compare with the CAD** on the bar, or choose it in the menu of the row of the part.
-Faces the part lost are tinted red on its copy; faces it gained are filled green and faces that moved amber, where
-they stand now. The bar says how many faces are new, gone and moved, the volume and the size along X, Y and Z before
-and after, and how many operations will be carried over and how many must be picked again. Press Enter to bring the
-part in again, Esc to leave all as it was.
+Select the part and press **Compare with the CAD** on the bar, or choose it in the menu of the row of the part. The part
+as it is now appears beside its copy, to the right of everything on the table, lying the same way as the copy. Faces the
+part lost are tinted red on the copy; faces it gained are tinted green on the part as it is now; faces that moved are
+amber on both. The part shown beside is only to look at: a click passes through it. The bar says how many faces are new,
+gone and moved, the volume and the size along X, Y and Z before and after, and how many operations will be carried over
+and how many must be picked again. Press Enter to bring the part in again, Esc to leave all as it was.
 
 ## Laying a part where you want it
 

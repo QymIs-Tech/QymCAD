@@ -5,7 +5,7 @@
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
 
-use common::{as_version, set_up};
+use common::{set_up, without_fields};
 use proptest::prelude::*;
 use qymcad_cam::{
     ContourRecord, OpTabs, OperationInput, OperationKind, OperationParts, RecordOp, operation_path, read_section,
@@ -111,7 +111,7 @@ fn a_file_of_before_these_were_kept_reads_as_a_contour_with_none_of_them() {
     let bytes = write_section(&held.section).expect("written");
     assert_eq!(read_section(&bytes).expect("read"), held.section, "what was kept comes back");
     let text = String::from_utf8(bytes).expect("text");
-    let before = as_version(&text, &["stock_to_leave", "finish", "overcut"], qymcad_cam::SECTION_VERSION);
+    let before = without_fields(&text, &["stock_to_leave", "finish", "overcut"]);
     assert!(before.len() < text.len(), "nothing was taken out");
     assert_eq!(read_section(before.as_bytes()).expect("a file of before"), plain);
     let written = String::from_utf8(write_section(&plain).expect("written")).expect("text");

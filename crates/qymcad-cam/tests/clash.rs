@@ -73,6 +73,7 @@ impl Bench {
         let operations = [SimOperation {
             id: OperationId::of_raw(1),
             asked: self.draft.clone(),
+            cut: qymcad_cam::CopyCut::Every,
             parts,
             left_top: self.laid.left_top,
         }];
@@ -85,6 +86,7 @@ impl Bench {
             start: StockStart::OfSetup,
             fixtures: &clamps,
             nose,
+            change: None,
         })
         .expect("a run");
         let of_clamps = [

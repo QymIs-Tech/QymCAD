@@ -1,9 +1,11 @@
 //! A cut over a surface of the Machining's section as a request names it: the parts picked whole, or the curves of a
 //! drawing and the part they are drawn on, with the values of its box. The one job owned here: a request read into the
 //! operation it asks ([`surface_asked`]) - the one reading of the section and of the preview - and the meshes of its
-//! parts its path is computed over and the fineness its parts are held against ([`meshes_of`], [`cut_fineness`]).
+//! parts its path is computed over and the fineness its parts are held against ([`meshes_of`], [`FinestCuts`]).
 
-use qymcad_cam::{CamSection, OperationKind, PartCopyId, PartMesh, SetupId, SurfaceRecord, SurfaceWay};
+use std::collections::BTreeMap;
+
+use qymcad_cam::{CamSection, OpHeights, OperationKind, PartCopyId, PartMesh, SetupId, SurfaceRecord, SurfaceWay};
 use qymcad_doc::Refusal;
 use qymcad_kernel_port::Fineness;
 use qymcad_math::Length;
@@ -12,7 +14,7 @@ use qymcad_tool::SectionRequest;
 
 use crate::chain::ChainRead;
 use crate::clear_fields::CLEARING;
-use crate::cuts::{DEPTH, DIAMETER, OperationAsked, length_typed};
+use crate::cuts::{DEPTH, DIAMETER, OperationAsked, given_by, length_typed};
 use crate::op_cuts::CUTS;
 use crate::section::told;
 use crate::setup_bodies::{BodiesOf, PartsRead, drawn_of};
@@ -58,7 +60,8 @@ pub(crate) fn surface_asked(
         SurfaceWay::Project(_) | SurfaceWay::Pencil(_) => {}
     }
     let depth = if sort == SurfaceSort::Project { None } else { length_typed(request, DEPTH)? };
-    record.heights.bottom = bottom_at(BottomAsk { section: read.section, setup, record: &record, depth })?;
+    let bottom = bottom_at(BottomAsk { section: read.section, setup, record: &record, depth })?;
+    record.heights = OpHeights { bottom, bottom_by: given_by(depth), ..record.heights };
     Ok(OperationAsked {
         setup,
         tool,
@@ -68,6 +71,7 @@ pub(crate) fn surface_asked(
         zero: qymcad_cam::OpZero::AsSetup,
         part_at: None,
         beside: Vec::new(),
+        neighbours: Vec::new(),
         bottom: None,
         said: Vec::new(),
     })
@@ -109,6 +113,16 @@ fn bottom_at(ask: BottomAsk<'_>) -> Result<qymcad_cam::HeightAt, Refusal> {
     Ok(SurfaceRecord::bottom_under(Length::mm(top - foot)))
 }
 
+/// THE FOOT OF ITS PARTS OFFERED ANEW to the cut over a surface `kind` cut in `setup`, where the program offered the
+/// bottom it has ([`OperationKind::offer_bottom`]); one typed stays, and so does every other operation and a cut whose
+/// parts do not measure there.
+pub(crate) fn foot_again(kind: &mut OperationKind, section: &CamSection, setup: SetupId) {
+    let OperationKind::Surface(record) = &*kind else { return };
+    if let Ok(bottom) = bottom_at(BottomAsk { section, setup, record, depth: None }) {
+        kind.offer_bottom(bottom);
+    }
+}
+
 /// THE DEPTH OF `record` under the top of the stock of `setup`, as its field shows it; `None` for a drawing, whose
 /// depth is under the surface, and for a setup that does not measure.
 pub(crate) fn depth_of(record: &SurfaceRecord, setup: SetupId, section: &CamSection) -> Option<Length> {
@@ -141,14 +155,34 @@ pub(crate) fn meshes_of(kind: &OperationKind, of: BodiesOf<'_>, facts: &dyn Deri
     }
 }
 
-/// HOW FINELY `part` IS READ WHERE THE CUTS OF `setup` ARE HELD AGAINST IT: as finely as the finest cut over its
-/// surface there reads it, so no path lies on facets finer than those it is held against - a coarser chord over a
-/// hollow stands above the surface, and a cut good to its tolerance would be told as one into the part. As the view
-/// draws it where nothing is cut over its surface.
-pub(crate) fn cut_fineness(held: &CamSection, setup: SetupId, part: PartCopyId) -> Fineness {
-    let facets = held.worked_in(setup).filter_map(|entry| {
-        let OperationKind::Surface(record) = &entry.op.kind else { return None };
-        record.parts.contains(&part).then(|| record.facets().mm)
-    });
-    facets.min_by(f64::total_cmp).map_or(Fineness::View, |finest| Fineness::Within(Length::mm(finest)))
+/// HOW FINELY THE PARTS OF EACH SETUP ARE READ WHERE ITS CUTS ARE HELD AGAINST THEM, read of the plan in one walk: as
+/// finely as the finest cut over the surface of a part there reads it, so no path lies on facets finer than those it is
+/// held against - a coarser chord over a hollow stands above the surface, and a cut good to its tolerance would be told
+/// as one into the part.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct FinestCuts {
+    /// The finest facets, mm, of each part cut over its surface in a setup.
+    facets: BTreeMap<SetupId, BTreeMap<PartCopyId, f64>>,
+}
+
+impl FinestCuts {
+    /// Those of the operations of `held` that are worked.
+    pub(crate) fn of(held: &CamSection) -> FinestCuts {
+        let mut facets: BTreeMap<SetupId, BTreeMap<PartCopyId, f64>> = BTreeMap::new();
+        for entry in held.worked() {
+            let OperationKind::Surface(record) = &entry.op.kind else { continue };
+            let finest = record.facets().mm;
+            let of_setup = facets.entry(entry.op.setup).or_default();
+            for part in &record.parts {
+                of_setup.entry(*part).and_modify(|was| *was = was.min(finest)).or_insert(finest);
+            }
+        }
+        FinestCuts { facets }
+    }
+
+    /// How finely `part` is read in `setup`: as the view draws it where nothing is cut over its surface.
+    pub(crate) fn fineness(&self, setup: SetupId, part: PartCopyId) -> Fineness {
+        let finest = self.facets.get(&setup).and_then(|parts| parts.get(&part));
+        finest.map_or(Fineness::View, |finest| Fineness::Within(Length::mm(*finest)))
+    }
 }

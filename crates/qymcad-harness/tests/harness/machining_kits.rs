@@ -31,11 +31,19 @@ fn open(driver: &mut Driver) {
     driver.settle().expect("the program comes to rest");
 }
 
-/// The text of the file being edited, a controller or a machine: its field and what it holds.
-fn edited(driver: &Driver) -> qymcad::harness::SeenNode {
-    let is = |text: &str| text.contains("Controller(") || text.contains("Machine(");
-    let nodes = driver.harness().seen().nodes.clone();
-    nodes.into_iter().find(|node| node.value.as_deref().is_some_and(is)).expect("no text is edited")
+/// The text of the file being edited, a controller or a machine: its field and what it holds. Where the card of the
+/// file stands in its place, the switch over the card is pressed first; it stays for the files opened after.
+fn edited(driver: &mut Driver) -> qymcad::harness::SeenNode {
+    let text = |driver: &Driver| {
+        let is = |text: &str| text.contains("Controller(") || text.contains("Machine(");
+        let nodes = driver.harness().seen().nodes.clone();
+        nodes.into_iter().find(|node| node.value.as_deref().is_some_and(is))
+    };
+    if text(driver).is_none() {
+        driver.press(key!("cam-machine-card-text")).expect("the switch to the text of the file");
+        driver.settle().expect("the program comes to rest");
+    }
+    text(driver).expect("no text is edited")
 }
 
 /// Whether the window shows words holding every one of `pieces`.
@@ -139,10 +147,10 @@ fn what_is_not_written_stays_while_another_file_is_looked_at_and_the_window_is_c
     open(&mut driver);
     driver.press_words("GRBL 1.1 (copy)").expect("the copy in the list");
     driver.settle().expect("the program comes to rest");
-    assert_eq!(edited(&driver).value.as_deref(), Some(typed.as_str()), "the text typed is lost");
+    assert_eq!(edited(&mut driver).value.as_deref(), Some(typed.as_str()), "the text typed is lost");
     driver.press(key!("cam-kit-revert")).expect("Undo all edits");
     driver.settle().expect("the program comes to rest");
-    let reverted = edited(&driver).value;
+    let reverted = edited(&mut driver).value;
     let after = driver.harness().document().map(|doc| doc.key);
     driver.quit();
     assert_eq!(reverted.as_deref(), Some(text.as_str()), "the text is not the text of the file");
@@ -217,6 +225,36 @@ fn a_machine_is_edited_by_the_fields_of_its_card_and_its_file_keeps_its_comments
     assert!(unknown.contains("travels: Unknown"), "a travel emptied leaves the travels known: {unknown}");
 }
 
+/// THE EVERYDAY FIELDS OF A CONTROLLER TYPED ON ITS CARD, with no text of the file in sight: the program beside the
+/// card follows each, Write puts them into the file, and the comments of the file stay. A value the controller cannot
+/// have is said and changes nothing; the text of the file is one press away.
+#[test]
+fn a_controller_is_edited_by_the_fields_of_its_card_and_its_file_keeps_its_comments() {
+    let mut driver = window_over_a_contour("machining-kits-controller-card");
+    driver.press_words("GRBL 1.1").expect("GRBL in the list");
+    driver.press(key!("cam-kit-copy")).expect("Make my own copy");
+    driver.settle().expect("the program comes to rest");
+    let nodes = driver.harness().seen().nodes.clone();
+    let text_shown = nodes.iter().any(|node| node.value.as_deref().is_some_and(|text| text.contains("Controller(")));
+    let typed = crate::machining_library::typed;
+    typed(&mut driver, key!("cam-controller-field-extension"), "own");
+    typed(&mut driver, key!("cam-controller-field-flood"), "M8.7");
+    typed(&mut driver, key!("cam-controller-field-extension"), "o.n");
+    let why = driver.say(key!("post-controller-bad-extension"));
+    let refused = driver.harness().told().iter().any(|told| told.words == why);
+    driver.press(key!("cam-kit-save")).expect("Write");
+    driver.settle().expect("the program comes to rest");
+    let written = text_in(&driver, ResourceKind::Controller, "grbl-copy.ron");
+    let shown = edited(&mut driver).value;
+    driver.quit();
+    let original = include_str!("../../../qymcad-post/controllers/grbl.ron");
+    assert!(!text_shown, "the tab opens on the text of the file, not on its card");
+    assert!(written.contains("extension: \"own\"") && written.contains("Some(\"M8.7\")"), "{written}");
+    assert!(refused, "an extension with a point is not refused in words");
+    assert_eq!(crate::comments(&written), crate::comments(original), "the comments of the file are lost");
+    assert_eq!(shown.as_deref(), Some(written.as_str()), "the switch shows another text than the file holds");
+}
+
 /// A field of the card of a machine left by a click on another machine, or on another tab, writes into the machine it
 /// was typed for: the number typed is the draft of that file, never of the one shown after the click.
 #[test]
@@ -264,13 +302,13 @@ fn a_second_copy_is_a_file_of_its_own_and_undo_in_the_text_leaves_the_document_a
     driver.press_words("GRBL 1.1").expect("the built-in one in the list");
     driver.press(key!("cam-kit-copy")).expect("Make my own copy");
     driver.settle().expect("the program comes to rest");
-    let second = edited(&driver).value.expect("the text of the second copy");
+    let second = edited(&mut driver).value.expect("the text of the second copy");
     let files = crate::resource_files(&driver, ResourceKind::Controller);
     let before = driver.harness().document().map(|doc| doc.key);
     put(&mut driver, &second.replace("extension: \"nc\"", "extension: \"own\""));
     driver.undo().expect("Ctrl+Z");
     driver.settle().expect("the program comes to rest");
-    let back = edited(&driver).value;
+    let back = edited(&mut driver).value;
     let after = driver.harness().document().map(|doc| doc.key);
     driver.quit();
     assert_eq!(files, vec!["grbl-copy-2.ron".to_owned(), "grbl-copy.ron".to_owned()]);
@@ -303,7 +341,7 @@ fn what_is_not_written_outlives_the_workbenches_built_again() {
     open(&mut driver);
     driver.press_words("GRBL 1.1 (copy)").expect("the copy in the list");
     driver.settle().expect("the program comes to rest");
-    let held = edited(&driver).value;
+    let held = edited(&mut driver).value;
     driver.quit();
     assert_eq!(held.as_deref(), Some(typed.as_str()), "the text typed is lost");
 }
@@ -336,7 +374,7 @@ fn a_file_broken_outside_is_said_and_keeps_what_was_typed_into_it() {
     for row in rows.iter().filter_map(|row| row.bounds) {
         driver.click(row.center()).expect("a copy in the list again");
         driver.settle().expect("the program comes to rest");
-        held = edited(&driver).value.filter(|text| text.contains("id: \"grbl-copy\"")).or(held);
+        held = edited(&mut driver).value.filter(|text| text.contains("id: \"grbl-copy\"")).or(held);
     }
     driver.quit();
     assert!(files.contains(&"grbl-copy-2.ron".to_owned()), "the id of the broken file is taken: {files:?}");

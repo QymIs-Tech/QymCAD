@@ -96,11 +96,10 @@ fn card_of(shelves: &dyn ShelfDoor, section: &CamSection, entry: TableTool<'_>) 
     }))
 }
 
-/// Where a tool came from, in words: typed, an older file, or its library by its name while the shelf holds it.
+/// Where a tool came from, in words: typed, or its library by its name while the shelf holds it.
 fn origin_words(shelves: &dyn ShelfDoor, origin: &ToolOrigin) -> Phrase {
     match origin {
         ToolOrigin::Typed => Phrase::new(key!("cam-tool-from-typed")),
-        ToolOrigin::Older { .. } => Phrase::new(key!("cam-tool-from-older")),
         ToolOrigin::Library(from) => match cutter_of(shelves, from) {
             Some(cutter) => Phrase::new(key!("cam-tool-from-library")).with("library", Arg::from(cutter.library)),
             None => Phrase::new(key!("cam-tool-from-library-gone")),

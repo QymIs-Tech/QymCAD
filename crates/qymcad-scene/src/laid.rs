@@ -128,6 +128,11 @@ pub enum LaidLook {
         /// The part.
         of: Id<ComponentRec>,
     },
+    /// The body of a part held against its copy, laid beside it to be looked at: the colour of the part, as its copy.
+    Against {
+        /// The part.
+        of: Id<ComponentRec>,
+    },
     /// The table of a machine: [`Role::MachineTable`].
     Table,
     /// What is left of a stock as it is cut: [`Role::MachineStock`].
@@ -156,12 +161,13 @@ pub enum Pickable {
 impl LaidLook {
     /// WHETHER ITS FACES, EDGES AND VERTICES ARE PICKED ONE BY ONE, as those of a body of the CAD are: the copy of a
     /// part, whose faces and edges an operation machines and whose vertex a zero is put on; a stock or a clamp is
-    /// picked whole only, the table not at all ([`LaidLook::pickable`]).
+    /// picked whole only, the table and a body held against a copy not at all ([`LaidLook::pickable`]).
     #[must_use]
     pub fn offers_elements(self) -> bool {
         match self {
             LaidLook::Part { .. } => true,
-            LaidLook::Table
+            LaidLook::Against { .. }
+            | LaidLook::Table
             | LaidLook::Stock
             | LaidLook::StockLeft
             | LaidLook::StockWithin
@@ -173,11 +179,12 @@ impl LaidLook {
 
     /// WHETHER THE PICK TAKES IT AT ALL: the table under the stock is what everything stands on, never a thing picked -
     /// as large as the view and taken, it lit the whole view as a body under the pointer, off and on again as the
-    /// pointer crossed the edges of the parts on it.
+    /// pointer crossed the edges of the parts on it. A body held against a copy is no part brought in: nothing is
+    /// machined on it.
     #[must_use]
     pub fn pickable(self) -> Pickable {
         match self {
-            LaidLook::Table => Pickable::Passed,
+            LaidLook::Table | LaidLook::Against { .. } => Pickable::Passed,
             LaidLook::Part { .. }
             | LaidLook::Stock
             | LaidLook::StockLeft
@@ -188,12 +195,13 @@ impl LaidLook {
         }
     }
 
-    /// WHETHER ONE MORE OF IT FRAMES THE VIEW AGAIN: a copy of a part brought in is to be seen; a clamp put, a stock
-    /// or a cutter of a simulation laid moves no camera - a clamp put and taken back by undo left the view zoomed out.
+    /// WHETHER ONE MORE OF IT FRAMES THE VIEW AGAIN: a copy of a part brought in is to be seen, and a body laid beside
+    /// it to be held against it; a clamp put, a stock or a cutter of a simulation laid moves no camera - a clamp put
+    /// and taken back by undo left the view zoomed out.
     #[must_use]
     pub fn frames_the_view(self) -> bool {
         match self {
-            LaidLook::Part { .. } => true,
+            LaidLook::Part { .. } | LaidLook::Against { .. } => true,
             LaidLook::Table
             | LaidLook::Stock
             | LaidLook::StockLeft
@@ -236,7 +244,9 @@ pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCac
     });
     block.kept?;
     let tint = match laid.look {
-        LaidLook::Part { of } => lifted(rules.view.colours().of_part(of, rules.view.components()), input.palette),
+        LaidLook::Part { of } | LaidLook::Against { of } => {
+            lifted(rules.view.colours().of_part(of, rules.view.components()), input.palette)
+        }
         LaidLook::Table => input.palette.colour(Role::MachineTable),
         LaidLook::Stock => input.palette.colour(Role::MachineStock),
         LaidLook::StockLeft => input.palette.colour(Role::MachineLeft),

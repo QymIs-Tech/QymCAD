@@ -768,7 +768,7 @@ fn a_contour_runs_along_the_chain_of_each_part_in_its_order_and_refuses_chains_a
     })
     .err();
     assert_eq!(refused, Some(CamRefusal::ChainsAtLevels), "chains at two levels are cut as one");
-    // a pocket of the same takings clears inside both, the second part first, and refuses two levels alike
+    // a pocket of the same takings clears inside both, the second part first
     let pocket = PocketRecord::of(vec![chain_of(1), chain_of(0)], &mill());
     let cleared = |pocket: &PocketRecord| {
         let parts = OperationParts::of(&section, &OperationKind::Pocket(pocket.clone()));
@@ -783,9 +783,13 @@ fn a_contour_runs_along_the_chain_of_each_part_in_its_order_and_refuses_chains_a
     };
     assert!(cuts.iter().all(walled), "a pocket of two parts cuts outside its walls");
     assert!(cuts.iter().any(|p| !on_second(p)) && cuts.first().is_some_and(on_second), "the parts are not cleared");
-    assert_eq!(
-        cleared(&PocketRecord::of(at_levels, &mill())).err(),
-        Some(CamRefusal::ChainsAtLevels),
-        "pockets at two levels"
-    );
+    // of takings at two levels each goes down to its own bottom under its own curves
+    let bottoms = vec![Length::mm(-1.0), Length::mm(-2.0)];
+    let path = cleared(&PocketRecord { bottoms, ..PocketRecord::of(at_levels, &mill()) }).expect("pockets at levels");
+    let runs = path.drawn(tol::SAG_MIN).into_iter().filter(|run| run.kind == RunKind::Cut);
+    let cuts: Vec<Point3> = runs.flat_map(|run| run.points).map(|p| path.frame.point(p)).collect();
+    let lowest =
+        |second: bool| cuts.iter().filter(|p| on_second(p) == second).map(|p| p.z).fold(f64::INFINITY, f64::min);
+    assert!((lowest(true) - (HEIGHT - 6.0)).abs() < 1e-9, "the lower chain is cleared to {}", lowest(true));
+    assert!((lowest(false) - (HEIGHT - 2.0)).abs() < 1e-9, "the higher chain is cleared to {}", lowest(false));
 }

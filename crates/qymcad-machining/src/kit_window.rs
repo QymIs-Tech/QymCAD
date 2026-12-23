@@ -1,5 +1,6 @@
 //! THE TAB OF THE MACHINES, OR OF THE CONTROLLERS, OF THE WINDOW OF THE LIBRARIES: the files of its kind in a list,
-//! the text of the one chosen - read only for a built-in, edited in place for the person's own - and beside it the
+//! the card of the fields of the one chosen - read only for a built-in, edited in place for the person's own - or, by a
+//! switch over it, the whole text of its file, the text alone while it does not read, and beside it the
 //! program an operation of the plan would be written as with that text ([`crate::kit_sample`]). The one job owned here:
 //! what stands in the window and what a press of it asks. What was typed and not written yet is kept here by file, so
 //! another file chosen or the window closed loses nothing.
@@ -13,14 +14,15 @@ use qymcad_doc::DocKey;
 use qymcad_home::ResourceBytes;
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Phrase, key};
-use qymcad_post::Machine;
-use qymcad_tool::kit::KitFault;
+use qymcad_post::{Controller, ControllerShown, Machine};
+use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    BenchAsk, BenchView, CodeRow, Column, ColumnHeight, ColumnsRow, Fold, GroupRow, ListItem, ListPicked, RowCode,
-    ShelfAsk, ShelfFile, ShelfFrom, ShelfItem, ShelfRef, TextGiven, TextRow, UiEvent, UiRow,
+    BenchAsk, BenchView, CodeRow, Column, ColumnHeight, ColumnsRow, ListItem, ListPicked, Lit, NameEmpty, RowCode,
+    ShelfAsk, ShelfFile, ShelfFrom, ShelfItem, ShelfRef, TextGiven, TextRow, ToggleRow, UiEvent, UiRow,
 };
 
-use crate::card_fields::{CardLook, CardOf, FieldGiven, part_rows};
+use crate::card_fields::{CardLook, CardOf, CardPart, FieldGiven, Holds, NAME, Worded, field, part_rows};
+use crate::controller_card::{controller_parts, controller_put};
 use crate::derived::Seen;
 use crate::kit::shelf_item;
 use crate::kit_sample::{SampleAsk, sample_seen};
@@ -52,7 +54,7 @@ struct Codes {
     sample: RowCode,
     /// The parts beside each other.
     columns: RowCode,
-    /// The group of the text of the file of a machine, under its card.
+    /// The switch from the card of the file to its text.
     file_text: RowCode,
     copy: RowCode,
     save: RowCode,
@@ -112,10 +114,22 @@ struct Desk {
     drafts: BTreeMap<FileRef, Arc<str>>,
     /// The operation the sample is of; the first of the plan before one is chosen.
     operation: Option<OperationId>,
+    /// What the middle of the window shows of a file that reads.
+    middle: Middle,
     /// The text read last.
     read: Option<ReadText>,
     /// The sample made last.
     sample: Option<Sample>,
+}
+
+/// What the middle of the window shows of a file that reads.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Middle {
+    /// The card of its fields.
+    #[default]
+    Card,
+    /// The whole text of the file.
+    Text,
 }
 
 /// A file of the window.
@@ -245,14 +259,11 @@ impl KitWindow {
         let read = desk.read(&shown);
         let lists = self.lists(desk, view, &Listed { shown: &shown, section: of.section });
         let sample = self.sample(desk, view, &Sampled { shown: &shown, of, read: &read });
-        // the lists are short; the text and the sample scroll themselves, the card of a machine over its text scrolls
-        let text = match self.kind {
-            KitKind::Machine => ColumnHeight::Scrolled,
-            KitKind::Controller => ColumnHeight::Held,
-        };
+        let file = self.file(&Standing { shown: &shown, read: &read, middle: desk.middle }, view);
+        // the lists are short; the sample scrolls itself
         let columns = vec![
             Column { share: LISTS_SHARE, rows: lists, height: ColumnHeight::Scrolled },
-            Column { share: TEXT_SHARE, rows: self.text(&shown, &read, view), height: text },
+            file,
             Column { share: SAMPLE_SHARE, rows: sample, height: ColumnHeight::Held },
         ];
         vec![UiRow::Columns(ColumnsRow { id: self.codes.columns.clone(), columns })]
@@ -284,8 +295,10 @@ impl KitWindow {
         rows
     }
 
-    /// The text of the file, what may be done with it and what is said of it.
-    fn text(&self, shown: &Shown<'_>, read: &Result<Arc<KitFile>, TextFault>, view: &BenchView<'_>) -> Vec<UiRow> {
+    /// THE FILE CHOSEN: what may be done with it, what is said of it, and the card of its fields or, by the switch
+    /// under them, its text. The text scrolls itself, the card scrolls with what stands over it.
+    fn file(&self, of: &Standing<'_>, view: &BenchView<'_>) -> Column {
+        let Standing { shown, read, middle } = of;
         let codes = &self.codes;
         let mut rows =
             vec![UiRow::Heading(Phrase::new(key!("choice-named")).with("name", Arg::from(shown.item.name.clone())))];
@@ -313,28 +326,34 @@ impl KitWindow {
                 fault: read.as_ref().err().and_then(|fault| fault.line),
             }),
         };
-        let Ok(KitFile::Machine(machine)) = read.as_deref() else {
+        let held = |rows| Column { share: TEXT_SHARE, rows, height: ColumnHeight::Held };
+        let Ok(file) = read.as_deref() else {
             rows.push(text);
-            return rows;
+            return held(rows);
         };
-        let record = file_number(&shown.file.id);
+        rows.push(UiRow::Toggle(ToggleRow {
+            id: codes.file_text.clone(),
+            word: builtin(key!("cam-machine-card-text")),
+            is: match middle {
+                Middle::Card => Lit::Off,
+                Middle::Text => Lit::On,
+            },
+            hint: Some(builtin(key!("cam-kit-text-hint"))),
+        }));
+        if *middle == Middle::Text {
+            rows.push(text);
+            return held(rows);
+        }
         let look = CardLook {
-            of: CardOf::Machine,
-            record,
+            of: card_of(self.kind),
+            record: file_number(&shown.file.id),
             name: &shown.item.name,
             from: shown.item.from,
             words: view.words,
             numbers: view.numbers,
         };
-        rows.extend(part_rows(machine_parts(machine), look));
-        // the text of the file stays for what the card has no field of: the controller, the nose of the spindle
-        rows.push(UiRow::Group(GroupRow {
-            id: codes.file_text.clone(),
-            title: Phrase::new(key!("cam-machine-card-text")),
-            fold: Fold::Folded,
-            rows: vec![text],
-        }));
-        rows
+        rows.extend(part_rows(parts_of(file, look), look));
+        Column { share: TEXT_SHARE, rows, height: ColumnHeight::Scrolled }
     }
 
     /// The program of the operation chosen as the text would write it; while the text does not read, or the next one is
@@ -382,10 +401,10 @@ impl KitWindow {
     /// WHAT AN EVENT OF THE WINDOW ASKS; `None` for an event of another panel.
     pub(crate) fn event(&self, event: &UiEvent, view: &BenchView<'_>) -> Option<Vec<BenchAsk>> {
         let mut desk = self.desk();
-        if self.kind == KitKind::Machine
-            && let Some(given) = FieldGiven::of(event, CardOf::Machine)
-        {
-            return Some(machine_given(&mut desk, &given, view).into_iter().collect());
+        if let Some(given) = FieldGiven::of(event, card_of(self.kind)) {
+            return Some(
+                field_given(&mut desk, &FieldOf { kind: self.kind, given: &given }, view).into_iter().collect(),
+            );
         }
         match event {
             UiEvent::ListPicked(picked) | UiEvent::ListOpened(picked) => self.picked(&mut desk, picked, view),
@@ -394,6 +413,13 @@ impl KitWindow {
                 Some(Vec::new())
             }
             UiEvent::Button(code) => self.pressed(&mut desk, code, view),
+            UiEvent::Toggled(toggled) if toggled.row == self.codes.file_text => {
+                desk.middle = match toggled.is {
+                    Lit::On => Middle::Text,
+                    Lit::Off => Middle::Card,
+                };
+                Some(Vec::new())
+            }
             UiEvent::TextGiven(_)
             | UiEvent::FolderChosen(_)
             | UiEvent::ChoiceMade(_)
@@ -456,6 +482,35 @@ struct Listed<'a> {
     section: &'a CamSection,
 }
 
+/// The file chosen, as it reads, and what the window shows of it.
+struct Standing<'a> {
+    shown: &'a Shown<'a>,
+    read: &'a Result<Arc<KitFile>, TextFault>,
+    middle: Middle,
+}
+
+/// Whose the card of a file of `kind` is.
+fn card_of(kind: KitKind) -> CardOf {
+    match kind {
+        KitKind::Machine => CardOf::Machine,
+        KitKind::Controller => CardOf::Controller,
+    }
+}
+
+/// THE PARTS OF THE CARD OF `file` as `look` draws it: its name in a field where it is the person's - the heading says
+/// the name of a built-in one - and the fields of its kind.
+fn parts_of(file: &KitFile, look: CardLook<'_>) -> Vec<CardPart> {
+    let (name, parts) = match file {
+        KitFile::Machine(machine) => (look.words.name(&machine.shown()), machine_parts(machine)),
+        KitFile::Controller(controller) => {
+            (controller.name().to_owned(), controller_parts(&ControllerShown::of(controller)))
+        }
+    };
+    let named = field(NAME, key!("cam-lib-field-name"), Holds::Text(Worded { text: name, empty: NameEmpty::Refused }));
+    let named = (look.from == ShelfFrom::Own).then_some(named);
+    named.into_iter().chain(parts).collect()
+}
+
 /// What the sample of the window is made by.
 struct Sampled<'a> {
     shown: &'a Shown<'a>,
@@ -492,26 +547,41 @@ fn stands(shown: &Shown<'_>, read: &Result<Arc<KitFile>, TextFault>) -> Vec<UiRo
     rows
 }
 
-/// A FIELD OF THE CARD OF A MACHINE CHANGED: the text of the file the card is numbered by - the digest of its id
+/// A field given on the card of a file of a kind.
+struct FieldOf<'a> {
+    kind: KitKind,
+    given: &'a FieldGiven,
+}
+
+/// A FIELD OF THE CARD OF A FILE CHANGED: the text of the file the card is numbered by - the digest of its id
 /// ([`file_number`]), so a number left by a click on another file or another tab still names its own - written again
-/// with it, kept as
-/// its draft; a value the profile refuses said, nothing changed. A built-in file has no field to change.
-fn machine_given(desk: &mut Desk, given: &FieldGiven, view: &BenchView<'_>) -> Option<BenchAsk> {
-    let items = view.shelves.items(KitKind::Machine.resource());
+/// with it, kept as its draft; a value the file does not take said, nothing changed. A built-in file has no field to
+/// change.
+fn field_given(desk: &mut Desk, of: &FieldOf<'_>, view: &BenchView<'_>) -> Option<BenchAsk> {
+    let FieldOf { kind, given } = *of;
+    let items = view.shelves.items(kind.resource());
     let item = items.iter().find(|item| file_number(&item.id) == given.record)?;
     if item.from != ShelfFrom::Own {
         return None;
     }
-    let file = FileRef { kind: KitKind::Machine, id: item.id.clone() };
+    let file = FileRef { kind, id: item.id.clone() };
     let text = desk.drafts.get(&file).map_or_else(|| text_of(item), Arc::clone);
-    let Ok(KitFile::Machine(machine)) = KitFile::read(KitKind::Machine, &text) else { return None };
-    let put = machine_put(&machine, &given.field, &given.given)?;
-    match Machine::rewritten(&text, &put) {
+    let written = match KitFile::read(kind, &text).ok()? {
+        KitFile::Machine(machine) => {
+            let put = machine_put(&machine, &given.field, &given.given)?;
+            Machine::rewritten(&text, &put).map_err(|problem| Notice::of(&problem))
+        }
+        KitFile::Controller(controller) => {
+            let put = controller_put(&ControllerShown::of(&controller), &given.field, &given.given)?;
+            Controller::rewritten(&text, &put).map_err(|problem| Notice::of(&problem))
+        }
+    };
+    match written {
         Ok(written) => {
             let _was = desk.drafts.insert(file, Arc::from(written));
             None
         }
-        Err(problem) => Some(BenchAsk::Say(Notice::of(&problem))),
+        Err(notice) => Some(BenchAsk::Say(notice)),
     }
 }
 

@@ -1,12 +1,11 @@
 //! THE PERSON'S SHELF OF RESOURCES a workbench reads: the [`ShelfDoor`] the program implements over the shelves it
 //! loads from the home at the start - the controllers a setup writes its programs for, the machines it is cut on, the
 //! libraries of cutters, of materials and of templates of operations - the built-in ones and the person's own from
-//! their folder (no template is built in: each is the person's own). The one job owned here: each resource read by
-//! its kind's own reader when the shelf is loaded and kept with its name and its bytes, a file that does not read said
-//! and left off, one whose id was met before left off; and a change a workbench asks of the person's folder, after
-//! which its kind is read again, as it is when its folder changes on the disk under the program. What the reader read
-//! is kept with the bytes ([`ShelfRead`]), so a workbench that asks in every frame reads nothing again; the shelf knows
-//! no kind's shape.
+//! their folder. The one job owned here: each resource read by its kind's own reader when the shelf is loaded and kept
+//! with its name and its bytes, a file that does not read said and left off, one whose id was met before left off; and
+//! a change a workbench asks of the person's folder, after which its kind is read again, as it is when its folder
+//! changes on the disk under the program. What the reader read is kept with the bytes ([`ShelfRead`]), so a workbench
+//! that asks in every frame reads nothing again; the shelf knows no kind's shape.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
@@ -146,7 +145,7 @@ fn by_kind<V: OnKind>(kind: ResourceKind, visit: V) -> Option<V::Out> {
         ResourceKind::MaterialLibrary => {
             Some(visit.on::<MaterialLibrary>(&qymcad_tooling::built_in_material_libraries()))
         }
-        ResourceKind::OpTemplate => Some(visit.on::<TemplateLibrary>(&[])),
+        ResourceKind::OpTemplate => Some(visit.on::<TemplateLibrary>(&qymcad_cam::built_in_templates())),
         ResourceKind::Scheme
         | ResourceKind::IconTheme
         | ResourceKind::Template

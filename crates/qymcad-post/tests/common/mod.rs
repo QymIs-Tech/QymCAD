@@ -120,6 +120,8 @@ pub(crate) enum Operation {
     DrillDwell,
     /// The four holes in pecks breaking the chip.
     DrillChipBreak,
+    /// The four holes in pecks of 20 mm, more than their depth.
+    DrillOnePeck,
     /// The same holes, back to the retract plane between holes.
     DrillBackToRetract,
     /// The same holes drilled at the feed of the cut, 400 mm/min, the plunge 100.
@@ -152,6 +154,7 @@ impl Operation {
                 drill(Peck::WholeDwell { dwell }, CycleReturn::Start)
             }
             Operation::DrillChipBreak => drill(Peck::ChipBreak { step: Length::mm(3.0) }, CycleReturn::Start),
+            Operation::DrillOnePeck => drill(Peck::Steps { step: Length::mm(20.0) }, CycleReturn::Start),
             Operation::DrillBackToRetract => drill(Peck::Steps { step: Length::mm(3.0) }, CycleReturn::Retract),
             Operation::DrillAtTheCut => drill_at_the_cut(),
             Operation::Tap => drill(Peck::Tapped { hand: Hand::Right }, CycleReturn::Start),
@@ -183,6 +186,7 @@ impl Operation {
             | Operation::DrillPlain
             | Operation::DrillDwell
             | Operation::DrillChipBreak
+            | Operation::DrillOnePeck
             | Operation::DrillBackToRetract
             | Operation::DrillAtTheCut
             | Operation::Tap
@@ -197,6 +201,7 @@ impl Operation {
             | Operation::DrillPlain
             | Operation::DrillDwell
             | Operation::DrillChipBreak
+            | Operation::DrillOnePeck
             | Operation::DrillBackToRetract
             | Operation::DrillAtTheCut
             | Operation::Tap

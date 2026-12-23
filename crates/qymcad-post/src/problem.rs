@@ -123,6 +123,9 @@ pub enum ControllerProblem {
     BadId,
     /// The extension is empty or holds a character other than a letter or a digit.
     BadExtension,
+    /// The names of the files begin with less than two Latin letters, or are held too short for the place and the name
+    /// of an operation.
+    BadFileName,
     /// A number format asks more than six decimals, or a limit of no digits before the point.
     BadNumberFormat {
         /// Which format.
@@ -134,6 +137,13 @@ pub enum ControllerProblem {
         block: BlockName,
         /// The place of the line in the list, from 0.
         line: usize,
+        /// Why.
+        fault: TemplateFault,
+    },
+    /// The call of a drilling cycle does not read, or names a value the cycle has none of.
+    BadCycleCall {
+        /// Which cycle.
+        cycle: CycleName,
         /// Why.
         fault: TemplateFault,
     },
@@ -162,11 +172,17 @@ impl ControllerProblem {
             ControllerProblem::NotRon { .. } => key!("post-controller-not-ron"),
             ControllerProblem::BadId => key!("post-controller-bad-id"),
             ControllerProblem::BadExtension => key!("post-controller-bad-extension"),
+            ControllerProblem::BadFileName => key!("post-controller-bad-file-name"),
             ControllerProblem::BadNumberFormat { .. } => key!("post-controller-bad-number-format"),
             ControllerProblem::BadTemplate { fault, .. } => match fault {
                 TemplateFault::Unclosed { .. } => key!("post-controller-template-unclosed"),
                 TemplateFault::StrayBrace { .. } => key!("post-controller-template-stray-brace"),
                 TemplateFault::Unknown { .. } => key!("post-controller-template-unknown"),
+            },
+            ControllerProblem::BadCycleCall { fault, .. } => match fault {
+                TemplateFault::Unclosed { .. } => key!("post-controller-call-unclosed"),
+                TemplateFault::StrayBrace { .. } => key!("post-controller-call-stray-brace"),
+                TemplateFault::Unknown { .. } => key!("post-controller-call-unknown"),
             },
             ControllerProblem::SweepOutOfRange => key!("post-controller-sweep-out-of-range"),
             ControllerProblem::SagNotPositive => key!("post-controller-sag-not-positive"),
@@ -199,17 +215,16 @@ impl Said for ControllerProblem {
             ControllerProblem::BadNumberFormat { role } => phrase.with("role", word_of(role.key())),
             ControllerProblem::BadTemplate { block, line, fault } => {
                 let phrase = phrase.with("block", word_of(block.key())).with("line", Arg::place(*line));
-                match fault {
-                    TemplateFault::Unclosed { at } | TemplateFault::StrayBrace { at } => {
-                        phrase.with("at", Arg::place(*at))
-                    }
-                    TemplateFault::Unknown { name } => phrase.with("name", Arg::Text(name.clone())),
-                }
+                faulted(phrase, fault)
+            }
+            ControllerProblem::BadCycleCall { cycle, fault } => {
+                faulted(phrase.with("cycle", word_of(cycle.key())), fault)
             }
             ControllerProblem::NotAFile
             | ControllerProblem::NotText
             | ControllerProblem::BadId
             | ControllerProblem::BadExtension
+            | ControllerProblem::BadFileName
             | ControllerProblem::SweepOutOfRange
             | ControllerProblem::SagNotPositive
             | ControllerProblem::BadLineNumbers
@@ -227,8 +242,10 @@ impl Said for ControllerProblem {
             | ControllerProblem::NotRon { .. }
             | ControllerProblem::BadId
             | ControllerProblem::BadExtension
+            | ControllerProblem::BadFileName
             | ControllerProblem::BadNumberFormat { .. }
             | ControllerProblem::BadTemplate { .. }
+            | ControllerProblem::BadCycleCall { .. }
             | ControllerProblem::SweepOutOfRange
             | ControllerProblem::SagNotPositive
             | ControllerProblem::BadLineNumbers
@@ -236,6 +253,14 @@ impl Said for ControllerProblem {
             | ControllerProblem::BadReplacement
             | ControllerProblem::BadOffsets => Tone::Refusal,
         }
+    }
+}
+
+/// `phrase` with where the braces of a text do not read, or the name that is not on its list.
+fn faulted(phrase: Phrase, fault: &TemplateFault) -> Phrase {
+    match fault {
+        TemplateFault::Unclosed { at } | TemplateFault::StrayBrace { at } => phrase.with("at", Arg::place(*at)),
+        TemplateFault::Unknown { name } => phrase.with("name", Arg::Text(name.clone())),
     }
 }
 

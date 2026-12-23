@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 use crate::records::ChainAge;
 use crate::values::overcut_taken;
 use crate::{
-    CamTool, CamToolId, ContourRecord, CurvesTaken, JobValues, OpCopies, OpHeights, OperationId, PartCopyId,
-    PocketRecord, SetupId,
+    CamTool, CamToolId, ContourRecord, CopiesOrder, CurvesTaken, HeightAt, JobValues, OpCopies, OpHeights, OperationId,
+    PartCopyId, PocketRecord, SetupId,
 };
 
 /// An operation of a setup.
@@ -40,6 +40,9 @@ pub struct CamOperation {
     /// Where its tool is touched off for its Z zero; written only where it is not as its setup says.
     #[serde(default, skip_serializing_if = "crate::OpZero::is_as_setup")]
     pub zero: crate::OpZero,
+    /// How its copies stand among those of the operations next to it; written only for whole parts.
+    #[serde(default, skip_serializing_if = "CopiesOrder::is_each")]
+    pub order: CopiesOrder,
 }
 
 /// Whether `coolant` is off.
@@ -78,7 +81,8 @@ pub struct OperationDraft {
 }
 
 impl OperationDraft {
-    /// The operation the draft is, cutting with the tool of the table `tool`.
+    /// The operation the draft is, cutting with the tool of the table `tool`, its copies in the usual order: the order
+    /// is asked with the copies alone ([`crate::RecordOp::ChangeCopies`]).
     #[must_use]
     pub fn operation(self, tool: CamToolId) -> CamOperation {
         CamOperation {
@@ -89,6 +93,7 @@ impl OperationDraft {
             coolant: self.coolant,
             turn: self.turn,
             copies: self.copies,
+            order: CopiesOrder::default(),
             zero: self.zero,
         }
     }
@@ -105,7 +110,7 @@ impl CamOperation {
             kind: self.kind.clone(),
             coolant: self.coolant,
             turn: self.turn,
-            copies: self.copies,
+            copies: self.copies.clone(),
             zero: self.zero,
         }
     }
@@ -338,6 +343,16 @@ impl OperationKind {
             | OperationKind::Chamfer(_)
             | OperationKind::Surface(_) => None,
         }
+    }
+
+    /// The lowest the cutter goes over the taking of the place `place` in [`OperationKind::curves`], over its own
+    /// curves; `None` where [`OperationKind::cut`] is.
+    #[must_use]
+    pub fn bottom_over(&self, place: usize) -> Option<HeightAt> {
+        if let OperationKind::Pocket(pocket) = self {
+            return Some(pocket.bottom_over(place));
+        }
+        self.cut().map(|cut| cut.under().bottom)
     }
 
     /// THE TOOL OF THE OPERATION AS A PROGRAM NAMES IT, cutting with `tool`, whatever its kind: its number, diameter

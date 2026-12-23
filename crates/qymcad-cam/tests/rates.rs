@@ -8,9 +8,9 @@ mod common;
 
 use common::{SetUp, of_every_kind, set_up};
 use qymcad_cam::{
-    Applied, CamOp, CamSection, CamTool, CutRatesBy, DrillRatesBy, KitAsk, LibraryRecord, Made, OpRates,
-    OperationDraft, OperationId, OperationKind, RateBy, RatesAsk, RecordOp, SetupChangeAsk, SetupId, StockMaterial,
-    SurfaceWay, ToolChangeAsk, apply, offered_rates, read_section,
+    Applied, CamOp, CamSection, CamTool, CutRatesBy, DrillRatesBy, GivenBy, KitAsk, LibraryRecord, Made, OpRates,
+    OperationDraft, OperationId, OperationKind, RatesAsk, RecordOp, SetupChangeAsk, SetupId, StockMaterial, SurfaceWay,
+    ToolChangeAsk, apply, offered_rates, read_section,
 };
 use qymcad_home::ResourceId;
 use qymcad_toolpath::{
@@ -114,7 +114,7 @@ fn marked(kind: &OperationKind, by: CutRatesBy) -> OperationKind {
 
 /// Every way three rates are marked.
 fn every_mark() -> Vec<CutRatesBy> {
-    let by = [RateBy::Typed, RateBy::Offered];
+    let by = [GivenBy::Typed, GivenBy::Offered];
     let mut all = Vec::new();
     for cut in by {
         for plunge in by {
@@ -144,7 +144,7 @@ fn a_rate_typed_stays_and_one_offered_is_worked_out_for_every_kind_of_operation(
                 let now = rates(&out.kind);
                 let what = format!("{by:?} of {:?}", draft.kind);
                 assert_eq!(out.refusal, None, "{what}");
-                let spindle = if by.spindle == RateBy::Offered { share * 24_000.0 } else { was.spindle };
+                let spindle = if by.spindle == GivenBy::Offered { share * 24_000.0 } else { was.spindle };
                 assert!((now.spindle - spindle).abs() < 1e-9, "{what}: {now:?}");
                 // a cut narrower than half the cutter thins the chip: 1 / (2 sqrt(s (1 - s))) at a share s of it - a
                 // pocket and flat areas stepping over 0.4 of it, a thread mill taking its pitch
@@ -159,10 +159,10 @@ fn a_rate_typed_stays_and_one_offered_is_worked_out_for_every_kind_of_operation(
                 };
                 let thinned = if share < 0.5 { 1.0 / (2.0 * (share * (1.0 - share)).sqrt()) } else { 1.0 };
                 let feed = spindle * flutes * chip * thinned;
-                let cut = if by.cut == RateBy::Offered { feed } else { was.cut };
+                let cut = if by.cut == GivenBy::Offered { feed } else { was.cut };
                 assert!((now.cut - cut).abs() < 1.0, "{what}: the feed {} is not {cut}", now.cut);
                 if !matches!(draft.kind, OperationKind::Drill(_)) {
-                    let plunge = if by.plunge == RateBy::Offered { feed * 0.5 } else { was.plunge };
+                    let plunge = if by.plunge == GivenBy::Offered { feed * 0.5 } else { was.plunge };
                     assert!((now.plunge - plunge).abs() < 1.0, "{what}: the plunge {} is not {plunge}", now.plunge);
                 }
                 // asked again over its own answer it answers the same
@@ -229,7 +229,7 @@ fn a_material_changed_works_out_again_what_is_offered_of_its_setup_alone_and_a_c
     let mut ids = Vec::new();
     for at in 0..2 {
         for draft in of_every_kind(parts[at], setups[at]) {
-            for by in [CutRatesBy::OFFERED, CutRatesBy { cut: RateBy::Typed, ..CutRatesBy::OFFERED }] {
+            for by in [CutRatesBy::OFFERED, CutRatesBy { cut: GivenBy::Typed, ..CutRatesBy::OFFERED }] {
                 let draft = OperationDraft { kind: marked(&draft.kind, by), ..draft.clone() };
                 let applied = step(&section, RecordOp::AddOperation(Box::new(draft)));
                 let Made::Operation(id) = applied.made else { panic!("an operation made") };

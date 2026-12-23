@@ -25,7 +25,8 @@ pub struct ImportedPart {
     /// [`ImportedPart::middle`]. It stays there when the part moves in the CAD.
     pub placed: Placement,
     /// How far its copy reaches where it is laid: the box a setup's stock is grown from.
-    pub extent: PartExtent,
+    #[serde(serialize_with = "write_extent", deserialize_with = "read_extent")]
+    pub extent: Span3,
     /// The convex outline of its copy seen from above, where it is laid: the stock of a setup turned on the table is
     /// grown from it. Empty for a part kept before it was taken: the corners of its box stand for it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -134,19 +135,16 @@ fn is_nowhere(shift: &Vec3) -> bool {
 impl ImportedPart {
     /// THE POINTS OF THE WORLD ITS REACH IS MEASURED BY for parts turned by `turn` on the table: the corners of its box
     /// while they are not turned; its outline at its bottom and its top for parts turned, so a round part stays as
-    /// wide as it is. `None` for a part never measured.
-    pub(crate) fn reach(&self, turn: Angle) -> Option<Vec<Point3>> {
-        match self.extent {
-            PartExtent::Measured(span) if turn == Angle::ZERO => Some(span.corners().to_vec()),
-            PartExtent::Measured(_) | PartExtent::Unmeasured => self.prism(),
-        }
+    /// wide as it is.
+    pub(crate) fn reach(&self, turn: Angle) -> Vec<Point3> {
+        if turn == Angle::ZERO { self.extent.corners().to_vec() } else { self.prism() }
     }
 
     /// THE POINTS OF THE WORLD NOTHING OF ITS COPY REACHES PAST ACROSS `axis`, a direction of the world: its outline seen
     /// along one of its own axes where `axis` runs along it, its outline from above where `axis` stands upright, else
-    /// the prism of that outline, which holds the copy and is wider. `None` for a part never measured.
-    pub(crate) fn seen_along(&self, axis: Unit3) -> Option<Vec<Point3>> {
-        let PartExtent::Measured(span) = self.extent else { return None };
+    /// the prism of that outline, which holds the copy and is wider.
+    pub(crate) fn seen_along(&self, axis: Unit3) -> Vec<Point3> {
+        let span = self.extent;
         // the same way as far as the copy is big: seen that much askew no point of it is off by more than a body holds,
         // where the normal of a face it was set down on is no exact direction
         let same = |other: Unit3| other.get().cross(axis.get()).length() * span.min.distance(span.max) <= tol::HELD.mm;
@@ -154,9 +152,9 @@ impl ImportedPart {
         let sides =
             own.map(|own| self.sides.along(own).iter().map(move |at| self.placed.point(own.across().lift(*at))));
         match sides {
-            Some(sides) if sides.len() > 0 => Some(sides.collect()),
+            Some(sides) if sides.len() > 0 => sides.collect(),
             _ if same(Unit3::Z) && !self.outline.is_empty() => {
-                Some(self.outline.iter().map(|at| Frame3::WORLD.lift(*at)).collect())
+                self.outline.iter().map(|at| Frame3::WORLD.lift(*at)).collect()
             }
             Some(_) | None => self.prism(),
         }
@@ -165,11 +163,10 @@ impl ImportedPart {
     /// THE POINT IT IS LAID BY, which stays on the copy however it is turned: the middle of the box the copy had
     /// unturned, carried with it. The copy turns about the upright line through it and the fields of laying a part show
     /// where it stands, so a turn alone leaves it where it is and a turn back lays the copy as it was, whatever its
-    /// outline. The middle of its box for a part kept with no outline, whose box turns about its own middle; the origin
-    /// of its copy for a part never measured.
+    /// outline. The middle of its box for a part kept with no outline, whose box turns about its own middle.
     #[must_use]
     pub fn middle(&self) -> Point3 {
-        let PartExtent::Measured(span) = self.extent else { return Point3::ORIGIN + self.placed.shift };
+        let span = self.extent;
         let centre = span.centre();
         // the outline turned back about the origin, its box's middle turned forward again: a turn about the origin and
         // a turn about the middle differ by a shift only, which a box carries along
@@ -242,10 +239,7 @@ impl ImportedPart {
 
     /// The part with its copy, its box and its outline shifted by `by`, how far it is laid by left as it is.
     fn shifted(self, by: Vec3) -> ImportedPart {
-        let extent = match self.extent {
-            PartExtent::Measured(span) => PartExtent::Measured(span.shifted(by)),
-            PartExtent::Unmeasured => PartExtent::Unmeasured,
-        };
+        let extent = self.extent.shifted(by);
         let outline = self.outline.iter().map(|at| Point2 { x: at.x + by.x, y: at.y + by.y }).collect();
         ImportedPart { placed: self.placed.then(Placement::shift(by)), extent, outline, ..self }
     }
@@ -254,10 +248,7 @@ impl ImportedPart {
     fn reach_along(&self, along: Placement, pivot: Point3) -> Reach {
         let outline: Vec<Point2> =
             self.outline.iter().map(|at| along.point(Point3 { x: at.x, y: at.y, z: pivot.z }).flat()).collect();
-        let extent = match self.extent {
-            PartExtent::Measured(span) => PartExtent::Measured(turned_span(span, &outline, along)),
-            PartExtent::Unmeasured => PartExtent::Unmeasured,
-        };
+        let extent = turned_span(self.extent, &outline, along);
         Reach { outline, extent }
     }
 
@@ -279,31 +270,28 @@ impl ImportedPart {
             return about;
         }
         let low = |placed: Placement| points.iter().map(|at| placed.point(*at).z).fold(f64::INFINITY, f64::min);
-        let bottom = match self.extent {
-            PartExtent::Measured(span) => span.min.z,
-            PartExtent::Unmeasured => low(Placement::IDENTITY),
-        };
+        let bottom = self.extent.min.z;
         about.then(Placement::shift(Vec3 { x: 0.0, y: 0.0, z: bottom - low(about) }))
     }
 
     /// The points that hold the copy where it lies: `drawn`, told in its own frame, laid; the prism of its outline
-    /// where none is given; none for a part never measured.
+    /// where none is given.
     fn points_of(&self, drawn: &[Point3]) -> Vec<Point3> {
         if drawn.is_empty() {
-            return self.prism().unwrap_or_default();
+            return self.prism();
         }
         drawn.iter().map(|at| self.placed.point(*at)).collect()
     }
 
     /// The points of the prism of its outline from its bottom to its top, or the corners of its box with no outline:
-    /// what holds its copy; `None` for a part never measured.
-    fn prism(&self) -> Option<Vec<Point3>> {
-        let PartExtent::Measured(span) = self.extent else { return None };
+    /// what holds its copy.
+    fn prism(&self) -> Vec<Point3> {
+        let span = self.extent;
         if self.outline.is_empty() {
-            return Some(span.corners().to_vec());
+            return span.corners().to_vec();
         }
         let at = |z: f64| self.outline.iter().map(move |at| Point3 { x: at.x, y: at.y, z });
-        Some(at(span.min.z).chain(at(span.max.z)).collect())
+        at(span.min.z).chain(at(span.max.z)).collect()
     }
 
     /// The outline and the box of the copy laid by `moved`: the `points` that held it laid, seen from above and boxed.
@@ -311,7 +299,7 @@ impl ImportedPart {
         let laid: Vec<Point3> = points.iter().map(|at| moved.point(*at)).collect();
         let outline = qymcad_math::hull(laid.iter().map(|at| at.flat()));
         let extent = match Box3::of_points(laid) {
-            Box3::Spanned(span) => PartExtent::Measured(span),
+            Box3::Spanned(span) => span,
             Box3::Empty => self.extent,
         };
         Reach { outline, extent }
@@ -342,27 +330,25 @@ impl ImportedPart {
 /// How far a copy laid again reaches: its outline seen from above and its box.
 struct Reach {
     outline: Vec<Point2>,
-    extent: PartExtent,
+    extent: Span3,
 }
 
-/// How far a part reaches in the world where its copy is laid.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum PartExtent {
-    /// The box of its copy laid at [`ImportedPart::placed`], taken when it was brought in.
+/// The box of a copy as a file keeps it.
+#[derive(Serialize, Deserialize)]
+enum ExtentStored {
+    /// Taken when the part was brought in.
     Measured(Span3),
-    /// Kept by a file that measured no part: brought in again, it is measured.
-    Unmeasured,
 }
 
-impl PartExtent {
-    /// Whether it holds what a measure gives: a span of finite numbers, its corners in order. What a file read must
-    /// hold.
-    pub(crate) fn whole(self) -> bool {
-        match self {
-            PartExtent::Measured(span) => span.is_whole(),
-            PartExtent::Unmeasured => true,
-        }
-    }
+/// The box `extent` written as a file keeps it.
+fn write_extent<S: serde::Serializer>(extent: &Span3, write: S) -> Result<S::Ok, S::Error> {
+    ExtentStored::Measured(*extent).serialize(write)
+}
+
+/// The box read as [`write_extent`] writes it.
+fn read_extent<'de, D: serde::Deserializer<'de>>(read: D) -> Result<Span3, D::Error> {
+    let ExtentStored::Measured(span) = ExtentStored::deserialize(read)?;
+    Ok(span)
 }
 
 /// The name of the side file that holds the shape of the `imports`-th copy of `part`: a copy brought in again writes a

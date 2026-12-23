@@ -13,7 +13,7 @@ A contour cuts round the outline of a part, or round a hole in it, pass by pass 
 
 One edge or one wall is enough: the whole outline it stands on is taken - the outer one, or the rim of a window - and
 the depth goes at once to the shelf under it, or to the bottom of the part. A click in the empty middle of a window that
-goes through takes its rim as well. To cut a window out, tick **Inside** too.
+goes through takes its rim as well. To cut a window out, set **Side** to **Inside** too.
 
 On a part with no level face - a cylinder laid on its side - click its round side or its end: the contour runs round the
 outline of the whole part seen from above, and the depth goes at once to the bottom of the part. The contour passes a
@@ -28,13 +28,19 @@ is cut first and on the other side, so the part stays whole.
 
 ## A contour along a sketch
 
+From the CAD: right-click the sketch in the tree, open **Machining** and choose **Cut contour**, **Clear pocket**,
+**Cut slot**, **Engrave**, **V-carve** or **Drill holes** - the tool comes to hand on that sketch. Bring its part in
+first (**Bring part in**).
+
+![Cut contour in hand on a sketch drawn on the top of a block: the path round the outer edge of the rectangle, the row of the sketch under its part in the work plan.](img/machining-contour-sketch.png)
+
 The sketches of the parts brought in are seen on the parts on the table. A click on a line takes the whole closed run it
 lies in, a click inside a region its outer edge, a click on a text all its letters. To take a whole sketch, open the
 part in the **Work plan** and click the row of the sketch. The tick of that row hides the sketch and shows it again, a
 double click opens it.
 
-A line of a sketch that does not close is cut beside. The path drawn shows the side: tick or untick **Inside** to bring
-the cutter over to the other one. To cut along the line itself, take **Cut slot**.
+A line of a sketch that does not close is cut beside. The path drawn and the arrow on the line show the side: click the
+arrow to bring the cutter over to the other one. To cut along the line itself, take **Cut slot**.
 
 The contour keeps the lines as they were taken. When the sketch changes, the row of the contour is marked: open its menu
 and press **Take the contour again**.
@@ -47,8 +53,10 @@ contour: it counts from the top of the stock and starts down to the face selecte
 shelf under it, on a sheet from a sketch down to its far side. Type another depth, or drag the arrow. Change the margins
 of the setup later, and the bottom of the cut stays at its place in the part: the depth is counted anew. Type the
 **Cutter diameter** and the **Step down** of a pass in the box beside it; the step starts at half the cutter, at most the length
-of its flutes. Tick
-**Inside** on the bar to cut inside the contour - a hole, the wall of a pocket.
+of its flutes.
+
+The arrow on the contour shows the side the cutter runs on. Click it to cut inside the contour - a hole, the wall of a
+pocket - and again to cut outside. **Side** in the box chooses the same: **Outside** or **Inside**.
 
 Type the **Feed** along the cut, the **Plunge feed** down into the material, both in mm/min, and the **Spindle speed**
 in turns per minute in the same box.
@@ -137,6 +145,9 @@ along a straight move onto the wall and off along a straight move away from it. 
 an arc lead the program puts a straight move as long as the radius of the cutter. The passes before a finishing pass are
 always computed in the program: only the passes along the walls are compensated.
 
+Tabs are left under every choice. With compensation the cutter goes over them forward only: up onto a tab at the cutting
+feed and straight down past it at the plunge feed, not down a slope, so it has to be a cutter that cuts at its end.
+
 The drawn path and the simulation always show where the centre of the cutter goes, whatever the file carries.
 
 ## Between levels
@@ -164,6 +175,11 @@ GRBL and grblHAL do not read `G41` and `G42`: for a machine with them, keep **In
   down by the steps too.
 - **Cut below the bottom** takes the cutter that far under the depth. Use it to cut a part through with no skin left
   under it - with a spoil board under the part: the cutter goes into what lies there.
+- **Side passes** under **Passes** say how much of the stock round the part is taken off. **One** cuts one groove as wide
+  as the cutter; where the stock stands farther out than the groove, a strip of it stays. **To the edge of the stock**
+  cuts from the edge of the stock in to the part, each pass a **Stepover** nearer; take it for a part cut from a round
+  bar. The tabs stay: the side passes then go down to their tops only. What stands beside the part goes too: do not
+  choose it while another part stands in the same stock and is not selected.
 - **Conventional** on the bar turns the cut round, the teeth entering at the thin side of the chip. Off, the cutter
   climbs: a cleaner wall on a machine with no play in its drives.
 
@@ -182,10 +198,15 @@ a message says what to change.
 
 ## When it did not work
 
+- **"Thin walls of the stock up to ... thick stay round the contour".** The groove of the cutter breaks through the edge
+  of the stock, and thin strips of it stay between those places. On the machine they come loose and may break the
+  cutter. Set **Side passes** to **To the edge of the stock**, or choose a thicker cutter.
+- **"Another part of the setup stands in the stock ..."** The passes to the edge of the stock would cut that part. Set
+  **Side passes** to **One**.
 - **"The tip of the cutter is rounded: it leaves a foot ...".** Set the **Cut below the bottom** the message names, or
   take a flat end mill. The spoil board under the part has to be thicker than that.
 - **"The cutter goes ... into the part".** The part stands higher than the bottom where the cutter runs: the shelf round
-  a boss, a rail or a rounding beside the outline, or, with **Inside** on, the face selected. Type the depth the message
+  a boss, a rail or a rounding beside the outline, or, with **Side** on **Inside**, the face selected. Type the depth the message
   names, or select a contour farther from what stands in the way. If a lead or the helix goes into it, make it smaller
   or choose another entry point.
 - **"The setup chosen does not hold this part".** The setup on the bar is of other parts: choose one of this part.
@@ -226,4 +247,5 @@ a message says what to change.
   program then leaves that corner round as the cutter leaves it.
 - **"Cutter compensation cannot cut relieved inner corners".** Untick the relief of inner corners, or choose
   **In computer**.
-- **"Compensation in control cannot cut tabs".** Remove the tabs, or choose **In computer** or **Wear**.
+- **"Compensation in control cannot rise over a tab at the corner where the contour begins".** Point at a straight
+  stretch for the entry point, make the **Tab width** smaller, or choose **In computer** or **Wear**.

@@ -286,6 +286,13 @@ impl Toolpath {
         self
     }
 
+    /// The first `count` moves with the spans of compensation that end among them.
+    pub(crate) fn first_moves(&self, count: usize) -> Toolpath {
+        let moves = self.moves.iter().take(count).copied().collect();
+        let spans = self.spans.iter().filter(|span| span.last() < count).cloned().collect();
+        Toolpath { feeds: self.feeds, moves, spans }
+    }
+
     /// WHAT THE PROGRAM TELLS THE CONTROLLER: the moves, compensation going on before the first move of each span and
     /// off before its last, and the line of the part told in place of the moves of a span that holds one.
     pub fn told(&self) -> Vec<ToldStep<'_>> {
@@ -353,6 +360,22 @@ pub struct ToolpathWriter {
     mark: Mark,
 }
 
+/// Where a move goes from and to.
+#[derive(Clone, Copy)]
+struct Reach {
+    /// From.
+    from: Point3,
+    /// To.
+    to: Point3,
+}
+
+impl Reach {
+    /// Whether it stands still in the plane: a move along Z alone.
+    fn stands(self) -> bool {
+        self.from.flat().distance(self.to.flat()) <= tol::SAME_POINT.mm
+    }
+}
+
 impl ToolpathWriter {
     /// The feeds the moves name.
     pub(crate) fn feeds(&self) -> FeedTable {
@@ -378,7 +401,9 @@ impl ToolpathWriter {
     ///
     /// [`MoveRefusal::FedFromNowhere`] for a fed move while the cutter stands where nobody knows,
     /// [`MoveRefusal::WholeTurn`] for an arc whose ends are one point, [`MoveRefusal::ArcEndsOffCircle`] for an arc
-    /// whose start and end stand at radii further apart than [`tol::WELD`], or whose start stands on its centre.
+    /// whose start and end stand at radii further apart than [`tol::WELD`], or whose start stands on its centre;
+    /// [`MoveRefusal::CompensationOffStraight`], [`MoveRefusal::RapidCompensated`] and [`MoveRefusal::ZStillTwice`] for
+    /// a move a controller cannot take while compensation goes on, stays on or goes off.
     pub fn push(&mut self, step: Move) -> Result<(), MoveRefusal> {
         self.mark_refused(step)?;
         let from = match self.at {
@@ -411,6 +436,7 @@ impl ToolpathWriter {
                 }
             }
         }
+        self.still_refused(Reach { from, to: step.to() })?;
         self.at = Start::At(step.to());
         self.mark = self.marked();
         self.moves.push(step);
@@ -428,6 +454,20 @@ impl ToolpathWriter {
             Mark::On { .. } if matches!(step.motion, Motion::Rapid { .. }) => Err(MoveRefusal::RapidCompensated),
             Mark::Off | Mark::Asked(_) | Mark::Ending { .. } | Mark::On { .. } => Ok(()),
         }
+    }
+
+    /// Why the move `reach` may not be written while compensation is on: the second along Z alone in a row.
+    fn still_refused(&self, reach: Reach) -> Result<(), MoveRefusal> {
+        let first = match self.mark {
+            Mark::On { first, .. } | Mark::Ending { first, .. } => first,
+            Mark::Off | Mark::Asked(_) => return Ok(()),
+        };
+        let [.., from, to] = self.moves.as_slice() else { return Ok(()) };
+        let before = Reach { from: from.to(), to: to.to() };
+        if self.moves.len() > first && before.stands() && reach.stands() {
+            return Err(MoveRefusal::ZStillTwice);
+        }
+        Ok(())
     }
 
     /// Where compensation stands once the next move is written: on along it when asked, off along it when asked off,
@@ -480,7 +520,7 @@ impl ToolpathWriter {
     /// # Errors
     ///
     /// [`MoveRefusal::ToldOffSpan`] for no span closed, a line that does not begin straight, holds a rapid, or ends
-    /// elsewhere than its span.
+    /// elsewhere than its span; [`MoveRefusal::ZStillTwice`] for one with two moves along Z alone in a row.
     pub fn tell(&mut self, told: Vec<Move>) -> Result<(), MoveRefusal> {
         let span = self.spans.pop().ok_or(MoveRefusal::ToldOffSpan)?;
         let end = self.moves.get(span.last()).map(Move::to);
@@ -492,6 +532,14 @@ impl ToolpathWriter {
         };
         if !(starts && fed && ends) {
             return Err(MoveRefusal::ToldOffSpan);
+        }
+        let still = |pair: &[Move]| match pair {
+            [from, to] => Reach { from: from.to(), to: to.to() }.stands(),
+            _ => false,
+        };
+        // the first move goes level onto the line, so no pair of them begins before it
+        if told.windows(3).any(|three| three.windows(2).all(still)) {
+            return Err(MoveRefusal::ZStillTwice);
         }
         self.spans.push(span.told_along(told));
         Ok(())
@@ -543,6 +591,9 @@ pub enum MoveRefusal {
     CompensationTwice,
     /// Compensation asked off while it is not on.
     CompensationNotOn,
+    /// Two moves along Z alone in a row while compensation is on: a controller looks one move ahead in the plane, and
+    /// past two of them cuts into the corner or stays off it.
+    ZStillTwice,
     /// A line told for no span, or not along it: not begun straight, holding a rapid or ending elsewhere.
     ToldOffSpan,
 }

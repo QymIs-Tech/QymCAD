@@ -57,6 +57,8 @@ pub(crate) enum FlatsSaid {
     },
     /// The part hangs beside an area, in the way of the cutter.
     Hangs,
+    /// Another part of the setup stands in the way of the cutter past the edge of an area.
+    Neighbour,
     /// The cutter does not get over some of them.
     Unreached {
         /// How many.
@@ -72,6 +74,7 @@ impl Said for FlatsSaid {
             FlatsSaid::NoneFound => Phrase::new(key!("cam-flats-none")),
             FlatsSaid::NoFace => Phrase::new(key!("cam-flats-no-face")),
             FlatsSaid::Hangs => Phrase::new(key!("cam-flats-hangs")),
+            FlatsSaid::Neighbour => Phrase::new(key!("cam-flats-neighbour")),
             FlatsSaid::LeftCovered { count } => {
                 Phrase::new(key!("cam-flats-left-covered")).with("count", Arg::count(count))
             }
@@ -84,7 +87,7 @@ impl Said for FlatsSaid {
     fn tone(&self) -> Tone {
         match self {
             FlatsSaid::Found { .. } | FlatsSaid::LeftCovered { .. } => Tone::Info,
-            FlatsSaid::Unreached { .. } | FlatsSaid::Hangs => Tone::Warning,
+            FlatsSaid::Unreached { .. } | FlatsSaid::Hangs | FlatsSaid::Neighbour => Tone::Warning,
             FlatsSaid::NotUp | FlatsSaid::Covered | FlatsSaid::NoneFound | FlatsSaid::NoFace | FlatsSaid::Open => {
                 Tone::Refusal
             }

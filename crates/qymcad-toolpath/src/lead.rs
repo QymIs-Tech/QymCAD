@@ -9,9 +9,10 @@
 use qymcad_curve2::{Arc2, Ends2, OffsetSide, Segment2};
 use qymcad_math::{Length, Point2, tol};
 
-use crate::cut::{Along, run};
+use crate::cut::{Along, LeadRun, led_off, led_on, run};
 use crate::entry::{Meet, Turning};
 use crate::piece::{Piece, begun_in_turn, reversed};
+use crate::told_line::ToldWall;
 use crate::{HelixEntry, Lead, Leads, MoveKind, MoveRefusal, ToolpathWriter};
 
 /// The most places a loop is tried to be begun at for its leads to fit: a loop of lines and arcs has under a dozen
@@ -59,6 +60,8 @@ impl LeadsOn {
 pub(crate) struct Leading {
     /// The leads.
     pub(crate) leads: Leads,
+    /// The straight run before an arc in and after an arc out ([`LeadsOn::run`]).
+    pub(crate) run: Option<Length>,
     /// The side of the way of every such loop away from the walls: one for the outline and for the islands, each run
     /// its own way round.
     pub(crate) air: OffsetSide,
@@ -67,13 +70,13 @@ pub(crate) struct Leading {
 impl Leading {
     /// The closed loop `pieces` with its leads where it begins; `None` where one of them is not laid.
     pub(crate) fn of_loop(self, pieces: Vec<Piece>) -> Option<LedLoop> {
-        let Leading { leads, air } = self;
+        let Leading { leads, run, air } = self;
         let first = *pieces.first()?;
         let last = *pieces.last()?;
         let enter = Meet { at: first.start(), way: first.way_at_start()?, air };
         let leave = Meet { at: last.end(), way: last.way_at_end()?, air };
-        let leads = LeadsOn { leads, run: None, enter, leave }.laid()?;
-        Some(LedLoop { pieces, leads })
+        let leads = LeadsOn { leads, run, enter, leave }.laid()?;
+        Some(LedLoop { pieces, leads, told: None })
     }
 
     /// The closed loop `pieces` with its leads, begun at the first place they `fit`: where it begins, then the middle
@@ -90,12 +93,14 @@ pub(crate) struct LedLoop {
     pub(crate) pieces: Vec<Piece>,
     /// Its leads.
     pub(crate) leads: LeadPieces,
+    /// What the controller is told along it; `None` for nothing.
+    pub(crate) told: Option<ToldWall>,
 }
 
 impl LedLoop {
     /// The loop `pieces` with no leads.
     pub(crate) fn bare(pieces: Vec<Piece>) -> LedLoop {
-        LedLoop { pieces, leads: LeadPieces::default() }
+        LedLoop { pieces, leads: LeadPieces::default(), told: None }
     }
 
     /// Whether it has a lead.
@@ -148,9 +153,10 @@ impl LedLoop {
 
     /// THE MOVES OF IT at the level `z`, the cutter where it begins: led on, round and led off.
     pub(crate) fn run_at(&self, writer: &mut ToolpathWriter, z: f64) -> Result<(), MoveRefusal> {
-        run(writer, Along { kind: MoveKind::LeadIn, pieces: &self.leads.lead_in, z })?;
+        let told = self.told.as_ref().map(ToldWall::told);
+        led_on(writer, LeadRun { pieces: &self.leads.lead_in, z, told })?;
         run(writer, Along { kind: MoveKind::Cut, pieces: &self.pieces, z })?;
-        run(writer, Along { kind: MoveKind::LeadOut, pieces: &self.leads.lead_out, z })
+        led_off(writer, LeadRun { pieces: &self.leads.lead_out, z, told })
     }
 }
 

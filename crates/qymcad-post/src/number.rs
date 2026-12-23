@@ -8,7 +8,7 @@
 //! `qymcad_value::format_value`): a controller reads these digits, a person reads the others.
 
 use qymcad_math::tol;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// The most decimals any word is written with. Six decimals of a millimetre is a nanometre, three decades under the
 /// finest step a controller reads (the finest built-in one asks 3 decimals in mm and 4 in inch).
@@ -24,7 +24,7 @@ pub enum Zeros {
 }
 
 /// Whether a number with no decimals left carries its point.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DecimalPoint {
     /// `22.`: a controller that reads a whole number as a count of its least increment needs the point.
     Always,

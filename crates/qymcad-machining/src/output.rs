@@ -1,13 +1,17 @@
 //! The program of an operation written for the controller of its setup: the path of the operation computed as the
 //! preview and the view compute it and laid as the steps of a program - the tool, the spindle, the moves, the spindle
 //! stopped - then written by the post as the text of one file, named and numbered by its place in its program
-//! ([`qymcad_cam::CamSection::program_plans`]). The one job owned here: the bytes of the file of one operation.
+//! ([`qymcad_cam::CamSection::program_plans`]). The one job owned here: the bytes of the file of one operation, or of
+//! one copy of it.
 
-use qymcad_cam::{Before, CamSection, OperationDraft, OperationId, PathOf, PathWork, StepWords, StepsAround, TouchOff};
+use qymcad_cam::{
+    Before, CamSection, CopyCut, OpCopies, OpCut, OperationDraft, OperationId, PathOf, PathWork, StepWords,
+    StepsAround, TouchOff,
+};
 use qymcad_doc::Refusal;
 use qymcad_math::{Box3, tol};
 use qymcad_phrase::{Arg, DisplayName, Key, Phrase, Said, ShownWords, Tone, key};
-use qymcad_post::{Job, MachineCheck, ProgramInfo, ProgramUnits, emit};
+use qymcad_post::{Controller, Job, MachineCheck, ProgramInfo, ProgramUnits, emit};
 use qymcad_tool::BenchFile;
 use qymcad_toolpath::{Coolant, Program, ProgramWriter, Spindle, ToolChange};
 
@@ -41,11 +45,6 @@ pub(crate) enum OutputSaid {
     LeftOut,
     /// The setup has no operation to write.
     EmptySetup,
-    /// Two cutters of the table have the number of the tool: the controller would change the wrong one in.
-    NumberTwice {
-        /// The number.
-        number: u32,
-    },
     /// An operation of the setup cuts an old copy of its part: written only when the person asks for that.
     OldCopy {
         /// What tells it.
@@ -73,9 +72,6 @@ impl Said for OutputSaid {
             OutputSaid::NoOperation => Phrase::new(key!("cam-write-no-operation")),
             OutputSaid::LeftOut => Phrase::new(key!("cam-write-left-out")),
             OutputSaid::EmptySetup => Phrase::new(key!("cam-setup-no-operations")),
-            OutputSaid::NumberTwice { number } => {
-                Phrase::new(key!("cam-write-number-twice")).with("number", Arg::count(*number))
-            }
             OutputSaid::OldCopy { why } => {
                 Phrase::new(key!("cam-write-old-copy")).with("why", Arg::Phrase(Box::new(why.clone())))
             }
@@ -96,7 +92,6 @@ impl Said for OutputSaid {
             OutputSaid::NoOperation
             | OutputSaid::LeftOut
             | OutputSaid::EmptySetup
-            | OutputSaid::NumberTwice { .. }
             | OutputSaid::OldCopy { .. }
             | OutputSaid::Clashes { .. }
             | OutputSaid::NotWritten { .. } => Tone::Refusal,
@@ -202,6 +197,26 @@ fn fits_machine(kit: &KitRead, program: &Program, path: &PathOf) -> Result<(), R
     machine.refused(&MachineCheck { program, reach }).map_or(Ok(()), |refusal| Err(told(&refusal)))
 }
 
+/// The steps `around` an operation of `copies` as the file of its copies `cut` says them: those before it at its first
+/// copy, those after it at its last.
+fn steps_of(around: StepsAround, copies: &OpCopies, cut: CopyCut) -> StepsAround {
+    let CopyCut::At(copy) = cut else { return around };
+    let StepsAround { before, after } = around;
+    let first = if copy == 0 { before } else { Vec::new() };
+    let last = if copy + 1 == copies.count() { after } else { Vec::new() };
+    StepsAround { before: first, after: last }
+}
+
+/// The name `name` of an operation with the copy of it `cut`, from 1, where one is cut alone.
+pub(crate) fn cut_name(name: Phrase, cut: CopyCut) -> Phrase {
+    match cut {
+        CopyCut::Every => name,
+        CopyCut::At(copy) => Phrase::new(key!("cam-copy-named"))
+            .with("name", Arg::Phrase(Box::new(name)))
+            .with("number", Arg::count(copy + 1)),
+    }
+}
+
 /// What the file of an operation is made from: its path, the machine and the controller it is written for, the words
 /// its names are said in.
 #[derive(Clone, Copy)]
@@ -215,15 +230,16 @@ pub(crate) struct FileFrom<'a> {
 }
 
 /// THE NAME OF THE FILE of the operation shown as `shown`, standing `place`-th in its program from 0, without its
-/// extension: `NN_<its name>`.
-pub(crate) fn file_stem(place: usize, shown: &str) -> qymcad_home::FileStem {
-    qymcad_home::safe_file_stem(&format!("{:02}_{shown}", place + 1))
+/// extension: `NN_<its name>`, as `controller` takes the name of a program ([`Controller::file_name`]).
+pub(crate) fn file_stem(controller: &Controller, place: usize, shown: &str) -> qymcad_home::FileStem {
+    qymcad_home::safe_file_stem(&controller.file_name(&format!("{:02}_{shown}", place + 1)))
 }
 
-/// THE FILE OF THE OPERATION `operation` of `section` along its path, for the machine and the controller given: laid as
-/// a program ([`program_of`]), offered as `NN_<its name>`, `NN` its place `at` in its program, numbered by `at`, with
-/// the controller's extension; held against the machine first, when there is one. The one making of a file of an
-/// operation: the file written and the sample shown for a controller being edited are the same bytes.
+/// THE FILE OF THE CUT `one` of `section` - an operation at every copy, or at one - along its path, for the machine and
+/// the controller given: laid as a program ([`program_of`]), offered as `NN_<its name>`, `NN` its place `at` in its
+/// program, numbered by `at`, with the controller's extension; held against the machine first, when there is one. The
+/// one making of a file of an operation: the file written and the sample shown for a controller being edited are the
+/// same bytes.
 ///
 /// # Errors
 ///
@@ -231,29 +247,35 @@ pub(crate) fn file_stem(place: usize, shown: &str) -> qymcad_home::FileStem {
 /// a program that does not fit the machine.
 pub(crate) fn file_from(
     section: &CamSection,
-    operation: OperationId,
+    one: OpCut,
     at: Numbered,
     from: FileFrom<'_>,
 ) -> Result<BenchFile, Refusal> {
+    let OpCut { operation, cut } = one;
     let gone = || told(&OutputSaid::NoOperation);
     let place = section.operations().position(|entry| entry.id == operation).ok_or_else(gone)?;
     let held = section.operation(operation).ok_or_else(gone)?;
     let op = crate::path_view::held_draft(held, section)?;
-    if section.number_shared(held.tool).is_some() {
-        return Err(told(&OutputSaid::NumberTwice { number: op.tool.number }));
-    }
     let setup = section.setup(op.setup).ok_or_else(gone)?;
-    let touch = section.touched_off(op.zero_in(Before::Op(operation))).map_err(|refusal| told(&refusal))?;
-    let steps = section.steps_around(operation);
+    let touch = section.touched_off(op.zero_in(Before::Op(operation)), cut).map_err(|refusal| told(&refusal))?;
+    let steps = steps_of(section.steps_around(operation), &op.copies, cut);
+    let moved;
+    let path = match cut {
+        CopyCut::Every => from.path,
+        CopyCut::At(_) => {
+            moved = from.path.of_copy(&op.copies, cut).map_err(|refusal| told(&refusal))?;
+            &moved
+        }
+    };
     let change = from.kit.machine.as_deref().map(qymcad_post::Machine::tool_change);
-    let program = program_of(&op, from.path, Around { steps: &steps, touch, change })?;
-    let name = DisplayName::Made(operation_name(place, held));
+    let program = program_of(&op, path, Around { steps: &steps, touch, change })?;
+    let name = DisplayName::Made(cut_name(operation_name(place, held), cut));
     let info =
         ProgramInfo { name: name.clone(), number: at.number, units: ProgramUnits::Millimetres, offset: setup.offset };
-    fits_machine(from.kit, &program, from.path)?;
+    fits_machine(from.kit, &program, path)?;
     let code = emit(Job { program: &program, info: &info, names: from.words }, &from.kit.controller)
         .map_err(|refusal| told(&refusal))?;
-    let stem = file_stem(at.place, &from.words.name(&name));
+    let stem = file_stem(&from.kit.controller, at.place, &from.words.name(&name));
     Ok(BenchFile {
         stem,
         extension: code.extension().to_owned(),

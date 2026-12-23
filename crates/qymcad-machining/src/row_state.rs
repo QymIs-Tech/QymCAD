@@ -23,6 +23,7 @@ use crate::kit::Flying;
 use crate::named::{OperationSort, RowSort, SectionRecord, operation_names, worked_named};
 use crate::path_view::{PathAt, PathFound, Paths};
 use crate::setup_bodies::BodiesOf;
+use crate::surfaces::FinestCuts;
 
 /// `notice` of an operation as its setup says it: named by the operation.
 pub(crate) fn said_in_setup(name: Phrase, notice: Notice) -> Notice {
@@ -58,6 +59,8 @@ pub(crate) struct RowsRead<'a> {
     /// What the rows of the operations cut in a piece let go before them say of it, and of those whose tool is touched
     /// off on a face that may not be there to touch.
     loose: BTreeMap<OperationId, Phrase>,
+    /// How finely the parts are read where the paths are checked against them.
+    finest: FinestCuts,
 }
 
 /// Whose rows are read: the workbench and the section it keeps.
@@ -88,7 +91,8 @@ impl<'a> RowsRead<'a> {
         }
         let sides = view.doc.section(own.code());
         let paths = own.paths_of(BodiesOf { held: section, sides });
-        RowsRead { section, paths, facts: view.facts, standing, sides, loose: loose_words(section, own, view) }
+        let (loose, finest) = (loose_words(section, own, view), FinestCuts::of(section));
+        RowsRead { section, paths, facts: view.facts, standing, sides, loose, finest }
     }
 
     /// The words the last rebuild left standing on the row `about`.
@@ -149,8 +153,13 @@ impl<'a> RowsRead<'a> {
     /// What the moves of the path `found` of `at` strike on the machine `flying`, in words; the one reading of a clash
     /// the row and the writing of a program share.
     fn clashes_of(&self, at: &PathAt<'_>, found: &Arc<PathFound>, flying: &Flying) -> Seen<Option<Phrase>> {
-        let read =
-            ClashRead { of: BodiesOf { held: self.section, sides: self.sides }, facts: self.facts, flying, hand: None };
+        let read = ClashRead {
+            of: BodiesOf { held: self.section, sides: self.sides },
+            finest: &self.finest,
+            facts: self.facts,
+            flying,
+            hand: None,
+        };
         match clashes_seen(at, found, read) {
             Seen::Ready(clashes) => Seen::Ready(clashes_said(&clashes)),
             Seen::Waiting => Seen::Waiting,

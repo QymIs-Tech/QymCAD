@@ -6,7 +6,7 @@ use qymcad_toolpath::{EndMill, Feed, FeedTable, InputRefusal, SpindleSpeed, Step
 use serde::{Deserialize, Serialize};
 
 use crate::travel::FeedHeight;
-use crate::{CamTool, CutRatesBy};
+use crate::{CamTool, CutRatesBy, GivenBy};
 
 /// The heights of an operation, each a reference and an offset from it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -19,6 +19,10 @@ pub struct OpHeights {
     pub top: HeightAt,
     /// The deepest it goes.
     pub bottom: HeightAt,
+    /// Who gave the bottom: one offered is offered anew along new curves
+    /// ([`OperationKind::offer_bottom`](crate::OperationKind::offer_bottom)).
+    #[serde(default, skip_serializing_if = "GivenBy::typed")]
+    pub bottom_by: GivenBy,
     /// Where it feeds down from; the retract unwritten.
     #[serde(default, skip_serializing_if = "FeedHeight::is_retract")]
     pub feed: FeedHeight,
@@ -26,12 +30,13 @@ pub struct OpHeights {
 
 impl OpHeights {
     /// The heights of a fresh contour: clearance 10 mm and retract 5 mm over the stock, from the top of the stock down
-    /// to the chain picked.
+    /// to the chain picked, the bottom one offered.
     pub const DEFAULT: OpHeights = OpHeights {
         clearance: HeightAt { from: HeightFrom::StockTop, offset: Length::mm(10.0) },
         retract: HeightAt { from: HeightFrom::StockTop, offset: Length::mm(5.0) },
         top: HeightAt { from: HeightFrom::StockTop, offset: Length::mm(0.0) },
         bottom: HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) },
+        bottom_by: GivenBy::Offered,
         feed: FeedHeight::Retract,
     };
 

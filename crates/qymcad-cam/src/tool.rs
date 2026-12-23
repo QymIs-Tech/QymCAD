@@ -31,12 +31,6 @@ pub struct CamTool {
 pub enum ToolOrigin {
     /// Its sizes typed on the bar of an operation.
     Typed,
-    /// Carried over from the cutter an operation held in a section of an older version: what that version did not
-    /// keep (the material of the cutter, the flutes of a drill) is the default of its kind.
-    Older {
-        /// The version of the section it came from.
-        version: u32,
-    },
     /// Copied from a library: the library and the key of the cutter in it.
     Library(LibraryRecord),
 }
@@ -268,7 +262,7 @@ impl CamTool {
     }
 
     /// WHETHER `other` IS THIS TOOL: the same number and the same cutter, wherever either came from - the one rule a
-    /// tool asked is found in the table by, and the cutters of an older file are folded by.
+    /// tool asked is found in the table by.
     #[must_use]
     pub fn same(&self, other: &CamTool) -> bool {
         self.number == other.number && self.record == other.record
@@ -280,7 +274,7 @@ impl CamTool {
     pub(crate) fn is_known_as(&self, held: &CamTool) -> bool {
         let known = match &self.origin {
             ToolOrigin::Library(_) => held.origin == self.origin,
-            ToolOrigin::Typed | ToolOrigin::Older { .. } => true,
+            ToolOrigin::Typed => true,
         };
         known && self.record == held.record
     }

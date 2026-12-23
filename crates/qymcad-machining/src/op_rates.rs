@@ -5,7 +5,7 @@
 //! once for the cuts, the drilling and the engraving.
 
 use qymcad_cam::{
-    CutRatesBy, DrillRates, DrillRatesBy, OpRates, OperationKind, RateBy, RatesAsk, RatesOffered, offered_rates,
+    CutRatesBy, DrillRates, DrillRatesBy, GivenBy, OpRates, OperationKind, RatesAsk, RatesOffered, offered_rates,
 };
 use qymcad_doc::{Refusal, ValueInput};
 use qymcad_phrase::{Key, Notice, Said as _, Tone, key};
@@ -42,7 +42,7 @@ struct Rate {
     quantity: Quantity,
     most: f64,
     is: f64,
-    by: RateBy,
+    by: GivenBy,
     /// What the contract types: another number than a fresh operation of any kind has.
     typical: f64,
 }
@@ -54,7 +54,7 @@ pub(crate) struct Rates(Vec<Rate>);
 #[derive(Clone, Copy)]
 struct Held {
     is: f64,
-    by: RateBy,
+    by: GivenBy,
 }
 
 /// The feed `held`, along the cut or the one of a drilling.
@@ -129,7 +129,7 @@ impl Rates {
     /// `state` with the rates typed in their fields, those the program offers left to it: what the reopening of an
     /// operation opens on.
     pub(crate) fn reopened(&self, state: ToolState) -> ToolState {
-        let typed = self.0.iter().filter(|rate| rate.by == RateBy::Typed);
+        let typed = self.0.iter().filter(|rate| rate.by == GivenBy::Typed);
         typed.fold(state, |state, rate| with_number(state, rate.code, rate.is))
     }
 
@@ -149,7 +149,7 @@ impl Rates {
 /// The rate of `field` as `request` types it, else `offered`.
 fn rate_asked(request: &SectionRequest, field: &str, offered: f64) -> Result<Held, Refusal> {
     let number = typed(request, field, &CutSaid::NotNumber)?;
-    Ok(number.map_or(Held { is: offered, by: RateBy::Offered }, |is| Held { is, by: RateBy::Typed }))
+    Ok(number.map_or(Held { is: offered, by: GivenBy::Offered }, |is| Held { is, by: GivenBy::Typed }))
 }
 
 /// THE RATES `request` ASKS of a cut: the typed ones, and those of `fresh` offered where a field is not typed.
@@ -190,8 +190,8 @@ fn before<'a>(request: &SectionRequest, read: ChainRead<'a>, sort: OperationSort
 /// field, `other`.
 fn kept(own: Held, other: f64) -> f64 {
     match own.by {
-        RateBy::Offered => own.is,
-        RateBy::Typed => other,
+        GivenBy::Offered => own.is,
+        GivenBy::Typed => other,
     }
 }
 

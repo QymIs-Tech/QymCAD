@@ -1,6 +1,7 @@
 //! THE HOUSING CUT OVER ITS WHOLE SURFACE IN THE CHAIN OF REAL USE: roughed by layers, its steep walls finished by
-//! levels, its surface by rows and its inner corners by a pencil, each made and undone; and the stock of its simulation
-//! coloured by what is left on it. The one job owned here: the steps of the surface of a part.
+//! levels, its surface by rows, its inner corners by a pencil and its level areas cleared, each made and undone; and
+//! the stock of its simulation coloured by what is left on it. The one job owned here: the steps of the surface of a
+//! part.
 
 use qymcad_tool::{Aim, ChoiceKey, Code, ModeIs, ModeKey, code};
 
@@ -40,6 +41,11 @@ pub(super) fn cut_over_and_undo(driver: &mut Driver, watch: &mut Watch, side: &A
             command: code!("pencil"),
             made: "the inner corners of the housing cleaned along them",
             undone: "the cleaning of the corners undone",
+        },
+        CutOver {
+            command: code!("flats"),
+            made: "the level areas of the housing found and cleared",
+            undone: "the clearing of the level areas undone",
         },
     ];
     for CutOver { command, made, undone } in ways {

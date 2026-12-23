@@ -76,7 +76,7 @@ THE DECLARED PANELS AND CARDS OF A WORKBENCH, drawn from their rows ([`DeclaredP
 - `pub(crate) fn rows(ui: &mut Ui, rows: &[UiRow], look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - The rows, top to bottom.
 - `fn progress_row(ui: &mut Ui, row: &qymcad_tool::ProgressRow, words: &Words) -> Vec<DeclaredEvent>` - The bar of `row`: its share done filled, its words and its count on it; the window drawn again while it shows, as the work goes on.
 - `fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - One row, drawn by its kind.
-- `fn picture_row(ui: &mut Ui, row: &PictureRow, look: &DeclaredLook<'_>)` - The picture of a body, a square as wide as the panel gives, up to [`PICTURE_MOST`]; a cube while there is none.
+- `fn picture_row(ui: &mut Ui, row: &PictureRow, look: &DeclaredLook<'_>)` - The picture of a row, a square as wide as the panel gives, up to [`PICTURE_MOST`]; a cube while there is none.
 - `pub(crate) fn fold_caret(fold: Fold) -> &'static str` - The arrow before what folds by it.
 - `fn toggle_row(ui: &mut Ui, row: &ToggleRow, words: &Words) -> Vec<DeclaredEvent>` - An on/off row: its box and words, what it says under the pointer; a click flips it.
 - `pub(crate) fn button_row(ui: &mut Ui, row: &ButtonRow, look: &DeclaredLook<'_>) -> Vec<DeclaredEvent>` - A button: its icon (a glyph of the font of icons or a theme's icon) and words, what it says under the pointer; a press runs its command or sends its event.
@@ -94,6 +94,14 @@ THE DECLARED PANELS AND CARDS OF A WORKBENCH, drawn from their rows ([`DeclaredP
 - `pub struct TypedName` - A name typed in place of the name shown.
 - `impl TypedName<'_>`
   - `pub fn given(&self) -> Option<String>` - THE NAME THE TYPED TEXT GIVES: the text without the spaces around it, none when that is empty or the name shown - a name field of a card, a row of the tree and a declared name row ask a rename only then.
+
+## `qymcad_ui::drawing`
+
+A DRAWING SMALL ON A ROW: the lines of [`qymcad_tool::PictureOf::Drawing`] fitted whole into the square of the
+
+- `const MARGIN: f32` - The share of the side of the square left empty on each side of the drawing.
+- `const LINE: f32` - The width of its lines, points.
+- `pub(crate) fn drawing(ui: &Ui, rect: Rect, lines: &[DrawnLine])` - THE DRAWING `lines` in `rect`: its box in the middle, scaled alike both ways, Y up.
 
 ## `qymcad_ui::edge`
 
@@ -641,8 +649,8 @@ A LIST OF A DECLARED PANEL, drawn: its items in sight one row of a field high ea
   - `fn pressed(&self, label: &egui::Response, item: &ListItem) -> Vec<DeclaredEvent>` - What a press on the words of `item` answers.
   - `fn tail(&self, ui: &mut Ui, item: &ListItem)` - The columns of `item` at the right edge of the panel: each cell at the right of its column, then the mark of the state, what each says under the pointer.
 - `pub fn tick_box(ui: &mut Ui, tick: ItemTick) -> egui::Response` - THE BOX OF A TICK, pressed by itself: half ticked over items of which some are.
-- `pub(crate) struct PicturePlace` - A square a picture of a body is drawn in.
-- `pub(crate) fn picture_missing(ui: &mut Ui, look: &DeclaredLook<'_>, place: PicturePlace) -> Option<egui::Rect>` - THE PICTURE OF A BODY in a square of the line; while there is none, where the square stands, for the caller to show something in its place.
+- `pub(crate) struct PicturePlace` - A square a picture is drawn in.
+- `pub(crate) fn picture_missing(ui: &mut Ui, look: &DeclaredLook<'_>, place: PicturePlace<'_>) -> Option<egui::Rect>` - THE PICTURE in a square of the line, of a body as the program draws it, of a drawing at once; while there is none, where the square stands, for the caller to show something in its place.
 - `fn deleted(ui: &mut Ui, delete: ItemDelete, words: &Words) -> Pressed` - The delete of an item, as `delete` offers it, drawn and pressed.
 - `fn buttons_room(ui: &Ui, item: &ListItem) -> f32` - The room the buttons after the columns take on the line of `item`: a glyph on a small button each, the gap before it.
 - `pub(crate) fn row_edge(ui: &Ui) -> f32` - The right edge the panel shows of a row: a list scrolls, so its room may run on past it.

@@ -207,8 +207,8 @@ impl CamSection {
 ///
 /// # Errors
 ///
-/// [`CamRefusal::Surface`] for a part whose mesh is not given or is too coarse; [`CamRefusal::NoSuchPart`],
-/// [`CamRefusal::PartUnmeasured`]; [`CamRefusal::Value`] for a value or the order of the heights;
+/// [`CamRefusal::Surface`] for a part whose mesh is not given or is too coarse; [`CamRefusal::NoSuchPart`];
+/// [`CamRefusal::Value`] for a value or the order of the heights;
 /// [`CamRefusal::Stopped`] once `stopped` says so.
 pub fn surface_path(input: SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Result<PathOf, CamRefusal> {
     let SurfaceInput { record, tool, setup, parts, turn, found, .. } = input;
@@ -268,7 +268,7 @@ fn parts_laid(input: &SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Result<Pa
     let near = stock.grown(Length::mm(NEAR_STOCK * tool.record.shape.diameter().mm));
     for part in &record.parts {
         let held = parts.part(*part).ok_or(CamRefusal::NoSuchPart { part: *part })?;
-        laid.top = laid.top.max(levels_of(held, *part, setup)?.top);
+        laid.top = laid.top.max(levels_of(held, setup).top);
         let mesh = parts.mesh(*part).ok_or(CamRefusal::Surface { fault: SurfaceFault::NotMeshed })?;
         laid.strays = laid.strays.max(mesh.strays.mm);
         let stands: Placement = held.placed.then(setup.frame.inverse());

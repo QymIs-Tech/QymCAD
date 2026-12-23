@@ -1,14 +1,14 @@
 # Libraries of cutters, holders and materials
 
-The window **Libraries** holds the cutters, the holders, the materials, the machines and the controllers you choose
-from in the work. The built-in records are read only; your own copies are edited as you like. Open it with **Open
-libraries** on the bar of the Machining. The command you have open stays open.
+The window **Libraries** holds the cutters, the holders, the materials, the templates, the machines and the controllers
+you choose from in the work. The built-in records are read only; your own copies are edited as you like. Open it with
+**Open libraries** on the bar of the Machining. The command you have open stays open.
 
-The tabs at the top choose what is shown: **Cutters**, **Holders**, **Materials**, **Machines**, **Controllers**. On
-the tabs of records one bar of buttons stands over the table: **New library**, **Import…**, **Export…**, **Take for the
-operation**, **Make my own copy**, **Delete**, **Write**, **Undo all edits**, **Delete library**. A button that cannot be pressed now is
-grey; hold the pointer over it to read why. Click the head of a column of the table to order the records by it, click
-it again to order them the other way.
+The tabs at the top choose what is shown: **Cutters**, **Holders**, **Materials**, **Templates**, **Machines**,
+**Controllers**. On the tabs of records one bar of buttons stands over the table: **New library**, **Import…**,
+**Export…**, **Take for the operation**, **Make my own copy**, **Delete**, **Write**, **Undo all edits**, **Delete
+library**. A button that cannot be pressed now is grey; hold the pointer over it to read why. Click the head of a column
+of the table to order the records by it, click it again to order them the other way.
 
 ## How to make your own cutter
 
@@ -96,6 +96,14 @@ the number of **Steps** to add or remove steps: a step added copies the top one.
 To put a cutter in a holder, show the card of your own cutter on the tab **Cutters**: under it the list
 **Holders of the libraries** holds every holder. Press the round button of one, then **Write**. The filled button
 marks the holder the cutter stands in.
+
+## Templates
+
+On the tab **Templates** a record is a template of operations: what operations it makes, with which cutter, and on what
+each of them finds its geometry. The name of a template of your own is changed: type it and press **Write**. The steps
+are only read on the card; to change them, lay the template, edit the operations in the plan and keep them as a new
+template. With the command **Apply template** open, the button **Take for the operation** chooses the template shown on
+the command bar.
 
 ## When it did not work
 

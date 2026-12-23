@@ -1,12 +1,12 @@
 //! The tool "Chamfer": the edges at the top of the walls of a part brought in bevelled by the flanks of a cone - a
-//! chamfer mill or a V-bit - outside them, or inside where its switch is on, climb or conventional by another. What was
+//! chamfer mill or a V-bit - on the side of them chosen or turned over by its arrow, climb or conventional. What was
 //! selected before the command - a face or edges of a copy - is taken at once; with nothing selected the tool waits for
 //! a click on a face or an edge of a copy. The width of the chamfer, how far the point of the cone goes under it and
 //! the cutter's diameter stand in the box at the edges. The path is drawn before Enter as the path is computed
 //! ([`crate::path_view`]); a path refused is said and Enter makes nothing. The one job owned here: the tool, its spec
 //! and its command; what it makes is a request on the Machining's section, read by [`crate::chamfers`].
 
-use qymcad_cam::{CamTool, ContourSide, OpRates, OperationId, OperationKind};
+use qymcad_cam::{CamTool, OpRates, OperationId, OperationKind};
 use qymcad_doc::Refusal;
 use qymcad_phrase::key;
 use qymcad_tool::kit::{KitFault, builtin};
@@ -24,7 +24,7 @@ use qymcad_value::Quantity;
 use crate::cam_step::CamStep;
 use crate::chamfers::{TIP_OFFSET, WIDTH};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
-use crate::cuts::{DIAMETER, INSIDE, OperationAsked};
+use crate::cuts::{DIAMETER, OperationAsked};
 use crate::kept::OwnSection;
 use crate::named::{OperationSort, RowSort, kind_of, record_of};
 use crate::op_bar::{OpBar, TwoClicks};
@@ -33,7 +33,7 @@ use crate::op_rates::Rates;
 use crate::taken::{CURVES, curve_cases, curves_slot, picks_of};
 use crate::tool_parts::{
     CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Opened, Ops, PreviewOf, bounded_spec, checked, kept, opened,
-    operation_drafted, section_draft, tick,
+    operation_drafted, section_draft,
 };
 
 /// The code of the tool and of its command.
@@ -54,7 +54,6 @@ pub(crate) struct ChamferTool {
     width: FieldKey,
     tip_offset: FieldKey,
     diameter: FieldKey,
-    inside: SwitchKey,
     conventional: SwitchKey,
     add: OpCode,
     change: OpCode,
@@ -67,8 +66,10 @@ impl ChamferTool {
     fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         let of = PreviewOf { bar: &self.bar, section: &self.section, state, read };
         match opened(of, self.drafted(state, read)) {
-            Opened::Drafted(seen) => {
+            Opened::Drafted(mut seen) => {
                 let path = seen.path(read.facts);
+                let arrow = crate::cut_side::arrow(&seen.op, &seen.held);
+                seen.derived.handles.extend(arrow);
                 seen.finished(&path)
             }
             Opened::Shown(derived) => *derived,
@@ -85,7 +86,6 @@ impl ChamferTool {
         let width = FieldKey::new(WIDTH)?;
         let tip_offset = FieldKey::new(TIP_OFFSET)?;
         let diameter = FieldKey::new(DIAMETER)?;
-        let inside = SwitchKey::new(INSIDE)?;
         let add = OpCode::new(CamStep::Add(OperationSort::Chamfer).code())?;
         let change = OpCode::new(CamStep::Change(OperationSort::Chamfer).code())?;
         let field = |key: &FieldKey, caption, first| FieldSpec {
@@ -102,7 +102,7 @@ impl ChamferTool {
             head: HEAD.tool_head()?,
             flow: Flow::Command,
             modes: Vec::new(),
-            switches: vec![tick(&inside, &crate::cut_tool::INSIDE_WORDS)],
+            switches: Vec::new(),
             presses: Vec::new(),
             slots: vec![curves_slot(&chain, key!("cam-chamfer-ask"))],
             fields: vec![
@@ -126,6 +126,7 @@ impl ChamferTool {
             layout: BoxLayout::default(),
         };
         let mut spec = spec;
+        crate::cut_side::put_on(&mut spec)?;
         let conventional = crate::wall_fields::put_direction(&mut spec)?;
         let bar = OpBar::put_on(&mut spec, &diameter, CutterUse::Flank)?;
         Rates::from(OpRates::ENGRAVER).put_on(&mut spec, &chain)?;
@@ -133,20 +134,7 @@ impl ChamferTool {
         lay_in_sections(&mut spec);
         let section = section.clone();
         let bench = bench.clone();
-        Ok(ChamferTool {
-            spec,
-            bench,
-            chain,
-            width,
-            tip_offset,
-            diameter,
-            inside,
-            conventional,
-            add,
-            change,
-            section,
-            bar,
-        })
+        Ok(ChamferTool { spec, bench, chain, width, tip_offset, diameter, conventional, add, change, section, bar })
     }
 
     /// THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section ([`section_draft`]).
@@ -158,11 +146,8 @@ impl ChamferTool {
             slot: &self.chain,
             also: self.bar.picks(state),
             ops,
-            choices: self.bar.asked(state).collect(),
-            switches: [&self.inside, &self.conventional]
-                .into_iter()
-                .map(|key| SwitchIs { key: key.clone(), is: state.lit(key) })
-                .collect(),
+            choices: self.bar.asked(state).chain(crate::cut_side::chosen(state)).collect(),
+            switches: vec![SwitchIs { key: self.conventional.clone(), is: state.lit(&self.conventional) }],
         };
         section_draft(state, read, ask)
     }
@@ -186,6 +171,11 @@ impl Tool for ChamferTool {
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
         usual::fill_by_wants(&self.spec, state, pick)
+    }
+
+    /// The arrow on the edges clicked: the chamfer on their other side.
+    fn handle_clicked(&self, state: &ToolState, click: &qymcad_tool::HandleClick) -> Option<ToolState> {
+        crate::cut_side::clicked(state, click)
     }
 
     fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer {
@@ -217,7 +207,7 @@ impl Tool for ChamferTool {
     }
 
     /// REOPENED ON A CHAMFER, its row of the plan double-clicked: its edges back in the slot, its width, offset and
-    /// cutter in their fields, its side and its way of milling on their switches; Enter takes it again as one step.
+    /// cutter in their fields, its side chosen and its way of milling on its switch; Enter takes it again as one step.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let ReopenTarget::AddOn(item) = *target else { return Err(target.gone()) };
         let section = self.section.held_in(read.doc)?;
@@ -233,9 +223,8 @@ impl Tool for ChamferTool {
         state.fields.insert(self.diameter.clone(), kept(tool.diameter().mm));
         state.fields.insert(self.width.clone(), kept(record.width.mm));
         state.fields.insert(self.tip_offset.clone(), kept(record.tip_offset.mm));
-        let inside = if record.side == ContourSide::Inside { Lit::On } else { Lit::Off };
-        state.switches.insert(self.inside.clone(), inside);
         state.switches.insert(self.conventional.clone(), crate::wall_fields::direction_lit(record.direction));
+        let state = crate::cut_side::reopened(state, record.side);
         let state = crate::op_heights::reopened(Rates::from(record.rates).reopened(state), &op.kind);
         Ok(self.bar.reopened(state, op, &self.section))
     }
@@ -269,7 +258,7 @@ impl crate::command::Offered for ChamferTool {
 
     /// THE CONTRACT of the tool: on the block on its setup, a click on its top takes the outline of the top and makes
     /// a chamfer along it - one record more in the section, no side file more, one step named "Add chamfer"; a click
-    /// on nothing is a miss; every field typed makes it as well, and so does a chamfer switched inside or conventional.
+    /// on nothing is a miss; every field typed makes it as well, and so does a chamfer inside or conventional.
     ///
     /// # Errors
     ///
@@ -309,15 +298,12 @@ impl crate::command::Offered for ChamferTool {
             )?,
             reopened: Vec::new(),
             words: Vec::new(),
-            modes: OpBar::cases(&made, CutterUse::Flank)?,
-            switches: [&self.inside, &self.conventional]
-                .into_iter()
-                .map(|key| SwitchCase {
-                    switch: SwitchIs { key: key.clone(), is: Lit::On },
-                    mode: None,
-                    outcome: ModeOutcome::Builds(made.clone()),
-                })
-                .collect(),
+            modes: [OpBar::cases(&made, CutterUse::Flank)?, crate::cut_side::cases(&made)?].concat(),
+            switches: vec![SwitchCase {
+                switch: SwitchIs { key: self.conventional.clone(), is: Lit::On },
+                mode: None,
+                outcome: ModeOutcome::Builds(made.clone()),
+            }],
             result: made.clone(),
             node: None,
             undo: Some(builtin(CamStep::Add(OperationSort::Chamfer).name())),

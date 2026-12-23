@@ -384,7 +384,7 @@ impl<'a, T: Copy> Planner<'a, T> {
         let led = |radius: f64| {
             let arc = Lead::Arc(LeadSize::new(Length::mm(radius)).ok()?);
             let leads = Leads { lead_in: arc, lead_out: Lead::Direct };
-            Leading { leads, air: self.walking.material.other() }.of_loop(ring.to_vec())
+            Leading { leads, run: None, air: self.walking.material.other() }.of_loop(ring.to_vec())
         };
         let stands =
             |at: Point2| self.sheet.free(at) && covered_from(self.centres, CoverAsk { p: at, reach: tol::OFFSET.mm });

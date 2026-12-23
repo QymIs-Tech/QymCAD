@@ -1,8 +1,8 @@
 //! TEMPLATES OF OPERATIONS IN THE MACHINING: rows of the plan kept as a template in a library of the person's, and a
 //! template laid on a part - each step on the geometry its rule finds there. The one job owned here: the template a
 //! request chooses off the shelf, the geometry each of its steps is found on (the curves picked, the flat areas of the
-//! parts of the setup, the holes of a diameter) and the rows it lays; the save of rows selected as a template. The law
-//! of a template and its rows are `qymcad-cam`'s ([`OpTemplate`]).
+//! parts of the setup, the holes of a diameter), the bottom the tool offers there, and the rows it lays; the save of
+//! rows selected as a template. The law of a template and its rows are `qymcad-cam`'s ([`OpTemplate`]).
 
 use qymcad_cam::{
     CamSection, FlatsRecord, GeometryRule, OpGeometry, OpTemplate, OperationId, OperationKind, PartCopyId, SetupId,
@@ -15,8 +15,8 @@ use qymcad_tool::{BenchAsk, BenchView, SectionRequest, ShelfFrom, SlotValue};
 use qymcad_tooling::{Library, LibraryEntry};
 use qymcad_toolpath::RecordName;
 
-use crate::card_fields::FirstLibrary;
 use crate::chain::ChainRead;
+use crate::cuts::{AT_THE_CURVES, CutAgain, bottom_again};
 use crate::flats::FlatsAgain;
 use crate::laid::copy_whole;
 use crate::named::{chosen_in, name_of_operation, picks_in};
@@ -28,8 +28,6 @@ use crate::taken::{CURVES, CurvesAsk, curves_asked};
 pub(crate) const TEMPLATE: &str = "template";
 /// The first choice of the group: none chosen yet.
 pub(crate) const NO_TEMPLATE: &str = "none";
-/// The library of templates a person's first template is written into.
-const FIRST: FirstLibrary = FirstLibrary { id: "my-templates", name: key!("cam-lib-my-templates") };
 
 /// What a template laid makes, before it is made.
 pub(crate) struct TemplateAsked {
@@ -117,18 +115,29 @@ impl LaidOn<'_> {
             GeometryRule::Picked => {
                 let ask = CurvesAsk::of_kind(&op.kind)?;
                 let taken = curves_asked(self.request, self.read, ask).ok()?;
-                let curves = taken.into_iter().map(|one| one.curves).collect::<Vec<_>>();
+                let curves = taken.iter().map(|one| one.curves.clone()).collect::<Vec<_>>();
                 if curves.is_empty() {
                     return None;
                 }
-                op.kind.taking(OpGeometry::Curves(curves)).ok()
+                let mut kind = op.kind.taking(OpGeometry::Curves(curves)).ok()?;
+                let again = CutAgain { setup: self.setup, tool: &op.tool, taken: &taken };
+                bottom_again(&mut kind, self.read.section, again);
+                Some(kind)
             }
             GeometryRule::FoundFlats => {
                 let OperationKind::Flats(record) = &op.kind else { return None };
                 self.flats(record).map(OperationKind::Flats)
             }
-            GeometryRule::TopOfPart => op.kind.taking(OpGeometry::TopOf(self.one_part()?)).ok(),
-            GeometryRule::WholeParts => op.kind.taking(OpGeometry::Parts(self.parts_whole()?)).ok(),
+            GeometryRule::TopOfPart => {
+                let mut kind = op.kind.taking(OpGeometry::TopOf(self.one_part()?)).ok()?;
+                kind.offer_bottom(AT_THE_CURVES);
+                Some(kind)
+            }
+            GeometryRule::WholeParts => {
+                let mut kind = op.kind.taking(OpGeometry::Parts(self.parts_whole()?)).ok()?;
+                crate::surfaces::foot_again(&mut kind, self.read.section, self.setup);
+                Some(kind)
+            }
             GeometryRule::HolesOf { diameter } => {
                 let part = self.one_part()?;
                 let holes = crate::drills::holes_across(part, diameter, self.setup, self.read).ok()?;
@@ -182,7 +191,7 @@ pub(crate) fn saved(view: &BenchView<'_>, section: &CamSection, rows: &[Operatio
     let own = shelved_libraries(view).into_iter().next();
     let library = match own {
         Some(library) => library,
-        None => crate::library_desk::begun_as::<OpTemplate>(view, FIRST)?,
+        None => crate::library_desk::begun::<OpTemplate>(view)?,
     };
     let taken = |key: &str| library.record(key).is_some();
     let key = qymcad_doc::apart::apart_by("template", &taken, &|n| format!("template-{n}"));

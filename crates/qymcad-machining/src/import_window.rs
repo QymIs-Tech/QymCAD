@@ -19,7 +19,7 @@ use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     BenchAsk, BenchView, ButtonDoes, ButtonRow, Column, ColumnHeight, ColumnsRow, CommandRow, DialogKey, FieldKey,
     FieldSet, IconId, IconRef, ItemButton, ItemCell, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ItemPlace, ItemSaid,
-    ItemTick, ListCarry, ListItem, ListPicked, ListRow, NumberRow, Numbered, PanelCode, PictureRow, RowCode,
+    ItemTick, ListCarry, ListItem, ListPicked, ListRow, NumberRow, Numbered, PanelCode, PictureOf, PictureRow, RowCode,
     SectionRequest, SlotKey, SlotPut, TickCount, UiEvent, UiRow, WorkbenchId, window_key,
 };
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
@@ -228,7 +228,7 @@ impl ImportWindow {
     fn beside(&self, desk: &Desk, project: &Project<'_>) -> Vec<UiRow> {
         let shown = desk.shown.as_ref().and_then(|id| project.row(id));
         let shape = shown.and_then(ImportRow::shape);
-        let mut rows = vec![UiRow::Picture(PictureRow { body: shape.and_then(|one| body_of(one.of)) })];
+        let mut rows = vec![UiRow::Picture(PictureRow { of: shape.and_then(|one| project.pictured(one.of)) })];
         rows.extend(shown.map(|row| UiRow::Heading(row.name.clone())));
         rows.extend(shape.and_then(|one| project.size(one, desk)).map(UiRow::Note));
         rows.extend(shown.and_then(|row| project.stands(row)).map(UiRow::Say));
@@ -469,7 +469,7 @@ impl<'a> Project<'a> {
             extras: ItemExtras {
                 place: if over { ItemPlace::over(row.depth) } else { ItemPlace::at(row.depth) },
                 tick: if fresh == 0 { ItemTick::Absent } else { TickCount { ticked, of: fresh }.tick() },
-                picture: shape.and_then(|one| body_of(one.of)),
+                picture: shape.and_then(|one| self.pictured(one.of)),
                 said: self.stands(row).map(|notice| ItemSaid { notice, hint: None }).into_iter().collect(),
                 button: shape.and_then(|one| self.changed(one)).map(|_| again()),
                 cells: size.into_iter().collect(),
@@ -520,6 +520,20 @@ impl<'a> Project<'a> {
                 let sheet = self.held_sheet(one).or_else(|| SheetSource::new(sketch, desk.thickness()))?;
                 let BenchView { doc, facts, evaluation, .. } = *self.view;
                 crate::sheet::seen(SketchRead { doc, facts, evaluation }, sheet).ok().map(|seen| seen.laid)
+            }
+        }
+    }
+
+    /// The picture of `of`: a body as it is built, a sheet by the outlines its sketch cuts it by, seen straight on the
+    /// sketch. `None` for a sketch that cuts none.
+    fn pictured(&self, of: SourceOf) -> Option<PictureOf> {
+        match of {
+            SourceOf::Body(body) => Some(PictureOf::Body(body)),
+            SourceOf::Sketch(sketch) => {
+                let BenchView { doc, facts, evaluation, .. } = *self.view;
+                let sheet = SheetSource::new(sketch, SheetSource::FIRST)?;
+                let lines = crate::sheet::outlines(SketchRead { doc, facts, evaluation }, sheet).ok()?;
+                Some(PictureOf::Drawing(lines.into()))
             }
         }
     }

@@ -1,6 +1,6 @@
 //! WHERE A PART CAME FROM: a body of the CAD, or a sheet cut by a sketch of a part that has no body. The one job owned
 //! here: that record, what makes two of them the same source, the print of a sheet, and the form a file keeps it in - a
-//! body alone, as every version wrote it, or a sketch with a thickness.
+//! body alone, or a sketch with a thickness.
 
 use std::ops::RangeInclusive;
 

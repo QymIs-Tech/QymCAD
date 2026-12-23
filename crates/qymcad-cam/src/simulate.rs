@@ -1,9 +1,9 @@
 //! THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the plan, each cutting what the ones
 //! before it left of the stock. The one job owned here: where the cutter stands at a time, what is left of the stock
 //! then, how long the work takes and what goes wrong on the way. The moves are those the program is written from
-//! ([`crate::laid_path`]). A cut is held against the parts of the setup, so a cutter that goes into one is named. Every
-//! operation is a program of its own, and where the machine stands between two of them nobody here knows: a change of
-//! tool and the way to the first place of a path are neither timed nor checked.
+//! ([`crate::laid_path`]). A cut is held against the parts of the setup, so a cutter that goes into one is named. The
+//! way from an operation to the next is run with it as the shortest safe one ([`Clocked::led_by`]): up, the tool
+//! changed there, across and down to the first place; the way to the first of them starts where nobody here knows.
 
 mod hollows;
 mod leave;
@@ -14,8 +14,8 @@ use std::sync::Arc;
 use qymcad_math::{Box2, Length, Point3, Span3, tol};
 use qymcad_mesh::Triangle3;
 use qymcad_toolpath::{
-    AxisFeeds, BlockLeft, CellAt, Clocked, CutDone, CutterShape, CutterSwept, DrillCycle, Ground, HoleCutter, Pieces,
-    Spent, SpindleNose, Stretch, Sweep3, TOUCHED, ToolPiece, ToolReach,
+    AxisFeeds, BlockLeft, CellAt, ChangeSeconds, Clocked, CutDone, CutterShape, CutterSwept, DrillCycle, Ground,
+    HoleCutter, PathLink, Pieces, Spent, SpindleNose, Stretch, Sweep3, TOUCHED, ToolPiece, ToolReach,
 };
 
 use hollows::{Hollow, hollows_drawn};
@@ -25,7 +25,7 @@ pub use start::{RestBefore, StockStart};
 
 use crate::clash::{self, ClashGrounds, ClashKind, GroundsAsk};
 use crate::{
-    CamRefusal, CurvesTaken, FixturesLaid, HeightAt, HeightFrom, OperationDraft, OperationId, OperationInput,
+    CamRefusal, CopyCut, CurvesTaken, FixturesLaid, HeightAt, HeightFrom, OperationDraft, OperationId, OperationInput,
     OperationKind, OperationParts, PathOf, PathWork, SetupLaid,
 };
 
@@ -48,6 +48,8 @@ pub struct SimOperation {
     pub id: OperationId,
     /// What it asks, its tool whole.
     pub asked: OperationDraft,
+    /// The copies of it cut in this going.
+    pub cut: CopyCut,
     /// The parts its records name ([`OperationParts::of`]).
     pub parts: OperationParts,
     /// The top of the material it finds left over the zero: the floor of the facings before it
@@ -81,6 +83,8 @@ pub struct SimAsk<'a> {
     pub fixtures: &'a FixturesLaid,
     /// The nose of the spindle of its machine over the holder, where the maker tells it.
     pub nose: Option<&'a SpindleNose>,
+    /// How long its machine changes a tool, where that is told: untold, a change takes no time of the run.
+    pub change: Option<ChangeSeconds>,
     /// Whether whoever asked wants it no more: asked before each operation and each of its moves.
     pub stopped: &'a dyn Fn() -> bool,
 }
@@ -94,9 +98,9 @@ pub struct SimRun {
     pub cutter: CutterShape,
     /// The tool whole: the cutter, its shank and its holder - what the run checks and the view draws.
     pub reach: ToolReach,
-    /// When it starts, seconds from the start of the setup.
+    /// When it starts, seconds from the start of the setup: where the operation before it ends.
     pub start: f64,
-    /// Its path against the clock of the setup.
+    /// Its path against the clock of the setup, the way from the operation before it first.
     pub clocked: Clocked,
 }
 
@@ -216,6 +220,13 @@ struct Running<'a> {
     events: Vec<SimEvent>,
 }
 
+/// Where an operation run leaves the machine: the place of its cutter and the number of its tool.
+#[derive(Clone, Copy)]
+struct LeftAt {
+    place: Point3,
+    number: u32,
+}
+
 /// THE SETUP `ask` RUN from its first operation to its last. An operation whose path is refused is left out and named
 /// with its reason ([`Simulation::left_out`]); the others run.
 ///
@@ -254,6 +265,7 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
     // the first operation with no path: one after it that cuts the rest does not know what it would find
     let mut uncut: Option<OperationId> = None;
     let mut total = 0.0;
+    let mut left_at: Option<LeftAt> = None;
     for (one, reach) in ask.operations.iter().zip(reaches) {
         running.wanted()?;
         let before = RestBefore { left: &running.now.left, frame: ask.setup.frame };
@@ -261,14 +273,24 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
             Ok(path) => path,
             // a run given up is no operation left out
             Err(CamRefusal::Stopped) => return Err(CamRefusal::Stopped),
+            // an operation cut copy by copy is refused at every one: it is named once
+            Err(_) if left_out.iter().any(|left: &SimLeftOut| left.operation == one.id) => continue,
             Err(refusal) => {
                 uncut = uncut.or_else(|| leave::unknown_after(one.id, &refusal));
                 left_out.push(SimLeftOut { operation: one.id, refusal });
                 continue;
             }
         };
-        let clocked = path.clocked(ask.rates).starting(total);
-        let run = SimRun { operation: one.id, cutter: one.asked.tool.record.shape, reach, start: total, clocked };
+        let mut clocked = path.clocked(ask.rates);
+        let tool = &one.asked.tool;
+        let ends = clocked.stretches().last().map(|last| last.course.to());
+        if let Some(LeftAt { place, number }) = left_at {
+            let change = ask.change.filter(|_| number != tool.number);
+            clocked = clocked.led_by(PathLink { from: place, rates: ask.rates, change });
+        }
+        left_at = ends.map(|place| LeftAt { place, number: tool.number }).or(left_at);
+        let clocked = clocked.starting(total);
+        let run = SimRun { operation: one.id, cutter: tool.record.shape, reach, start: total, clocked };
         let into = GoesIn::of(&one.asked);
         let hollows = match into {
             GoesIn::Meant => hollows_drawn(&one.input_in(ask.setup), &one.asked.copies)?,
@@ -290,7 +312,13 @@ fn path_in(
     found: StockFound<'_>,
     stopped: &dyn Fn() -> bool,
 ) -> Result<PathOf, CamRefusal> {
-    crate::laid_path(OperationInput { found, ..one.input_in(setup) }, &one.asked.copies, stopped)
+    let input = OperationInput { found, ..one.input_in(setup) };
+    match one.cut {
+        CopyCut::Every => crate::laid_path(input, &one.asked.copies, stopped),
+        CopyCut::At(copy) => {
+            crate::copies::copy_path(&input, crate::copies::CopyOf { copies: &one.asked.copies, copy }, stopped)
+        }
+    }
 }
 
 impl SimOperation {
@@ -661,7 +689,9 @@ impl Simulation {
     #[must_use]
     pub fn event_at(&self, time: f64) -> Option<SimEvent> {
         let on = self.standing(time)?;
-        self.events.iter().find(|event| (event.time..event.until).contains(&on.stretch.start)).copied()
+        // the middle of the move: its ends are sums of times, off those of the event by the last digit
+        let middle = on.stretch.start + on.stretch.takes / 2.0;
+        self.events.iter().find(|event| (event.time..event.until).contains(&middle)).copied()
     }
 
     /// THE TIME A STEP `step` FROM `time` COMES TO: the start of the move or of the operation next to it, the end of

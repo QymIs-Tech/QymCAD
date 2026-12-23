@@ -2,8 +2,8 @@
 //! each cell - it is closed, and level places take no more triangles than their shape needs.
 
 use proptest::prelude::{Strategy, prop, prop_assert, proptest};
-use qymcad_math::{Box3, Point2};
-use qymcad_mesh::{Floors, HeightField, Mesh, MeshRefusal};
+use qymcad_math::{Box3, Point2, Point3, Unit3, Vec3};
+use qymcad_mesh::{Floors, HeightField, HeightsAbout, Mesh, MeshRefusal};
 use qymcad_value::{CellSide, real};
 
 #[path = "common/leaning.rs"]
@@ -101,4 +101,63 @@ fn a_height_past_where_a_mesh_reaches_is_refused_and_one_that_is_no_number_opens
     let open = Mesh::of_heights(&field(&heights)).unwrap();
     heights[STRIDE + 2] = -3.0;
     assert!((open.volume() - material(&field(&heights))).abs() < 1e-9, "{}", open.volume());
+}
+
+/// The cells along a side of the square a shape stands in the middle of.
+const SIDE: usize = 260;
+
+/// The heights of a square of [`SIDE`] cells of 0.1 mm about the origin, 1 where `stands` over the bottom at 0.
+fn standing(stands: impl Fn(Point2) -> bool) -> Vec<f32> {
+    let middle = |place: usize| (real(place) + 0.5 - real(SIDE) / 2.0) * 0.1;
+    let cells = (0..SIDE * SIDE).map(|place| Point2 { x: middle(place % SIDE), y: middle(place / SIDE) });
+    cells.map(|at| if stands(at) { 1.0 } else { 0.0 }).collect()
+}
+
+/// The most any wall of the shape of `heights` is lit off the way `outward` says there, deg.
+fn most_off(heights: &[f32], outward: impl Fn(Point2) -> Option<Vec3>) -> f64 {
+    let half = real(SIDE) * 0.05;
+    let corner = Point2 { x: -half, y: -half };
+    let field = HeightField {
+        heights,
+        stride: SIDE,
+        columns: SIDE,
+        rows: SIDE,
+        cell: CellSide::new(0.1).unwrap(),
+        corner,
+        far: Point2 { x: half, y: half },
+        bottom: 0.0,
+        floors: Floors::Flat,
+    };
+    let cell_of = |along: f64| {
+        let cell = qymcad_value::grid_cell(along + half, field.cell).and_then(|cell| usize::try_from(cell).ok());
+        cell.filter(|cell| *cell < SIDE)
+    };
+    let over = |at: Point2| Some(heights[cell_of(at.y)? * SIDE + cell_of(at.x)?]);
+    let mesh = Mesh::of_heights(&field).unwrap().walls_lit(&HeightsAbout { cell: field.cell, over: &over }).unwrap();
+    let off = |at: &Point3, way: Option<Unit3>| {
+        let way = way?.get();
+        let wanted = outward(Point2 { x: at.x, y: at.y })?;
+        (way.z.abs() < 0.5).then(|| way.dot(wanted).clamp(-1.0, 1.0).acos().to_degrees())
+    };
+    let lit = mesh.vertices().iter().zip(mesh.vertex_normals());
+    lit.filter_map(|(at, way)| off(at, way)).fold(0.0, f64::max)
+}
+
+#[test]
+fn the_steps_of_a_round_side_are_lit_as_the_round_and_a_flat_side_keeps_its_way() {
+    let round = standing(|at| at.x.hypot(at.y) < 10.0);
+    let off = most_off(&round, |at| Vec3 { x: at.x, y: at.y, z: 0.0 }.unit().map(Unit3::get));
+    assert!(off < 12.0, "a step of a round side is lit {off} deg off the round");
+    let square = standing(|at| at.x.abs() < 8.0 && at.y.abs() < 8.0);
+    let sides = |at: Point2| {
+        // a corner is of both sides: only the middles are told
+        let way = if at.x.abs() > at.y.abs() {
+            Vec3 { x: at.x.signum(), y: 0.0, z: 0.0 }
+        } else {
+            Vec3 { x: 0.0, y: at.y.signum(), z: 0.0 }
+        };
+        ((at.x.abs() - at.y.abs()).abs() > 0.05).then_some(way)
+    };
+    let off = most_off(&square, sides);
+    assert!(off < 1.0, "a flat side is lit {off} deg off its own way");
 }

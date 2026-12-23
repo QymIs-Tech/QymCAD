@@ -89,6 +89,9 @@ pub enum CommandPlace {
     CanvasMenu(Vec<WantKind>),
     /// The menu of tree rows of these kinds.
     TreeMenu(Vec<RowKind>),
+    /// The menu of tree rows of these kinds while the CAD is worked in, for a command of an add-on that is on: chosen,
+    /// the add-on is entered and the command run on the row.
+    CadTreeMenu(Vec<RowKind>),
     /// The menu over a piece, in the view and on its row of the tree: a body of a part that shows more than one, which
     /// can leave its part.
     PieceMenu,
@@ -112,6 +115,7 @@ impl CommandPlace {
             CommandPlace::Toolbar
             | CommandPlace::Menu(_)
             | CommandPlace::TreeMenu(_)
+            | CommandPlace::CadTreeMenu(_)
             | CommandPlace::PropertiesButton(_) => false,
         }
     }

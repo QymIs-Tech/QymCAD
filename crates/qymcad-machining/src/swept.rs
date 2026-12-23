@@ -183,11 +183,23 @@ impl PartUnder {
         let looks_down = |triangle: &Triangle3| {
             triangle.area_vector().unit().is_some_and(|normal| normal.get().dot(up.get()) < -LOOKS_DOWN)
         };
-        let over = self.over(ways.bottom);
-        let hanging: Vec<Triangle3> = self.surfaces(over, up).into_iter().filter(looks_down).collect();
-        if hanging.is_empty() {
+        let hanging = self.surfaces(self.over(ways.bottom), up).into_iter().filter(looks_down).collect::<Vec<_>>();
+        self.met_by(ways, &hanging)
+    }
+
+    /// WHETHER THE PART STANDS UNDER the moves `ways` of a path of another part: any of it reaches over the tip of the
+    /// cutter where the cutter passes. Nothing of the path keeps off it, so its walls and its top count as what hangs.
+    pub(crate) fn stands_under(&self, ways: &WaysOver<'_>) -> bool {
+        let up = up_in_copy(self.placed, ways.from);
+        self.met_by(ways, &self.surfaces(self.over(ways.bottom), up))
+    }
+
+    /// Whether one of `surfaces` of the part reaches over the tip of the cutter as it passes along `ways`.
+    fn met_by(&self, ways: &WaysOver<'_>, surfaces: &[Triangle3]) -> bool {
+        if surfaces.is_empty() {
             return false;
         }
+        let up = up_in_copy(self.placed, ways.from);
         let into_copy = self.placed.inverse();
         let mut places: Vec<Place> = Vec::new();
         for centre in ways.centres() {
@@ -201,7 +213,7 @@ impl PartUnder {
         }
         places.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
         let strays = self.over(Length::mm(0.0));
-        hanging.iter().any(|surface| self.heights(*surface, &places, up).any(|height| height > strays))
+        surfaces.iter().any(|surface| self.heights(*surface, &places, up).any(|height| height > strays))
     }
 
     /// The height over the chain past which the part stands over a bottom `bottom` over it: its triangles stray.

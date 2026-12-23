@@ -209,9 +209,10 @@ What a resource kind declares, and the records a shelf holds.
 
 A RON TEXT WRITTEN AGAIN IN ITS PLACE: the values of fields of its record, or rows of a list field of it, put where
 
-- `pub struct Put` - A value to put in the place of the value of a field of the record itself.
+- `pub struct Put` - A value to put in the place of the value of a field of the record, or of a record inside it.
 - `pub fn quoted(text: &str) -> String` - `text` as a RON string.
-- `pub fn with_values(text: &str, puts: &[Put]) -> Result<String, RonWrong>` - `text` with every value of `puts` in the place of the value its field of the record holds.
+- `pub fn with_values(text: &str, puts: &[Put]) -> Result<String, RonWrong>` - `text` with every value of `puts` in the place of the value its field holds.
+- `fn value_at(text: &str, put: &Put) -> Option<Range<usize>>` - Where the value of the field of `put` stands in `text`: its name, or names parted by dots, each the field of the record the one before it holds; `None` for a field that is not there.
 - `pub fn with_field_added(text: &str, put: &Put) -> String` - `text` with the field of `put` added as the last field of the record: on a line of its own after its last value or comma and the comment on that line, before the comments that stand before its closing bracket.
 - `pub fn ron_line<T: Serialize>(value: &T) -> Option<String>` - `value` AS RON WRITES IT ON ONE LINE, as a value or a row put in a text stands: `Known(x_mm: 600.0, y_mm: 400.0)`; `None` for a value its types cannot write.
 - `pub fn ron_comments(text: &str) -> Vec<Range<usize>>` - WHERE THE COMMENTS OF THE RON TEXT `text` STAND, in order: each `//` to the end of its line and each `/* */`, a `//` inside a string being none.

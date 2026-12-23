@@ -466,7 +466,7 @@ fn asks_of(ctx: &egui::Context, program: &Program, answered: Answered<'_>) -> Ve
 }
 
 /// Whether the view itself is seen at `at`: no panel beside it and no window over it.
-fn over_view(ctx: &egui::Context, program: &Program, at: egui::Pos2) -> bool {
+pub(crate) fn over_view(ctx: &egui::Context, program: &Program, at: egui::Pos2) -> bool {
     let view = program.world.session.read().view().clear;
     view.is_some_and(|view| qymcad_ui::view_seen_at(ctx, qymcad_ui::rect_of(view), at))
 }

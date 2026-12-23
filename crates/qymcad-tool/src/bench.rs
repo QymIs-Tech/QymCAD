@@ -383,6 +383,9 @@ pub struct BenchView<'a> {
     pub in_hand: Option<&'a crate::ToolId>,
     /// Whose bodies stand in the view: those the workbench lays, or those its tool in hand lays in their place.
     pub laid_by: crate::LaidBy,
+    /// The record the bodies the tool in hand lays are of ([`crate::ToolLaid::of`]): the setup a simulation plays,
+    /// whose marks stand over them whichever setup is the active one.
+    pub laid_of: Option<qymcad_doc::LaidRef>,
     /// What stood after the last rebuild ([`Workbench::after_rebuild`]), each under the workbench that saw it.
     pub standing: &'a [crate::Owned<Watched>],
     /// The trials of the session: a solve asked of a sketch as it stands (the freedom its panel tells).

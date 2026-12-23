@@ -5,7 +5,7 @@
 //! the tool of each sort, its spec, its command and its contract; what it makes is a request on the section, read by
 //! [`crate::surfaces`].
 
-use qymcad_cam::{HeightFrom, OpRates, OperationId, OperationKind, SurfaceRecord, SurfaceWay};
+use qymcad_cam::{GivenBy, HeightFrom, OpRates, OperationId, OperationKind, SurfaceRecord, SurfaceWay};
 use qymcad_doc::{Refusal, ValueInput};
 use qymcad_phrase::{Phrase, key};
 use qymcad_tool::kit::{KitFault, builtin};
@@ -273,7 +273,10 @@ impl Tool for SurfaceTool {
         if let Some((choice, step)) = step_by(self.sort).zip(record.way.step()) {
             state = choice.put(state, step_said(step));
         }
-        if let Some(depth) = crate::surfaces::depth_of(record, op.setup, &section) {
+        // the foot of the parts offered stays offered: the field shows it, and new parts move it
+        if record.heights.bottom_by == GivenBy::Typed
+            && let Some(depth) = crate::surfaces::depth_of(record, op.setup, &section)
+        {
             state = with_number(state, DEPTH, depth.mm);
         }
         let turned = |state, direction| {

@@ -8,7 +8,9 @@ use qymcad_toolpath::{ChamferAsk, ChamferCut, Direction, InputRefusal};
 use serde::{Deserialize, Serialize};
 
 use crate::values::CutAsk;
-use crate::{CamTool, ContourSide, CurvesTaken, FeedHeight, HeightAt, HeightFrom, JobValues, OpHeights, OpRates};
+use crate::{
+    CamTool, ContourSide, CurvesTaken, FeedHeight, GivenBy, HeightAt, HeightFrom, JobValues, OpHeights, OpRates,
+};
 
 /// How wide a fresh chamfer is, mm: the edge of a part of wood, plastics or aluminium broken so it does not cut a
 /// hand and does not splinter.
@@ -83,6 +85,7 @@ impl ChamferRecord {
             retract: self.retract,
             top: HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) },
             bottom: HeightAt { from: HeightFrom::Chain, offset: Length::mm(-cut.depth.mm) },
+            bottom_by: GivenBy::Typed,
             feed: self.feed,
         };
         let cutter = tool.record.shape.on_a_line()?;

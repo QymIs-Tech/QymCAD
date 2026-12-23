@@ -374,9 +374,16 @@ impl PlanRows<'_> {
         row.into_iter().chain(under).collect()
     }
 
-    /// The row of the operation `op`, saying `says`: the number and the diameter of its tool, its time, its state.
+    /// The row of the operation `op`, saying `says`: its name, with the count of its copies where it is cut at more
+    /// than one, the number and the diameter of its tool, its time, its state.
     fn operation(&self, named: Named<OperationId>, op: &CamOperation, says: &SeenNamed) -> Option<ListItem> {
-        let mut row = record_row(named, says.name.clone())?;
+        let words = match op.copies.count() {
+            0 | 1 => says.name.clone(),
+            count => Phrase::new(key!("cam-plan-row-copies"))
+                .with("name", Arg::Phrase(Box::new(says.name.clone())))
+                .with("count", Arg::count(count)),
+        };
+        let mut row = record_row(named, words)?;
         row.extras.place = ItemPlace::at(2);
         row.extras.tick = self.hidden.operation_tick(named, op.setup);
         row.extras.state = Some(says.seen.state.clone());

@@ -162,7 +162,7 @@ impl WaterlineJob<'_> {
 
     /// What the passes of a wall are joined by.
     fn linking<'b>(&self, links: &'b Links<'b>) -> walls::Linking<'b> {
-        walls::Linking { links, leading: Leading { leads: self.leads, air: self.air() } }
+        walls::Linking { links, leading: Leading { leads: self.leads, run: None, air: self.air() } }
     }
 
     /// Across at the level above onto the start of the loop, down round it; the way there is checked

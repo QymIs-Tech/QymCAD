@@ -11,14 +11,15 @@ use std::sync::Arc;
 
 use common::bench::{Bench, bench, under_stock};
 use common::solid::heights_solid;
-use common::{as_version, chain, rates, set_up};
+use common::{chain, rates, set_up, without_fields};
 use proptest::prelude::{ProptestConfig, prop, prop_assert, proptest};
 use qymcad_cam::{
-    CamRefusal, CamTool, Compared, CurvesFrom, CutsWhat, LeaveAsk, OpCopies, OperationDraft, OperationId,
-    OperationKind, PartCopyId, PartMesh, PartsCompared, PocketRecord, RecordOp, SECTION_VERSION, SetupSide,
-    SimOperation, Simulation, SketchSource, StockStart, SurfaceRecord, SurfaceWay, left_after, read_section,
+    CamRefusal, CamTool, Compared, CurveRun, CurvesFrom, CurvesTaken, CutsWhat, HeightAt, HeightFrom, LeaveAsk,
+    OpCopies, OperationDraft, OperationId, OperationKind, PartCopyId, PartMesh, PartsCompared, PocketRecord, RecordOp,
+    SetupSide, SimOperation, Simulation, SketchSource, StockStart, SurfaceRecord, SurfaceWay, left_after, read_section,
     write_section,
 };
+use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{IdAlloc, PatternNumbers, RowNumbers};
 use qymcad_math::{Length, Point2, Point3, Vec2};
 use qymcad_mesh::{Built, Mesh};
@@ -183,6 +184,55 @@ fn a_thin_layer_left_on_the_walls_is_taken_by_the_rest() {
         let cut = bench.under_top(run.stock_at(run.total(), None).left(), on_wall);
         assert!((cut + 4.0).abs() < 1e-3, "{leave} left on the wall stands at {cut}");
     }
+}
+
+/// A box to clear on the bench, its near side 1 mm in along Y.
+struct Boxed {
+    x: f64,
+    wide: f64,
+    long: f64,
+}
+
+/// A POCKET OF UNLIKE BOTTOMS BY THE REST: what is left of either taking is cut, one with nothing left is passed by,
+/// and the rooms the cutter does not get into are counted over them all.
+#[test]
+fn a_rest_of_two_bottoms_cuts_what_is_left_of_either_and_counts_the_rooms_of_both() {
+    let bench = bench(SetupSide::Top);
+    let boxed = |Boxed { x, wide, long }: Boxed| {
+        let mut taken = chain(bench.part, 4);
+        let at = |x: f64, y: f64| Point2 { x, y };
+        let c = [at(x, 1.0), at(x + wide, 1.0), at(x + wide, 1.0 + long), at(x, 1.0 + long)];
+        let sides = (0..4).map(|k| Curve::Line(Segment2 { from: c[k], to: c[(k + 1) % 4] }));
+        taken.runs = vec![CurveRun { curves: sides.collect() }];
+        taken
+    };
+    // over the foot of the part the chains lie at: 3 and 5 mm into its 10
+    let over = |boxes: Vec<CurvesTaken>, diameter: f64, cuts| {
+        let mill = CamTool::fresh_end_mill().with_diameter(Length::mm(diameter));
+        let mut record = PocketRecord::of(boxes, &mill);
+        record.heights.bottom = HeightAt { from: HeightFrom::Chain, offset: Length::mm(7.0) };
+        record.bottoms = [7.0, 5.0].map(Length::mm)[..record.curves.len()].to_vec();
+        record.cuts = cuts;
+        bench.operation(if cuts == CutsWhat::Rest { 2 } else { 1 }, mill, OperationKind::Pocket(record))
+    };
+    let wide = || [1.0, 11.0].map(|x| boxed(Boxed { x, wide: 8.0, long: 18.0 })).to_vec();
+    let run = bench.run(&[over(wide(), 6.0, CutsWhat::Whole), over(wide(), 3.0, CutsWhat::Rest)]);
+    assert!(run.left_out().is_empty(), "{:?}", run.left_out());
+    let end = run.stock_at(run.total(), None);
+    for (corner, down) in [(Point2 { x: 1.7, y: 1.7 }, 4.0), (Point2 { x: 11.7, y: 1.7 }, 6.0)] {
+        let cut = bench.under_top(end.left(), corner);
+        assert!((cut + down).abs() < 1e-3, "the corner at {corner:?} stands at {cut}, not {down} down");
+    }
+    // the first cleared whole by the mill that comes again: its corners stay out of reach, the second is cut
+    let first = over(vec![boxed(Boxed { x: 1.0, wide: 8.0, long: 18.0 })], 6.0, CutsWhat::Whole);
+    let run = bench.run(&[first, over(wide(), 6.0, CutsWhat::Rest)]);
+    assert_eq!(refused(&run, 2), None, "one with nothing left stops the other");
+    let middle = bench.under_top(run.stock_at(run.total(), None).left(), Point2 { x: 15.0, y: 10.0 });
+    assert!((middle + 6.0).abs() < 1e-3, "the other stands at {middle}");
+    // neither has a place for the cutter to go down in
+    let tight = [1.0, 11.0].map(|x| boxed(Boxed { x, wide: 6.5, long: 6.5 })).to_vec();
+    let told = refused(&bench.run(&[over(tight, 6.0, CutsWhat::Rest)]), 2);
+    assert!(matches!(told, Some(CamRefusal::Rest { rest: RestRefusal::NotReached { rooms: 2, .. } })), "{told:?}");
 }
 
 /// THE REST LEFT BY A SETUP BEFORE IS THE REST AS WELL: the corners cut in a setup that starts from what the one before
@@ -418,6 +468,6 @@ fn what_is_cut_is_kept_and_a_file_without_it_cuts_all() {
         }
         assert!(!texts[0].contains("cuts:"), "all of it is written as a field");
         assert!(texts[1].contains("cuts:"), "the rest is not written");
-        assert_eq!(as_version(&texts[1], &["cuts"], SECTION_VERSION), texts[0], "the rest changes more than its field");
+        assert_eq!(without_fields(&texts[1], &["cuts"]), texts[0], "the rest changes more than its field");
     }
 }

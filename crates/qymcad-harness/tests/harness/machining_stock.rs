@@ -229,6 +229,13 @@ fn a_rest_is_drawn_as_the_stock_the_first_setup_left_not_as_its_box() {
     assert!(off > crate::SAME_SHARE, "the rest is drawn as the box round the part: {:.3} % apart", off * 100.0);
 }
 
+/// The colour a millimetre inside a corner of a box and a millimetre past it.
+#[derive(Debug)]
+struct Corner {
+    inside: Option<qymcad_raster::Rgba8>,
+    past: Option<qymcad_raster::Rgba8>,
+}
+
 /// A BODY ROUND THE PART TAKEN AS STOCK IS DRAWN BY ITS OWN SHAPE, NOT ITS BOX: the block in a drum, the drum the
 /// stock of the block's setup - the corner of the box of the drum, outside the drum, is drawn as a place just past
 /// that box is, where a stock drawn as its box veils the corner over.
@@ -240,19 +247,25 @@ fn a_body_round_the_part_taken_as_stock_is_drawn_by_its_own_shape_not_its_box() 
     assert!(matches!(setup, Some(Stock::Body(_))), "GUARD: the stock of the setup is the drum: {setup:?}");
     let drum = qymcad_tool::kit::DRUM;
     let look = crate::look(&mut driver);
-    // a corner of the box of the drum on its top, a millimetre in, and the place a millimetre past it
+    // the corners of the box of the drum on its top, a millimetre in, each with the place a millimetre past it
     let DrumSize { centre, radius, .. } = drum;
-    let corner = Point3 { x: centre.x - radius + 1.0, y: centre.y - radius + 1.0, z: drum.height };
-    let past = Point3 { x: corner.x - 2.0, y: corner.y - 2.0, z: drum.height };
+    let from_centre = |x: f64, y: f64| Point3 { x: centre.x + x, y: centre.y + y, z: drum.height };
     // a place of the top of the drum off the block: the stock alone stands there, the copy lies aside
     let on_drum = Point3 { x: centre.x - radius + 5.0, y: centre.y, z: drum.height };
-    let in_box = crate::colour_at(&mut driver, &look, corner);
-    let out_of_box = crate::colour_at(&mut driver, &look, past);
+    let mut corners = Vec::new();
+    for [x, y] in [[-1.0, -1.0], [-1.0, 1.0], [1.0, -1.0], [1.0, 1.0]] {
+        let at = |half: f64| from_centre(x * half, y * half);
+        let inside = crate::colour_at(&mut driver, &look, at(radius - 1.0));
+        corners.push(Corner { inside, past: crate::colour_at(&mut driver, &look, at(radius + 1.0)) });
+    }
     let in_drum = crate::colour_at(&mut driver, &look, on_drum);
     driver.quit();
-    assert!(in_box.is_some() && out_of_box.is_some(), "GUARD: the corner of the box is in the picture");
-    assert_ne!(in_drum, out_of_box, "the drum is not drawn: its top shows as the place past it");
-    assert_eq!(in_box, out_of_box, "the drum is drawn as its box: its corner is veiled");
+    let seen = |one: &Corner| one.inside.is_some() && one.past.is_some();
+    assert!(corners.iter().all(seen), "GUARD: a corner of the box is out of the picture: {corners:?}");
+    assert!(corners.iter().all(|one| in_drum != one.past), "the drum is not drawn: its top shows as a place past it");
+    // a box veils every corner of its own; a line of the grid or an axis runs through one of them at most by chance
+    let bare = corners.iter().filter(|one| one.inside == one.past).count();
+    assert!(bare > 0, "the drum is drawn as its box, its corners veiled: {corners:?}");
 }
 
 /// The words the bar and the box of "Set up" show and their lists offer, taken on the copy of the block of a project

@@ -2,7 +2,7 @@
 //! facing staying down between levels, a pocket cleared adaptive. The one job owned here: those checks of the records
 //! made.
 
-use qymcad_cam::{FeedHeight, OpLead, OperationKind};
+use qymcad_cam::{ContourSide, FeedHeight, OpLead, OperationKind};
 use qymcad_phrase::key;
 use qymcad_toolpath::{Between, ClearBy};
 
@@ -10,10 +10,11 @@ use crate::driver::Driver;
 use crate::error::DriverError;
 use crate::fixture::machining::machining_section;
 
-/// Whether the contour made is led onto its passes by an arc, as chosen in its box.
+/// Whether the contour made runs inside, as its arrow was clicked, and is led onto its passes by an arc, as chosen in
+/// its box.
 pub(super) fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError> {
     let by_an_arc = |kind: &OperationKind| match kind {
-        OperationKind::Contour(made) => matches!(made.lead_in, OpLead::Arc { .. }),
+        OperationKind::Contour(made) => made.side == ContourSide::Inside && matches!(made.lead_in, OpLead::Arc { .. }),
         OperationKind::Pocket(_)
         | OperationKind::Slot(_)
         | OperationKind::Flats(_)

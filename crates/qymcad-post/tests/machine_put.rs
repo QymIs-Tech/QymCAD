@@ -8,6 +8,7 @@ mod common;
 use common::{comments, text_of};
 use std::num::NonZeroU16;
 
+use qymcad_phrase::DisplayName;
 use qymcad_post::{
     Machine, MachinePut, NosePut, NoseShown, PlatePut, RatesPut, RpmPut, SpindleRange, Table, ToolChange, Travels,
     TravelsPut, built_in_machines,
@@ -38,6 +39,10 @@ fn asked() -> Vec<Asked> {
         Asked {
             put: MachinePut::Travels(Some(TRAVELS)),
             holds: |machine| TravelsPut::of(machine.travels()) == Some(TRAVELS),
+        },
+        Asked {
+            put: MachinePut::Name("The router \"by the window\"".to_owned()),
+            holds: |machine| machine.shown() == DisplayName::Given("The router \"by the window\"".to_owned()),
         },
         Asked { put: MachinePut::Travels(None), holds: |machine| machine.travels() == Travels::Unknown },
         Asked { put: MachinePut::Table(Some(THICK)), holds: |machine| PlatePut::of(machine.table()) == Some(THICK) },

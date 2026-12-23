@@ -3,7 +3,7 @@
 //! stock of a setup lies on it where the setup says. The one job owned here: how large the table is, where it stands
 //! under a setup, and what of the setup goes past it or past the travels of the machine, in words.
 
-use qymcad_cam::{CamSection, PartCopyId, PartExtent, SetupLaid};
+use qymcad_cam::{CamSection, PartCopyId, SetupLaid};
 use qymcad_doc::LaidRef;
 use qymcad_math::{Box3, Placement, Point3, Rotation3, Span3, tol};
 use qymcad_notice::Notice;
@@ -107,10 +107,8 @@ fn travelled(machine: &Machine) -> Option<Halves> {
 
 /// THE BOX OF THE PARTS of `section` `shown` leaves in, where they are laid in the world; empty while none is measured.
 fn parts_box(section: &CamSection, shown: &dyn Fn(PartCopyId) -> bool) -> Box3 {
-    let spans = section.parts().filter(|entry| shown(entry.id)).filter_map(|entry| match entry.part.extent {
-        PartExtent::Measured(span) => Some([span.min, span.max]),
-        PartExtent::Unmeasured => None,
-    });
+    let spans =
+        section.parts().filter(|entry| shown(entry.id)).map(|entry| [entry.part.extent.min, entry.part.extent.max]);
     Box3::of_points(spans.flatten())
 }
 
@@ -140,6 +138,28 @@ pub(crate) fn stand_of(stood: &Stood<'_>) -> Stand {
     };
     let plate = LaidPlate { item: LaidRef::new(TABLE, 0), span, world: frame, framed: PlateFramed::Alone };
     Stand { frame, plate }
+}
+
+/// WHAT STANDS ON THE TABLE by a part: the frame of the table in the world, and the box of everything on it in its
+/// axes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct OnTable {
+    /// The frame of the table ([`Stand::frame`]).
+    pub(crate) frame: Placement,
+    /// The box, in the axes of that frame; empty with nothing measured.
+    pub(crate) taken: Box3,
+}
+
+/// WHAT STANDS ON THE TABLE OF `section` BY ITS PART `part`: the stock of the setup worked in and its parts, `part`
+/// among them whatever setup clamps it; every part while there is no setup.
+pub(crate) fn on_table(section: &CamSection, part: PartCopyId) -> OnTable {
+    let setup = section.active_setup().map(|entry| entry.setup);
+    let laid = setup.and_then(|setup| section.measured(setup).ok());
+    // where the table stands does not hang on the machine: only its size does
+    let frame = stand_of(&Stood { under: Under::of(laid, section, PartsSeen::EVERY), machine: None }).frame;
+    let on = |id: PartCopyId| id == part || setup.is_none_or(|setup| setup.parts.contains(&id));
+    let parts = parts_box(section, &on).placed(frame.inverse());
+    OnTable { frame, taken: laid.map_or(parts, |laid| parts.union(Box3::Spanned(laid.on_table()))) }
 }
 
 /// How thick the maker makes the table of `machine`, mm.

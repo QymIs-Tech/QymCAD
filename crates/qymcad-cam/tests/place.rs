@@ -9,8 +9,8 @@ use common::{Brought, SetUp, bring_of, brought, places, set_up, span};
 use proptest::prelude::*;
 use qymcad_cam::{
     BoxPoint, CamOp, CamRefusal, CamSection, ImportAsk, Margins, MarginsAsked, OperationInput, OperationParts,
-    PartExtent, PartSource, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupLaid, SetupSide, ShapeSource,
-    Stock, TablePlace, ZeroAt, apply, check, operation_path, read_section, write_section,
+    PartSource, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupLaid, SetupSide, ShapeSource, Stock,
+    TablePlace, ZeroAt, apply, check, operation_path, read_section, write_section,
 };
 use qymcad_curve2::Segment2;
 use qymcad_math::{Angle, Length, Point2, Point3, Span3, Unit3, Vec3, hull, tol};
@@ -92,10 +92,7 @@ proptest! {
         extents in prop::collection::vec(boxes(), 1..5),
     ) {
         let Brought { section, parts } = brought(&extents);
-        let span_of = |id| match section.part(id).expect("a part").extent {
-            PartExtent::Measured(span) => span,
-            PartExtent::Unmeasured => panic!("a part brought in is measured"),
-        };
+        let span_of = |id| section.part(id).expect("a part").extent;
         let spans: Vec<Span3> = parts.iter().map(|id| span_of(*id)).collect();
         prop_assert_eq!(spans[0], extents[0], "the first part is moved");
         for (at, (span, was)) in spans.iter().zip(&extents).enumerate() {
@@ -129,9 +126,9 @@ fn a_part_brought_in_is_laid_beside_the_parts_seen_and_with_none_seen_where_it_s
         let ask = CamOp::Import(ImportAsk { bodies: vec![bring_of(fresh, unit)], unseen: unseen.clone() });
         let applied = apply(&section, &ask).expect("in");
         let new = applied.section.parts().find(|entry| !parts.contains(&entry.id)).expect("the new part");
-        let PartExtent::Measured(now) = new.part.extent else { panic!("not measured") };
+        let now = new.part.extent;
         for seen in parts.iter().filter(|part| !unseen.contains(part)) {
-            let PartExtent::Measured(other) = section.part(*seen).expect("seen").extent else { panic!("not measured") };
+            let other = section.part(*seen).expect("seen").extent;
             assert!(now.gap_from_above(other) >= -tol::SAME_POINT.mm, "left out {unseen:?}: it lies in {seen:?}");
         }
         // the part beside the first left out, its place is taken: laid no farther than it lay
@@ -271,7 +268,7 @@ fn a_part_brought_in_again_stays_where_it_was_laid_and_a_place_let_free_is_taken
     let body = qymcad_cam::Bring { recipe: qymcad_math::Bits128::of(2), copy, ..bring_of(entry.source, grown) };
     let again = apply(&section, &CamOp::Reimport(ReimportAsk { part: parts[1], body })).expect("again").section;
     let part = again.part(parts[1]).expect("the second");
-    let PartExtent::Measured(now) = part.extent else { panic!("measured") };
+    let now = part.extent;
     assert!((now.min.x - entry.laid_by.x).abs() < NEAR && now.min.z.abs() < NEAR, "laid elsewhere: {now:?}");
     // the first one grown into the second is laid beside it, and one grown down alone keeps its bottom on the table
     let wide = span(Point3 { x: 0.0, y: 0.0, z: -4.0 }, Vec3 { x: 60.0, y: 10.0, z: 20.0 });
@@ -279,10 +276,7 @@ fn a_part_brought_in_again_stays_where_it_was_laid_and_a_place_let_free_is_taken
     let copy = qymcad_cam::CopyHeld::Taken(std::sync::Arc::from(vec![3u8]));
     let body = qymcad_cam::Bring { recipe: qymcad_math::Bits128::of(3), copy, ..bring_of(first, wide) };
     let both = apply(&section, &CamOp::Reimport(ReimportAsk { part: parts[0], body })).expect("again").section;
-    let reach = |id| match both.part(id).map(|part| part.extent) {
-        Some(PartExtent::Measured(span)) => span,
-        other => panic!("not measured: {other:?}"),
-    };
+    let reach = |id| both.part(id).expect("a part").extent;
     let (one, two) = (reach(parts[0]), reach(parts[1]));
     assert!(one.min.x > two.max.x || two.min.x > one.max.x, "one stands in the other: {one:?}, {two:?}");
     assert!(one.min.z.abs() < NEAR, "grown down it hangs through the table: {one:?}");

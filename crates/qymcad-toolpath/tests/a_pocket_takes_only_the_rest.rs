@@ -144,7 +144,7 @@ fn nothing_left_and_what_is_not_got_into_are_told_apart() {
     let tight = [Region { outer: kit::square(6.5), holes: Vec::new() }];
     let narrow = RestPocket { pocket: job(&tight, 6.0), stock: &whole(), ignored: Length::mm(CELL) };
     let diameter = Length::mm(6.0);
-    assert_eq!(narrow.toolpath(&never).err(), Some(RestRefusal::NotReached { diameter }));
+    assert_eq!(narrow.toolpath(&never).err(), Some(RestRefusal::NotReached { diameter, rooms: 1 }));
 }
 
 /// A POCKET CUT THROUGH THE BLOCK LEAVES NOTHING UNDER ITS FLOOR: the pocket 7 mm deep through a block of 5 and of 6.5

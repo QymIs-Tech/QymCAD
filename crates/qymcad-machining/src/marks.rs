@@ -29,6 +29,7 @@ use crate::path_view::aside;
 use crate::picked::{PathLook, PlanPicked};
 use crate::setup_bodies::{BodiesOf, PartDrawn, PartsRead, drawn_of, viewed};
 use crate::sim_view::{RestShown, RunAsked, rest_seen};
+use crate::surfaces::FinestCuts;
 
 /// The number of the layout of the setups among the layouts drawn over the view: the tool's handles are 1, the
 /// layouts of the sketch 2 to 6, the glyphs of the joints 7.
@@ -65,11 +66,14 @@ pub(crate) struct SetupMarks {
 
 impl SetupMarks {
     /// The marks of every setup the section `own` holds, laid over the space `over` shows, but those the person
-    /// unticked ([`Hidden`]); `None` with no space shown or no setup measured.
+    /// unticked ([`Hidden`]) and, while a tool plays a setup, those of every other; `None` with no space shown or no
+    /// setup measured.
     pub(crate) fn lay(view: &BenchView<'_>, over: &ViewOver<'_>, own: &OwnSection) -> Option<SetupMarks> {
         let camera = over.space?;
         let section = own.held_in(view.doc).ok()?;
-        let read = MarksRead { view, own, section: &section, hidden: Hidden::of(view.eyes, own, &section), camera };
+        let played = view.laid_of.and_then(crate::named::record_of::<SetupId>).map(|named| named.id);
+        let hidden = Hidden::of(view.eyes, own, &section).playing(played);
+        let read = MarksRead { view, own, section: &section, hidden, camera };
         let mut rates = MachineRates::default();
         let mut marks = stock_marks(&read, &mut rates);
         marks.extend(path_marks(&read, &mut rates));
@@ -123,6 +127,7 @@ fn path_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay> {
     let of = BodiesOf { held: section, sides: KitFrom::of_view(view, own).sides };
     let shown = |entry: &qymcad_cam::OperationEntry<'_>| !hidden.path_hidden(entry);
     let paths = own.paths_of(of);
+    let finest = FinestCuts::of(section);
     for entry in section.worked().filter(|entry| Some(entry.id) != changed && shown(entry)) {
         let Ok(path) = paths.at(entry) else { continue };
         if !stands_up(camera, path.laid()) {
@@ -135,9 +140,11 @@ fn path_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay> {
         }
         let at = KitAt { setup: entry.op.setup, from: KitFrom::of_view(view, own) };
         let Some(flying) = rates.flying(section, at) else { continue };
-        if let Seen::Ready(clashes) =
-            clashes_seen(&path, &found, ClashRead { of, facts: view.facts, flying: &flying, hand: None })
-        {
+        if let Seen::Ready(clashes) = clashes_seen(
+            &path,
+            &found,
+            ClashRead { of, finest: &finest, facts: view.facts, flying: &flying, hand: None },
+        ) {
             struck.extend(clashes.runs.iter().cloned());
         }
     }

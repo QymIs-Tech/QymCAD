@@ -35,6 +35,7 @@ mod machining;
 mod machining_active;
 mod machining_arrows;
 mod machining_bar;
+mod machining_by_tools;
 mod machining_clamps;
 mod machining_compare;
 mod machining_contour;
@@ -673,8 +674,13 @@ pub(crate) fn circle_drawn(driver: &mut Driver, centre: qymcad_math::Point2, rad
 
 /// THE PROGRAM STARTED for the check `name` on a fresh home under the build's folder of checks.
 pub(crate) fn start(name: &str) -> Driver {
+    start_on(name, qymcad_harness::SCREEN)
+}
+
+/// The program started as [`start`] does, on a screen of the size `screen`.
+pub(crate) fn start_on(name: &str, screen: qymcad::harness::ScreenSize) -> Driver {
     let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), name).expect("a home of the check");
-    match Driver::start(Machine::of(home)) {
+    match Driver::start(Machine { screen, ..Machine::of(home) }) {
         Ok(driver) => driver,
         Err(error) => panic!("the program starts: {error}"),
     }

@@ -9,8 +9,8 @@ use qymcad_math::{Length, Span3};
 use qymcad_toolpath::{AxisFeeds, ChangeSeconds, Clocked, Coolant, Course, FeedTable, Spent, ToolRecord, WorkOffset};
 
 use crate::{
-    BlockSize, CamRefusal, CamSection, OperationId, PathOf, PathWork, SetupId, SetupLaid, SetupSide, StepWords, Stock,
-    StockMaterial, TablePlace, ToolValues, ZeroAt,
+    BlockSize, CamRefusal, CamSection, CopyCut, OperationId, PathOf, PathWork, SetupId, SetupLaid, SetupSide,
+    StepWords, Stock, StockMaterial, TablePlace, ToolValues, ZeroAt,
 };
 
 /// THE SHEET OF ONE SETUP: everything on it, in the order the operator reads it.
@@ -245,7 +245,7 @@ impl CamSection {
                 lengths: lengths_of(&clocked),
                 times: times_of(&clocked),
                 before: self.steps_around(entry.id).before,
-                touch: self.touched_off(entry.op.zero_in(entry.id))?,
+                touch: self.touched_off(entry.op.zero_in(entry.id), CopyCut::Every)?,
                 reach: reach_of(&clocked, self.measured_to_cut(entry.op.zero_in(entry.id))?),
             });
         }
@@ -286,7 +286,6 @@ impl CamSection {
                 held.times = held.times.plus(op.times);
                 continue;
             }
-            // a number held twice is refused before any program is written (`CamSection::number_shared`)
             let Some(record) = self.holder_of(number).and_then(|id| self.tool(id)).map(|tool| tool.record.clone())
             else {
                 continue;

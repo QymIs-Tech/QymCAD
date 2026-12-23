@@ -22,6 +22,7 @@ use qymcad_tool::{
 };
 
 use crate::chain::{ChainRead, LoopsAsk, LoopsOf, PickedCopy, copies_picked, copy_loops, drawn_copy};
+use crate::cuts::CutAgain;
 use crate::flats::FlatsAgain;
 use crate::kept::OwnSection;
 use crate::laid::{copy_item, part_of_copy};
@@ -332,18 +333,25 @@ struct OperationRead<'a> {
     read: ChainRead<'a>,
 }
 
-/// Every run of curves of `kind` taken again from its picks as the part or the sketch stands now.
+/// Every run of curves of `kind` taken again from its picks as the part or the sketch stands now, the bottom the
+/// program offered it offered anew along them ([`crate::cuts::bottom_again`]).
 ///
 /// # Errors
 ///
 /// `kind` takes no curves; the refusal of [`picks_now`], [`curves_taken`] or [`one_taken`].
 fn curves_again(kind: &mut OperationKind, was: &CamOperation, read: ChainRead<'_>) -> Result<(), Refusal> {
     let ask = CurvesAsk::of_kind(&was.kind).ok_or_else(|| told(&CamRefusal::NoChain))?;
+    let mut taken = Vec::new();
     for curves in kind.curves_mut() {
         let part = PartWanted { kept: &[curves.part], setup: Some(was.setup) };
         let on = TakeRead { chain: read, part };
         let picks = picks_now(read, curves)?;
-        *curves = one_taken(curves_taken(&picks, on, ask)?)?.curves;
+        let now = one_taken(curves_taken(&picks, on, ask)?)?;
+        *curves = now.curves.clone();
+        taken.push(now);
+    }
+    if let Some(tool) = read.section.tool(was.tool) {
+        crate::cuts::bottom_again(kind, read.section, CutAgain { setup: was.setup, tool, taken: &taken });
     }
     Ok(())
 }
@@ -494,10 +502,10 @@ pub(crate) struct PartWanted<'a> {
 }
 
 /// THE PART A SKETCH IS LAID ON, of those brought in from the component it is drawn in: one the operation lies on
-/// already; else, of those the setup holds, the sheet cut by the sketch or a body; else that sheet wherever it stands,
-/// never the sheet of another sketch; else one the setup holds; else the one in the most setups - the one rule of a
-/// sketch of a part, for the curves taken and for where the sketch is seen. `None` for a component no part was brought
-/// in from.
+/// already, the sheet cut by the sketch before another; else, of those the setup holds, the sheet cut by the sketch or
+/// a body; else that sheet wherever it stands, never the sheet of another sketch; else one the setup holds; else the
+/// one in the most setups - the one rule of a sketch of a part, for the curves taken and for where the sketch is seen.
+/// `None` for a component no part was brought in from.
 pub(crate) fn part_drawn_in<'s>(
     section: &'s CamSection,
     drawn: DrawnIn,
@@ -506,8 +514,11 @@ pub(crate) fn part_drawn_in<'s>(
     let parts = || section.parts().filter(move |entry| entry.part.source.component == drawn.component);
     let machined = wanted.setup.and_then(|id| section.setup(id));
     let held = |entry: &PartEntry<'_>| machined.is_some_and(|setup| setup.parts.contains(&entry.id));
+    let kept = |entry: &PartEntry<'_>| wanted.kept.contains(&entry.id);
+    // an operation over several sheets lies on each: a sketch goes back onto the sheet cut by it
     parts()
-        .find(|entry| wanted.kept.contains(&entry.id))
+        .find(|entry| kept(entry) && cut_by(entry, drawn))
+        .or_else(|| parts().find(kept))
         .or_else(|| parts().find(|entry| held(entry) && cut_by(entry, drawn)))
         .or_else(|| parts().find(|entry| held(entry) && entry.part.source.shape.sheet().is_none()))
         .or_else(|| parts().find(|entry| cut_by(entry, drawn)))
@@ -626,7 +637,7 @@ pub(crate) fn plane_in_part(
 pub(crate) fn picks_of(own: &OwnSection, curves: &CurvesTaken) -> Vec<SlotValue> {
     match &curves.from {
         CurvesFrom::Copy(copy) => copy_picks(own, curves.part, &copy.picked),
-        CurvesFrom::Sketch(source) => sketch_picks(source),
+        CurvesFrom::Sketch(source) => sketch_picks(&source.picks),
     }
 }
 
@@ -663,9 +674,9 @@ fn picks_now(read: ChainRead<'_>, curves: &CurvesTaken) -> Result<Vec<SlotValue>
 }
 
 /// WHAT WAS PICKED OF A SKETCH, picked again: each record whole - the one door a reopened operation of a sketch puts
-/// its picks back in its slot by, curves and holes alike.
-pub(crate) fn sketch_picks(source: &SketchSource) -> Vec<SlotValue> {
-    source.picks.iter().map(|pick| SlotValue::Item(Picked::whole(ItemRef::Record(pick.id())))).collect()
+/// its picks back in its slot by, curves, holes and the points of copies alike.
+pub(crate) fn sketch_picks(picks: &[SketchPick]) -> Vec<SlotValue> {
+    picks.iter().map(|pick| SlotValue::Item(Picked::whole(ItemRef::Record(pick.id())))).collect()
 }
 
 /// How the sketch curves were taken from stands against them.
@@ -687,8 +698,9 @@ pub(crate) fn unplaced(read: ChainRead<'_>, id: Id<SketchRec>) -> bool {
 
 /// WHAT STANDS OF THE OPERATIONS ON SKETCHES after a rebuild: an operation whose curves or holes, read again from what
 /// was picked as the sketch and the part stand now, print otherwise than when they were taken - the sketch changed in
-/// the CAD, the part grew under a point - or no longer read - the sketch or a curve of it gone - with the words that
-/// say so on its row. The path keeps what was taken until it is taken again.
+/// the CAD, the part grew under a point - or no longer read - the sketch or a curve of it gone - or whose copies stand
+/// at points moved or gone, with the words that say so on its row. The path keeps what was taken until it is taken
+/// again.
 pub(crate) fn watched(read: ChainRead<'_>) -> Vec<Watched> {
     let section = read.section;
     let sketch = SketchRead { doc: read.doc, facts: read.facts, evaluation: read.evaluation };
@@ -709,18 +721,19 @@ pub(crate) fn watched(read: ChainRead<'_>) -> Vec<Watched> {
         .operations()
         .filter_map(|entry| {
             let sort = OperationSort::of(&entry.op.kind);
-            let key = match CurvesAsk::of_kind(&entry.op.kind) {
+            let of_taken = || match CurvesAsk::of_kind(&entry.op.kind) {
                 Some(ask) => match entry.op.kind.curves().into_iter().map(|curves| fresh(curves, ask)).max()? {
-                    Freshness::Same => return None,
-                    Freshness::Changed => key!("cam-curves-changed"),
-                    Freshness::Gone => key!("cam-curves-gone"),
+                    Freshness::Same => None,
+                    Freshness::Changed => Some(key!("cam-curves-changed")),
+                    Freshness::Gone => Some(key!("cam-curves-gone")),
                 },
                 None => match crate::sketch_holes::fresh_holes(entry, read)? {
-                    Freshness::Same => return None,
-                    Freshness::Changed => key!("cam-holes-changed"),
-                    Freshness::Gone => key!("cam-holes-gone"),
+                    Freshness::Same => None,
+                    Freshness::Changed => Some(key!("cam-holes-changed")),
+                    Freshness::Gone => Some(key!("cam-holes-gone")),
                 },
             };
+            let key = of_taken().or_else(|| crate::pattern_points::said(entry, read))?;
             let about = RowCode::numbered(OperationId::row(RowSort::Operation(sort)), entry.id.raw())?;
             Some(Watched { about, notice: Some(Notice { tone: Tone::Warning, phrase: Phrase::new(key) }), kept: None })
         })

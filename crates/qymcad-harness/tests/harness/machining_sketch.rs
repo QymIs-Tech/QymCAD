@@ -343,3 +343,38 @@ fn a_pocket_of_a_face_and_of_a_region_drawn_on_it_is_refused_in_words() {
     assert!(said, "the face and the region together are not refused in words");
     assert_eq!(made, 0, "a pocket was made of the two");
 }
+
+/// A SKETCH IS CUT FROM ITS ROW IN THE CAD, from the click: the CAD worked in, the right button on the row of the
+/// sketch, the Machining and "Cut contour" in its menu - the Machining is worked in with the contour in hand on the
+/// curves of that sketch, and Enter makes it, as one step.
+#[test]
+fn a_sketch_is_cut_from_the_menu_of_its_row_in_the_cad() {
+    let mut driver = crate::start("machining-sketch-from-cad");
+    // a rectangle and a circle, each wide enough for the cutter offered: the whole sketch is cut
+    drawn_block_of(&mut driver, |driver| {
+        let corners = qymcad_harness::Corners { from: Point2 { x: 3.0, y: 5.0 }, to: Point2 { x: 19.0, y: 25.0 } };
+        qymcad_harness::rectangle(driver, corners).expect("the rectangle");
+        qymcad_harness::circle(driver, Point2 { x: 28.0, y: 15.0 }, 4.0).expect("the circle");
+    });
+    press_machining(&mut driver).expect("the CAD worked in");
+    driver.settle().expect("settled");
+    let steps = driver.undo_steps().expect("the steps");
+    let row = driver.tree_row_of(AnyId::Sketch(last_sketch(&driver))).expect("the row of the sketch").center();
+    let machining = driver.say(key!("wb-machining"));
+    driver.menu_item_over(row, &machining).expect("the Machining in the menu of the row");
+    driver.settle().expect("settled");
+    driver.press(key!("cam-contour")).expect("Cut contour pressed");
+    driver.settle().expect("settled");
+    let bench = driver.harness().bench().map(|bench| bench.code().as_str().to_owned());
+    let hand = driver.tool_in_hand();
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let made = cam_section(&driver).operations().count();
+    let after = driver.undo_steps().expect("the steps");
+    let said = driver.harness().words_since(0);
+    driver.quit();
+    assert_eq!(bench.as_deref(), Some(qymcad::harness::MACHINING), "the Machining is not worked in");
+    assert!(hand.is_some(), "no tool in hand: {said:?}");
+    assert_eq!(made, 1, "not one operation: {said:?}");
+    assert_eq!(after, steps + 1, "not one step: {said:?}");
+}

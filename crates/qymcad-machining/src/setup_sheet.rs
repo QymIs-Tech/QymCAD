@@ -222,7 +222,8 @@ fn programs_said(view: &BenchView<'_>, own: &OwnSection, section: &CamSection, o
     let files = plans.iter().filter(|plan| plan.setup == of.setup).flat_map(|plan| &plan.files);
     let shown = operation_names(section);
     let by_name = |file: &ProgramFile| {
-        let stem = file_stem(file.place, &view.words.say(shown.get(&file.operation)?));
+        let named = crate::output::cut_name(shown.get(&file.operation)?.clone(), file.cut);
+        let stem = file_stem(of.controller, file.place, &view.words.say(&named));
         Some(stem.with_extension(of.controller.extension()))
     };
     files.filter_map(|file| of.controller.number_word(file.number?).or_else(|| by_name(file))).collect()

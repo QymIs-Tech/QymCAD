@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The starting set of templates of operations for a router: the cutters of the library "router-start", no geometry of a
+// part. A row is what "Save as template" writes; the check of `tests/templates.rs` holds the set against the makers of
+// the records and prints the file they make where the two differ.
+TemplateLibrary(
+    format: 2,
+    id: "templates-start",
+    name: Catalogue("cam-lib-templates-start"),
+    templates: [
+        // a block: its top faced down to the part, its outline cut with 0.3 mm left, then to size
+        (key: "face-contour", template: (
+            name: Catalogue("cam-template-face-contour"),
+            steps: [
+                Operation((
+                    tool: (number: 1, record: (name: Described, shape: FlatEnd((diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0))), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0)))), origin: Library((library: "router-start", key: "flat-6-2f"))),
+                    kind: Face((curves: (part: (raw: 0), plane: (origin: (x: 0.0, y: 0.0, z: 0.0), x: (v: (x: 1.0, y: 0.0, z: 0.0)), y: (v: (x: 0.0, y: 1.0, z: 0.0))), runs: [], copy: (imports: 0, picked: Edges([]))), heights: (clearance: (from: StockTop, offset: (mm: 10.0)), retract: (from: StockTop, offset: (mm: 5.0)), top: (from: StockTop, offset: (mm: 0.0)), bottom: (from: Chain, offset: (mm: 0.0)), bottom_by: Offered), step_down: (mm: 3.0), stepover: (mm: 4.199999999999999), rates: (cut: 1000.0, plunge: 300.0, spindle: 18000.0, by: (cut: Offered, plunge: Offered, spindle: Offered)), rows: BothWays)),
+                    takes: TopOfPart,
+                )),
+                Operation((
+                    tool: (number: 1, record: (name: Described, shape: FlatEnd((diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0))), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0)))), origin: Library((library: "router-start", key: "flat-6-2f"))),
+                    kind: Contour((curves: Some([(part: (raw: 0), plane: (origin: (x: 0.0, y: 0.0, z: 0.0), x: (v: (x: 1.0, y: 0.0, z: 0.0)), y: (v: (x: 0.0, y: 1.0, z: 0.0))), runs: [], copy: (imports: 0, picked: Edges([])))]), side: Outside, heights: (clearance: (from: StockTop, offset: (mm: 10.0)), retract: (from: StockTop, offset: (mm: 5.0)), top: (from: StockTop, offset: (mm: 0.0)), bottom: (from: Chain, offset: (mm: 0.0)), bottom_by: Offered), step_down: (mm: 3.0), rates: (cut: 1000.0, plunge: 300.0, spindle: 18000.0, by: (cut: Offered, plunge: Offered, spindle: Offered)), leads: Arc(radius: (mm: 3.0)), direction: Climb, stock_to_leave: (mm: 0.3))),
+                    takes: Picked,
+                )),
+                Operation((
+                    tool: (number: 1, record: (name: Described, shape: FlatEnd((diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0))), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0)))), origin: Library((library: "router-start", key: "flat-6-2f"))),
+                    kind: Contour((curves: Some([(part: (raw: 0), plane: (origin: (x: 0.0, y: 0.0, z: 0.0), x: (v: (x: 1.0, y: 0.0, z: 0.0)), y: (v: (x: 0.0, y: 1.0, z: 0.0))), runs: [], copy: (imports: 0, picked: Edges([])))]), side: Outside, heights: (clearance: (from: StockTop, offset: (mm: 10.0)), retract: (from: StockTop, offset: (mm: 5.0)), top: (from: StockTop, offset: (mm: 0.0)), bottom: (from: Chain, offset: (mm: 0.0)), bottom_by: Offered), step_down: (mm: 3.0), rates: (cut: 1000.0, plunge: 300.0, spindle: 18000.0, by: (cut: Offered, plunge: Offered, spindle: Offered)), leads: Arc(radius: (mm: 3.0)), direction: Climb)),
+                    takes: Picked,
+                )),
+            ],
+        )),
+        // a pocket cleared with 0.3 mm left on its walls, then its walls cut to size in one run round each level
+        (key: "pocket-finish", template: (
+            name: Catalogue("cam-template-pocket-finish"),
+            steps: [
+                Operation((
+                    tool: (number: 1, record: (name: Described, shape: FlatEnd((diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0))), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0)))), origin: Library((library: "router-start", key: "flat-6-2f"))),
+                    kind: Pocket((curves: (part: (raw: 0), plane: (origin: (x: 0.0, y: 0.0, z: 0.0), x: (v: (x: 1.0, y: 0.0, z: 0.0)), y: (v: (x: 0.0, y: 1.0, z: 0.0))), runs: [], copy: (imports: 0, picked: Edges([]))), heights: (clearance: (from: StockTop, offset: (mm: 10.0)), retract: (from: StockTop, offset: (mm: 5.0)), top: (from: StockTop, offset: (mm: 0.0)), bottom: (from: Chain, offset: (mm: 0.0)), bottom_by: Offered), step_down: (mm: 3.0), stepover: (mm: 2.4000000000000004), stock_to_leave: (mm: 0.3), rates: (cut: 1000.0, plunge: 300.0, spindle: 18000.0, by: (cut: Offered, plunge: Offered, spindle: Offered)), direction: Climb)),
+                    takes: Picked,
+                )),
+                Operation((
+                    tool: (number: 1, record: (name: Described, shape: FlatEnd((diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0))), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0)))), origin: Library((library: "router-start", key: "flat-6-2f"))),
+                    kind: Contour((curves: Some([(part: (raw: 0), plane: (origin: (x: 0.0, y: 0.0, z: 0.0), x: (v: (x: 1.0, y: 0.0, z: 0.0)), y: (v: (x: 0.0, y: 1.0, z: 0.0))), runs: [], copy: (imports: 0, picked: Edges([])))]), side: Inside, heights: (clearance: (from: StockTop, offset: (mm: 10.0)), retract: (from: StockTop, offset: (mm: 5.0)), top: (from: StockTop, offset: (mm: 0.0)), bottom: (from: Chain, offset: (mm: 0.0)), bottom_by: Offered), step_down: (mm: 3.0), rates: (cut: 1000.0, plunge: 300.0, spindle: 18000.0, by: (cut: Offered, plunge: Offered, spindle: Offered)), leads: Arc(radius: (mm: 3.0)), direction: Climb)),
+                    takes: Picked,
+                )),
+            ],
+        )),
+        // every flat area of a part, then its outline
+        (key: "flats-outline", template: (
+            name: Catalogue("cam-template-flats-outline"),
+            steps: [
+                Operation((
+                    tool: (number: 1, record: (name: Described, shape: FlatEnd((diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0))), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0)))), origin: Library((library: "router-start", key: "flat-6-2f"))),
+                    kind: Flats((areas: [], of: Every, heights: (clearance: (from: StockTop, offset: (mm: 10.0)), retract: (from: StockTop, offset: (mm: 5.0)), top: (from: StockTop, offset: (mm: 0.0)), bottom: (from: Chain, offset: (mm: 0.0)), bottom_by: Offered), step_down: (mm: 3.0), stepover: (mm: 2.4000000000000004), stock_to_leave: (mm: 0.0), strays: (mm: 0.0), passes: FromTop, rates: (cut: 1000.0, plunge: 300.0, spindle: 18000.0, by: (cut: Offered, plunge: Offered, spindle: Offered)), direction: Climb)),
+                    takes: FoundFlats,
+                )),
+                Operation((
+                    tool: (number: 1, record: (name: Described, shape: FlatEnd((diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0))), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0)))), origin: Library((library: "router-start", key: "flat-6-2f"))),
+                    kind: Contour((curves: Some([(part: (raw: 0), plane: (origin: (x: 0.0, y: 0.0, z: 0.0), x: (v: (x: 1.0, y: 0.0, z: 0.0)), y: (v: (x: 0.0, y: 1.0, z: 0.0))), runs: [], copy: (imports: 0, picked: Edges([])))]), side: Outside, heights: (clearance: (from: StockTop, offset: (mm: 10.0)), retract: (from: StockTop, offset: (mm: 5.0)), top: (from: StockTop, offset: (mm: 0.0)), bottom: (from: Chain, offset: (mm: 0.0)), bottom_by: Offered), step_down: (mm: 3.0), rates: (cut: 1000.0, plunge: 300.0, spindle: 18000.0, by: (cut: Offered, plunge: Offered, spindle: Offered)), leads: Arc(radius: (mm: 3.0)), direction: Climb)),
+                    takes: Picked,
+                )),
+            ],
+        )),
+        // M6 into every hole of 5 mm: spotted, drilled, broken at the edge, tapped
+        (key: "thread-m6", template: (
+            name: Catalogue("cam-template-thread-m6"),
+            steps: [
+                Operation((
+                    tool: (number: 1, record: (name: Described, shape: Spot((diameter: (mm: 6.0), included: (degrees: 90.0), tip: (mm: 0.0), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.0)))), origin: Library((library: "router-start", key: "spot-6-90"))),
+                    kind: Drill((holes: (part: (raw: 0), imports: 0, holes: []), cycle: Drill, heights: (clearance: (mm: 10.0), feed_above: (mm: 2.0), bottom: AcrossMouth(across: (mm: 4.0))), rates: (feed: 150.0, spindle: 3000.0, by: (feed: Offered, spindle: Offered)), back: Clearance)),
+                    takes: HolesOf(diameter: (mm: 5.0)),
+                )),
+                Operation((
+                    tool: (number: 2, record: (name: Described, shape: Drill((size: (diameter: (mm: 5.0), tip_angle: (degrees: 118.0), flute_length: (mm: 52.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 5.0)))), origin: Library((library: "router-start", key: "drill-5"))),
+                    kind: Drill((holes: (part: (raw: 0), imports: 0, holes: []), cycle: Peck(step: (mm: 5.0)), heights: (clearance: (mm: 10.0), feed_above: (mm: 2.0), bottom: TipThrough(past: (mm: 1.0))), rates: (feed: 200.0, spindle: 2000.0, by: (feed: Offered, spindle: Offered)), back: Clearance)),
+                    takes: HolesOf(diameter: (mm: 5.0)),
+                )),
+                Operation((
+                    tool: (number: 3, record: (name: Described, shape: Spot((diameter: (mm: 10.4), included: (degrees: 90.0), tip: (mm: 0.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.0)))), origin: Library((library: "router-start", key: "countersink-10-90"))),
+                    kind: Drill((holes: (part: (raw: 0), imports: 0, holes: []), cycle: Drill, heights: (clearance: (mm: 10.0), feed_above: (mm: 2.0), bottom: AcrossMouth(across: (mm: 6.4))), rates: (feed: 100.0, spindle: 1000.0, by: (feed: Offered, spindle: Offered)), back: Clearance)),
+                    takes: HolesOf(diameter: (mm: 5.0)),
+                )),
+                Operation((
+                    tool: (number: 4, record: (name: Described, shape: Tap((diameter: (mm: 6.0), pitch: (mm: 1.0), hand: Right, flute_length: (mm: 19.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.0)))), origin: Library((library: "router-start", key: "tap-m6"))),
+                    kind: Drill((holes: (part: (raw: 0), imports: 0, holes: []), cycle: Tap, heights: (clearance: (mm: 10.0), feed_above: (mm: 2.0), bottom: TipThrough(past: (mm: 1.0))), rates: (feed: 300.0, spindle: 300.0, by: (feed: Offered, spindle: Offered)), back: Clearance)),
+                    takes: HolesOf(diameter: (mm: 5.0)),
+                )),
+            ],
+        )),
+        // M8 into every hole of 6.8 mm
+        (key: "thread-m8", template: (
+            name: Catalogue("cam-template-thread-m8"),
+            steps: [
+                Operation((
+                    tool: (number: 1, record: (name: Described, shape: Spot((diameter: (mm: 6.0), included: (degrees: 90.0), tip: (mm: 0.0), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.0)))), origin: Library((library: "router-start", key: "spot-6-90"))),
+                    kind: Drill((holes: (part: (raw: 0), imports: 0, holes: []), cycle: Drill, heights: (clearance: (mm: 10.0), feed_above: (mm: 2.0), bottom: AcrossMouth(across: (mm: 4.0))), rates: (feed: 150.0, spindle: 3000.0, by: (feed: Offered, spindle: Offered)), back: Clearance)),
+                    takes: HolesOf(diameter: (mm: 6.8)),
+                )),
+                Operation((
+                    tool: (number: 2, record: (name: Described, shape: Drill((size: (diameter: (mm: 6.8), tip_angle: (degrees: 118.0), flute_length: (mm: 69.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.8)))), origin: Library((library: "router-start", key: "drill-6-8"))),
+                    kind: Drill((holes: (part: (raw: 0), imports: 0, holes: []), cycle: Peck(step: (mm: 6.8)), heights: (clearance: (mm: 10.0), feed_above: (mm: 2.0), bottom: TipThrough(past: (mm: 1.0))), rates: (feed: 200.0, spindle: 2000.0, by: (feed: Offered, spindle: Offered)), back: Clearance)),
+                    takes: HolesOf(diameter: (mm: 6.8)),
+                )),
+                Operation((
+                    tool: (number: 3, record: (name: Described, shape: Spot((diameter: (mm: 10.4), included: (degrees: 90.0), tip: (mm: 0.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.0)))), origin: Library((library: "router-start", key: "countersink-10-90"))),
+                    kind: Drill((holes: (part: (raw: 0), imports: 0, holes: []), cycle: Drill, heights: (clearance: (mm: 10.0), feed_above: (mm: 2.0), bottom: AcrossMouth(across: (mm: 8.4))), rates: (feed: 100.0, spindle: 1000.0, by: (feed: Offered, spindle: Offered)), back: Clearance)),
+                    takes: HolesOf(diameter: (mm: 6.8)),
+                )),
+                Operation((
+                    tool: (number: 4, record: (name: Described, shape: Tap((diameter: (mm: 8.0), pitch: (mm: 1.25), hand: Right, flute_length: (mm: 22.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 8.0)))), origin: Library((library: "router-start", key: "tap-m8"))),
+                    kind: Drill((holes: (part: (raw: 0), imports: 0, holes: []), cycle: Tap, heights: (clearance: (mm: 10.0), feed_above: (mm: 2.0), bottom: TipThrough(past: (mm: 1.0))), rates: (feed: 375.0, spindle: 300.0, by: (feed: Offered, spindle: Offered)), back: Clearance)),
+                    takes: HolesOf(diameter: (mm: 6.8)),
+                )),
+            ],
+        )),
+    ],
+)

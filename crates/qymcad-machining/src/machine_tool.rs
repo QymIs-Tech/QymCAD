@@ -45,6 +45,8 @@ pub(crate) const HEAD: CommandHead = CommandHead {
 
 /// No machine, first in the group "Machine".
 const NO_MACHINE_CHOICE: FirstChoice = FirstChoice { code: NO_MACHINE, word: key!("cam-machine-none") };
+/// The built-in router of any size: the machine of the shelf the contract chooses.
+const ROUTER: &str = "generic-router";
 /// The usual controller, first in the group "Controller".
 const USUAL_CHOICE: FirstChoice = FirstChoice { code: USUAL, word: key!("cam-controller-usual") };
 
@@ -262,8 +264,11 @@ impl Tool for MachineTool {
             under: Under::of(laid, &section, crate::table::PartsSeen::EVERY),
             machine: machine.as_deref(),
         });
-        // the table is what is chosen: the whole of it is looked at
-        stand.plate.framed = PlateFramed::Whole;
+        // the table is what is chosen: the whole of it is looked at; with no machine there is none to look at, and the
+        // question asked on entering the machining leaves the view on the parts
+        if machine.is_some() {
+            stand.plate.framed = PlateFramed::Whole;
+        }
         Derived {
             says: size.into_iter().chain(beyond).collect(),
             choices: self.live(state, read.shelves, chosen),
@@ -374,13 +379,15 @@ impl crate::command::Offered for MachineTool {
     }
 
     /// THE CONTRACT of the tool: over the block brought in, Enter chooses no machine and its usual controller for the
-    /// project - no record more in the section, no side file more - as one step.
+    /// project - no record more in the section, no side file more - as one step; the built-in router chosen, two side
+    /// files more, the machine and its controller.
     ///
     /// # Errors
     ///
     /// The code of the fixture is no code.
     fn contract(&self) -> Result<ToolContract, KitFault> {
         let made = Outcome::Section(SectionOutcome { code: crate::CODE.to_owned(), sides: 1, records: 1 });
+        let kept = Outcome::Section(SectionOutcome { code: crate::CODE.to_owned(), sides: 3, records: 1 });
         Ok(ToolContract {
             tool: self.spec.id.clone(),
             taken: TakenBy::Command,
@@ -393,12 +400,16 @@ impl crate::command::Offered for MachineTool {
             sequences: Vec::new(),
             reopened: Vec::new(),
             words: Vec::new(),
-            // a machine is a choice of the shelf, listed live, which a contract cannot name: the window probes of the
-            // shelf and the chain of real use choose it
+            // the machines are the choices of the shelf, listed by the take: the built-in router stands for them, and a
+            // project written for it keeps a copy of it and of its controller beside the block
             modes: vec![
                 ModeCase {
                     mode: ModeIs { group: self.machine.clone(), choice: ChoiceKey::new(NO_MACHINE)? },
                     outcome: ModeOutcome::Builds(made.clone()),
+                },
+                ModeCase {
+                    mode: ModeIs { group: self.machine.clone(), choice: ChoiceKey::new(ROUTER)? },
+                    outcome: ModeOutcome::Builds(kept),
                 },
                 ModeCase {
                     mode: ModeIs { group: self.controller.clone(), choice: ChoiceKey::new(USUAL)? },
@@ -417,7 +428,7 @@ impl crate::command::Offered for MachineTool {
             curves: Vec::new(),
             budget: crate::tool_parts::CONTRACT_BUDGET,
             // the whole table of the machine is framed while the tool is in hand
-            skips: vec![Skip { point: ContractPoint::BarStays, why: SkipWhy::FramesItsPlate }],
+            skips: vec![Skip { point: ContractPoint::BarStays, why: SkipWhy::FramesWhatItLays }],
         })
     }
 }

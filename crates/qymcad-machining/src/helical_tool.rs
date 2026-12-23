@@ -1,12 +1,13 @@
 //! The tools "Bore" and "Mill a thread": round holes of a copy of a part, or circles of a sketch on it, gone round on a
 //! helix - bored with an end mill from the top of the material down to the floor, or threaded with a thread mill from
-//! the mouth down - by the shortest way between them. A hole is picked by its wall, by the circle of its rim or by a
-//! circle of a sketch; what was selected before the command is taken at once, and with nothing selected the tool waits
-//! for a click on a hole. The cutter's diameter, the pitch, the size of a thread and its passes stand in the box at the
-//! holes; what a boring takes out and the hand of a thread are chosen on the bar, conventional milling and the
-//! finishing pass of a boring switched. The path is drawn before Enter as the path is computed ([`crate::path_view`]);
-//! a path refused is said and Enter makes nothing. The one job owned here: the two tools, their specs and commands;
-//! what they make is a request on the Machining's section, read by [`crate::helicals`].
+//! the mouth down, in a hole or outside on a rod - by the shortest way between them. A hole is picked by its wall, by
+//! the circle of its rim or by a circle of a sketch; what was selected before the command is taken at once, and with
+//! nothing selected the tool waits for a click on a hole. The cutter's diameter, the pitch, the size of a thread and
+//! its passes stand in the box at the holes; what a boring takes out and the hand of a thread are chosen on the bar,
+//! conventional milling and the finishing pass of a boring switched. The path is drawn before Enter as the path is
+//! computed ([`crate::path_view`]); a path refused is said and Enter makes nothing. The one job owned here: the two
+//! tools, their specs and commands; what they make is a request on the Machining's section, read by
+//! [`crate::helicals`].
 
 use qymcad_cam::{OpRates, OperationId, OperationKind};
 use qymcad_doc::{Refusal, ValueInput};
@@ -16,10 +17,10 @@ use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, Derived, Draft,
     Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSet, FieldSpec, FieldValue, Flow, Follow,
-    FrameHooks, HitAnswer, IconId, Lit, Made, ModeOutcome, Naming, OpCode, Outcome, Pick, PressAnswer, PressKey,
-    PreviewKind, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, SectionOutcome, Shown,
-    SlotFill, SlotKey, SwitchCase, SwitchIs, SwitchKey, TakenBy, Tool, ToolContract, ToolRead, ToolSpec, ToolStart,
-    ToolState, WorkbenchId, WrongAim, usual,
+    FrameHooks, HitAnswer, IconId, Lit, Made, ModeCase, ModeOutcome, Naming, OpCode, Outcome, Pick, PressAnswer,
+    PressKey, PreviewKind, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, SectionOutcome,
+    Shown, SlotFill, SlotKey, SwitchCase, SwitchIs, SwitchKey, TakenBy, Tool, ToolContract, ToolRead, ToolSpec,
+    ToolStart, ToolState, WorkbenchId, WrongAim, usual,
 };
 use qymcad_toolpath::CutterUse;
 use qymcad_value::Quantity;
@@ -28,7 +29,7 @@ use crate::cam_step::CamStep;
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::{DIAMETER, OperationAsked};
 use crate::drills::{HOLES, holes_slot, walls_of};
-use crate::helicals::{CLEAR, HAND, HelicalSort, PASSES, PITCH, THREAD_SIZE};
+use crate::helicals::{CLEAR, HAND, HelicalSort, PASSES, PITCH, THREAD_SIDE, THREAD_SIZE};
 use crate::kept::OwnSection;
 use crate::named::{RowSort, kind_of, record_of};
 use crate::op_bar::{OpBar, TwoClicks};
@@ -172,7 +173,7 @@ impl HelicalTool {
                     key!("cam-thread-passes"),
                     count_spec(qymcad_toolpath::ThreadMillJob::MOST_PASSES),
                 ));
-                vec![HAND.spec()?]
+                vec![THREAD_SIDE.spec()?, HAND.spec()?]
             }
         };
         let mut spec = ToolSpec {
@@ -233,10 +234,10 @@ impl HelicalTool {
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
         let ops = Ops { add: &self.add, change: &self.change };
         let mode = match self.sort {
-            HelicalSort::Bore => CLEAR.chosen(state),
-            HelicalSort::Thread => HAND.chosen(state),
+            HelicalSort::Bore => vec![CLEAR.chosen(state)],
+            HelicalSort::Thread => vec![THREAD_SIDE.chosen(state), HAND.chosen(state)],
         };
-        let choices = mode.into_iter().chain(self.bar.asked(state)).collect();
+        let choices = mode.into_iter().flatten().chain(self.bar.asked(state)).collect();
         let switches = std::iter::once(&self.conventional).chain(&self.finishing);
         let switches = switches.map(|key| SwitchIs { key: key.clone(), is: state.lit(key) }).collect();
         section_draft(
@@ -338,6 +339,7 @@ impl Tool for HelicalTool {
                 state.fields.insert(self.size.clone(), kept(record.thread.nominal.mm));
                 state.fields.insert(self.passes.clone(), kept(f64::from(record.passes)));
                 state.switches.insert(self.conventional.clone(), lit(record.direction));
+                let state = THREAD_SIDE.put(state, record.thread.side);
                 Rates::from(record.rates).reopened(HAND.put(state, record.thread.hand))
             }
             OperationKind::Bore(_)
@@ -415,7 +417,18 @@ impl crate::command::Offered for HelicalTool {
         };
         let modes = match self.sort {
             HelicalSort::Bore => CLEAR.cases(&made)?,
-            HelicalSort::Thread => HAND.cases(&made)?,
+            HelicalSort::Thread => {
+                let mut cases = HAND.cases(&made)?;
+                // the hole of the fixture is no rod
+                let on_rod = THREAD_SIDE.key_of(qymcad_curve2::thread::ThreadSide::External)?;
+                cases.extend(THREAD_SIDE.cases(&made)?.into_iter().map(|case| {
+                    let no_rod = RefusalKind::Said(builtin(key!("cam-thread-not-a-rod")));
+                    let refused = case.mode.choice == on_rod;
+                    let outcome = if refused { ModeOutcome::Refuses(no_rod) } else { case.outcome };
+                    ModeCase { outcome, ..case }
+                }));
+                cases
+            }
         };
         Ok(ToolContract {
             tool: self.spec.id.clone(),

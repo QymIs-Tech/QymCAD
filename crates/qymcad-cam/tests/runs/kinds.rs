@@ -174,16 +174,7 @@ pub(super) fn operation_of(section: &CamSection, draw: OperationDraw) -> Operati
         }
         KindDraw::Thread => {
             let hole = Length::mm(f64::from(draw.step) + 1.0);
-            // a hole drilled for no thread of the table is threaded M8 all the same, as a size typed
-            let thread = ThreadKept::for_hole(hole).unwrap_or(ThreadKept {
-                nominal: Length::mm(8.0),
-                pitch: Length::mm(1.25),
-                hand: qymcad_curve2::thread::Hand::Left,
-            });
-            let mut record = ThreadRecord::of(corner_holes(draw, part), thread).expect("a thread milling");
-            record.passes = u32::from(draw.step % 3) + 1;
-            record.length = (draw.step % 2 == 1).then_some(Length::mm(3.0));
-            draft(CamTool::fresh_thread_mill(hole), OperationKind::Thread(record))
+            draft(CamTool::fresh_thread_mill(hole), OperationKind::Thread(thread_drawn(draw, part)))
         }
         KindDraw::Slot => {
             let overcut = Length::mm(f64::from(draw.step) / 8.0);
@@ -209,6 +200,21 @@ pub(super) fn operation_of(section: &CamSection, draw: OperationDraw) -> Operati
             )
         }
     }
+}
+
+/// A thread milling of [`corner_holes`] in holes a millimetre wider than the step drawn.
+fn thread_drawn(draw: OperationDraw, part: PartCopyId) -> ThreadRecord {
+    // a hole drilled for no thread of the table is threaded M8 all the same, as a size typed
+    let thread = ThreadKept::for_hole(Length::mm(f64::from(draw.step) + 1.0)).unwrap_or(ThreadKept {
+        nominal: Length::mm(8.0),
+        pitch: Length::mm(1.25),
+        hand: qymcad_curve2::thread::Hand::Left,
+        side: qymcad_curve2::thread::ThreadSide::Internal,
+    });
+    let mut record = ThreadRecord::of(corner_holes(draw, part), thread).expect("a thread milling");
+    record.passes = u32::from(draw.step % 3) + 1;
+    record.length = (draw.step % 2 == 1).then_some(Length::mm(3.0));
+    record
 }
 
 /// A drilling of [`corner_holes`]: its holes gone for an open chain, as a file could hold it; every fifth to a depth.

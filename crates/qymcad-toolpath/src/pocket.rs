@@ -9,19 +9,22 @@ mod rest;
 pub use rest::{RestBar, RestPocket, RestRefusal};
 
 use qymcad_curve2::arrange::Region;
-use qymcad_curve2::{Closure, Contour, OffsetRefusal, OffsetSide, Winding};
+use qymcad_curve2::{Closure, Contour, OffsetRefusal, OffsetSide};
 use qymcad_math::{Length, Point2, Point3, tol};
 
 use crate::before::CutBefore;
+use crate::compensation::{CompSide, Told};
 use crate::cut::{Along, Layer, LoopDown, Stand, Way, down_over, down_round, layers, rapid, run, way_round};
 use crate::entry::{Between, Descent, Meet, RampOn, Turning, WayDown, go_down, plunge};
 use crate::lead::{Leading, LedLoop};
 use crate::piece::{Piece, begun_mid_longest, pieces_of, reversed, turn_of};
 use crate::relief::{Spur, Walls, relieved};
 use crate::rings::{NotTurned, PocketWalls, Reach, Room, Rooms, Round, Visit};
+use crate::told_line::{ToldRefusal, ToldWall, WallLaid, told_of};
 use crate::{
-    ArcTo, Direction, EndMill, Entry, FeedRef, FeedTable, FinishStock, Heights, HelixEntry, InnerCorners, InputRefusal,
-    Leads, Motion, Move, MoveKind, MoveRefusal, SpindleTurn, StepDown, Stepover, Toolpath, ToolpathWriter,
+    ArcTo, Compensation, Direction, EndMill, Entry, FeedRef, FeedTable, FinishStock, Heights, HelixEntry, InnerCorners,
+    InputRefusal, Lead, Leads, Motion, Move, MoveKind, MoveRefusal, SpindleTurn, StepDown, Stepover, Toolpath,
+    ToolpathWriter,
 };
 
 /// The most rings a pocket is cleared by: a region a thousand times its stepover across, past any part of a router's
@@ -75,6 +78,9 @@ pub struct PocketJob<'a, T: Copy> {
     /// How the cutter comes onto the loops along the walls and leaves them: from the floor cut already, off the side
     /// away from the wall.
     pub leads: Leads,
+    /// Who moves the cutter off the walls by its radius: the loops along the walls alone are told to the controller,
+    /// as a finishing pass alone is compensated; the rings inside them stay the centre.
+    pub compensation: Compensation,
 }
 
 impl<T: Copy> PocketJob<'_, T> {
@@ -99,22 +105,96 @@ impl<T: Copy> PocketJob<'_, T> {
     /// clearing's nowhere in the region; [`PocketRefusal::NoRoomToEnter`] for an adaptive clearing with no room for the
     /// circle it goes down round by a ramp or straight; [`PocketRefusal::TooManyRings`] for a stepover far too small,
     /// [`PocketRefusal::TooManySteps`] for an adaptive load far too small; [`PocketRefusal::Input`] for too many
-    /// passes; [`PocketRefusal::LeadHitsWall`] for leads that fit nowhere along a wall; [`PocketRefusal::Offset`],
+    /// passes; [`PocketRefusal::LeadHitsWall`] for leads that fit nowhere along a wall;
+    /// [`PocketRefusal::CompensationNeedsLead`], [`PocketRefusal::CompensationWithRelief`] and
+    /// [`PocketRefusal::CompensationGouges`] for walls the controller cannot be told; [`PocketRefusal::Offset`],
     /// [`PocketRefusal::PieceNotLaid`] and [`PocketRefusal::Move`] for a fault of the strategy.
     pub fn toolpath(&self) -> Result<Toolpath, PocketRefusal> {
+        let mut writer = ToolpathWriter::new(self.feeds);
+        self.toolpath_onto(&mut writer)?;
+        Ok(writer.finish())
+    }
+
+    /// THE POCKET CUT AFTER WHAT `writer` HOLDS ALREADY ([`PocketJob::toolpath`]), the cutter up at the clearance
+    /// before it: pockets of unlike heights run one after another in one toolpath.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`PocketJob::toolpath`].
+    pub fn toolpath_onto(&self, writer: &mut ToolpathWriter) -> Result<(), PocketRefusal> {
         if self.regions.is_empty() {
             return Err(PocketRefusal::NoRegions);
         }
+        self.told_checked()?;
         self.tool.reaches(self.heights.depth()).map_err(PocketRefusal::Input)?;
         self.stepover.fits(self.tool).map_err(PocketRefusal::Input)?;
         self.finish.map_or(Ok(()), |finish| finish.fits(self.tool)).map_err(PocketRefusal::Input)?;
         let keep = self.tool.keeps_off(self.stock_to_leave).map_err(PocketRefusal::Input)?.mm;
         let levels = layers(self.heights, self.step_down).map_err(PocketRefusal::Input)?;
-        let mut writer = ToolpathWriter::new(self.feeds);
         for region in self.regions {
-            self.clear(&mut writer, Clearing { region, keep, levels: &levels })?;
+            self.clear(writer, Clearing { region, keep, levels: &levels })?;
         }
-        Ok(writer.finish())
+        Ok(())
+    }
+
+    /// THE CHECKS OF A POCKET TOLD TO THE CONTROLLER, before anything is laid: a lead in and out (compensation goes on
+    /// along a move onto the wall and off along one off it) and corners left round (a relief runs back on itself).
+    fn told_checked(&self) -> Result<(), PocketRefusal> {
+        if self.compensation.told() == Told::Nothing {
+            return Ok(());
+        }
+        if matches!(self.leads.lead_in, Lead::Direct) || matches!(self.leads.lead_out, Lead::Direct) {
+            return Err(PocketRefusal::CompensationNeedsLead);
+        }
+        match self.corners {
+            InnerCorners::Relieved => Err(PocketRefusal::CompensationWithRelief),
+            InnerCorners::Rounded => Ok(()),
+        }
+    }
+
+    /// The lines of the part the loops along the walls of `region` are told by: its walls offset by the stock alone,
+    /// each run the way its loop runs; none where no line is told.
+    pub(crate) fn told_lines(&self, region: &Region<T>) -> Result<Vec<Vec<Piece>>, PocketRefusal> {
+        match self.compensation.told() {
+            Told::Nothing | Told::WearOnly => return Ok(Vec::new()),
+            Told::Radius => {}
+        }
+        let stock = self.stock_to_leave.mm;
+        let walls = if stock.abs() <= tol::SAME_POINT.mm {
+            vec![region.clone()]
+        } else if stock > 0.0 {
+            region.shrunk(Length::mm(stock)).map_err(PocketRefusal::Offset)?
+        } else {
+            region.grown(Length::mm(-stock)).map_err(PocketRefusal::Offset)?
+        };
+        let mut lines = Vec::new();
+        for room in walls {
+            lines.extend(self.room(room)?.loops);
+        }
+        Ok(lines)
+    }
+
+    /// The loop `lap` along a wall with what the controller is told along it, `lines` those of the part
+    /// ([`PocketJob::told_lines`]); as it is where nothing is told.
+    pub(crate) fn told_along(&self, lap: LedLoop, lines: &[Vec<Piece>]) -> Result<LedLoop, PocketRefusal> {
+        let Some(Leading { air, .. }) = self.leading().filter(|_| lap.is_led()) else { return Ok(lap) };
+        let line = match self.compensation.told() {
+            Told::Nothing => return Ok(lap),
+            Told::WearOnly => None,
+            Told::Radius => {
+                let radius = self.tool.radius();
+                let closure = Closure::Closed;
+                let laid = WallLaid { course: &lap.pieces, closure, air, leads: &lap.leads, lines, radius };
+                Some(told_of(laid).map_err(|refused| match refused {
+                    ToldRefusal::Gouges => {
+                        PocketRefusal::CompensationGouges { diameter: self.tool.diameter().length() }
+                    }
+                    ToldRefusal::NotLaid => PocketRefusal::PieceNotLaid,
+                })?)
+            }
+        };
+        let side = self.compensation.side_told(CompSide::of_air(air));
+        Ok(LedLoop { told: Some(ToldWall { side, line }), ..lap })
     }
 
     /// The moves that clear one region, by rings or adaptive ([`PocketJob::adaptive`]).
@@ -130,20 +210,27 @@ impl<T: Copy> PocketJob<'_, T> {
         let Clearing { region, keep, levels } = clearing;
         let rings = self.rings(region, keep)?;
         let mut spurs = self.spurs(region, keep)?;
+        let lines = self.told_lines(region)?;
         let Some(finish) = self.finish else {
-            let loops = self.ready(&rings, PocketWalls::All, &spurs)?;
+            let loops = self.ready(&rings, PocketWalls::All, &Beside { spurs: &spurs, lines: &lines })?;
             return self.cut(writer, &Passes { before: &loops, last: &loops, levels });
         };
         spurs.extend(self.spurs(region, keep + finish.length().mm)?);
         let cut = CutBefore::of(rings.next_in(), self.tool);
-        let before = self.ready(&rings, PocketWalls::Solid(&cut), &spurs)?;
-        let last = self.ready(&rings, PocketWalls::All, &spurs)?;
+        let beside = Beside { spurs: &spurs, lines: &lines };
+        let before = self.ready(&rings, PocketWalls::Solid(&cut), &beside)?;
+        let last = self.ready(&rings, PocketWalls::All, &beside)?;
         self.cut(writer, &Passes { before: &before, last: &last, levels })
     }
 
-    /// The loops of `rings` in their turn, those of `walls` along the walls of the pocket, relieved by `spurs`, each
-    /// with the way down into it.
-    fn ready(&self, rings: &Rooms<T>, walls: PocketWalls<'_>, spurs: &[Spur]) -> Result<Vec<Ready>, PocketRefusal> {
+    /// The loops of `rings` in their turn, those of `walls` along the walls of the pocket, relieved by the cuts and
+    /// told by the lines of `beside`, each with the way down into it.
+    fn ready(
+        &self,
+        rings: &Rooms<T>,
+        walls: PocketWalls<'_>,
+        beside: &Beside<'_>,
+    ) -> Result<Vec<Ready>, PocketRefusal> {
         let visits = rings.turns(walls, self.leading()).map_err(|cause| match cause {
             NotTurned::NotLaid => PocketRefusal::PieceNotLaid,
             NotTurned::NoLead => PocketRefusal::LeadHitsWall,
@@ -153,7 +240,8 @@ impl<T: Copy> PocketJob<'_, T> {
                 (Reach::Down, Entry::Helix(helix)) => Self::circle(rings, lap.way_on(), helix)?,
                 (Reach::Down | Reach::Floor { .. } | Reach::Above { .. }, _) => Vec::new(),
             };
-            let lap = LedLoop { pieces: relieved(&lap.pieces, spurs), leads: lap.leads };
+            let lap = LedLoop { pieces: relieved(&lap.pieces, beside.spurs), ..lap };
+            let lap = self.told_along(lap, beside.lines)?;
             Ok(Ready { lap, reach, circle })
         };
         visits.into_iter().map(ready).collect()
@@ -164,7 +252,9 @@ impl<T: Copy> PocketJob<'_, T> {
     pub(crate) fn leading(&self) -> Option<Leading> {
         let outline = Stand::Beside(OffsetSide::Left);
         let air = outline.air(way_round(self.direction, self.spindle, outline))?;
-        (!self.leads.is_direct()).then_some(Leading { leads: self.leads, air })
+        // compensation goes on and off along a straight move: an arc lead is run up to and out of
+        let run = (self.compensation.told() != Told::Nothing).then(|| self.tool.radius());
+        (!self.leads.is_direct()).then_some(Leading { leads: self.leads, run, air })
     }
 
     /// The ring `place` from the walls in: its walls from those of the ring before it, and from the walls of the
@@ -399,6 +489,15 @@ pub(crate) struct Clearing<'a, T: Copy> {
     pub(crate) levels: &'a [Layer],
 }
 
+/// What stands along the walls of a region for the loops beside them.
+#[derive(Clone, Copy)]
+struct Beside<'a> {
+    /// The cuts out of the inner corners.
+    spurs: &'a [Spur],
+    /// The lines of the part told to the controller.
+    lines: &'a [Vec<Piece>],
+}
+
 /// The loops run at the levels of a region.
 struct Passes<'a> {
     /// Those of every level but the last.
@@ -458,10 +557,7 @@ fn back_over(writer: &mut ToolpathWriter, loops: &[Ready], z: f64) -> Result<(),
             let motion = match piece {
                 Piece::Line(_) => Motion::Line { to, feed: FeedRef::Cut },
                 Piece::Arc(arc) => {
-                    let turn = match turn_of(*arc) {
-                        Winding::CounterClockwise => Winding::Clockwise,
-                        Winding::Clockwise => Winding::CounterClockwise,
-                    };
+                    let turn = turn_of(*arc).turned_over();
                     Motion::Arc { arc: ArcTo { to, centre: arc.centre, turn }, feed: FeedRef::Cut }
                 }
             };
@@ -524,6 +620,16 @@ pub enum PocketRefusal {
     },
     /// The leads of a loop along the walls fit nowhere along it: a lead cuts into a wall or an island everywhere.
     LeadHitsWall,
+    /// Compensation told to the controller with no lead in or no lead out to go on and off along.
+    CompensationNeedsLead,
+    /// Compensation told to the controller with the inner corners relieved: a relief runs back on itself.
+    CompensationWithRelief,
+    /// The controller cannot run its centre told the line of the walls: an inner arc or a nook of them is tighter than
+    /// a cutter of this diameter.
+    CompensationGouges {
+        /// The diameter.
+        diameter: Length,
+    },
     /// More rings than a pocket is cleared by: a stepover far too small.
     TooManyRings {
         /// The most.

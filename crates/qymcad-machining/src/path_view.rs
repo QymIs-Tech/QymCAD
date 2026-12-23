@@ -73,6 +73,16 @@ pub(crate) fn unreached(op: &OperationDraft, held: &CamSection) -> Result<usize,
     asked_of(op, held, qymcad_cam::flats_unreached)
 }
 
+/// How thick the thin walls are the contour `op` leaves of its stock ([`qymcad_cam::thin_walls_left`]); `None` where it
+/// leaves none.
+///
+/// # Errors
+///
+/// The setup or the part is gone, the setup does not measure, the curves are refused.
+pub(crate) fn thin_walls(op: &OperationDraft, held: &CamSection) -> Result<Option<qymcad_math::Length>, Refusal> {
+    asked_of(op, held, qymcad_cam::thin_walls_left)
+}
+
 /// THE RUNS OF `path` LAID IN THE WORLD: every run drawn by the toolpath's one drawing, its points carried from the
 /// frame of the setup to the world by the setup's zero - the preview of a tool and the path at rest drawn alike.
 pub(crate) fn laid(path: &PathOf) -> Vec<Overlay> {

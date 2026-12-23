@@ -26,7 +26,7 @@ fn no_margin() -> Length {
     Length::mm(0.0)
 }
 
-/// Whether `margin` is none, which a file does not write: a setup of no bottom margin is kept as it always was.
+/// Whether `margin` is none, which a file does not write.
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
 fn is_no_margin(margin: &Length) -> bool {
     margin.mm == 0.0

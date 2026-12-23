@@ -211,3 +211,62 @@ fn a_setup_turned_over_clears_the_under_side_round_the_window_through_it() {
     assert_eq!(side.curves.runs.len(), 2, "the under side and the window through it");
     assert!(side.over.is_empty(), "something is said to stand over the under side");
 }
+
+/// Two blocks 2 apart, set up together.
+pub(crate) struct SideBySide {
+    pub(crate) driver: Driver,
+    /// A place of the top of the first.
+    pub(crate) near: Point3,
+    /// The tops of both, each clicked clear of the other.
+    pub(crate) tops: [Aim; 2],
+}
+
+/// Two blocks 2 apart set up together, the second standing `raised` over the first, nothing selected.
+pub(crate) fn side_by_side(name: &str, raised: f64) -> SideBySide {
+    use crate::machining_engrave::{PutAlong, put_along};
+    use qymcad_doc::Axis3;
+    let mut driver = crate::start(name);
+    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+    let second = *crate::assembly::parts(&driver).get(1).expect("the second block");
+    put_along(&mut driver, second, PutAlong { axis: Axis3::X, to: "-18" });
+    // a part brought in stands on the table: the second rises over the first by its own height
+    qymcad_harness::block_as_high_as(&mut driver, qymcad_harness::BlockOf::Last, BLOCK.height + raised)
+        .expect("the second block made higher");
+    driver.finish_open().expect("the part left");
+    driver.settle().expect("rebuilt");
+    qymcad_harness::machining_on(&mut driver).expect("the Machining on");
+    // the outer sides of the blocks face away from each other: each is clicked on its top, clear of the other
+    let near = Point3 { x: 8.0, ..BLOCK.top() };
+    let far = Point3 { x: 74.0, z: BLOCK.height + raised, ..BLOCK.top() };
+    let tops = [Aim::Face(near), Aim::Face(far)];
+    for top in &tops {
+        qymcad_harness::bring_in_at(&mut driver, top).expect("a block brought in");
+    }
+    qymcad_harness::press_machining(&mut driver).expect("back to the CAD");
+    qymcad_harness::press_machining(&mut driver).expect("the Machining framing both copies");
+    crate::machining_contour::select_all(&mut driver, &tops);
+    driver.run_named(qymcad::harness::MACHINING, code!("setup")).expect("Set up");
+    crate::machining::enter(&mut driver);
+    let together: Vec<usize> = cam_section(&driver).setups().map(|entry| entry.setup.parts.len()).collect();
+    assert_eq!(together, [2], "GUARD: one setup of both parts");
+    driver.clear_selection().expect("nothing selected");
+    SideBySide { driver, near, tops }
+}
+
+/// "Clear flat areas" in hand on the first of two blocks, the second standing `raised` over it: whether the second is
+/// told to stand in the way.
+fn neighbour_told(raised: f64) -> bool {
+    let SideBySide { mut driver, near, .. } = side_by_side(&format!("machining-flats-neighbour-{raised}"), raised);
+    clear(&mut driver, near, RunEnds::InHand);
+    let told = says(&driver, &driver.say(key!("cam-flats-neighbour")));
+    driver.quit();
+    told
+}
+
+/// ANOTHER PART OF THE SETUP IN THE WAY OF A FLAT AREA IS TOLD: the cutter goes past the open edge of the top of one
+/// block, 2 from another; standing 5 higher the other is told to be in the way, standing level with it not.
+#[test]
+fn a_higher_part_beside_an_open_edge_of_a_flat_area_is_told_and_a_level_one_is_not() {
+    assert!(neighbour_told(5.0), "the higher part in the way of the cutter is not told");
+    assert!(!neighbour_told(0.0), "a part level with the area is told in the way");
+}

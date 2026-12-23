@@ -15,7 +15,7 @@ use qymcad_math::Fnv128;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_post::{AxisRates, Controller, Machine};
 use qymcad_tool::{BenchView, ChoiceKey, ModeIs, ShelfDoor, ShelfItem, ToolRead, ToolSettings};
-use qymcad_toolpath::{AxisFeeds, Feed, MachineLimits, SpindleNose};
+use qymcad_toolpath::{AxisFeeds, ChangeSeconds, Feed, MachineLimits, SpindleNose};
 
 use crate::kept::OwnSection;
 use crate::section::told;
@@ -229,6 +229,8 @@ pub(crate) struct Flying {
     pub(crate) rapids: RapidRates,
     /// The nose of its spindle.
     pub(crate) nose: Option<SpindleNose>,
+    /// How long it changes a tool, where that is told.
+    pub(crate) change: Option<ChangeSeconds>,
 }
 
 impl Flying {
@@ -242,6 +244,9 @@ impl Flying {
                 hash.bytes(&size.mm.to_le_bytes());
             }
         }
+        if let Some(change) = self.change {
+            hash.bytes(&change.get().to_le_bytes());
+        }
     }
 }
 
@@ -251,7 +256,8 @@ impl Flying {
 ///
 /// The rate assumed is no feed: a fault of this crate's own data.
 pub(crate) fn flying_of(machine: Option<&Machine>) -> Result<Flying, Refusal> {
-    Ok(Flying { rapids: rapid_rates(machine)?, nose: machine.and_then(Machine::spindle_nose).cloned() })
+    let nose = machine.and_then(Machine::spindle_nose).cloned();
+    Ok(Flying { rapids: rapid_rates(machine)?, nose, change: machine.and_then(Machine::change_time) })
 }
 
 /// HOW FAST THE WORK OF A SETUP GOES THROUGH THE AIR: what its time is counted by.

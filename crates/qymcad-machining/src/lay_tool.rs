@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use qymcad_cam::{CamRefusal, ImportedPart, Lay, LayAsk, PartCopyId, PartEntry, PartExtent, TablePlace};
+use qymcad_cam::{CamRefusal, ImportedPart, Lay, LayAsk, PartCopyId, PartEntry, TablePlace};
 use qymcad_doc::{Axis3, Refusal, TopoKind, ValueInput};
 use qymcad_kernel_port::Drawn;
 use qymcad_math::{Angle, Length, Point3, Rotation3, Unit3, Vec3, XyzTurns, tol};
@@ -436,7 +436,7 @@ impl Tool for LayTool {
             })
             .collect();
         let laid = held.laid_drawn(laying.lay, laying.points());
-        let PartExtent::Measured(span) = laid.extent else { return Derived::default() };
+        let span = laid.extent;
         let mut points: Vec<Point3> =
             laid.outline.iter().map(|at| Point3 { x: at.x, y: at.y, z: span.max.z }).collect();
         if points.is_empty() {

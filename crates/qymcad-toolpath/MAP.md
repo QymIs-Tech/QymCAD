@@ -126,6 +126,7 @@ Adaptive clearing of a pocket: the cutter walks the material in steps, each turn
 - `impl<T: Copy> PocketJob<'_, T>`
   - `pub(crate) fn adaptive(&self, writer: &mut ToolpathWriter, clearing: Clearing<'_, T>) -> Result<(), PocketRefusal>` - THE MOVES OF AN ADAPTIVE CLEARING OF ONE REGION: the plan of the region ([`PocketJob::plan`]) laid at every level, the rings at the walls left for the finishing pass laid at the last.
   - `fn plan(&self, region: &Region<T>, keep: f64) -> Result<Plan, PocketRefusal>` - THE PLAN OF A REGION: the material is what a cutter whose centre keeps `keep` and the finishing stock off the walls reaches; the walk ([`Planner::walk`]) takes it, then a ring runs round every wall of where the centre may stand, and with a finishing pass, its stock laid into the layer, a ring `keep` off the walls at the last level, led in across the stock ([`Planner::finishing`]).
+  - `fn told_rings(&self, stretches: Vec<Stretch>, lines: &[Vec<Piece>]) -> Result<Vec<Stretch>, PocketRefusal>` - `stretches` with their rings told to the controller by `lines`.
   - `fn reached<'a>(&self, region: &'a Region<T>, rooms: &'a [Region<T>]) -> impl Fn(Point2) -> bool + 'a` - Where a cutter whose centre stays in `rooms` reaches inside `region`.
   - `fn last_rings(&self, planner: &mut Planner<'_, T>, region: &Region<T>, centres: &[Region<T>], keep: f64) -> Result<Vec<Stretch>, PocketRefusal>` - THE RINGS OF THE LAST LEVEL alone: with a finishing pass, its stock - what a cutter `keep` off the walls of `region` reaches past one in `centres` - laid into the layer of `planner`, and a ring `keep` off the walls led in across it ([`Planner::finishing`]); none without one.
   - `fn load_held(&self, region: &Region<T>, step: f64) -> Result<f64, PocketRefusal>` - The angle of the load, radians: the arc of a cutter that takes the stepover from the side.
@@ -190,13 +191,16 @@ A path against the clock: how long every move of it takes, and where the cutter 
   - `fn push(&mut self, course: Course, spent: Spent, takes: f64)`
   - `fn fed(&mut self, course: Course, feed: Feed)`
   - `fn flown(&mut self, course: Course)` - Through the air: every axis goes at its own rate, so the one that takes longest ends the move.
+  - `fn flown_on(&mut self, course: Course)` - Through the air along `course`; nothing for one that stays at one place.
   - `fn finish(self) -> Clocked`
 - `fn seconds(length: f64, feed: Feed) -> f64` - How long `length` mm take at `feed`, seconds.
 - `impl Toolpath`
   - `pub fn clocked(&self, rates: AxisFeeds) -> Clocked` - THE PATH AGAINST THE CLOCK of a machine that flies at `rates`.
 - `impl DrillCycle`
   - `pub fn clocked<'a>(cycles: impl IntoIterator<Item = &'a DrillCycle>, feeds: FeedTable, rates: AxisFeeds) -> Clocked` - DRILLING CYCLES AGAINST THE CLOCK, one after another as the program runs them, every one spelt out ([`DrillCycle::spelt_out`]) with its pauses, at `feeds`; from over the first hole.
+- `pub struct PathLink` - The way from a path to the next one.
 - `impl Clocked`
+  - `pub fn led_by(self, link: PathLink) -> Clocked` - THE PATH WITH THE WAY TO IT PUT BEFORE IT: from where the path before it ends straight up to the higher of that place and of its own first one, the cutter changed there, then across at that height and down to its first place, all through the air.
   - `pub fn stretches(&self) -> &[Stretch]` - The stretches, in order.
   - `pub fn starting(self, start: f64) -> Clocked` - The same path laid in a longer work, `start` seconds from its start: every stretch later by as much.
   - `pub fn total(&self) -> f64` - HOW LONG THE PATH TAKES, seconds.
@@ -268,20 +272,25 @@ The moves every strategy lays alike: the way round a loop for a cutter standing 
   - `pub(crate) fn air(self, way: Way) -> Option<OffsetSide>` - The side of the motion away from the chain, the cutter run `way` of it; `None` for one run on the chain.
 - `pub(crate) fn way_round(direction: Direction, spindle: SpindleTurn, stand: Stand) -> Way` - THE WAY ROUND for the cutter standing `stand` of the loop it is laid from: climb with a clockwise spindle keeps the cutter on the left of its motion, so a cutter left of its chain runs along it.
 - `pub(crate) fn round_inside(direction: Direction, spindle: SpindleTurn) -> Winding` - THE WAY ROUND A CIRCLE CUT FROM INSIDE, the material outside it and the spindle turning `spindle` ([`way_round`] with the cutter left of the wall laid counter-clockwise): climb goes counter-clockwise with the spindle clockwise, clockwise with it turning the other way.
+- `pub(crate) fn round_outside(direction: Direction, spindle: SpindleTurn) -> Winding` - The way round a circle cut from outside, the material inside it: the other way than from inside.
+- `fn round_from(direction: Direction, spindle: SpindleTurn, stands: OffsetSide) -> Winding` - The way round a wall laid counter-clockwise, the cutter standing on the side `stands` of it.
 - `pub(crate) struct Layer` - The material of one pass: from the level the pass before left to its own.
 - `pub(crate) fn layers(heights: Heights, step: StepDown) -> Result<Vec<Layer>, InputRefusal>` - THE LAYERS OF A CUT, from the top down: the levels of [`Heights::levels`], each with the one above it.
 - `pub(crate) struct Pass` - One pass at a level: where it goes down and comes up, the leads and the course it is fed along, its layer, how it enters the material and the heights it goes down from and up to.
 - `pub(crate) enum Comes` - How the cutter comes to a pass.
 - `pub(crate) enum Leaves` - How the cutter leaves a pass.
 - `pub(crate) struct PassTold` - What the controller is told along the leads and the course of a pass: the side it compensates on, and the line of the part where the radius is left to it.
-- `pub(crate) struct ToldLine` - The line of the part a controller is told in place of the centre: its lead in, beginning where the centre's does, its course, and its lead out, ending where the centre's does.
+- `pub(crate) struct ToldLine` - The line of the part a controller is told in place of the centre: its lead in, beginning where the centre's does, its course with the tabs of the centre, and its lead out, ending where the centre's does.
 - `pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal>` - THE MOVES OF ONE PASS: the way to its level ([`Pass::comes`]), the course cut level, and the way off it ([`Pass::leaves`]).
 - `fn from_above(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<f64, MoveRefusal>` - The way of `pass` from over its start at the retract plane down into the material and onto its course, compensation gone on where it is told; the level the cutter stands at then.
-- `fn up(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal>` - The way of `pass` off its course and up to the retract plane over its end, compensation gone off where it is told and the line of the part told in its place.
+- `pub(crate) struct LeadRun` - A lead run level, with what the controller is told along its course.
+- `pub(crate) fn led_on(writer: &mut ToolpathWriter, lead: LeadRun<'_>) -> Result<(), MoveRefusal>` - The lead in `lead` run onto its course, compensation gone on along the first piece of it where it is told.
+- `pub(crate) fn led_off(writer: &mut ToolpathWriter, lead: LeadRun<'_>) -> Result<(), MoveRefusal>` - The lead out `lead` run off its course, compensation gone off along the last piece of it where it is told, and the line of the part told in place of the centre since it went on.
+- `fn up(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal>` - The way of `pass` off its course and up to the retract plane over its end.
 - `fn down_along(writer: &mut ToolpathWriter, pass: &Pass<'_>, course: &[Piece]) -> Result<f64, MoveRefusal>` - THE WAY DOWN OF A PASS FROM THE ONE ABOVE IT along the closed `course`, the cutter standing where that one ended on it, at its level - its start: round it by the slope of the way down, or straight down for a cutter that cuts at its point; the level it stands at then.
 - `pub(crate) fn down_round(writer: &mut ToolpathWriter, entry: Entry, down: LoopDown<'_>) -> Result<(), MoveRefusal>` - THE WAY DOWN ROUND A CLOSED LOOP CUT AT THE LEVEL ABOVE, the cutter standing at its start there: round it by the slope of `entry`, or straight down at its start for a cutter that cuts at its point - the way a cutter that stays down between levels goes on, in a contour and in a pocket alike.
 - `pub(crate) struct LoopDown` - A closed loop to go down round: the descent along it, and its start, where a cutter that cuts at its point goes straight down.
-- `fn told_moves(line: ToldLine<'_>, z: f64) -> Result<Vec<Move>, MoveRefusal>` - The moves of the line `line` told at the level `z`.
+- `fn told_moves(line: ToldLine<'_>, z: f64) -> Result<Vec<Move>, MoveRefusal>` - The moves of the line `line` told at the level `z`, over its tabs where the pass goes under their tops.
 - `fn onto_course(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<f64, MoveRefusal>` - The way down of `pass` from over its start onto its course; the level the cutter stands at then.
 - `pub(crate) struct Along` - Pieces fed level as one kind of move.
 - `pub(crate) fn run(writer: &mut ToolpathWriter, along: Along<'_>) -> Result<(), MoveRefusal>` - The fed moves of `along`, piece after piece.
@@ -513,6 +522,7 @@ The flat areas of a part, each cleared at its own level: where the centre of the
   - `fn pocket<'r>(&self, rooms: &'r [Region<T>], heights: Heights) -> PocketJob<'r, T>` - The pocket that clears `rooms` between `heights`.
   - `fn rooms(&self, flat: &FlatArea<T>) -> Result<Vec<Region<T>>, PocketRefusal>` - WHERE THE CENTRE OF THE CUTTER STANDS OVER `flat`: past the edges of the area by half the radius of its flat, its side off what stands over the level; farther past them where a place of the edges is covered from there alone - a ledge along a wall narrower than the cutter.
   - `fn free(&self, flat: &FlatArea<T>) -> Result<Vec<Region<T>>, PocketRefusal>` - The places the part leaves free just over the level of `flat`, out to past where the cutter goes.
+- `pub(crate) fn box_loop<T: Copy>(span: Span2, tag: T) -> Option<Contour<T>>` - THE LOOP ROUND THE BOX `span`, counter-clockwise from its lower corner, every side of it by `tag`; `None` for a box of no width.
 - `pub(crate) struct CoverAsk` - A place asked whether a cutter covers it, and how far from its centre the cutter reaches, mm.
 - `pub(crate) fn covered_from<T: Copy>(rooms: &[Region<T>], ask: CoverAsk) -> bool` - WHETHER A CUTTER WHOSE CENTRE STAYS IN `rooms` COVERS `ask.p`: the place is in a room, or no farther from one than the reach.
 - `pub(crate) fn along_walls<T: Copy>(area: &Region<T>, step: f64) -> Vec<Point2>` - THE PLACES ALONG THE WALLS OF `area`, its outline and its holes, `step` apart or closer: every edge cut into even parts, both ends of each taken; at most [`PLACES`] parts an edge.
@@ -577,6 +587,7 @@ What an operation is asked with, each checked once where it is made: the heights
 - `pub struct HeightsSpec` - The four heights an operation is asked with, absolute Z in the frame of the setup.
 - `pub struct Heights` - The four heights of an operation and the one it feeds from: `clearance >= retract >= feed > top > bottom`, all finite.
 - `impl Heights`
+  - `pub fn level_with(self, other: Heights) -> bool` - Whether every height of it stands at the one of `other`, within [`tol::SAME_POINT`].
   - `pub fn new(spec: HeightsSpec) -> Result<Heights, InputRefusal>` - The heights of `spec`, fed from the retract.
   - `pub fn feeding_from(self, feed: f64) -> Result<Heights, InputRefusal>` - THE SAME HEIGHTS FED FROM `feed`: the cutter comes down past the retract to it at a rapid and feeds from there, so no feed is spent on the air between the two.
   - `pub fn clearance(self) -> f64` - The clearance height.
@@ -704,7 +715,7 @@ A body that stands on the grid of a block: the height of its top over every cell
 
 What is left of a block of material as a cutter passes over it: one height for every square cell of a grid on the
 
-- `pub const TILE: usize` - Cells along a side of a tile: 4096 heights, 16 KiB. A cut of a 6 mm cutter at cells of 0.1 mm touches one to four tiles for every 6.4 mm of its way, and only those are drawn again.
+- `pub const TILE: usize` - Cells along a side of a tile: 4096 heights, 16 KiB. A cut of a 6 mm cutter at cells of 0.1 mm touches one to four tiles for every 6.4 mm of its way, and only those and the ones beside them are drawn again.
 - `const MOST_CELLS: u32` - The most cells along a side of a grid: the heights of a block take at most 16 MiB.
 - `pub struct BlockAsk` - What a block is laid from.
 - `pub struct TilePlace` - A cell by its tile and its place in it, both counted row by row.
@@ -776,6 +787,7 @@ A TOOLPATH AND A DRILLING CYCLE MOVED IN THE PLANE OF THE SETUP by a rigid map t
 - `impl Toolpath`
   - `pub fn moved(&self, map: Map2) -> Result<Toolpath, MovedRefusal>` - THE TOOLPATH MOVED BY `map`: every end and every centre carried, Z kept, each arc turning as before, the feeds and the spans of compensation kept.
   - `pub fn joined(paths: Vec<Toolpath>) -> Option<Toolpath>` - THE PATHS `paths` ONE AFTER ANOTHER as one toolpath: the copies of one operation, each beginning with its rapid, the feeds of the first.
+  - `pub fn first_of(&self, count: usize) -> Option<Toolpath>` - THE FIRST OF `count` COPIES JOINED IN THIS PATH ([`Toolpath::joined`]): the path of one, every copy having as many moves.
 - `impl DrillCycle`
   - `pub fn moved(&self, map: Map2) -> Result<DrillCycle, MovedRefusal>` - THE CYCLE MOVED BY `map`: every hole carried in XY, its levels, peck, return and feed kept.
 
@@ -814,16 +826,21 @@ The moves of one cutter and the toolpath of one operation: where the cutter goes
   - `pub fn spans(&self) -> &[CompSpan]` - The spans the controller compensates, in order; none for a path told as the centre.
   - `pub(crate) fn carried_by(&self, map: qymcad_curve2::Map2) -> Toolpath` - Every move and every span carried by `map`, a rigid map that keeps the way round ([`crate::moved`]).
   - `pub(crate) fn followed_by(mut self, next: Toolpath) -> Toolpath` - The path with `next` after it: its moves after these, its spans told by their places among all of them.
+  - `pub(crate) fn first_moves(&self, count: usize) -> Toolpath` - The first `count` moves with the spans of compensation that end among them.
   - `pub fn told(&self) -> Vec<ToldStep<'_>>` - WHAT THE PROGRAM TELLS THE CONTROLLER: the moves, compensation going on before the first move of each span and off before its last, and the line of the part told in place of the moves of a span that holds one.
   - `pub fn legs(&self) -> impl Iterator<Item = Leg<'_>>` - Every move with where it starts: the first from an unknown place, each next from where the one before ended.
 - `enum Mark` - Where compensation stands as a toolpath is written.
 - `pub struct ToolpathWriter` - Writes a toolpath move by move, holding where the cutter stands.
+- `struct Reach` - Where a move goes from and to.
+- `impl Reach`
+  - `fn stands(self) -> bool` - Whether it stands still in the plane: a move along Z alone.
 - `impl ToolpathWriter`
   - `pub(crate) fn feeds(&self) -> FeedTable` - The feeds the moves name.
   - `pub fn new(feeds: FeedTable) -> ToolpathWriter` - An empty toolpath whose moves will name `feeds`; the cutter stands where nobody knows.
   - `pub fn at(&self) -> Start` - Where the cutter stands after the moves written so far.
   - `pub fn push(&mut self, step: Move) -> Result<(), MoveRefusal>` - The move `step` written next.
   - `fn mark_refused(&self, step: Move) -> Result<(), MoveRefusal>` - Why `step` may not be written where compensation stands: a move it goes on or off along that is no straight fed move, a rapid while it is on.
+  - `fn still_refused(&self, reach: Reach) -> Result<(), MoveRefusal>` - Why the move `reach` may not be written while compensation is on: the second along Z alone in a row.
   - `fn marked(&mut self) -> Mark` - Where compensation stands once the next move is written: on along it when asked, off along it when asked off, the span closed then.
   - `pub fn compensate(&mut self, side: CompSide) -> Result<(), MoveRefusal>` - Compensation on `side` asked to go on along the next move written, a straight fed move.
   - `pub fn cancel(&mut self) -> Result<(), MoveRefusal>` - Compensation asked to go off along the next move written, a straight fed move.
@@ -1178,9 +1195,13 @@ The 2D pocket: the material inside a region - an outline less its islands - clea
 - `pub struct PocketJob` - A 2D pocket asked.
 - `impl<T: Copy> PocketJob<'_, T>`
   - `pub fn toolpath(&self) -> Result<Toolpath, PocketRefusal>` - THE TOOLPATH OF THE POCKET, region after region, the cutter up at the clearance between them: the region shrunk by the cutter's radius and the stock, then by every stepover more until nothing is left; at every level from the top down, each loop of every ring run from the innermost ring out - an outline with the cutter on its inside, an island with the cutter outside it - the way round the direction asks.
+  - `pub fn toolpath_onto(&self, writer: &mut ToolpathWriter) -> Result<(), PocketRefusal>` - THE POCKET CUT AFTER WHAT `writer` HOLDS ALREADY ([`PocketJob::toolpath`]), the cutter up at the clearance before it: pockets of unlike heights run one after another in one toolpath.
+  - `fn told_checked(&self) -> Result<(), PocketRefusal>` - THE CHECKS OF A POCKET TOLD TO THE CONTROLLER, before anything is laid: a lead in and out (compensation goes on along a move onto the wall and off along one off it) and corners left round (a relief runs back on itself).
+  - `pub(crate) fn told_lines(&self, region: &Region<T>) -> Result<Vec<Vec<Piece>>, PocketRefusal>` - The lines of the part the loops along the walls of `region` are told by: its walls offset by the stock alone, each run the way its loop runs; none where no line is told.
+  - `pub(crate) fn told_along(&self, lap: LedLoop, lines: &[Vec<Piece>]) -> Result<LedLoop, PocketRefusal>` - The loop `lap` along a wall with what the controller is told along it, `lines` those of the part ([`PocketJob::told_lines`]); as it is where nothing is told.
   - `pub(crate) fn clear(&self, writer: &mut ToolpathWriter, clearing: Clearing<'_, T>) -> Result<(), PocketRefusal>` - The moves that clear one region, by rings or adaptive ([`PocketJob::adaptive`]).
   - `fn by_rings(&self, writer: &mut ToolpathWriter, clearing: Clearing<'_, T>) -> Result<(), PocketRefusal>` - The moves that clear one region by rings.
-  - `fn ready(&self, rings: &Rooms<T>, walls: PocketWalls<'_>, spurs: &[Spur]) -> Result<Vec<Ready>, PocketRefusal>` - The loops of `rings` in their turn, those of `walls` along the walls of the pocket, relieved by `spurs`, each with the way down into it.
+  - `fn ready(&self, rings: &Rooms<T>, walls: PocketWalls<'_>, beside: &Beside<'_>) -> Result<Vec<Ready>, PocketRefusal>` - The loops of `rings` in their turn, those of `walls` along the walls of the pocket, relieved by the cuts and told by the lines of `beside`, each with the way down into it.
   - `pub(crate) fn leading(&self) -> Option<Leading>` - How the loops along the walls are led on and off, the air of each on the side of its way away from its wall - one for the outline and for the islands, as each is run its own way round; `None` for no leads.
   - `fn ring_at(&self, place: usize, keep: f64) -> RingAt` - The ring `place` from the walls in: its walls from those of the ring before it, and from the walls of the region, kept `keep` off them.
   - `pub(crate) fn rings(&self, region: &Region<T>, keep: f64) -> Result<Rooms<T>, PocketRefusal>` - The rooms of every ring of `region`, the outermost ring first: the region shrunk by `keep`, then by what the finishing pass takes, then by every stepover more.
@@ -1195,6 +1216,7 @@ The 2D pocket: the material inside a region - an outline less its islands - clea
   - `fn enter(&self, writer: &mut ToolpathWriter, ask: &Entering<'_>) -> Result<(), MoveRefusal>` - The way onto a loop: down into the material, over the floor cut already, or from above at a place of that floor.
   - `pub(crate) fn lift(&self, writer: &mut ToolpathWriter, at: Option<Point2>) -> Result<(), MoveRefusal>` - Up to the retract plane from where the cutter stands at a level, if it does.
 - `pub(crate) struct Clearing` - A region about to be cleared: how far the centre of the cutter keeps off its walls, mm, and the levels.
+- `struct Beside` - What stands along the walls of a region for the loops beside them.
 - `struct Passes` - The loops run at the levels of a region.
 - `enum Stays` - Whether the cutter stays down from a level to the next.
 - `struct LevelOf` - A level of a pocket about to be cut.
@@ -1220,6 +1242,27 @@ THE CUTTER'S OWN RATES, taken before those of the material of the stock: a prese
   - `pub fn preset_cutting(&self, preset: &CutterPreset) -> MaterialCutting` - The cutting data the preset `preset` makes for this cutter: its class and material, one row of the chip at its diameter.
   - `pub fn presets_refused(&self) -> Option<InputRefusal>` - WHY A PRESET OF THE CUTTER IS NONE, or `None`: two for one stock, or the cutting data of one refused as a material's are ([`MaterialCutting::problem`]).
 
+## `qymcad_toolpath::profile::aside`
+
+The passes aside of a profile: rings round the outlines cut outside, each a stepover farther out than the one
+
+- `const RINGS: CountRange` - How many rings are laid at most: a block a thousand stepovers wider than its part, as the rings of a pocket.
+- `const ALONG_RING: f64` - How far apart the places a ring is asked at stand, as a share of the radius of the flat of the cutter: a place of the stock between two of them is nearer one of them than an eighth of it, which the reach asked is widened by.
+- `pub struct Aside` - THE PASSES ASIDE ASKED: how far the stock stands and how far each ring stands from the one before.
+- `pub enum StockOutline` - The outline of a stock from above, in the plane of the cut.
+- `impl StockOutline`
+  - `fn off(self, p: Point2) -> f64` - How far `p` stands outside the stock, mm; zero over it.
+  - `fn bounds(self) -> Box2` - The box round it.
+- `struct CutRound` - An outline cut outside, run counter-clockwise, and its place in the list of the chains.
+- `struct RoundLoop` - A loop round an outline, counter-clockwise, and the side of it the cutter stands on.
+- `pub(super) struct Around` - What the rings are laid in: the plane round the outlines cut outside, out to past any ring.
+- `impl<T: Copy> ProfileJob<'_, T>`
+  - `pub(super) fn around(&self, keep: Keep) -> Result<Option<Around<T>>, ProfileRefusal>` - THE PLANE ROUND THE OUTLINES CUT OUTSIDE, for the passes aside; `None` where none are asked or nothing is cut outside.
+  - `pub(super) fn cut_aside(&self, writer: &mut ToolpathWriter, around: &Around<T>, alike: &Alike<'_, T>) -> Result<(), ProfileRefusal>` - THE MOVES OF THE PASSES ASIDE, ring after ring from the outermost in, each down to its bottom before the next: the cutter takes a stepover from the side at every one, the outermost the edge of the stock.
+  - `fn levels_aside(&self, levels: &[Layer]) -> Result<Vec<Layer>, ProfileRefusal>` - The levels the passes aside are cut at: `levels`, or down to the tops of the tabs alone.
+  - `fn rings_aside(&self, around: &Around<T>, beside: f64) -> Result<Vec<Vec<Course>>, ProfileRefusal>` - The rings, the nearest to the walls first, each the loops of the plane `around` shrunk by a stepover more past `beside`, where the passes along the walls run.
+- `fn loops_round<T: Copy>(rooms: Vec<Region<T>>) -> Vec<RoundLoop<T>>` - The loops of `rooms` that go round an outline, each counter-clockwise with the side of it the cutter stands on: the holes of every room from outside, the edge of a room shut in between outlines from inside.
+
 ## `qymcad_toolpath::profile::band`
 
 The check that the leads and the helix of a profile stay off the part: no place of them may stand nearer a chain of
@@ -1233,21 +1276,15 @@ The check that the leads and the helix of a profile stay off the part: no place 
 
 ## `qymcad_toolpath::profile::compensated`
 
-The compensation of a profile: the checks of a job told to the controller, and the line of the part a wall course is
+The compensation of a profile: the checks of a job told to the controller, the side a course is told on and the
 
-- `const PLACES_ALONG: u32` - How many stretches each piece of the centre is checked in against the controller's run: the middle of a corner arc rounded by 2.74 in place of 3 stands 0.26 off, caught at the middle of the arc, where 8 stretches put a place.
-- `pub(super) struct ToldPieces` - The line of the part a wall course is told by, with its leads.
-- `pub(super) fn checked<T: Copy>(job: &ProfileJob<'_, T>) -> Result<(), ProfileRefusal>` - THE CHECKS OF A JOB TOLD TO THE CONTROLLER, before anything is laid: a side (a cutter on the chain has none), a lead in and out (compensation goes on along a move onto the course and off along one off it), corners left round (a relief runs back on itself), and no tabs where the line is told (over a tab the cutter rises off its level).
+- `pub(super) fn checked<T: Copy>(job: &ProfileJob<'_, T>) -> Result<(), ProfileRefusal>` - THE CHECKS OF A JOB TOLD TO THE CONTROLLER, before anything is laid: a side (a cutter on the chain has none), a lead in and out (compensation goes on along a move onto the course and off along one off it), and corners left round (a relief runs back on itself).
 - `pub(super) fn side_of<T: Copy>(job: &ProfileJob<'_, T>, course: &Course) -> Option<CompSide>` - The side the controller is told for `course` under the compensation of `job`; `None` for a course run on the chain or a job told nothing.
-- `pub(super) fn told_of<T: Copy>(job: &ProfileJob<'_, T>, laid: CentreLaid<'_>) -> Result<ToldPieces, ProfileRefusal>` - THE LINE OF THE PART THE WALL COURSE `course` IS TOLD BY, with its leads `lead_in` and `lead_out` as the centre's run: the chain of the course offset by the stock alone, run the way the course runs, begun at the foot of its start.
-- `pub(super) struct CentreLaid` - A wall course with the leads of its centre, as laid.
-- `fn line_of<T: Copy>(job: &ProfileJob<'_, T>, course: &Course) -> Result<Vec<Piece>, ProfileRefusal>` - The chain of `course` offset by the stock alone, run the way the course runs and begun at the foot of its start: the loop or the run of it nearest that start.
-- `fn controller_run(line: &[Piece], by: Offset, closure: Closure) -> Option<Vec<Piece>>` - THE CENTRE A CONTROLLER RUNS told the line `line`: the line offset `by` as a controller offsets it, its convex joints rounded; `None` where it loses a piece of the line - a concave arc or a nook tighter than the cutter, where a controller stops in alarm.
-- `struct RunAndCentre` - The run a controller lays from the told line, and the centre the program lays.
-- `fn runs_the_centre(told: RunAndCentre<'_>) -> bool` - WHETHER THE CONTROLLER'S RUN IS THE CENTRE the program lays: every one of [`PLACES_ALONG`] places along each piece of `told.centre` within an offset of `told.run`.
-- `fn told_lead_in(lead: &[Piece], onto: Point2, radius: Length) -> Option<Vec<Piece>>` - The lead in told in place of the centre's `lead`, onto the line at `onto`: a straight lead from where the centre's begins; an arc lead grown about its centre by `radius`, its run-up from where the centre's begins.
-- `fn told_lead_out(lead: &[Piece], from: Point2, radius: Length) -> Option<Vec<Piece>>` - The lead out told in place of the centre's `lead`, off the line at `from`: a straight lead to where the centre's ends; an arc lead grown about its centre by `radius`, its run-out to where the centre's ends.
-- `fn grown(arc: Arc2, radius: Length) -> Option<Arc2>` - The arc `arc` grown by `radius` about its centre, its ends pushed out along their radii.
+- `pub(super) struct WallTold` - A wall as it is cut and told.
+- `pub(super) fn told_over_tabs<'a, T: Copy>(job: &ProfileJob<'_, T>, wall: &HeldWall<'a>, leads: &LeadPieces) -> Result<WallTold<'a>, ProfileRefusal>` - THE WALL `wall` LED BY `leads` AS IT IS CUT AND TOLD: where the line of the part is told, over the tabs of the course, which rises where the controller told that line rises ([`Held::told_on`]).
+- `fn told_wall<T: Copy>(job: &ProfileJob<'_, T>, course: &Course, leads: &LeadPieces) -> Result<Option<ToldWall>, ProfileRefusal>` - WHAT THE CONTROLLER IS TOLD ALONG THE WALL COURSE `course` led by `leads`: the side, and the line of the part where the radius is left to it; `None` for a course run on the chain or a job told nothing.
+- `fn gouge<T: Copy>(job: &ProfileJob<'_, T>, course: &Course) -> ProfileRefusal` - The refusal of a course the controller would not run told its line.
+- `fn lines_of<T: Copy>(job: &ProfileJob<'_, T>, course: &Course) -> Result<Vec<Vec<Piece>>, ProfileRefusal>` - The lines `course` may be told by: its chain offset by the stock alone, the chain itself with none, each run the way the course runs.
 
 ## `qymcad_toolpath::profile`
 
@@ -1548,6 +1585,14 @@ THE ROUGHING OF A PART BY LAYERS: the stock taken away level by level down to wh
 - `impl From<RoomsRefusal> for RoughRefusal`
   - `fn from(refusal: RoomsRefusal) -> RoughRefusal`
 
+## `qymcad_toolpath::said::input`
+
+The words of the refusals of what a job is asked with: a cutter, its feeds, its heights, its steps. The one job
+
+- `impl Said for InputRefusal`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+
 ## `qymcad_toolpath::said::over_surface`
 
 What the strategies over a surface say as they refuse: the waterline, the pencil, the rows, the drawing and the
@@ -1577,9 +1622,6 @@ How the refusals of the toolpath are told to the person: a catalogue key per var
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `fn of(key: Key, name: &'static str, length: Length) -> Phrase` - The refusal `key` that names one length, as `name`.
-- `impl Said for InputRefusal`
-  - `fn phrase(&self) -> Phrase`
-  - `fn tone(&self) -> Tone`
 - `impl Said for EntryRefusal`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
@@ -1942,6 +1984,10 @@ The tabs of a contour: places along it the cutter does not go down to the bottom
 - `enum Lies` - Where a part of a course lies.
 - `struct Part` - A part of a course parted at its tabs.
 - `pub(crate) struct Tabbed` - A course parted at its tabs.
+- `impl Tabbed`
+  - `pub(crate) fn under(&self, z: f64) -> bool` - Whether a pass at the level `z` goes under the tops of the tabs.
+  - `fn edges(&self) -> Vec<f64>` - How far along the course each tab begins and ends in turn.
+  - `fn on(&self, line: &[Piece]) -> Option<Tabbed>` - THE SAME TABS ON THE LINE OF THE PART `line`, told in place of the course they part: every edge at the foot of its place on the line, the radius off it, where the controller stands told that foot.
 - `pub(crate) struct Held` - A course with its tabs.
 - `pub(crate) struct CourseBeside` - A course and the tabs of the wall it runs beside.
 - `pub(crate) enum Cut` - What a pass runs.
@@ -1954,32 +2000,61 @@ The tabs of a contour: places along it the cutter does not go down to the bottom
   - `pub(crate) fn beside(tabs: Tabs, course: CourseBeside<'a>, cut: TabCut) -> Option<Held<'a>>` - The course `pieces` with the tabs standing beside it ([`Tabs::along_beside`]); `None` where it does not hold them.
   - `pub(crate) fn places(&self) -> &[Point2]` - Where the middles of its tabs stand.
   - `pub(crate) fn at(&self, z: f64) -> Cut<'_>` - What a pass at the level `z` runs: the pieces as they are where it does not go under the tabs.
+  - `pub(crate) fn told_on(&self, line: &[Piece]) -> Option<ToldTabs<'a>>` - THE COURSE AND THE LINE OF THE PART `line` TOLD IN ITS PLACE, over the same tabs.
+  - `fn corners_over(&self, line: &[Piece]) -> Vec<RangeInclusive<f64>>` - The stretches of the course over the corners of `line`, in the order run, each [`OFF_CORNER`] longer at either end: its arcs about a sharp corner of the line, or about an arc of it no wider than that.
 - `pub(crate) struct TabCut` - What tabs are left by.
 - `pub(crate) struct Stood` - Where the cutter stands as it comes onto a course, and how steep it goes down from there.
+- `const OFF_CORNER: f64` - How far off a corner of the line told the edge of a tab is carried: the cutter then stands over a straight stretch of it, and the controller rises and goes down square to that stretch.
+- `struct TabEdges` - Where a tab begins and ends along a course.
+- `fn put_after(edges: &mut Vec<f64>, tab: TabEdges)` - The tab `tab` put after those of `edges`, how far along the course each begins and ends in turn; one that runs into the last of them is crossed as one with it.
+- `pub(crate) struct ToldTabs` - A course with its tabs, and the line of the part told in its place with the same tabs.
 - `pub(crate) enum TabWay` - How a pass goes over its tabs.
 - `pub(crate) fn over_tabs(writer: &mut ToolpathWriter, tabbed: &Tabbed, layer: Layer, stood: Stood) -> Result<(), MoveRefusal>` - THE MOVES OF A PASS OVER TABS, the cutter over the start of the course as it `stood`.
+- `pub(crate) struct Forward` - The levels of a pass over tabs that goes forward only.
+- `pub(crate) fn forward_over(tabbed: &Tabbed, levels: Forward) -> Result<Vec<Move>, MoveRefusal>` - THE MOVES OF A PASS OVER TABS THAT NEVER TURNS BACK: over a tab one fed move up to its top, then level across; past it one move straight down to the level of the pass at the plunge feed - one step down into the material, as a rectangular tab is cut under compensation - then level along.
 
 ## `qymcad_toolpath::thread_mill`
 
-The milling of an inner thread with a thread mill: into each hole along its axis, onto the circle of the thread by
+The milling of a thread with a thread mill: into each hole along its axis, or down beside a rod, onto the circle of
 
-- `pub struct ThreadAt` - An inner thread to mill, in the frame of the setup.
+- `pub struct ThreadAt` - A thread to mill, in the frame of the setup.
 - `pub struct ThreadMillJob` - What a thread milling is asked with.
 - `pub enum ThreadRefusal` - Why a thread milling was not laid.
 - `const MOST_TURNS: u32` - The most turns of one thread: a thread of 0.2 mm pitch 200 mm long.
 - `const TURNS: CountRange` - The turns or steps a thread is milled in.
+- `const OFF_ROD: f64` - How far off a rod the cutter goes down beside it: past the roughness of a sawn or a roughed bar.
 - `enum Along` - Which way along the axis the cutter goes while it goes round.
 - `fn along(hand: Hand, turn: Winding) -> Along` - THE WAY ALONG THE AXIS a thread of `hand` is milled going round `turn`, whichever way the spindle turns: a right-hand thread rises counter-clockwise, so going round counter-clockwise the cutter goes up and clockwise down; a left-hand one the other way.
 - `impl ThreadMillJob<'_>`
   - `pub const MOST_PASSES: u32` - The most passes into the wall: ten, past the passes a hard steel asks of a coarse pitch.
-  - `pub fn toolpath(&self) -> Result<Toolpath, ThreadRefusal>` - THE MOVES OF THE THREAD MILLING: the threads in the order of the shortest way from `from`; in each, pass after pass deeper into the wall, the last at the major diameter, the length of the thread in steps of as many pitches as the cutter has rows - each down the axis, an arc onto the circle a quarter of a pitch along the axis, one turn of one pitch along it, which its rows cut all at once, an arc back to the axis a quarter of a pitch further, its end never below the bottom asked - and up out of the hole.
-  - `fn mill_thread(&self, writer: &mut ToolpathWriter, one: &OneThread<'_>) -> Result<(), ThreadRefusal>` - The moves of one thread: in from the clearance over its axis, pass after pass in steps along it, out to the clearance.
-  - `fn full_circle(&self, thread: &ThreadAt) -> Result<f64, ThreadRefusal>` - The radius the centre of the cutter goes round at the full depth of `thread`.
+  - `pub fn toolpath(&self) -> Result<Toolpath, ThreadRefusal>` - THE MOVES OF THE THREAD MILLING: the threads in the order of the shortest way from `from`; in each, pass after pass deeper into the wall, the last at the major diameter, the length of the thread in steps of as many pitches as the cutter has rows - each down the axis of a hole or a millimetre off a rod, an arc onto the circle a quarter of a pitch along the axis, one turn of one pitch along it, which its rows cut all at once, an arc back a quarter of a pitch further, its end never below the bottom asked - and up out of the hole.
+  - `fn mill_thread(&self, writer: &mut ToolpathWriter, one: &OneThread<'_>) -> Result<(), ThreadRefusal>` - The moves of one thread: in from the clearance over where it goes down, pass after pass in steps along it, out to the clearance.
+  - `fn rounding(&self, thread: &ThreadAt) -> Result<Rounding, ThreadRefusal>` - How the cutter goes round `thread`, which it cuts into and has room for.
 - `fn rapid_to(writer: &mut ToolpathWriter, kind: MoveKind, to: Point3) -> Result<(), ThreadRefusal>` - A straight move of `kind` at the rapid rate to `to`.
+- `struct Rounding` - How the cutter goes round a thread: the radius its centre goes round at the full depth, where it goes down before its lead-in and comes back to after its lead-out, the way round, and the way its leads turn.
 - `struct OneThread` - One thread to mill, with the rows of the cutter that fit its pitch.
-- `struct Turns` - One step of a thread: the circle the centre goes round, the level of the end of the cutter at the lower end of the step, the pitch, the way round and the way along the axis.
-- `fn mill_step(writer: &mut ToolpathWriter, step: &Turns) -> Result<(), MoveRefusal>` - THE MOVES OF ONE STEP, the end of the cutter never below `low`: from the axis an arc onto the circle, a quarter of a pitch along the axis; one whole turn, half a pitch along it a half turn - the rows of the cutter cut as many pitches at once; an arc back to the axis, a quarter of a pitch further.
+- `struct Turns` - One step of a thread: the circle the centre goes round and where it goes down, the level of the end of the cutter at the lower end of the step, the pitch, the way round, the way the leads turn and the way along the axis.
+- `fn mill_step(writer: &mut ToolpathWriter, step: &Turns) -> Result<(), MoveRefusal>` - THE MOVES OF ONE STEP, the end of the cutter never below `low`: from where it goes down an arc onto the circle, a quarter of a pitch along the axis; one whole turn, half a pitch along it a half turn - the rows of the cutter cut as many pitches at once; an arc back, a quarter of a pitch further.
 - `fn lead_arc(ends: Ends2, turn: Winding) -> Option<Piece>` - The half circle between `ends` turning `turn`: on the circle whose diameter they are, tangent at the circle of the thread where it meets it.
+
+## `qymcad_toolpath::told_line`
+
+The line of the part a wall course is told by when the radius is left to the controller, along a contour and along
+
+- `const PLACES_ALONG: u32` - How many stretches each piece of the centre is checked in against the controller's run: the middle of a corner arc rounded by 2.74 in place of 3 stands 0.26 off, caught at the middle of the arc, where 8 stretches put a place.
+- `pub(crate) struct ToldPieces` - The line of the part a wall course is told by, with its leads.
+- `pub(crate) struct ToldWall` - What a controller is told along a course cut along a wall.
+- `impl ToldWall`
+  - `pub(crate) fn told(&self) -> PassTold<'_>` - It as a pass writes it.
+- `pub(crate) struct WallLaid` - A wall course as its centre is laid, with the lines it may be told by.
+- `pub(crate) enum ToldRefusal` - Why no line is told in place of a wall course.
+- `pub(crate) fn told_of(laid: WallLaid<'_>) -> Result<ToldPieces, ToldRefusal>` - THE LINE OF THE PART THE WALL COURSE `laid` IS TOLD BY, with its leads as the centre's run: the one of its lines nearest the start of the course, begun at the foot of that start.
+- `fn controller_run(line: &[Piece], by: Offset, closure: Closure) -> Option<Vec<Piece>>` - THE CENTRE A CONTROLLER RUNS told the line `line`: the line offset `by` as a controller offsets it, its convex joints rounded; `None` where it loses a piece of the line - a concave arc or a nook tighter than the cutter, where a controller stops in alarm.
+- `struct RunAndCentre` - The run a controller lays from the told line, and the centre the program lays.
+- `fn runs_the_centre(told: RunAndCentre<'_>) -> bool` - WHETHER THE CONTROLLER'S RUN IS THE CENTRE the program lays: every one of [`PLACES_ALONG`] places along each piece of `told.centre` within an offset of `told.run`.
+- `fn told_lead_in(lead: &[Piece], onto: Point2, radius: Length) -> Option<Vec<Piece>>` - The lead in told in place of the centre's `lead`, onto the line at `onto`: a straight lead from where the centre's begins; an arc lead grown about its centre by `radius`, its run-up from where the centre's begins.
+- `fn told_lead_out(lead: &[Piece], from: Point2, radius: Length) -> Option<Vec<Piece>>` - The lead out told in place of the centre's `lead`, off the line at `from`: a straight lead to where the centre's ends; an arc lead grown about its centre by `radius`, its run-out to where the centre's ends.
+- `fn grown(arc: Arc2, radius: Length) -> Option<Arc2>` - The arc `arc` grown by `radius` about its centre, its ends pushed out along their radii.
 
 ## `qymcad_toolpath::tool`
 

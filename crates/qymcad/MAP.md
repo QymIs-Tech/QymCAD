@@ -244,6 +244,7 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
   - `pub fn tools_bar_laid(&self) -> Option<egui::Rect>` - WHERE THE BAR OF THE TOOLS of the workbench worked in stood in the last frame; `None` when that frame did not draw it.
   - `pub fn panel_laid(&self, key: &str) -> Option<egui::Rect>` - WHERE THE PANEL `key` STOOD in the last frame; `None` when that frame did not draw it (hidden, or not of the workbench worked in).
   - `pub fn faces_seen(&self) -> qymcad_pick::space::FacesSeen` - What a click on a face takes now: the face in front, or the one behind while the key of seeing through is held and a tool waits for a face.
+  - `pub fn view_open_at(&self, at: egui::Pos2) -> bool` - Whether a click at `at` lands on the 3D view itself: inside the part of it no panel covers, with no window, popup nor box of a tool over it there, as the last frame laid them.
   - `pub fn sign_shown(&self) -> bool` - Whether the last frame painted the sign of a rebuild: it stays up to [`qymcad_ui::SIGN_HOLDS`] after its rebuild ends, dimming the panels or veiling the view.
   - `pub fn wheel_runs_on(&self) -> bool` - Whether a turn of the wheel still moves what it was turned over: the toolkit spreads it over several frames.
   - `pub fn dialog_open(&self, id: &str) -> bool` - Whether a dialog of the shell is open.
@@ -323,14 +324,19 @@ What the workbench worked in, or the tool in hand in its place, lays in the view
 - `fn add_on_changed(world: &mut World, was: Option<&qymcad_tool::WorkbenchId>)` - THE ADD-ON WORKED IN CHANGED from `was` to what the world holds now: entered from the CAD, the view of the CAD is put aside and the view is framed on what the add-on lays once it is drawn; another add-on chosen, it is framed again; the CAD chosen, the view put aside comes back.
 - `pub(crate) fn fit_due(world: &World) -> bool` - WHETHER THE VIEW IS TO BE FRAMED NOW on what the add-on lays: framing wanted, every shape drawn, and a shape laid or the plate they stand on; while nothing is, the framing waits.
 - `pub(crate) struct SeenCopy` - A copy of a part laid in the view, told by its item and by the shape drawn for it: an id taken again after an undo names another shape, so a part brought in in its place is a new one.
-- `fn copies(now: &LaidNow) -> impl Iterator<Item = SeenCopy> + '_` - The copies of parts `now` lays: the bodies that frame the view, not a clamp, a stock or a cutter.
+- `fn copies(now: &LaidNow) -> impl Iterator<Item = SeenCopy> + '_` - The copies of parts `now` lays: bodies that frame the view, not a clamp, a stock or a cutter.
+- `fn held_against(body: &LaidBody) -> bool` - Whether `body` is laid beside a copy to be held against it: no copy itself, and it frames the view each time it is laid.
+- `fn seen_copy(body: &LaidBody) -> SeenCopy` - What tells `body` from another laid under its item.
 - `enum CopiesSeen` - Whether a copy of a part was laid since the add-on was entered.
 - `impl CopiesSeen`
   - `fn of(seen: &std::collections::BTreeSet<SeenCopy>) -> CopiesSeen` - How `seen` stands.
-- `fn plate_looked_at(now: &LaidNow, seen: CopiesSeen) -> Option<qymcad_math::Span3>` - THE SPAN OF THE PLATE `now` LOOKS AT, with copies laid `seen` so far: the table of the machine being chosen, or standing before any part was on it; not when every copy is hidden by its tick, so a tick moves no camera.
+- `fn bare(laid: &LaidNow, seen: CopiesSeen) -> bool` - Whether what is laid shows its plate alone, with copies laid `seen` so far: the table standing before any part was on it; not when every copy is hidden by its tick, so a tick moves no camera.
+- `fn plate_span(laid: &LaidNow) -> Option<Span3>` - The box of the plate of what is laid.
+- `fn plate_whole(laid: &LaidNow) -> bool` - Whether the whole plate of what is laid is looked at: the table of the machine being chosen.
+- `fn plate_reframes(world: &World, laid: &LaidNow, before: CopiesSeen) -> bool` - WHETHER THE PLATE ASKS FOR THE VIEW TO BE FRAMED as `laid` takes the place of what is laid now.
 - `pub(crate) fn lay(world: &mut World, laid: LaidNow)` - WHAT IS LAID NOW becomes `laid`.
 - `pub(crate) struct InHand` - What the tool in hand has to do with what is laid.
-- `pub(crate) fn laid_now(world: &World, hand: &InHand<'_>) -> LaidNow` - THE BODIES LAID NOW where the person stands: those the tool in hand lays itself, else, as it says what it holds, what each workbench names, drawn by the session; a shape the kernel refused is left out.
+- `pub(crate) fn laid_now(world: &World, hand: &InHand<'_>) -> LaidNow` - THE BODIES LAID NOW where the person stands: those the tool in hand lays itself in place of the others, else, as it says what it holds, what each workbench names, drawn by the session, and those the tool lays beside them; a shape the kernel refused is left out.
 - `pub(crate) struct Turned` - What a workbench lays, turned into the bodies a scene lays.
 - `pub(crate) fn turned(facts: &dyn qymcad_ops::DerivedFacts, laid: &qymcad_tool::BenchLaid) -> Turned` - THE BODIES `laid` NAMES: every shape drawn through the session's seat of drawings, a shape the kernel refused left out; the one turning of what a workbench lays, for the view and for a picture of it.
 - `pub(crate) fn let_go_unlaid(world: &mut World)` - THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no pick of it standing, invisible and acted on by nothing; a face, an edge or a vertex of a copy brought in again that the new copy does not draw is let go too, and a record with no body its add-on names no more.
@@ -518,7 +524,7 @@ THE REGISTRY -> CONTRIBUTION ADAPTER: what the workbenches declared - panels in 
 - `fn active(view: &dyn PanelView, bench: &WorkbenchId) -> Live` - Wanted while `bench` is the workbench worked in.
 - `pub(super) fn with_look<R>(program: &Program, draw: impl FnOnce(&DeclaredLook<'_>) -> R) -> R` - The look a declared row is drawn with: the words, the colours, the document's values with the completion of their names, the icons.
 - `fn asks_of(ctx: &egui::Context, program: &Program, answered: Answered<'_>) -> Vec<Ask>` - The requests of what the person did on a declared panel or card.
-- `fn over_view(ctx: &egui::Context, program: &Program, at: egui::Pos2) -> bool` - Whether the view itself is seen at `at`: no panel beside it and no window over it.
+- `pub(crate) fn over_view(ctx: &egui::Context, program: &Program, at: egui::Pos2) -> bool` - Whether the view itself is seen at `at`: no panel beside it and no window over it.
 - `fn named_anew(program: &Program, bench: &WorkbenchId, renamed: ItemRenamed) -> Option<Ask>` - What the name typed over that of a record of the workbench `bench` asks; nothing for a name given up.
 - `pub(super) struct DocValues` - THE DOCUMENT'S VALUES as a field of a stored value reads them - a declared row, a number of a node's card, a formula of the parameters window: the text a field holds, the judge of a text typed, the quantity of a value, each by the document's own door.
 - `impl DeclaredValues for DocValues<'_>`
@@ -1281,6 +1287,7 @@ THE MENU OF A ROW OF THE TREE, by the kind of the row, as the released menus lai
 - `fn operation_menu(ui: &mut egui::Ui, menu: &mut Menu<'_>, place: OperationPlace)` - THE MENU OF AN OPERATION'S ROW: edit, rename, switch off or on; the rollback bar here or cleared; one row up or down; delete.
 - `fn component_menu(ui: &mut egui::Ui, menu: &mut Menu<'_>, component: qymcad_doc::Id<qymcad_doc::ComponentRec>)` - THE MENU OF A COMPONENT'S ROW: rename, copy and cut (the components selected with it, when it is one of them), delete.
 - `fn workbench_commands(ui: &mut egui::Ui, program: &Program, row: &SeenRow, asks: &mut Vec<Ask>)` - The commands of the workbench worked in placed on rows of this kind (a plugin's own entries); on the row of a body, the commands the menu of the view offers over that body too, as the released menu of a piece's row offered "Make a part" beside the one over the piece in the view.
+- `fn add_on_commands(ui: &mut egui::Ui, program: &Program, row: &SeenRow, asks: &mut Vec<Ask>)` - The commands an add-on that is on offers for rows of this kind of the tree of the CAD ([`CommandPlace::CadTreeMenu`]), under its name: one chosen enters the add-on, makes the row the selection there and runs, so its tool takes the row at once.
 - `fn picked_kind(picked: &qymcad_select::Picked) -> Option<RowKind>` - The kind of the record a row picks, when it picks a record.
 
 ## `qymcad::panels::tree`

@@ -13,10 +13,10 @@ mod common;
 use common::{brought, chain, places, span};
 use proptest::prelude::*;
 use qymcad_cam::{
-    Before, CamOp, CamSection, CamTool, ContourRecord, CurvesTaken, FaceRecord, FaceTo, HeightAt, HeightFrom, Margins,
-    MarginsAsked, OpCopies, OpHeights, OperationDraft, OperationId, OperationInput, OperationKind, OperationParts,
-    PartCopyId, PocketRecord, RecordOp, RowUse, RowsUseAsk, Setup, SetupAsk, SetupId, Stock, TouchOff, ZeroHeight,
-    ZeroIn, apply, laid_path,
+    Before, CamOp, CamSection, CamTool, ContourRecord, CopyCut, CurvesTaken, FaceRecord, FaceTo, HeightAt, HeightFrom,
+    Margins, MarginsAsked, OpCopies, OpHeights, OperationDraft, OperationId, OperationInput, OperationKind,
+    OperationParts, PartCopyId, PocketRecord, RecordOp, RowUse, RowsUseAsk, Setup, SetupAsk, SetupId, Stock, TouchOff,
+    ZeroHeight, ZeroIn, apply, laid_path,
 };
 use qymcad_math::work::{Counted, WorkKind, counted};
 use qymcad_math::{Length, Point3, Vec3, tol};
@@ -118,7 +118,7 @@ struct Highest {
 impl Bench {
     /// Where the tool of the operation `id` is touched off.
     fn touch(&self, id: OperationId) -> ZeroHeight {
-        match self.section.touched_off(self.zero_in(id)).expect("measured") {
+        match self.section.touched_off(self.zero_in(id), CopyCut::Every).expect("measured") {
             TouchOff::AsSet => ZeroHeight::AsSet,
             TouchOff::OnFaced => ZeroHeight::OnFaced,
             other @ (TouchOff::SetBack { .. } | TouchOff::OnFace { .. }) => {

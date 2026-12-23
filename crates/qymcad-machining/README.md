@@ -18,6 +18,8 @@ sheet, a contour through it and a pocket halfway (`cuts.rs`). What is ticked is 
 the CAD now stands for a part brought in (`sources_now`: a sheet is its sketch's alone, one of several bodies of a part is followed
 itself, and one no longer standing is taken for the only body of its part not brought in, when there is one), is read in
 one place (`import_rows.rs`), for the window, the selection, a part brought in again and the watch of the plan alike.
+The commands that take a sketch - contour, pocket, slot, engraving, V-carving, drilling - stand in the menu of a
+sketch's row in the tree of the CAD too (`on_a_sketch`, `command.rs`).
 The commands of its bar stand in the groups of the work (`CamGroup`, `command.rs`): prepare, mill, holes, check, output,
 library. A command too early at the stage of the work (`stage.rs`: nothing brought in, a part, a setup, an operation)
 says why on its button and when pressed (`Workbench::lacks`), and the plan leads on by the buttons of the next step
@@ -37,8 +39,7 @@ others aside.
 The program of an operation is written by `output.rs`: its path laid as a program - the tool of the table it names changed
 in (said by its one name, `qymcad_tooling::shown_tool`), the spindle on, turning the way the operation asks, the coolant of the operation on,
 the moves, the coolant and the spindle off - written by `qymcad-post` for the controller of the project, one file an
-operation, named and numbered by its place in its program (`qymcad_cam::CamSection::program_plans`); two cutters of one
-number, which a file of an older version may hold, are not written. The window "Programs" (`programs_window.rs`) shows
+operation, named and numbered by its place in its program (`qymcad_cam::CamSection::program_plans`). The window "Programs" (`programs_window.rs`) shows
 every program of the document as a tree (`programs_tree.rs`) - a program over its files, each with its O-number and how it stands in the
 folder of programs: written, out of date, never written, refused with why - and beside it, for a program, its name,
 its first number and its operations ticked, for a file its text by its numbered lines; a change of a program is a step
@@ -81,7 +82,8 @@ A part brought in again carries its operations onto the new copy (`carry.rs`): w
 copy - a flat face, edges, the walls of holes - is looked for on the new one by the resolver of the CAD
 (`qymcad_rebuild::name_on`) and the operation taken again from it; what is not found stays on the old copy and its row
 says what is gone. The tool "Compare with the CAD" (`compare_tool.rs`, `compare.rs`), in the menu of a part changed in
-the CAD, shows on the copy the faces the body lost and fills those it gained and moved, says how many of each, the volume and the sides (`sides::sides_said`, the
+the CAD, shows on the copy the faces the body lost and moved, lays the body as it is now beside the copy as the copy
+lies (`table::on_table`, `ToolLaid`) with the faces it gained and moved, says how many of each, the volume and the sides (`sides::sides_said`, the
 one door of the sides of a box in words) before and after and how many operations are carried and how many must be picked again; Enter brings the part
 in again with its operations carried.
 In the view it lays its own (`Workbench::laid`): the copy of every part brought in, where its part stood in the CAD
@@ -130,19 +132,23 @@ click selects it, a double click opens it.
 The depth of a contour and of a pocket stands at an arrow down at the curves, shown from the top of the stock as it
 stands now and kept against the chain (`qymcad_cam::HeightRefs`), so a margin changed leaves the bottom where it was
 in the part; taken by an edge or a wall it is offered down to the highest level face under it, or through the part,
-the shallowest of several windows; a facing is held against every part of its setup; flat areas have no depth, each its own level: every level face of
+the shallowest of several windows for a contour, a pocket over parts at unlike levels or depths going down to a bottom of
+each part of its own (`cuts.rs::bottoms_each`), told before Enter; a facing is held against every part of its setup; flat areas have no depth, each its own level: every level face of
 the part picked that looks up the spindle with nothing of the part over it, or the faces picked alone, with the slice
-of the part just over each to keep off (`flats.rs`); a cut deeper than the part stands
+of the part just over each to keep off (`flats.rs`), and a part hanging over them or another part of the setup beside
+them in the way of the cutter is told (`cuts.rs`); a cut deeper than the part stands
 where the cutter goes - the face picked, the floor of a pocket of the part, the shelf or the rounding round a boss -
 is said to go into the part before Enter, along its leads and its helix as well as its passes, weighed by the shape of
 its tip (`swept.rs`); a wall of a contour, a slot or a pocket cut through by a rounded tip is said to keep a foot,
 with the overcut or the depth that takes it away (`foot.rs`); the cutter's diameter, the step down and the stepover of
-a pocket and of a facing in the box; "Inside" and "Tabs" on the bar of a contour, the number, the width and the height
+a pocket and of a facing in the box; the side of a contour and of a chamfer turned over by a click on its arrow or chosen in the box (`cut_side.rs`); "Tabs" on the bar of a contour, the number, the width and the height
 of its tabs in the box (`tab_fields.rs`), "One way" on the bar of a facing; the stock left on the walls, the finishing
 pass of a contour and of a pocket, the width of a slot, the overcut and "Conventional" stand in `wall_fields.rs`; the folded section "Entry and exit" of the box holds
 the way down, the leads of a contour, of the walls of a pocket and of flat areas, the relief of inner corners and the run past the edge of a facing (`entry_fields.rs`), and
 the place a contour begins at, clicked on its part (`start_pick.rs`); "Clearing" of a pocket - by rings or adaptive, the
-stepover called the optimal load while adaptive is chosen - heads the section of the passes (`clear_fields.rs`). A group of choices kept by a record - the
+stepover called the optimal load while adaptive is chosen - heads the section of the passes (`clear_fields.rs`), and so do "Side passes" of a contour -
+one, or to the edge of the stock with the stepover between them (`aside_fields.rs`), which with one pass says before Enter how thick the thin walls are
+that stay round it. A group of choices kept by a record - the
 coolant, the turn of the spindle (`op_spindle.rs`), the cycle, the ways in and out - is one table (`OpChoice`, `op_choice.rs`). The path is drawn before Enter as
 `qymcad_cam::operation_path` computes it (`path_view.rs`, the one path of any operation for the preview, the view at
 rest and the program) and `Toolpath::drawn` lays it, in the four colours of a path (cut, rapid, lead, plunge). The
@@ -152,7 +158,7 @@ at rest after Enter is the one computed; a path refused is said and Enter makes 
 computed; a part with no setup is said.
 Enter adds the cut to the setup chosen as one step, read from one request by `cuts.rs`. At
 rest the path of every operation stands in the view beside the setups, drawn as the preview drew it and derived once
-by a job of the session under the digest of the operation, its part and its setup (`path_seen`), never every frame; the operation
+by a job of the session under the digest of the operation, its part and its setup (`Paths::seen`), never every frame; the operation
 the tool reopened is shown by its preview alone.
 The feed along the cut, the feed down into the material and the speed of the spindle stand in the box of every operation
 (`op_rates.rs`, one set of fields for the cuts, the engraving and the drilling), read into its record and back. A rate is offered by the material of the setup, the cutter and the machine
@@ -181,7 +187,8 @@ countersunk holes - the holes left out counted.
 The tools "Bore" and "Mill a thread" (`helical_tool.rs`, `helicals.rs`, `HelicalSort`) take holes as "Drill holes" does
 and go round them on a helix: a boring with an end mill, the whole hole or its wall, its pitch typed, its finishing pass
 switched (`wall_fields::put_finishing`); a thread milling
-with a thread mill, the size, the pitch and the passes typed, the hand chosen; conventional milling switched; their rows
+with a thread mill, in a hole or on a rod as chosen (`THREAD_SIDE`; the rods of the copy by `rods_along` of
+`qymcad-ops`), the size, the pitch and the passes typed, the hand chosen; conventional milling switched; their rows
 "Bore 1" and "Thread 1" reopen them.
 The tool "Engrave" (`engrave_tool.rs`) cuts along its curves (`engraves.rs`) at the depth typed below them; its row "Engraving 1" reopens it, and Enter takes the sketch again as it stands.
 The tool "V-carve" (the same `engrave_tool.rs`, `LineSort::VCarve`) cuts the regions its curves close by a cone, each place as deep as its stroke is wide, no deeper than the depth typed; its row "V-carving 1" reopens it.
@@ -205,12 +212,15 @@ the computer, in the control, by the wear or by the wear turned round; how it go
 by the choice beside it (`op_between.rs`): up and down again, or on round the loop; an engraving, a slot and flat areas
 take it too; a pocket takes the same choice: up
 and down again, or back over its cleared floor.
-The tool "Pattern" (`pattern_tool.rs`, `patterns.rs`) cuts the operations selected again at copies in a row, a grid or
-round a centre - parts on one sheet, the pockets of a flange - or once again; the path of every copy is drawn before
-Enter. "Save as template" in the menu of rows keeps them as a template of operations in a library of the person's
+The tool "Pattern" (`pattern_tool.rs`, `patterns.rs`) cuts the operations selected again at copies in a row, a grid,
+round a centre or at the points and circles of a sketch (`pattern_points.rs`; the row says it when they move in the CAD) - parts on one sheet, the pockets of a flange - or once again; the centre is typed or clicked - a hole,
+an end of an edge, a point of a face (`pattern_centre.rs`) - and stands in its fields alone; the path of every copy is drawn before
+Enter; operations standing one after another are cut each at all its copies, or whole parts one after another - a file
+for every copy of each (`CamSection::cuts_in` of `qymcad-cam`); the count of the copies stands on the row of the plan, and the tool taken on operations cut at copies shows
+those (`patterns::copies_shown`). "Save as template" in the menu of rows keeps them as a template of operations in a library of the person's
 (`templates.rs`); the tool "Apply template" (`template_tool.rs`) lays one on a part, each step on the geometry its rule
-finds there - the curves selected, the flat areas of the parts of the setup, the holes of a diameter - its rows added to
-the setup as one step, the steps that found nothing said before Enter. "Order by tools" in the menu of a setup puts its
+finds there - the curves selected, the flat areas of the parts of the setup, the holes of a diameter - the bottom a
+cut was offered offered anew there (`cuts::bottom_again`, `surfaces::foot_again`), a depth typed kept; its rows added to the setup as one step, the steps that found nothing said before Enter. "Order by tools" in the menu of a setup puts its
 operations in the order of their cutters, saying the changes of the cutter before and after.
 
 The tool "Manual step" (`manual_tool.rs`) picks nothing: words for the machinist typed, the setup they stand in chosen
@@ -281,12 +291,12 @@ top of each, the same fields as the card of a holder of the library (`holder_car
 one, or a usual collet chuck. Under **Own feeds and speeds** the card of a cutter keeps its presets
 (`preset_card.rs`): the stock each is for, its speed, its chip and its plunge, a preset added and removed by buttons.
 
-The window "Libraries" (`library_window.rs`) has five tabs: the cutters, the holders, the materials, the machines, the
-controllers. The first three are one desk (`library_desk.rs`, `RecordDesk`) over the libraries of the shelf: one bar of
+The window "Libraries" (`library_window.rs`) has six tabs: the cutters, the holders, the materials, the templates of
+operations, the machines, the controllers. The first four are one desk (`library_desk.rs`, `RecordDesk`) over the libraries of the shelf: one bar of
 buttons over it, a button that may not be pressed now greyed with its reason; the libraries on the left, their records
 in a table under a search in the middle, its columns headed by the kind of the record (`CardRecord::HEADS`) and
 ordered by a click on a head, the card of the record shown on the right, a size not known an empty field, its fields named by the kind of
-the record (`CardRecord`: `cutter_card.rs`, `holder_card.rs`, `material_card.rs`); the card of a cutter is headed by its drawing in its holder, the pieces the simulation draws (`ToolReach::pieces`). A built-in record is read; a copy of it goes into a library of the
+the record (`CardRecord`: `cutter_card.rs`, `holder_card.rs`, `material_card.rs`, `template_card.rs` - its steps read, its name changed); the card of a cutter is headed by its drawing in its holder, the pieces the simulation draws (`ToolReach::pieces`). A built-in record is read; a copy of it goes into a library of the
 person's and is edited there, the changes held until "Write" writes every changed library. A record is taken for the
 operation in hand (`ToolRequest::Choose`), and a cutter put in place of a tool of the project in every operation that
 cuts with it, as one step (the operation of the section "tool-replace"). Under the card of a cutter of the person's
@@ -297,9 +307,10 @@ out of the folder by hand shows as it is in the open window; one taken out goes 
 "Import..." brings a library file the person chooses into their folder (`ShelfAsk::Import`, the program asks for the
 file); "Export..." writes the file of the library listed, as the shelf holds it, into a folder they choose.
 Its tabs of the machines and of the controllers (`kit_window.rs`, one for each `KitKind`) list the files of the shelf
-of their kind; a machine is edited by a card of fields over the text of its file (`machine_card.rs`, the nose of the
-spindle one cylinder in two fields, the time of one change of the cutter, each field put by
-`Machine::rewritten`, the parts drawn by the one door of a card, `card_fields::part_rows`); a built-in
+of their kind; a file is edited by a card of fields - of a machine `machine_card.rs`, the nose of the spindle one
+cylinder in two fields, the time of one change of the cutter; of a controller `controller_card.rs`, its everyday
+fields - each field put by `Machine::rewritten` or `Controller::rewritten`, the parts drawn by the one door of a card,
+`card_fields::part_rows`; a switch over the card shows the whole text of the file in its place; a built-in
 one is read, a copy of it (`kit_text.rs`) is the person's own and is edited in place, written, deleted after a
 question, and beside the text stands the program of an operation of the plan as that text writes it, or why it is
 refused, made by a job of the session (`kit_sample.rs`). What is typed and not written is kept by file while the program runs.
@@ -307,7 +318,7 @@ The cuts over a surface - "Rough 3D", "Waterline", "Parallel", "Project" and "Pe
 (`surface_tool.rs`): one table of what each is called by (`surface_sorts.rs`), one of the numbers and the choices of its
 box (`surface_fields.rs`). A part is taken whole by a click on any place of it, a drawing by its curves. The path at rest,
 the preview, the run of the setup and the check against the part read one mesh of a part (`surfaces.rs`, `meshes_of`,
-`cut_fineness`), drawn as finely as the finest cut over it asks. The steps of undo of the section are named in one table
+`FinestCuts`), drawn as finely as the finest cut over it asks. The steps of undo of the section are named in one table
 (`cam_step.rs`).
 
 ## Doors

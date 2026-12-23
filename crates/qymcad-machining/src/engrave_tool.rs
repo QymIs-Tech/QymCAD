@@ -25,7 +25,7 @@ use qymcad_toolpath::CutterUse;
 use qymcad_value::Quantity;
 
 use crate::cam_step::CamStep;
-use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
+use crate::command::{BarCommand, CamGroup, CommandHead, bar_row, on_a_sketch};
 use crate::cuts::{DEPTH, DIAMETER, OperationAsked, STEP};
 use crate::engraves::LineSort;
 use crate::kept::OwnSection;
@@ -341,7 +341,7 @@ impl crate::command::Offered for EngraveTool {
     /// A code of the command is no code.
     fn command(&self) -> Result<CommandRow, KitFault> {
         let words = words_of(self.sort);
-        bar_row(&self.spec, &BarCommand { head: words.head, hint: words.hint, group: CamGroup::Mill })
+        bar_row(&self.spec, &BarCommand { head: words.head, hint: words.hint, group: CamGroup::Mill }).map(on_a_sketch)
     }
 
     /// THE CONTRACT of the tool: on the block with a sketch on its top, on its setup, its sketch selected in the CAD,

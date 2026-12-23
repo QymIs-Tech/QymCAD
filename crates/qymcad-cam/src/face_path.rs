@@ -10,7 +10,7 @@ use crate::height_refs::{HeightRefs, heights_of};
 use crate::path::{PathOf, plane_laid};
 use crate::{
     CamOperation, CamRefusal, CamSection, CamTool, FaceRecord, FaceTo, ImportedPart, OperationId, OperationKind,
-    PartCopyId, PartExtent, SetupId, SetupLaid, ZeroIn,
+    SetupId, SetupLaid, ZeroIn,
 };
 
 /// What the path of a facing is computed from: the record, its tool, the setup whose stock it takes the top off, the
@@ -62,7 +62,7 @@ pub(crate) fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal> {
 fn face_refs(face: &FaceRecord, setup: SetupLaid, part: &ImportedPart) -> Result<HeightRefs, CamRefusal> {
     match &face.to {
         FaceTo::Plane(curves) => Ok(plane_laid(curves, setup, part)?.refs),
-        FaceTo::TopOf(of) => top_refs_laid(part, *of, setup),
+        FaceTo::TopOf(_) => Ok(top_refs_laid(part, setup)),
     }
 }
 
@@ -156,14 +156,10 @@ impl CamSection {
     }
 }
 
-/// THE HEIGHTS A FACING DOWN TO THE TOP OF `part`, the copy of `of`, IN `setup` IS RESOLVED BY: the top of the stock,
+/// THE HEIGHTS A FACING DOWN TO THE TOP OF `part` IN `setup` IS RESOLVED BY: the top of the stock,
 /// the chain the top of the part's box.
-///
-/// # Errors
-///
-/// [`CamRefusal::PartUnmeasured`] for a part kept before parts were measured.
-pub(crate) fn top_refs_laid(part: &ImportedPart, of: PartCopyId, setup: SetupLaid) -> Result<HeightRefs, CamRefusal> {
-    Ok(HeightRefs::of(setup, levels_of(part, of, setup)?.top))
+pub(crate) fn top_refs_laid(part: &ImportedPart, setup: SetupLaid) -> HeightRefs {
+    HeightRefs::of(setup, levels_of(part, setup).top)
 }
 
 /// How high the box of a part stands in a setup, over its zero: the side the spindle meets first and the side on the
@@ -177,15 +173,10 @@ pub struct PartLevels {
     pub bottom: f64,
 }
 
-/// THE LEVELS OF `part`, the copy of `of`, AS `setup` SEES IT: the highest and the lowest corner of its box.
-///
-/// # Errors
-///
-/// [`CamRefusal::PartUnmeasured`] for a part kept before parts were measured.
-pub(crate) fn levels_of(part: &ImportedPart, of: PartCopyId, setup: SetupLaid) -> Result<PartLevels, CamRefusal> {
-    let PartExtent::Measured(span) = part.extent else { return Err(CamRefusal::PartUnmeasured { part: of }) };
-    let levels = span.corners().map(|corner| setup.in_setup(corner).z);
+/// THE LEVELS OF `part` AS `setup` SEES IT: the highest and the lowest corner of its box.
+pub(crate) fn levels_of(part: &ImportedPart, setup: SetupLaid) -> PartLevels {
+    let levels = part.extent.corners().map(|corner| setup.in_setup(corner).z);
     let top = levels.into_iter().fold(f64::NEG_INFINITY, f64::max);
     let bottom = levels.into_iter().fold(f64::INFINITY, f64::min);
-    Ok(PartLevels { top, bottom })
+    PartLevels { top, bottom }
 }

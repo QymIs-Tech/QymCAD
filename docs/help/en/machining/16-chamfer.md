@@ -10,7 +10,8 @@ outline or inside it.
 1. Make a setup of the part (**Set up**).
 2. Press **Chamfer** on the bar. Click the top face of a part - its outline is taken -, or its top edges that close,
    or a closed contour of a sketch.
-3. The switch **Inside** bevels the edge of a hole or a pocket; off, the outer edge. The switch **Conventional** cuts
+3. Click the arrow on the edge for the cutter to run on its other side; **Side** in the box chooses the same:
+   **Inside** bevels the edge of a hole or a pocket, **Outside** the outer edge. The switch **Conventional** cuts
    against the turn of the cutter; off, with it (climb).
 
 The path is drawn at once: one pass along the edge. Type the **Chamfer width** in the box (1 mm at first), the **Tip

@@ -42,6 +42,8 @@ double click on the row in the **Plan** opens the operation again. Once the part
   **Entry and exit**.
 - **"The part hangs beside a flat area..."** At the edge of the area the cutter would go into a ledge that begins higher
   up. Switch on **Only the selected** and take other areas, or turn the part over in another setup.
+- **"Another part of the setup stands beside a flat area..."** Past the open edge of the area the cutter would go into a
+  part standing next to it. Take a narrower cutter, move the parts apart, or set them up one after the other.
 - **"The part hangs over the selected face."** It cannot be reached from above. Turn the part over in another setup.
 - **"Select level faces open to the spindle."** With **Only the selected** on, only flat faces parallel to the table and
   looking up are taken.

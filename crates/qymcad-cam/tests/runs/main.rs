@@ -4,8 +4,8 @@
 //! never given twice, the side files of the add-on's section exactly the copies of the parts, its main bytes the
 //! section read back, every setup of parts the section holds with its stock around every one of them, every row of the
 //! plan of a setup it holds, an operation on a part of that setup; a refused operation changes nothing and is refused
-//! exactly when its check says so. The bytes of a section read back as written, older versions read through their
-//! steps, and bytes of a later version or no section are refused in words.
+//! exactly when its check says so. The bytes of a section read back as written, and bytes of another version or
+//! of no section are refused in words.
 
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 #[path = "../common/mod.rs"]
@@ -22,10 +22,10 @@ use proptest::prelude::*;
 use qymcad_cam::{
     Along, BoxPoint, Bring, CamOp, CamRefusal, CamSection, CopyHeld, ImportAsk, KitAsk, KitBytes, KitHeld, KitHome,
     KitPart, Made, ManualChangeAsk, ManualStep, Margins, MarginsAsked, MoveAsk, OperationChangeAsk, OperationId,
-    PartCopyId, PartExtent, PartSource, RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed, ResourceText, RowPlace,
-    RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId,
-    SetupKit, SetupSide, ShapeSource, SheetSource, SourceOf, StepWords, TablePlace, ZeroAt, apply, check, copy_name,
-    kit_name, read_section, write_section,
+    PartCopyId, PartSource, RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed, ResourceText, RowPlace, RowUse,
+    RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit,
+    SetupSide, ShapeSource, SheetSource, SourceOf, StepWords, TablePlace, ZeroAt, apply, check, copy_name, kit_name,
+    read_section, write_section,
 };
 use qymcad_curve2::Closure;
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, Node, Section};
@@ -508,9 +508,7 @@ proptest! {
             for entry in section.setups() {
                 let laid = section.measured(entry.setup).expect("a setup kept measures");
                 for part in &entry.setup.parts {
-                    let PartExtent::Measured(extent) = section.part(*part).expect("a part of a setup").extent else {
-                        panic!("a part brought in now is measured");
-                    };
+                    let extent = section.part(*part).expect("a part of a setup").extent;
                     let stock = common::stock_of(laid);
                     prop_assert!(grown(stock).holds(extent), "the stock {:?} does not hold {:?}", stock, extent);
                 }
@@ -565,7 +563,7 @@ fn bringing_in_again_the_same_shape_and_recipe_is_refused_as_unchanged_and_anoth
 }
 
 #[test]
-fn the_bytes_of_a_section_are_refused_when_they_are_none_or_of_a_later_version() {
+fn the_bytes_of_a_section_are_refused_when_they_are_none_or_of_another_version() {
     assert_eq!(read_section(b""), Ok(CamSection::default()), "no bytes are the empty section");
     assert_eq!(read_section(b"not a section"), Err(CamRefusal::Unreadable));
     let later = format!("(version: {}, section: (parts: {{}}, next: 0))", SECTION_VERSION + 1);
@@ -573,6 +571,11 @@ fn the_bytes_of_a_section_are_refused_when_they_are_none_or_of_a_later_version()
         read_section(later.as_bytes()),
         Err(CamRefusal::Newer { found: SECTION_VERSION + 1, reads: SECTION_VERSION })
     );
+    let written = String::from_utf8(write_section(&CamSection::default()).expect("written")).expect("text");
+    let version = |number: u32| format!("version: {number}");
+    let sooner = written.replacen(&version(SECTION_VERSION), &version(SECTION_VERSION - 1), 1);
+    assert_ne!(sooner, written, "GUARD: the version stands in the text");
+    assert_eq!(read_section(sooner.as_bytes()), Err(CamRefusal::Unreadable), "an earlier version reads");
     // a section whose ids, bodies or counts do not hold is refused where it enters: a section of two parts as written,
     // then one field of its text broken
     let world = World::new();
@@ -627,40 +630,4 @@ fn a_copy_not_taken_yet_is_judged_by_its_sources_and_not_applied() {
     let again = CamOp::Reimport(ReimportAsk { part, body: pending(0) });
     assert_eq!(check(&brought.section, &again), None);
     assert_eq!(apply(&brought.section, &again), Err(CamRefusal::NoShape));
-}
-
-proptest! {
-    /// A SECTION OF VERSION 1 READS AS ITS PARTS LAID IN THE FRAME OF THEIR BODIES: any parts brought in, written now,
-    /// then written as version 1 wrote them (no place kept), read back as the same parts, every one placed at the
-    /// origin, the ids and counts as they were.
-    #[test]
-    fn a_section_of_version_one_reads_with_every_part_laid_in_the_frame_of_its_body(
-        draws in prop::collection::vec(body_draw(), 1..4),
-    ) {
-        let world = World::new();
-        let mut bodies: Vec<Bring> = Vec::new();
-        for draw in draws {
-            // a shape of one byte at least: a copy of no bytes is refused as no shape
-            let bring = world.bring(BodyDraw { shape: draw.shape * 3 + 1, ..draw });
-            if !bodies.iter().any(|held| held.source.shape.of() == bring.source.shape.of()) {
-                bodies.push(bring);
-            }
-        }
-        let ask = CamOp::Import(ImportAsk { bodies, unseen: Vec::new() });
-        let applied = apply(&CamSection::default(), &ask).expect("brought in");
-        let text = String::from_utf8(applied.change.main.to_vec()).expect("text");
-        let later = ["setups", "next_setup", "operations", "next_operation", "tools", "next_tool"];
-        let fields = [["placed", "extent", "outline", "laid_by"].as_slice(), later.as_slice()].concat();
-        let old = common::as_version(&text, &fields, 1);
-        prop_assert!(!old.contains("placed"), "the place was not taken out: {old}");
-        let read = read_section(old.as_bytes()).expect("a section of version 1 reads");
-        prop_assert_eq!(read.parts().count(), applied.section.parts().count());
-        for (was, now) in applied.section.parts().zip(read.parts()) {
-            prop_assert_eq!(was.id, now.id);
-            prop_assert_eq!(was.part.source, now.part.source);
-            prop_assert_eq!(was.part.imports, now.part.imports);
-            prop_assert_eq!(now.part.placed, qymcad_math::Placement::IDENTITY, "a part of version 1 placed elsewhere");
-        }
-        prop_assert_eq!(read.next(), applied.section.next(), "the next id moved");
-    }
 }

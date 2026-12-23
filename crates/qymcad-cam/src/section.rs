@@ -16,10 +16,10 @@ use crate::id::ToolKind;
 use crate::manual::HeldRow;
 use crate::rows::Stood;
 use crate::{
-    CamOperation, CamTool, CamToolId, CurvesTaken, Fixture, FixtureEntry, FixtureId, FixtureRecord, HeightFrom,
-    ImportedPart, MoveAsk, NcProgram, OperationEntry, OperationId, OperationKind, OperationRecord, PartCopyId,
-    PartRecord, PlanRow, ProgramEntry, ProgramId, ProgramOps, ProgramRecord, ProgramsFolder, RowEntry, RowUse, Setup,
-    SetupEntry, SetupId, SetupKit, SetupRecord, SetupSide, SourceOf, StepsAround, TableTool,
+    CamOperation, CamTool, CamToolId, CurvesTaken, Fixture, FixtureEntry, FixtureId, FixtureRecord, HeightAt,
+    HeightFrom, ImportedPart, MoveAsk, NcProgram, OperationEntry, OperationId, OperationKind, OperationRecord,
+    PartCopyId, PartRecord, PlanRow, ProgramEntry, ProgramId, ProgramOps, ProgramRecord, ProgramsFolder, RowEntry,
+    RowUse, Setup, SetupEntry, SetupId, SetupKit, SetupRecord, SetupSide, SourceOf, StepsAround, TableTool,
 };
 
 /// Which side of an operation the rows read so far stand on.
@@ -80,12 +80,12 @@ pub struct CamSection {
     next_operation: IdCounter<OperationRecord>,
     tools: BTreeMap<CamToolId, CamTool>,
     next_tool: IdCounter<ToolKind>,
-    /// The clamps of the setups; a section of none writes no field, as a file before clamps.
+    /// The clamps of the setups; a section of none writes no field.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     fixtures: BTreeMap<FixtureId, Fixture>,
     #[serde(default, skip_serializing_if = "IdCounter::untouched")]
     next_fixture: IdCounter<FixtureRecord>,
-    /// The programs made; a section of none writes no field, as a file before programs.
+    /// The programs made; a section of none writes no field.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     programs: BTreeMap<ProgramId, NcProgram>,
     #[serde(default, skip_serializing_if = "IdCounter::untouched")]
@@ -101,44 +101,7 @@ fn is_none_taken(taken: &u32) -> bool {
     *taken == 0
 }
 
-/// The parts of a section with the next id, as a file of an older version kept them: the section they make holds no
-/// setup and no operation.
-pub(crate) struct PartsRaw {
-    /// The parts, by id.
-    pub(crate) parts: BTreeMap<PartCopyId, ImportedPart>,
-    /// The counter of the ids of the parts.
-    pub(crate) next: IdCounter<PartRecord>,
-}
-
-/// The parts and the setups of a section with their counters and the counter of the operations, as a file of an older
-/// version kept them: the section they make holds no operation and no tool yet.
-pub(crate) struct SectionRaw {
-    /// The parts, by id.
-    pub(crate) parts: BTreeMap<PartCopyId, ImportedPart>,
-    /// The counter of the ids of the parts.
-    pub(crate) next: IdCounter<PartRecord>,
-    /// The setups, by id.
-    pub(crate) setups: BTreeMap<SetupId, Setup>,
-    /// The counter of the ids of the setups.
-    pub(crate) next_setup: IdCounter<SetupRecord>,
-    /// The counter of the ids of the operations.
-    pub(crate) next_operation: IdCounter<OperationRecord>,
-}
-
 impl CamSection {
-    /// A section of the parts and setups of an older file, its operations and tools put in by its step: checked by
-    /// [`CamSection::whole`] where it is read.
-    pub(crate) fn of_raw(raw: SectionRaw) -> CamSection {
-        let SectionRaw { parts, next, setups, next_setup, next_operation } = raw;
-        CamSection { parts, next, setups, next_setup, next_operation, ..CamSection::default() }
-    }
-
-    /// A section of the parts of an older file, with no setup and no operation: checked by [`CamSection::whole`] where
-    /// it is read.
-    pub(crate) fn of_parts(raw: PartsRaw) -> CamSection {
-        CamSection { parts: raw.parts, next: raw.next, ..CamSection::default() }
-    }
-
     /// The parts brought in, by id.
     pub fn parts(&self) -> impl Iterator<Item = PartEntry<'_>> {
         self.parts.iter().map(|(id, part)| PartEntry { id: *id, part })
@@ -353,7 +316,7 @@ impl CamSection {
         let parts = self.parts().all(|entry| {
             self.next.gave(entry.id)
                 && entry.part.imports >= 1
-                && entry.part.extent.whole()
+                && entry.part.extent.is_whole()
                 && entry.part.laid_whole()
                 && sources.insert(entry.part.source.shape.of())
         });
@@ -475,9 +438,13 @@ impl CamSection {
         })
     }
 
-    /// Whether every tool of the table is whole: its id given by its counter, the tool itself ([`CamTool::refused`]).
+    /// Whether every tool of the table is whole: its id given by its counter, its number held by no
+    /// other, the tool itself ([`CamTool::refused`]).
     fn tools_whole(&self) -> bool {
-        self.tools().all(|entry| self.next_tool.gave(entry.id) && entry.tool.refused().is_none())
+        self.tools().all(|entry| {
+            let alone = self.holder_of(entry.tool.number) == Some(entry.id);
+            alone && self.next_tool.gave(entry.id) && entry.tool.refused().is_none()
+        })
     }
 
     /// The operation `op` of the section with its tool whole, as it would be asked; `None` when the table does not hold
@@ -529,15 +496,6 @@ impl CamSection {
         self.tools().find(|entry| entry.tool.number == number).map(|entry| entry.id)
     }
 
-    /// Another tool of the number of the tool `id` that an operation cuts with: in a file of an older version, two
-    /// cutters the controller knows by one number.
-    #[must_use]
-    pub fn number_shared(&self, id: CamToolId) -> Option<CamToolId> {
-        let number = self.tool(id)?.number;
-        let cuts = |tool: CamToolId| self.operations().any(|entry| entry.op.tool == tool);
-        self.tools().find(|entry| entry.id != id && entry.tool.number == number && cuts(entry.id)).map(|entry| entry.id)
-    }
-
     /// Puts `tool` under `id`, in place of the tool held there.
     pub(crate) fn put_tool(&mut self, id: CamToolId, tool: CamTool) {
         self.tools.insert(id, tool);
@@ -549,8 +507,7 @@ impl CamSection {
     }
 
     /// THE ID OF `tool` IN THE TABLE: of the tool held that is it ([`CamTool::same`]), else a fresh one it is put
-    /// under; `None` when every id was given. The one door a tool enters the table by, for an operation added and a
-    /// file of an older version alike.
+    /// under; `None` when every id was given. The one door a tool enters the table by.
     pub(crate) fn tool_for(&mut self, tool: &CamTool) -> Option<CamToolId> {
         if let Some(held) = self.tools().find(|entry| entry.tool.same(tool)) {
             return Some(held.id);
@@ -694,7 +651,6 @@ impl CamSection {
     /// `sheet.was`, from the bottom a facing whose bottom stood at its near one, goes to that side of this one; a cut
     /// that stopped anywhere else stays where it was. The other side is the sketch itself and moves nowhere.
     pub(crate) fn cut_through(&mut self, part: PartCopyId, sheet: Thicknesses) {
-        let Thicknesses { was, now } = sheet;
         let sides: BTreeMap<SetupId, SetupSide> = self.setups.iter().map(|(id, setup)| (*id, setup.side)).collect();
         for held in &mut self.operations {
             let PlanRow::Operation(op) = &mut held.row else { continue };
@@ -710,9 +666,13 @@ impl CamSection {
                 // a sheet set down on a face is cut across, not through its sides
                 SetupSide::OnFace(_) => continue,
             };
+            let far = FarSide { was: Length::mm(over * sheet.was.mm), now: Length::mm(over * sheet.now.mm) };
             let bottom = match (&mut op.kind, side) {
                 (OperationKind::Contour(contour), SetupSide::Top) => &mut contour.heights.bottom,
-                (OperationKind::Pocket(pocket), SetupSide::Top) => &mut pocket.heights.bottom,
+                (OperationKind::Pocket(pocket), SetupSide::Top) => {
+                    pocket.cut_through(on_sheet, far);
+                    continue;
+                }
                 (OperationKind::Slot(slot), SetupSide::Top) => &mut slot.heights.bottom,
                 (OperationKind::Face(face), SetupSide::Bottom) => &mut face.heights.bottom,
                 (
@@ -732,10 +692,7 @@ impl CamSection {
                     SetupSide::Top | SetupSide::Bottom | SetupSide::OnFace(_),
                 ) => continue,
             };
-            let at_side = (bottom.offset.mm - over * was.mm).abs() <= tol::SAME_POINT.mm;
-            if bottom.from == HeightFrom::Chain && at_side {
-                bottom.offset = Length::mm(over * now.mm);
-            }
+            far.carry(bottom);
         }
     }
 
@@ -743,6 +700,23 @@ impl CamSection {
     pub(crate) fn take_row(&mut self, id: OperationId) -> Option<PlanRow> {
         let at = self.operations.iter().position(|held| held.id == id)?;
         Some(self.operations.remove(at).row)
+    }
+}
+
+/// Where the far side of a sheet stood over its sketch and stands now, as the spindle sees it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FarSide {
+    was: Length,
+    now: Length,
+}
+
+impl FarSide {
+    /// `bottom` at the side as it stands now, when it stood at it; any other stays where it is.
+    pub(crate) fn carry(self, bottom: &mut HeightAt) {
+        let at_side = (bottom.offset.mm - self.was.mm).abs() <= tol::SAME_POINT.mm;
+        if bottom.from == HeightFrom::Chain && at_side {
+            bottom.offset = self.now;
+        }
     }
 }
 

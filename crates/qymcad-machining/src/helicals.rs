@@ -5,7 +5,7 @@
 //! section and of the preview of the tool.
 
 use qymcad_cam::{BoreRecord, CamTool, OperationKind, ThreadKept, ThreadRecord};
-use qymcad_curve2::thread::{Hand, metric_coarse_pitch};
+use qymcad_curve2::thread::{Hand, ThreadSide, metric_coarse_pitch};
 use qymcad_doc::Refusal;
 use qymcad_math::Length;
 use qymcad_phrase::{Phrase, Said, Tone, key};
@@ -80,6 +80,17 @@ pub(crate) const HAND: OpChoice<Hand> = OpChoice {
     usual: Hand::Right,
 };
 
+/// WHERE A THREAD IS CUT: in a hole until a rod is chosen.
+pub(crate) const THREAD_SIDE: OpChoice<ThreadSide> = OpChoice {
+    group: "thread-side",
+    caption: key!("cam-thread-side"),
+    all: &[
+        Offered::new(ThreadSide::Internal, Choosable { code: "in-hole", word: key!("cam-thread-side-hole") }),
+        Offered::new(ThreadSide::External, Choosable { code: "on-rod", word: key!("cam-thread-side-rod") }),
+    ],
+    usual: ThreadSide::Internal,
+};
+
 /// Why a thread milling names no thread.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ThreadSaid {
@@ -104,8 +115,8 @@ impl Said for ThreadSaid {
 /// THE BORING OR THE THREAD MILLING `request` ASKS of `sort`: the holes its picks name ([`holes_read`]), cut in the
 /// setup chosen, the cutter chosen or the fresh one of the diameter typed; a boring the pitch typed (a tenth of the
 /// cutter, no more than 1 mm, untyped), what it takes out chosen and what its finishing pass takes where switched; a
-/// thread the size typed (the metric coarse one the hole is drilled for untyped), its pitch (the coarse one of the size
-/// untyped), its hand chosen and its passes typed (one untyped; past
+/// thread the size typed (the metric coarse one the hole is drilled for, or as wide as the rod, untyped), its pitch
+/// (the coarse one of the size untyped), its hand chosen and its passes typed (one untyped; past
 /// [`qymcad_toolpath::ThreadMillJob::MOST_PASSES`] the path refuses them); conventional where switched; the rest the
 /// defaults of a fresh one.
 ///
@@ -140,13 +151,16 @@ pub(crate) fn helical_asked(
             OperationKind::Bore(record)
         }
         HelicalSort::Thread => {
-            let nominal = number(THREAD_SIZE)?.map(Length::mm);
-            let fresh = match nominal {
-                Some(nominal) => ThreadKept { nominal, pitch: metric_coarse_pitch(nominal), hand: Hand::Right },
-                None => ThreadKept::for_hole(first).ok_or_else(|| told(&ThreadSaid::NoSize))?,
+            let side = THREAD_SIDE.asked(request);
+            let nominal = match (number(THREAD_SIZE)?.map(Length::mm), side) {
+                (Some(nominal), ThreadSide::Internal | ThreadSide::External) => nominal,
+                (None, ThreadSide::External) => ThreadKept::for_rod(first).nominal,
+                (None, ThreadSide::Internal) => {
+                    ThreadKept::for_hole(first).ok_or_else(|| told(&ThreadSaid::NoSize))?.nominal
+                }
             };
-            let pitch = number(PITCH)?.map_or(fresh.pitch, Length::mm);
-            let thread = ThreadKept { pitch, hand: HAND.asked(request), ..fresh };
+            let pitch = number(PITCH)?.map_or_else(|| metric_coarse_pitch(nominal), Length::mm);
+            let thread = ThreadKept { nominal, pitch, hand: HAND.asked(request), side };
             let mut record = ThreadRecord::of(holes, thread).ok_or_else(|| told(&HolesSaid::NotAHole))?;
             record.passes = match number(PASSES)? {
                 None => record.passes,
@@ -168,6 +182,7 @@ pub(crate) fn helical_asked(
         zero: qymcad_cam::OpZero::AsSetup,
         part_at: None,
         beside: Vec::new(),
+        neighbours: Vec::new(),
         bottom: None,
         said: Vec::new(),
     })

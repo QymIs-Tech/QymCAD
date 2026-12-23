@@ -264,7 +264,7 @@ impl Run<'_> {
 
     /// A click made where the contract aims it.
     pub(super) fn click(&mut self, aim: &Aim) -> Result<(), DriverError> {
-        let done = self.driver.click_aim(aim);
+        let done = self.driver.click_past_box(aim);
         self.watched("a click", StepKind::Edit, done)
     }
 

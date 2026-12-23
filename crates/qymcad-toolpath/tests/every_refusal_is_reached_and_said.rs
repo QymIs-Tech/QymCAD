@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use qymcad_curve2::arrange::Region;
+use qymcad_curve2::thread::ThreadSide;
 use qymcad_curve2::{Contour, Winding};
 use qymcad_math::{Angle, Length, Point2, Point3, Span3};
 use qymcad_phrase::{DisplayName, Said, Tone};
@@ -204,7 +205,8 @@ fn carve_cases() -> Vec<Reached> {
     ]
 }
 
-/// The refusal of a thread milling whose cutter ends 2 mm under its teeth, in a hole as deep.
+/// The refusals of a thread milling whose cutter ends 2 mm under its teeth, in a hole as deep, and on a rod thinner
+/// than its thread.
 fn thread_cases() -> Vec<Reached> {
     let origin = Point2 { x: 0.0, y: 0.0 };
     let size = ThreadMillSize {
@@ -216,7 +218,14 @@ fn thread_cases() -> Vec<Reached> {
         tip: Length::mm(2.0),
     };
     let major = Length::mm(10.0);
-    let threads = [ThreadAt { centre: origin, major, blank: Length::mm(8.5), top: 0.0, bottom: -2.0 }];
+    let threads = [ThreadAt {
+        side: ThreadSide::Internal,
+        centre: origin,
+        tips: major,
+        blank: Length::mm(8.5),
+        top: 0.0,
+        bottom: -2.0,
+    }];
     let job = ThreadMillJob {
         threads: &threads,
         tool: ThreadMill::new(size).expect("a thread mill"),
@@ -227,7 +236,13 @@ fn thread_cases() -> Vec<Reached> {
         passes: 1,
         levels: HoleLevels { clearance: 10.0, retract: 2.0, feeds: feeds(), from: origin },
     };
-    vec![Reached { said: refused(job.toolpath()), key: "toolpath-thread-tip-fills-hole", tone: Tone::Refusal }]
+    // a thread of 10 at its roots on a rod of 8.5
+    let on_rod = [ThreadAt { side: ThreadSide::External, bottom: -5.0, ..threads[0] }];
+    let thin = ThreadMillJob { threads: &on_rod, ..job };
+    vec![
+        Reached { said: refused(job.toolpath()), key: "toolpath-thread-tip-fills-hole", tone: Tone::Refusal },
+        Reached { said: refused(thin.toolpath()), key: "toolpath-thread-rod-too-thin", tone: Tone::Refusal },
+    ]
 }
 
 /// The input refusals, one input each.

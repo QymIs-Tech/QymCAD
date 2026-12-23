@@ -8,8 +8,11 @@ use qymcad_phrase::key;
 use qymcad_pick::space::{FacesSeen, SpaceScene};
 use qymcad_tool::Aim;
 
-use super::Driver;
+use super::{Button, DragPath, Driver, LABEL};
 use crate::error::DriverError;
+
+/// How far a box of a tool is dragged off a place it covers, points: farther than a box is wide (some 250).
+const BOX_ASIDE: f32 = 330.0;
 
 impl Driver {
     /// THE POINT OF THE WINDOW a click of a contract lands on.
@@ -142,7 +145,8 @@ impl Driver {
     /// CLICK WHERE A CLICK OF A CONTRACT LANDS.
     ///
     /// # Errors
-    /// As [`Driver::aim`], and [`DriverError::StillBusy`] when the program does not come to rest after the click.
+    /// As [`Driver::aim`], [`DriverError::Covered`] where a box laid over the view would take the click, and
+    /// [`DriverError::StillBusy`] when the program does not come to rest after the click.
     pub fn click_aim(&mut self, aim: &Aim) -> Result<(), DriverError> {
         // with a drag held the next place of the contract is where the drag is carried, the button still down
         if self.dragging() {
@@ -155,7 +159,44 @@ impl Driver {
             )?;
         }
         let at = self.aim(aim)?;
+        if in_the_view(aim) && !self.harness().view_open_at(at) {
+            return Err(DriverError::Covered { aim: aim.clone() });
+        }
         self.click(at)
+    }
+
+    /// CLICK WHERE `aim` LANDS THOUGH A BOX OF THE TOOL LIES OVER IT: the box is dragged off it first by a caption in
+    /// it, as a person drags it.
+    ///
+    /// # Errors
+    /// As [`Driver::click_aim`]; [`DriverError::Covered`] where nothing to drag lies there, or the box dragged still
+    /// covers the place.
+    pub fn click_past_box(&mut self, aim: &Aim) -> Result<(), DriverError> {
+        match self.click_aim(aim) {
+            Err(DriverError::Covered { .. }) => {
+                self.box_dragged_off(aim)?;
+                self.click_aim(aim)
+            }
+            done => done,
+        }
+    }
+
+    /// The box laid over the place of `aim` dragged by its caption nearest that place to the side of the view with
+    /// more room.
+    fn box_dragged_off(&mut self, aim: &Aim) -> Result<(), DriverError> {
+        let at = self.aim(aim)?;
+        let clear = self.view()?.clear;
+        let harness = self.harness();
+        let labels = harness.seen().nodes.iter().filter(|node| node.role == LABEL).filter_map(|node| node.bounds);
+        let over_the_view =
+            |place: &Pos2| clear.contains(qymcad_ui::screen_of(*place)) && !harness.view_open_at(*place);
+        let captions = labels.map(|bounds| bounds.center()).filter(over_the_view);
+        let from = captions
+            .min_by(|one, other| one.distance(at).total_cmp(&other.distance(at)))
+            .ok_or_else(|| DriverError::Covered { aim: aim.clone() })?;
+        let middle = f64::midpoint(clear.min.x, clear.max.x);
+        let to_side = if qymcad_ui::screen_of(at).x < middle { BOX_ASIDE } else { -BOX_ASIDE };
+        self.drag(&DragPath { from, to: from + egui::vec2(to_side, 0.0), button: Button::Primary, steps: None })
     }
 
     /// THE VIEW TURNED TO LOOK FROM A SIDE, as a person turns it: the place of the view cube of that side clicked at
@@ -292,6 +333,22 @@ impl Driver {
 /// x = 987.5 of a view clear to 990 was clicked on the grip of the panel at the right, 987 to 993, and nothing was
 /// taken.
 const CLICK_INSIDE: f64 = 8.0;
+
+/// Whether a click of `aim` lands in the view, not on a row of a panel or a button of a bar.
+fn in_the_view(aim: &Aim) -> bool {
+    match aim {
+        Aim::Face(_)
+        | Aim::Edge(_)
+        | Aim::Vertex(_)
+        | Aim::Space(_)
+        | Aim::DatumAxis(_)
+        | Aim::DatumPoint(_)
+        | Aim::Sheet(_)
+        | Aim::OnCurve(_)
+        | Aim::Handle { .. } => true,
+        Aim::Row(_) | Aim::Named(_) | Aim::Press(_) => false,
+    }
+}
 
 /// Where a place of the view at `screen` is clicked: `None` under a panel over the view or on the grip at its edge,
 /// where a click lands on the panel.

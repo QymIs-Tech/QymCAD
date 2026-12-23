@@ -121,6 +121,11 @@ pub enum DriverError {
         /// The point of the face the view shows there, nearer the eye.
         seen: qymcad_math::Point3,
     },
+    /// A click of a contract in the view lands on a window, a popup or the box of the tool in hand laid over it there.
+    Covered {
+        /// The click.
+        aim: Aim,
+    },
     /// The view cube has no face, edge or corner turning the view to this side.
     NoCubeFace {
         /// The side asked.
@@ -147,6 +152,13 @@ pub enum DriverError {
     HolesOfParts {
         /// The parts of the operations of the plan, by their ids, in its order.
         parts: Vec<u64>,
+    },
+    /// The contour made does not go down as deep as asked.
+    CutDownTo {
+        /// The bottoms of the contours of the plan, mm, in its order.
+        bottoms: Vec<f64>,
+        /// The bottom asked.
+        asked: f64,
     },
     /// The program has no chooser waiting for an answer.
     NothingAsked,
@@ -334,6 +346,7 @@ impl fmt::Display for DriverError {
             DriverError::Hidden { aim, seen } => {
                 write!(f, "the click {aim:?} lands behind the face the view shows at {seen:?}")
             }
+            DriverError::Covered { aim } => write!(f, "the click {aim:?} lands on a box laid over the view"),
             DriverError::NoCubeFace { side } => write!(f, "the view cube has no place turning the view to {side:?}"),
             DriverError::NoOpenSketch => write!(f, "a point of the sheet was aimed at with no sketch open"),
             DriverError::NoSuchNode { kind } => write!(f, "no row of the tree shows a node {kind:?}"),
@@ -341,6 +354,9 @@ impl fmt::Display for DriverError {
             DriverError::PartNotLaid { now } => write!(f, "the copy laid stands at {now:?}"),
             DriverError::HolesOfParts { parts } => {
                 write!(f, "the holes of two parts are operations of the parts {parts:?}, not one of each")
+            }
+            DriverError::CutDownTo { bottoms, asked } => {
+                write!(f, "the contours of the plan go down to {bottoms:?}, not one to {asked}")
             }
             DriverError::NothingAsked => write!(f, "the program has no chooser waiting"),
             DriverError::SetupNotChanged { side, zero } => {

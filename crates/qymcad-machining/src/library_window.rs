@@ -1,10 +1,10 @@
-//! THE WINDOW OF THE LIBRARIES: the cutters, the holders, the materials, the machines and the controllers, one part at
-//! a time, chosen by the tabs at its top. The one job owned here: the window, its tabs, and the tools of the project
-//! a cutter shown may be put in place of.
+//! THE WINDOW OF THE LIBRARIES: the cutters, the holders, the materials, the templates of operations, the machines and
+//! the controllers, one part at a time, chosen by the tabs at its top. The one job owned here: the window, its tabs,
+//! and the tools of the project a cutter shown may be put in place of.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use qymcad_cam::{CamSection, CamToolId};
+use qymcad_cam::{CamSection, CamToolId, OpTemplate};
 use qymcad_phrase::{Arg, Key, Notice, Phrase, key};
 use qymcad_tool::kit::{KitFault, builtin, named_choice};
 use qymcad_tool::{
@@ -39,19 +39,22 @@ enum Part {
     Cutters,
     Holders,
     Materials,
+    Templates,
     Machines,
     Controllers,
 }
 
 impl Part {
     /// Every part, in the order of the tabs.
-    const ALL: [Part; 5] = [Part::Cutters, Part::Holders, Part::Materials, Part::Machines, Part::Controllers];
+    const ALL: [Part; 6] =
+        [Part::Cutters, Part::Holders, Part::Materials, Part::Templates, Part::Machines, Part::Controllers];
 
     fn code(self) -> &'static str {
         match self {
             Part::Cutters => "cutters",
             Part::Holders => "holders",
             Part::Materials => "materials",
+            Part::Templates => "templates",
             Part::Machines => "machines",
             Part::Controllers => "controllers",
         }
@@ -62,6 +65,7 @@ impl Part {
             Part::Cutters => key!("cam-lib-cutters"),
             Part::Holders => key!("cam-lib-holders"),
             Part::Materials => key!("cam-lib-materials"),
+            Part::Templates => key!("cam-lib-templates"),
             Part::Machines => key!("cam-kits-machines"),
             Part::Controllers => key!("cam-kits-controllers"),
         }
@@ -93,6 +97,7 @@ struct Desk {
     cutters: RecordDesk<ToolRecord>,
     holders: RecordDesk<Holder>,
     materials: RecordDesk<MaterialRecord>,
+    templates: RecordDesk<OpTemplate>,
     /// The cutter whose card is shown: the one a tool of the project is replaced by.
     shown: Option<ChoiceKey>,
     /// The number of the cutter whose card is shown, among the records of the libraries.
@@ -113,6 +118,7 @@ impl LibraryWindow {
             cutters: RecordDesk::new(DeskCodes::new(Part::Cutters.code())?, bench),
             holders: RecordDesk::new(DeskCodes::new(Part::Holders.code())?, bench),
             materials: RecordDesk::new(DeskCodes::new(Part::Materials.code())?, bench),
+            templates: RecordDesk::new(DeskCodes::new(Part::Templates.code())?, bench),
             shown: None,
             shown_number: None,
         };
@@ -158,6 +164,7 @@ impl LibraryWindow {
             }
             Part::Holders => desk.holders.rows(view, |_| Vec::new()),
             Part::Materials => desk.materials.rows(view, |_| Vec::new()),
+            Part::Templates => desk.templates.rows(view, |_| Vec::new()),
             Part::Machines | Part::Controllers => self.kit(desk.part).map(|kit| kit.rows(view, of)).unwrap_or_default(),
         });
         rows
@@ -168,7 +175,7 @@ impl LibraryWindow {
         match part {
             Part::Machines => Some(&self.machines),
             Part::Controllers => Some(&self.controllers),
-            Part::Cutters | Part::Holders | Part::Materials => None,
+            Part::Cutters | Part::Holders | Part::Materials | Part::Templates => None,
         }
     }
 
@@ -267,10 +274,9 @@ impl LibraryWindow {
         let mut desk = self.desk();
         // a number typed and left by a click on a tab is told after the tab stands: it names its record by itself
         if let Some(given) = FieldGiven::of(event, CardOf::Record) {
-            let of_cutter = desk.cutters.given(&given, view);
-            let of_any =
-                of_cutter.or_else(|| desk.holders.given(&given, view)).or_else(|| desk.materials.given(&given, view));
-            return Some(of_any.into_iter().collect());
+            let of_any = desk.cutters.given(&given, view).or_else(|| desk.holders.given(&given, view));
+            let of_any = of_any.or_else(|| desk.materials.given(&given, view));
+            return Some(of_any.or_else(|| desk.templates.given(&given, view)).into_iter().collect());
         }
         if let UiEvent::ChoiceMade(made) = event
             && made.row == self.tabs
@@ -288,6 +294,7 @@ impl LibraryWindow {
             Part::Cutters => desk.cutters.event(event, view),
             Part::Holders => desk.holders.event(event, view),
             Part::Materials => desk.materials.event(event, view),
+            Part::Templates => desk.templates.event(event, view),
             Part::Machines | Part::Controllers => self.kit(desk.part)?.event(event, view),
         }
     }

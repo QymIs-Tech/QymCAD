@@ -59,8 +59,9 @@ shown.
 - Very thin walls and very narrow cuts into the part: the stock and the part are counted in cells. On a part of 100 mm
   with round faces a cut narrower than about half a millimetre and a wall thinner than a millimetre are not checked, on
   a part of 500 mm a cut of two millimetres and a wall of four. An engraving is always taken as meant.
-- What happens between operations: every operation is a program of its own, so a change of cutter and the way to the
-  first point are neither timed nor checked.
+- What the machine does between two programs. The simulation takes the shortest safe way: up, the cutter changed over the
+  last place, across and down to the first place of the next operation. A clamp in that way is marked. The change takes
+  the time written on the card of the machine, or none if it is not. The way to the very first operation is not known.
 - The speed of rapid moves, if no machine is chosen or its description does not say it. 5000 mm/min is taken then, and
   the words in the corner of the view say so.
 

@@ -22,6 +22,9 @@ Controller(
         max_line: None,
         spacing: Spaced,
         line_end: Lf,
+        // the program is kept under the rules of the controller's own language [Programming Manual Fundamentals 03/2013,
+        // 2.1]: Latin letters, digits and `_`, the first two letters, at most 24 characters
+        file_name: Identifier(begin: "OP", max: 24),
     ),
     // axis 12 - a decimal point on every coordinate and feed, whole numbers too (`X10.`): without it the controller reads
     // the digits as a count of its least increment (not checked in a manual, the safe side)

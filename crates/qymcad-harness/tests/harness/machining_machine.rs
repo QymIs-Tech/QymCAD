@@ -140,8 +140,122 @@ fn every_machine_chosen_draws_the_table_of_its_size_and_says_one_that_is_not_kno
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// THE VIEW STAYS ON THE TABLE OF THE MACHINE CHOSEN: a machine chosen over the block, its table whole in the view;
+/// Enter, the camera is where it was and the table still whole in it.
+#[test]
+fn a_machine_applied_leaves_the_view_on_the_whole_of_its_table() {
+    let mut driver = crate::start("machining-machine-view-stays");
+    Fixture::BlockInMachining.build(&mut driver).expect("the block brought in");
+    driver.run_named(qymcad::harness::MACHINING, code!("machine")).expect("the tool taken");
+    driver.settle().expect("the program comes to rest");
+    driver.set_mode(&machine("typical-hobby")).expect("a machine chosen");
+    driver.settle().expect("the program comes to rest");
+    let table = copy_and_table(&laid(&mut driver)).table.whole;
+    let whole = stands_whole_in_view(&mut driver, table);
+    let camera = driver.view().expect("the view").camera;
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let after = driver.view().expect("the view").camera;
+    let still = stands_whole_in_view(&mut driver, table);
+    driver.quit();
+    assert!(whole, "GUARD: the table of the machine being chosen is whole in the view");
+    assert_eq!(after, camera, "the view moved off the table once the machine was applied");
+    assert!(still, "the table of the machine applied reaches out of the view");
+}
+
+/// THE MACHINE OF THE PROJECT TAKEN AGAIN SHOWS ITS WHOLE TABLE, and let go gives the view back to the parts: the view
+/// drawn close, "Choose machine" frames the very table that stands there; another machine chosen and the first again,
+/// Esc brings the view off the table.
+#[test]
+fn the_machine_taken_again_shows_its_whole_table_and_let_go_gives_the_view_back_to_the_parts() {
+    let mut driver = crate::start("machining-machine-view-again");
+    Fixture::BlockInMachining.build(&mut driver).expect("the block brought in");
+    qymcad_harness::choose_machine(&mut driver, &machine("typical-hobby")).expect("a machine chosen");
+    let table = copy_and_table(&laid(&mut driver)).table.whole;
+    drawn_close(&mut driver);
+    let close = !stands_whole_in_view(&mut driver, table);
+    driver.run_named(qymcad::harness::MACHINING, code!("machine")).expect("the tool taken");
+    driver.settle().expect("the program comes to rest");
+    let taken = stands_whole_in_view(&mut driver, table);
+    for name in ["tormach-24r", "typical-hobby"] {
+        driver.set_mode(&machine(name)).expect("a machine chosen");
+        driver.settle().expect("the program comes to rest");
+    }
+    let back = stands_whole_in_view(&mut driver, table);
+    driver.put_down().expect("the tool let go by Esc");
+    driver.settle().expect("the program comes to rest");
+    let let_go = !stands_whole_in_view(&mut driver, table);
+    driver.quit();
+    assert!(close, "GUARD: the view drawn close shows the whole table");
+    assert!(taken, "the machine of the project taken again does not show its whole table");
+    assert!(back, "the first machine chosen again does not show its whole table");
+    assert!(let_go, "the view stays on the whole table with the tool let go");
+}
+
+/// A STEP TAKEN BACK WHILE THE MACHINE IS CHOSEN IS NO MACHINE APPLIED: undone with the tool in hand and the tool let go
+/// by Esc, the view comes back onto the parts.
+#[test]
+fn an_undo_while_the_machine_is_chosen_and_esc_give_the_view_back_to_the_parts() {
+    let mut driver = crate::start("machining-machine-view-undo");
+    Fixture::BlockInMachining.build(&mut driver).expect("the block brought in");
+    qymcad_harness::choose_machine(&mut driver, &machine("typical-hobby")).expect("a machine chosen");
+    let table = copy_and_table(&laid(&mut driver)).table.whole;
+    driver.run_named(qymcad::harness::MACHINING, code!("machine")).expect("the tool taken");
+    driver.settle().expect("the program comes to rest");
+    let steps = driver.undo_steps().expect("the steps");
+    driver.undo().expect("the choice undone");
+    driver.settle().expect("the program comes to rest");
+    let undone = driver.undo_steps().expect("the steps");
+    let held = in_hand(&driver);
+    let whole = stands_whole_in_view(&mut driver, table);
+    driver.put_down().expect("the tool let go by Esc");
+    driver.settle().expect("the program comes to rest");
+    let let_go = !stands_whole_in_view(&mut driver, table);
+    driver.quit();
+    assert!(undone < steps && held.is_some() && whole, "GUARD: undone with the tool in hand, the table whole");
+    assert!(let_go, "the view stays on the whole table with the tool let go");
+}
+
+/// A CONTROLLER APPLIED LEAVES THE VIEW ON THE TABLE: the machine of the project taken again and only its controller
+/// changed, the table that stands is as large as the one before; Enter, the camera stays where it was.
+#[test]
+fn another_controller_of_the_same_machine_applied_leaves_the_view_on_its_table() {
+    let mut driver = crate::start("machining-machine-controller-stays");
+    Fixture::BlockInMachining.build(&mut driver).expect("the block brought in");
+    qymcad_harness::choose_machine(&mut driver, &machine("typical-hobby")).expect("a machine chosen");
+    let table = copy_and_table(&laid(&mut driver)).table.whole;
+    drawn_close(&mut driver);
+    let before = cam_section(&driver).project_kit().kit.controller().clone();
+    driver.run_named(qymcad::harness::MACHINING, code!("machine")).expect("the tool taken");
+    let mach = ModeIs { group: ModeKey::of(code!("controller")), choice: ChoiceKey::of(code!("mach3")) };
+    driver.set_mode(&mach).expect("a controller chosen");
+    driver.settle().expect("the program comes to rest");
+    let whole = stands_whole_in_view(&mut driver, table);
+    let camera = driver.view().expect("the view").camera;
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let after = driver.view().expect("the view").camera;
+    let written_for = cam_section(&driver).project_kit().kit.controller().clone();
+    driver.quit();
+    assert!(whole, "GUARD: the table of the machine taken again is whole in the view");
+    assert_ne!(written_for, before, "GUARD: the controller was changed");
+    assert_eq!(after, camera, "the view moved off the table once the controller was applied");
+}
+
+/// The view drawn close by the wheel over its middle.
+pub(crate) fn drawn_close(driver: &mut Driver) {
+    let middle = qymcad_ui::pos_of(driver.view().expect("the view").clear.centre());
+    for _ in 0..CLOSE {
+        driver.wheel(middle, 5.0).expect("the wheel turned");
+    }
+    driver.settle().expect("the program comes to rest");
+}
+
+/// How many turns of the wheel draw the view close.
+const CLOSE: usize = 8;
+
 /// Whether every corner of `table` is seen in the view.
-fn stands_whole_in_view(driver: &mut Driver, table: Span3) -> bool {
+pub(crate) fn stands_whole_in_view(driver: &mut Driver, table: Span3) -> bool {
     let view = driver.view().expect("the view");
     let inside = |at: Point3| {
         let seen = view.camera.project(at).screen;

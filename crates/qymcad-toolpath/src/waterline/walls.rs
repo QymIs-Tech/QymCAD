@@ -188,13 +188,13 @@ impl Linking<'_> {
     /// `stretch` with its leads at the level `z`: as asked where they keep off the part, else half as long, a quarter,
     /// or none - a crevice of a casting has room for less than its walls have.
     fn led(&self, stretch: Stretch, z: f64, begun: Begun) -> Option<LedLoop> {
-        let Leading { leads, air } = self.leading;
+        let Leading { leads, run, air } = self.leading;
         let clear = |lap: &LedLoop| {
             self.links.over.level(&lap.leads.lead_in, z) && self.links.over.level(&lap.leads.lead_out, z)
         };
         for share in [1.0, 0.5, 0.25] {
             let Some(leads) = scaled(leads, share).filter(|leads| !leads.is_direct()) else { break };
-            let leading = Leading { leads, air };
+            let leading = Leading { leads, run, air };
             let led = match (stretch.closure, begun) {
                 (Closure::Closed, Begun::Anywhere) => leading.fitted(&stretch.pieces, clear),
                 (Closure::Closed, Begun::Here) | (Closure::Open, _) => {

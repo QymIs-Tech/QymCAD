@@ -99,7 +99,6 @@ proptest! {
                 prop_assert_eq!(section.holder_of(held.tool.number), Some(held.id), "two cutters of one number");
                 let alike = section.tools().filter(|entry| entry.tool.record == held.tool.record).count();
                 prop_assert_eq!(alike, 1, "one cutter stands twice");
-                prop_assert_eq!(section.number_shared(held.id), None);
             }
         }
     }

@@ -3,198 +3,30 @@
 //! the centre the program lays itself, over seeded outlines, sides, directions, stocks, leads and entries; a contour
 //! told the wear alone is told its centre, on the side its cut keeps the wall, the inverse wear on the other; every
 //! span goes on and off along a straight fed move and holds no rapid; a contour compensated in the program tells
-//! nothing; and every refusal of compensation, of the profile and of the writer, is reached by its input and says its
-//! own key.
+//! nothing; tabs are crossed forward only, the line told rising and going down where the centre does and no tab told
+//! shorter than asked; and every refusal of compensation, of the profile and of the writer, is reached by its input and
+//! says its own key.
 
 use proptest::prelude::*;
-use qymcad_curve2::{Contour, Curve, LineJoints, Offset, OffsetSide, TaggedEdge, Winding};
+use qymcad_curve2::{Contour, Winding};
 use qymcad_math::{Length, Point2, Point3, Vec2, tol};
 use qymcad_phrase::{Said, Tone};
 use qymcad_toolpath::{
-    ArcTo, CompSide, CompSpan, Compensation, Direction, Entry, EntrySlope, FeedRef, InnerCorners, Lead, LeadSize,
-    Leads, Leg, Motion, Move, MoveKind, MoveRefusal, ProfileJob, ProfileRefusal, Side, SpindleTurn, Start, Tabs,
-    TabsSpec, ToldStep, Toolpath, ToolpathWriter,
+    ArcTo, CompSide, Compensation, Direction, Entry, EntrySlope, FeedRef, InnerCorners, Lead, Leads, Motion, Move,
+    MoveKind, MoveRefusal, ProfileJob, ProfileRefusal, Side, SpindleTurn, Tabs, TabsSpec, ToldStep, Toolpath,
+    ToolpathWriter,
 };
 
+#[path = "common/control.rs"]
+mod control;
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
 #[path = "common/kit.rs"]
 mod kit;
-use kit::{Hand, feeds, gap, job, mill_6, polygon, rounded_rectangle, seen_from_above, shapes, sided, square, wanted};
-
-/// The shape of a lead.
-#[derive(Clone, Copy, Debug)]
-enum LeadShape {
-    /// A straight lead.
-    Straight,
-    /// An arc lead.
-    Arc,
-}
-
-/// Leads in and out of `length` mm, of `shape`.
-fn leads(length: f64, shape: LeadShape) -> Leads {
-    let size = LeadSize::new(Length::mm(length)).expect("a lead");
-    let lead = match shape {
-        LeadShape::Straight => Lead::Straight(size),
-        LeadShape::Arc => Lead::Arc(size),
-    };
-    Leads { lead_in: lead, lead_out: lead }
-}
-
-/// The radius of the 6 mm cutter of the kit, mm.
-fn radius() -> f64 {
-    mill_6().radius().mm
-}
-
-/// The fed moves of the centre within `span`, each seen from above.
-fn centre_of(path: &Toolpath, span: &CompSpan) -> Vec<Curve> {
-    let count = span.last() + 1 - span.first();
-    let legs = path.legs().skip(span.first()).take(count);
-    legs.map(|leg| seen_from_above(&leg).expect("a fed move of a span")).collect()
-}
-
-/// The moves told in place of the moves of `span`, each seen from above, the first from where the centre's begins.
-fn told_of(path: &Toolpath, span: &CompSpan) -> Vec<Curve> {
-    let mut from = path.moves()[span.first() - 1].to();
-    let mut out = Vec::new();
-    for step in span.told() {
-        out.push(seen_from_above(&Leg { start: Start::At(from), step }).expect("a fed move told"));
-        from = step.to();
-    }
-    out
-}
-
-/// The curves between the first and the last of `curves`: what runs while compensation is wholly on.
-fn between(curves: &[Curve]) -> &[Curve] {
-    curves.get(1..curves.len().saturating_sub(1)).unwrap_or_default()
-}
-
-/// The one chain of `curves`, end to end.
-fn chain_of(curves: &[Curve]) -> Contour<usize> {
-    let edges = curves.iter().enumerate().map(|piece| TaggedEdge { curve: piece.1.clone(), tag: piece.0 }).collect();
-    Contour::new(edges).expect("the moves of a span run end to end")
-}
-
-/// THE CONTROL MODEL: where a controller runs the centre of a cutter told `line` on `side` - each move offset by the
-/// radius to that side, met with its neighbours: trimmed where a concave joint crosses, joined by an arc where a
-/// convex one opens. A controller looks one move ahead and one behind: it never trims the run against a far piece of
-/// itself, as a lead out coming back over the place of the lead in does, so each move is offset with its two
-/// neighbours and only its own pieces kept.
-fn offset_by_controller(line: &[Curve], side: CompSide) -> Vec<Contour<usize>> {
-    let side = match side {
-        CompSide::Left => OffsetSide::Left,
-        CompSide::Right => OffsetSide::Right,
-    };
-    let by = Offset { distance: Length::mm(radius()), side };
-    let mut kept = Vec::new();
-    for at in 0..line.len() {
-        let first = at.saturating_sub(1);
-        let window = &line[first..(at + 2).min(line.len())];
-        let own = at - first;
-        let offset = chain_of(window).offset_joined(by, LineJoints::Rounded).expect("the controller offsets a move");
-        for edge in offset.iter().flat_map(Contour::edges).filter(|edge| edge.tag == own) {
-            kept.push(Contour::new(vec![edge.clone()]).expect("a piece of the centre"));
-        }
-    }
-    kept
-}
-
-/// The farthest any of nine places along each of `curves` stands from the nearest of `chains`, seen from above.
-fn farthest(curves: &[Curve], chains: &[Contour<usize>]) -> f64 {
-    let places = curves.iter().flat_map(|curve| (0..=8).map(move |k| curve.at(f64::from(k) / 8.0)));
-    places.map(|at| gap(chains, Point3::at(at, 0.0))).fold(0.0, f64::max)
-}
-
-/// Whether `step` is a straight fed move.
-fn straight(step: &Move) -> bool {
-    matches!(step.motion(), Motion::Line { .. })
-}
-
-/// Whether the step told is a straight fed move.
-fn straight_told(step: &ToldStep<'_>) -> bool {
-    match step {
-        ToldStep::Move(step) => straight(step),
-        ToldStep::On(_) | ToldStep::Off => false,
-    }
-}
-
-/// THE SPANS OF `path` HOLD THEIR LAW: in order and apart, each going on and off along a straight fed move of the
-/// centre and holding no rapid; and what the program tells turns compensation on and off in turn, once a span, each
-/// time along a straight fed move.
-fn spans_hold(path: &Toolpath) {
-    let moves = path.moves();
-    let mut after = 0;
-    for span in path.spans() {
-        assert!(span.first() >= after && span.first() < span.last(), "the spans are in order and apart: {span:?}");
-        assert!(straight(&moves[span.first()]), "on along a straight fed move: {:?}", moves[span.first()]);
-        assert!(straight(&moves[span.last()]), "off along a straight fed move: {:?}", moves[span.last()]);
-        let within = &moves[span.first()..=span.last()];
-        assert!(within.iter().all(|step| step.kind() != MoveKind::Rapid), "a rapid compensated in {span:?}");
-        after = span.last() + 1;
-    }
-    let told = path.told();
-    let mut on = false;
-    let mut turned_on = 0;
-    for pair in told.windows(2) {
-        let [step, next] = pair else { continue };
-        match step {
-            ToldStep::On(_) => {
-                assert!(!on, "compensation goes on while it is on");
-                assert!(straight_told(next), "on before {next:?}");
-                on = true;
-                turned_on += 1;
-            }
-            ToldStep::Off => {
-                assert!(on, "compensation goes off while it is off");
-                assert!(straight_told(next), "off before {next:?}");
-                on = false;
-            }
-            ToldStep::Move(step) => assert!(!on || step.kind() != MoveKind::Rapid, "a rapid told compensated"),
-        }
-    }
-    assert!(matches!(told.last(), Some(ToldStep::Move(_)) | None), "the program ends on a move");
-    assert!(!on, "compensation is left on at the end");
-    assert_eq!(turned_on, path.spans().len(), "compensation goes on once a span");
-}
-
-/// The program of `path` is its centre: every span told by its own moves, the moves told one by one as laid.
-fn told_the_centre(path: &Toolpath) {
-    assert!(path.spans().iter().all(|span| span.told().is_empty()), "a line told in place of the centre");
-    let told: Vec<&Move> = path
-        .told()
-        .into_iter()
-        .filter_map(|step| match step {
-            ToldStep::Move(step) => Some(step),
-            ToldStep::On(_) | ToldStep::Off => None,
-        })
-        .collect();
-    let laid: Vec<&Move> = path.moves().iter().collect();
-    assert_eq!(told, laid, "the moves told are not the centre");
-}
-
-/// THE CONTROLLER OF `path` LAYS ITS CENTRE: in every span the line told, offset by the radius to the side told, runs
-/// where the centre runs between the move compensation goes on along and the one it goes off along - each within an
-/// offset of the other - at the level of the span; and the start-up ends square to the line, the radius off it.
-fn the_controller_lays_the_centre(path: &Toolpath) {
-    assert!(!path.spans().is_empty(), "no span told to the controller");
-    let within = tol::OFFSET.mm;
-    for span in path.spans() {
-        assert!(!span.told().is_empty(), "the centre told in place of the line of the part: {span:?}");
-        let level = path.moves()[span.first()].to().z;
-        let flat = span.told().iter().all(|step| (step.to().z - level).abs() <= tol::SAME_POINT.mm);
-        assert!(flat, "the line told leaves the level of its span {level}");
-        let told = told_of(path, span);
-        let centre = centre_of(path, span);
-        let by_controller = offset_by_controller(between(&told), span.side());
-        let laid = [chain_of(between(&centre))];
-        let run: Vec<Curve> = by_controller.iter().flat_map(Contour::edges).map(|edge| edge.curve.clone()).collect();
-        let off = farthest(between(&centre), &by_controller);
-        assert!(off <= within, "the centre laid stands {off} off the controller's in {span:?}");
-        let off = farthest(&run, &laid);
-        assert!(off <= within, "the controller's centre stands {off} off the one laid in {span:?}");
-        let started = span.told()[0].to().flat().distance(path.moves()[span.first()].to().flat());
-        assert!((started - radius()).abs() <= within, "the start-up ends {started} off the line, not the radius");
-    }
-}
+use control::{
+    LeadShape, TOLD, centre_stretches, leads, places, spans_go_forward, spans_hold, the_controller_lays_the_centre,
+    told_the_centre,
+};
+use kit::{Hand, feeds, job, polygon, rounded_rectangle, shapes, sided, square, wanted};
 
 /// A seeded outline: a convex polygon of 3 to 8 corners on a circle of 20 to 40, or a rounded rectangle whose corners
 /// stay wider than the 6 mm cutter with the most stock left inside them, so the controller keeps every piece of it.
@@ -250,22 +82,6 @@ proptest! {
         told_the_centre(&wear);
         the_controller_lays_the_centre(&control);
     }
-}
-
-/// Where a span goes on and off, and on which side: a span with the line it tells left out.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct SpanAt {
-    /// The place of the move it goes on along.
-    first: usize,
-    /// The place of the move it goes off along.
-    last: usize,
-    /// The side told.
-    side: CompSide,
-}
-
-/// Where every span of `path` goes on and off, and on which side.
-fn places(path: &Toolpath) -> Vec<SpanAt> {
-    path.spans().iter().map(|span| SpanAt { first: span.first(), last: span.last(), side: span.side() }).collect()
 }
 
 #[test]
@@ -333,56 +149,93 @@ fn a_contour_compensated_in_the_program_tells_the_controller_nothing() {
     }
 }
 
-/// THE MOVES OF EVERY SPAN OF `path` GO FORWARD: no straight move turns back on the one before it - a controller
-/// offsets a reversed move to the other side of it - and no two moves along Z alone stand in a row - a controller
-/// looks one move ahead in the plane. `what` names the case.
-fn spans_go_forward(path: &Toolpath, what: &str) {
-    let moves = path.moves();
-    for span in path.spans() {
-        let mut at = moves[span.first().saturating_sub(1)].motion().to();
-        let mut way_before: Option<Vec2> = None;
-        let mut still_before = false;
-        for step in &moves[span.first()..=span.last()] {
-            let to = step.motion().to();
-            let flat = Vec2 { x: to.x - at.x, y: to.y - at.y };
-            let still = flat.length() <= tol::SAME_POINT.mm;
-            assert!(!(still && still_before), "{what}: two moves along Z alone in a row, the second to {to:?}");
-            if !still && straight(step) {
-                let way = flat * (1.0 / flat.length());
-                if let Some(before) = way_before {
-                    assert!(before.dot(way) > -0.5, "{what}: the motion turns back at {at:?} in {span:?}");
-                }
-                way_before = Some(way);
-            } else if !still {
-                way_before = None;
-            }
-            still_before = still;
-            at = to;
-        }
-    }
+/// The tabs of `spec` along each loop.
+fn tabs(spec: TabsSpec) -> Tabs {
+    Tabs::new(spec).expect("tabs")
 }
 
-/// A CONTOUR TOLD THE WEAR GOES OVER ITS TABS FORWARD ONLY: under the wear and the inverse wear, outside and inside,
-/// down a ramp, straight down and with no lead length to spare, every span goes on and off as its law says and its
-/// moves never turn back nor stand still in the plane twice in a row - up onto each tab fed, down past it once.
+/// A CONTOUR TOLD TO THE CONTROLLER GOES OVER ITS TABS FORWARD ONLY: in control, by the wear and by the inverse wear,
+/// outside and inside, down a ramp and straight down, every span goes on and off as its law says and its moves never
+/// turn back nor stand still in the plane twice in a row - up onto each of four tabs fed, down past it once - and in
+/// control the line of the part told rises where the centre rises.
 #[test]
-fn a_contour_told_the_wear_goes_over_its_tabs_forward_never_turning_back_nor_still_twice() {
-    let spec = TabsSpec { count: 4, width: Length::mm(6.0), height: Length::mm(1.0) };
-    let tabs = Some(Tabs::new(spec).expect("tabs"));
-    for compensation in [Compensation::Wear, Compensation::InverseWear] {
+fn a_contour_told_to_the_controller_goes_over_its_tabs_forward_never_turning_back_nor_still_twice() {
+    for compensation in TOLD.iter().copied() {
         for side in [Side::Outside, Side::Inside] {
             let chains = sided(&[square(40.0)], side);
             for entry in [Entry::Ramp(EntrySlope::DEFAULT), Entry::Plunge] {
                 let what = format!("{compensation:?} {side:?} {entry:?}");
                 let base = job(&chains, Direction::Climb, leads(2.0, LeadShape::Straight));
-                let path = ProfileJob { compensation, tabs, entry, ..base }.toolpath();
+                let path = ProfileJob {
+                    compensation,
+                    tabs: Some(tabs(TabsSpec { count: 4, width: Length::mm(6.0), height: Length::mm(1.5) })),
+                    entry,
+                    ..base
+                }
+                .toolpath();
                 let path = path.unwrap_or_else(|refusal| panic!("{what}: {refusal:?}"));
-                assert!(!path.spans().is_empty(), "{what}: no span told");
+                assert_eq!(path.spans().len(), 4, "{what}: a span a pass");
                 spans_hold(&path);
                 spans_go_forward(&path, &what);
+                let last = path.spans().last().expect("a span");
+                assert_eq!(centre_stretches(&path, last).len(), 9, "{what}: four tabs part the last pass in nine");
+                if compensation == Compensation::InControl {
+                    the_controller_lays_the_centre(&path);
+                }
             }
         }
     }
+}
+
+/// How long the centre of `path` runs over the tabs whose tops stand at `top`, mm.
+fn over_tabs_of(path: &Toolpath, top: f64) -> f64 {
+    let runs = path.spans().iter().flat_map(|span| centre_stretches(path, span));
+    let over = runs.filter(|run| (run.level - top).abs() <= tol::SAME_POINT.mm);
+    over.flat_map(|run| run.curves).map(|curve| curve.length()).sum()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 64, ..ProptestConfig::default() })]
+
+    /// Sharp corners and round ones, tabs on the straight stretches and over the corners: an edge of a tab over a sharp
+    /// corner of the line told is carried off it, so the tabs told in control are never shorter than those of the wear.
+    #[test]
+    fn the_controller_offsetting_the_line_told_over_tabs_lays_the_centre_the_program_lays(
+        chain in outline(),
+        side in prop_oneof![Just(Side::Outside), Just(Side::Inside)],
+        direction in prop_oneof![Just(Direction::Climb), Just(Direction::Conventional)],
+        stock in prop_oneof![Just(0.0), 0.0..0.8_f64],
+        lead in 1.5..4.0_f64,
+        shape in prop_oneof![Just(LeadShape::Straight), Just(LeadShape::Arc)],
+        count in 1_u16..=6,
+        width in 0.5..12.0_f64,
+        height in 0.5..4.5_f64,
+    ) {
+        let chains = sided(&[chain], side);
+        let asked = job(&chains, direction, leads(lead, shape));
+        let held = tabs(TabsSpec { count, width: Length::mm(width), height: Length::mm(height) });
+        let base = ProfileJob { stock_to_leave: Length::mm(stock), tabs: Some(held), ..asked };
+        let Ok(wear) = ProfileJob { compensation: Compensation::Wear, ..base }.toolpath() else {
+            return Err(TestCaseError::reject("the centre itself is refused"));
+        };
+        let control = ProfileJob { compensation: Compensation::InControl, ..base }.toolpath();
+        let control = control.map_err(|refusal| TestCaseError::fail(format!("told over tabs: {refusal:?}")))?;
+        spans_hold(&control);
+        spans_go_forward(&control, "in control");
+        the_controller_lays_the_centre(&control);
+        let top = height - 7.0;
+        let long = Lengths { control: over_tabs_of(&control, top), wear: over_tabs_of(&wear, top) };
+        prop_assert!(long.wear > 0.0 && long.control >= long.wear - tol::OFFSET.mm, "a tab told shorter: {:?}", long);
+    }
+}
+
+/// How long the centre runs over the tabs, mm.
+#[derive(Clone, Copy, Debug)]
+struct Lengths {
+    /// Told the line of the part.
+    control: f64,
+    /// Told the wear alone.
+    wear: f64,
 }
 
 /// One refusal of compensation: the input that reaches it under a way of compensating, the refusal, the key it says
@@ -399,9 +252,6 @@ struct Refused {
     /// The ways it is reached under.
     under: &'static [Compensation],
 }
-
-/// The ways that tell the controller anything.
-const TOLD: &[Compensation] = &[Compensation::InControl, Compensation::Wear, Compensation::InverseWear];
 
 /// The 30 mm square cut on `side` with `leads`, compensated by `compensation`.
 fn square_job(side: Side, leads: Leads, compensation: Compensation) -> Result<Toolpath, ProfileRefusal> {
@@ -438,13 +288,22 @@ const REFUSED: [Refused; 5] = [
         under: TOLD,
     },
     Refused {
-        what: "tabs under the line of the part",
+        what: "a tab over the corner the contour begins at",
         input: |compensation| {
-            let chains = sided(&[square(30.0)], Side::Outside);
-            let spec = TabsSpec { count: 4, width: Length::mm(6.0), height: Length::mm(1.0) };
-            let tabs = Some(Tabs::new(spec).expect("tabs"));
-            let straight = leads(2.0, LeadShape::Straight);
-            ProfileJob { compensation, tabs, ..job(&chains, Direction::Climb, straight) }.toolpath()
+            // the first of three tabs on a triangle of 6 begins 0.05 before the end of the corner arc it starts on
+            let far = 6.0 / 3.0_f64.sqrt();
+            let half = 0.5 * far;
+            let corners = [Point2 { x: 0.0, y: far }, Point2 { x: -3.0, y: -half }, Point2 { x: 3.0, y: -half }];
+            let chains = sided(&[polygon(&corners)], Side::Outside);
+            let base = job(&chains, Direction::Climb, leads(2.0, LeadShape::Straight));
+            let start = Some(Point2 { x: 0.0, y: 20.0 });
+            ProfileJob {
+                compensation,
+                start,
+                tabs: Some(tabs(TabsSpec { count: 3, width: Length::mm(0.1), height: Length::mm(1.0) })),
+                ..base
+            }
+            .toolpath()
         },
         refusal: ProfileRefusal::CompensationWithTabs,
         key: "toolpath-profile-compensation-with-tabs",
@@ -544,6 +403,25 @@ fn writer_cases() -> Vec<WriterCase> {
         let up = Point3 { x: 10.0, y: 0.0, z: 5.0 };
         writer.compensate(CompSide::Right).and_then(|()| writer.push(line(TEN))).and_then(|()| writer.push(rapid(up)))
     };
+    let up = |z| Point3 { z, ..TEN };
+    let laid_still_twice = {
+        let mut writer = at_origin();
+        writer
+            .compensate(CompSide::Left)
+            .and_then(|()| writer.push(line(TEN)))
+            .and_then(|()| writer.push(line(up(1.0))))
+            .and_then(|()| writer.push(line(up(2.0))))
+    };
+    let told_still_twice = {
+        let mut writer = at_origin();
+        let far = Point3 { x: 20.0, y: 0.0, z: 0.0 };
+        writer
+            .compensate(CompSide::Left)
+            .and_then(|()| writer.push(line(TEN)))
+            .and_then(|()| writer.cancel())
+            .and_then(|()| writer.push(line(far)))
+            .and_then(|()| writer.tell(vec![line(TEN), line(up(1.0)), line(up(0.0)), line(far)]))
+    };
     let told_with_no_span = at_origin().tell(vec![line(TEN)]);
     let told_elsewhere = {
         let mut writer = at_origin();
@@ -563,6 +441,8 @@ fn writer_cases() -> Vec<WriterCase> {
         case("on along an arc", on_an_arc, off(MoveKind::Cut), "toolpath-move-compensation-off-straight"),
         case("off along an arc", off_an_arc, off(MoveKind::Cut), "toolpath-move-compensation-off-straight"),
         case("a rapid while on", rapid_on, MoveRefusal::RapidCompensated, "toolpath-move-rapid-compensated"),
+        case("still twice in a row", laid_still_twice, MoveRefusal::ZStillTwice, "toolpath-move-z-still-twice"),
+        case("told still twice in a row", told_still_twice, MoveRefusal::ZStillTwice, "toolpath-move-z-still-twice"),
         case("a line told for no span", told_with_no_span, MoveRefusal::ToldOffSpan, "toolpath-move-told-off-span"),
         case("a line told ending elsewhere", told_elsewhere, MoveRefusal::ToldOffSpan, "toolpath-move-told-off-span"),
     ]

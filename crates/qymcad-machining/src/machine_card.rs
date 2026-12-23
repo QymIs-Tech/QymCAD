@@ -17,7 +17,7 @@ use qymcad_tool::{NameEmpty, NumberEmpty};
 use qymcad_toolpath::{ChangeSeconds, MachineFrame};
 use qymcad_value::{CountRange, Quantity, ValueSpec, count_of};
 
-use crate::card_fields::{CardPart, Choosable, Given, Holds, Numeric, Offered, Worded, field};
+use crate::card_fields::{CardPart, Choosable, Given, Holds, NAME, Numeric, Offered, Worded, field};
 use crate::tool_parts::{bounded_spec, count_spec};
 
 /// The longest travel or side of a table a field takes, mm: a gantry router of the largest sheets.
@@ -105,7 +105,7 @@ fn group_number(value: Option<f64>, spec: ValueSpec) -> Holds {
     Holds::Number(Numeric { value, spec, empty: NumberEmpty::Unknown })
 }
 
-/// THE PARTS OF THE CARD OF `machine`, top to bottom.
+/// THE PARTS OF THE CARD OF `machine`, top to bottom, under its name.
 pub(crate) fn machine_parts(machine: &Machine) -> Vec<CardPart> {
     let travel = bounded_spec(Quantity::Length, MOST_TRAVEL);
     let travels = TravelsPut::of(machine.travels());
@@ -258,6 +258,7 @@ pub(crate) fn machine_put(machine: &Machine, field: &str, given: &Given) -> Opti
         put: MachinePut::Nose,
     };
     match field {
+        NAME => Some(MachinePut::Name(given.text()?.to_owned())),
         // a nose of steps is changed in the text alone: a field never writes a cylinder over it
         NOSE_DIAMETER | NOSE_HEIGHT if matches!(NoseShown::of(machine.spindle_nose()), NoseShown::Steps { .. }) => None,
         NOSE_DIAMETER => in_group(nose, given, |at, mm| at.diameter_mm = mm),

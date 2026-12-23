@@ -28,6 +28,7 @@
 mod carry;
 mod choice;
 mod declared;
+mod drawing;
 mod edge;
 mod field;
 mod found;

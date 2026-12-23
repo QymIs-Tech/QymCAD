@@ -8,10 +8,14 @@ A controller description read and checked: the one reader of a controller file, 
 
 - `const MAX_CONTROLLER_BYTES: u64` - The largest controller file read.
 - `const MAX_NUMBER_DIGITS: u8` - The longest program number padding taken: ten digits hold every `u32`.
+- `const LEAST_NAME_ROOM: usize` - The fewest characters a name of a program may be held to past its first letters: the place of the operation in its program and the mark after it (`01_`), and five of the name of the operation.
 - `static BUILT_IN: Dir<'static>` - The built-in controllers, embedded at build time from `controllers` beside this crate's manifest.
 - `pub fn built_in_controllers() -> Vec<BuiltIn>` - The built-in controllers as the resource engine takes them.
 - `pub(crate) struct Formats` - The number formats, checked.
 - `pub(crate) struct Arcs` - How arcs are written, checked.
+- `pub(crate) enum OwnWord` - How the controller runs one drilling cycle itself, checked.
+- `pub(crate) struct OwnCycle` - A drilling cycle the controller runs itself, checked.
+- `pub(crate) struct Cycles` - The drilling cycles of the controller, checked.
 - `pub(crate) enum TemplateLine` - One line of a block template, parsed.
 - `pub(crate) struct Blocks` - The block templates, parsed.
 - `impl Blocks`
@@ -23,6 +27,7 @@ A controller description read and checked: the one reader of a controller file, 
   - `pub fn copied(text: &str, to: CopyAs<'_>) -> Result<String, ControllerProblem>` - THE FILE `text` OF A CONTROLLER WRITTEN AGAIN as the copy `to`: its id and its name changed, every other letter of it - the comments too - as it stands.
   - `pub fn compensates(&self) -> CompensationRead` - Whether the controller offsets the path by the radius of the tool (`G41`/`G42`).
   - `pub fn number_word(&self, number: u32) -> Option<String>` - THE WORD OF THE PROGRAM NUMBER `number` as the head of a file of this controller carries it (`O1001`, `O01001`); `None` for a controller that writes no number: its file is known by its name alone.
+  - `pub fn file_name(&self, title: &str) -> String` - THE NAME OF A FILE CALLED `title` as the controller takes it, without the extension: as it stands where any name is taken; else in Latin letters, digits and `_` - a Cyrillic letter by its sound, any other character as `_` - after the first letters the controller asks, cut to the longest name it reads.
   - `pub fn id(&self) -> &ResourceId` - The stable id a machine names the controller by.
   - `pub fn name(&self) -> &str` - The name shown in lists.
   - `pub fn extension(&self) -> &str` - The extension of a written file, without the dot.
@@ -34,10 +39,11 @@ A controller description read and checked: the one reader of a controller file, 
   - `fn marked(&self, text: &str) -> Option<String>` - `text` between the marks of a comment; none where the controller writes no comments.
 - `fn pieces(text: &str, most: usize) -> Vec<String>` - `text` in pieces of at most `most` characters (at least 1): whole where it fits, else broken between words.
 - `fn format_of(spec: NumberSpec, role: NumberRole) -> Result<NumberFormat, ControllerProblem>` - The checked number format of `spec`.
-- `fn check_frame(program: &ProgramShape) -> Result<(), ControllerProblem>` - The program number and the line numbers hold.
+- `fn check_frame(program: &ProgramShape) -> Result<(), ControllerProblem>` - The program number, the line numbers and the names of the files hold.
 - `fn check_comments(comments: &CommentsFile) -> Result<(), ControllerProblem>` - The replacement of a refused comment character is printable ASCII and not itself refused.
 - `fn check_offsets(offsets: &Offsets) -> Result<(), ControllerProblem>` - The offsets past the standard ones, if any, are some and numbered within what a word holds.
 - `fn arcs_of(file: crate::schema::ArcsFile) -> Result<Arcs, ControllerProblem>` - The arcs of the file, the sweep in radians and the sag checked.
+- `fn cycles_of(file: CyclesFile) -> Result<Cycles, ControllerProblem>` - The drilling cycles of the file, the calls parsed.
 - `fn lines_of(lines: &[LineFile], block: BlockName) -> Result<Vec<TemplateLine>, ControllerProblem>` - The parsed lines of one block list.
 - `impl Resource for Controller`
   - `const KIND: ResourceKind`
@@ -45,6 +51,21 @@ A controller description read and checked: the one reader of a controller file, 
   - `fn read(bytes: ResourceBytes) -> Result<Controller, Refusal>`
   - `fn id(&self) -> ResourceId`
 - `pub struct OffsetWord` - A work offset and the word a program of its controller calls it by.
+
+## `qymcad_post::controller_put`
+
+THE EVERYDAY FIELDS OF A CONTROLLER AS A CARD SHOWS THEM ([`ControllerShown`]), and one of them written again in the
+
+- `pub enum LinesNumbered` - Whether blocks are numbered, as a card shows it.
+- `pub struct ControllerShown` - The fields of a controller a card shows.
+- `impl ControllerShown`
+  - `pub fn of(controller: &Controller) -> ControllerShown` - The fields of `controller`.
+- `pub enum ControllerPut` - ONE FIELD OF A CONTROLLER AS A CARD PUTS IT.
+- `impl ControllerPut`
+  - `fn field(&self) -> &'static str` - The path of its field in the file.
+  - `fn value(&self) -> String` - Its value as the file writes it.
+- `impl Controller`
+  - `pub fn rewritten(text: &str, put: &ControllerPut) -> Result<String, ControllerProblem>` - THE FILE `text` OF A CONTROLLER WITH THE FIELD `put` WRITTEN AGAIN: its value in the place of the one the text holds, every other letter as it stands.
 
 ## `qymcad_post::copy`
 
@@ -61,9 +82,13 @@ A drilling cycle of the toolpath as blocks: the controller's own cycle (`G98 G83
   - `pub(crate) fn drill(&mut self, cycle: &DrillCycle) -> Result<(), PostRefusal>` - A drilling cycle.
   - `fn arrive(&mut self, hole: Point2, level: f64) -> Result<(), PostRefusal>` - Over `hole` at `level`: up first where the tool stands lower, so it never crosses over the work below the level.
   - `fn native(&mut self, run: &NativeRun, holes: &[Point2]) -> Result<(), PostRefusal>` - The controller's own cycle over `holes`, then its cancel word.
+  - `fn called(&mut self, call: &CycleCall, cycle: CycleRun, holes: &[Point2]) -> Result<(), PostRefusal>` - THE CONTROLLER'S OWN CYCLE AS A CALL IN FORCE over `holes`: the feed in a block of its own where the call names no feed and no pitch, the call, the place of every hole - the controller runs the call after each - and the word that ends it.
+  - `fn hole_words(&mut self, hole: Point2, repeat: Repeat) -> Result<Vec<String>, PostRefusal>` - The words of the place `hole` in the plan, the tool taken to it: both where every hole repeats them, else those whose digits change.
+  - `fn cancelled(&mut self, back: f64) -> Result<(), PostRefusal>` - The end of the controller's own cycle, the tool left at `back`: its cancel word, which ends the motion mode too, so the next motion writes its word whatever it is.
+  - `fn cycle_value(&self, value: CycleValue, cycle: CycleRun) -> Result<String, PostRefusal>` - The digits of `value` in a call of `cycle`.
   - `fn cycle_words(&mut self, cycle: CycleRun) -> Result<Vec<String>, PostRefusal>` - The words of a full block of a cycle after its place: `Z` its bottom, `R` its retract plane, `Q` its peck, `P` its pause, `F` its feed - each where the cycle has it.
   - `fn spelt_out(&mut self, cycle: &DrillCycle, feed: f64, name: CycleName) -> Result<(), PostRefusal>` - The cycle spelt out in rapids, feeds and pauses ([`DrillCycle::spelt_out`]), at `feed` program units per minute; the arrival over the first hole is written already, so its move writes nothing.
-- `struct CycleRun` - One cycle in program units, in either form.
+- `struct CycleRun` - One cycle in program units, in any form.
 - `struct NativeRun` - What the controller's own cycle is written with.
 
 ## `qymcad_post::emit`
@@ -101,6 +126,7 @@ The engine: the program of one operation and one controller -> the text of one G
   - `fn coolant(&mut self, coolant: Coolant) -> Result<(), PostRefusal>` - The coolant.
   - `pub(crate) fn dwell(&mut self, seconds: f64) -> Result<(), PostRefusal>` - A pause of `seconds`.
   - `pub(crate) fn dwell_word(&self, seconds: f64) -> Result<String, PostRefusal>` - THE WORD OF A PAUSE of `seconds` (`P0.5`, `P500`): its letter and the time in the controller's unit and format - the one for a pause of its own and for the pause of a drilling cycle (`G82`).
+  - `pub(crate) fn dwell_time(&self, seconds: f64) -> Result<String, PostRefusal>` - The time of a pause of `seconds` in the unit and the format of the controller.
   - `fn blocks(&mut self, block: BlockName, index: usize) -> Result<(), PostRefusal>` - The lines of the block list `block`, filled for the step at `index`.
   - `fn fill(&self, template: &Template, block: BlockName, index: usize) -> Result<String, PostRefusal>` - `template` filled for a line of `block`, for the step at `index`.
   - `fn value(&self, slot: Placeholder, block: BlockName, index: usize) -> Result<String, PostRefusal>` - The value of `slot` in a line of `block`, for the step at `index`.
@@ -245,7 +271,7 @@ ONE FIELD OF THE FILE OF A MACHINE WRITTEN AGAIN IN ITS TEXT, as a card of field
 - `impl MachinePut`
   - `fn field(&self) -> &'static str` - The name of its field in the file.
   - `fn value(&self) -> String` - Its value as the file writes it: the types the reader reads the file by, written by RON on one line.
-- `fn one_line<T: Serialize>(value: &T) -> String` - `value` as RON writes it on one line ([`ron_line`]).
+- `pub(crate) fn one_line<T: Serialize>(value: &T) -> String` - `value` as RON writes it on one line ([`ron_line`]).
 - `impl Machine`
   - `pub fn rewritten(text: &str, put: &MachinePut) -> Result<String, MachineProblem>` - THE FILE `text` OF A MACHINE WITH THE FIELD `put` WRITTEN AGAIN: its value in the place of the one the text holds - a field the text leaves out, as a file of an older day may, added before the closing bracket - every other letter as it stands.
 
@@ -321,6 +347,7 @@ Why a controller file was not read, and why a program was not written for a cont
 - `impl Said for ControllerProblem`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
+- `fn faulted(phrase: Phrase, fault: &TemplateFault) -> Phrase` - `phrase` with where the braces of a text do not read, or the name that is not on its list.
 - `pub enum PostRefusal` - Why a program was not written for a controller.
 - `impl PostRefusal`
   - `pub(crate) const fn key(&self) -> Key` - The catalogue key of the refusal.
@@ -338,13 +365,14 @@ The shape of a controller file: every record and switch a controller description
 - `pub(crate) enum CompensationFile` - Whether and by what words a controller offsets the path by the radius of the tool (`G41`/`G42` ... `G40`).
 - `pub(crate) enum RegisterWord` - How the register of the radius of a tool is named on the block compensation goes on in.
 - `pub(crate) struct ProgramShape` - The frame of a file.
+- `pub(crate) enum FileNameFile` - Which names a controller takes for a program kept as a file (axis 15).
 - `pub(crate) enum Tape` - Whether `%` opens and closes the file.
 - `pub(crate) enum ProgramNumber` - Whether and how the program number is written, on its own line after the opening mark, never numbered.
 - `pub(crate) enum NameOnNumber` - Whether the program name follows the program number.
 - `pub(crate) enum LineNumbersFile` - Whether blocks are numbered.
 - `pub(crate) enum PastMax` - What the numbering does past its highest number.
-- `pub(crate) enum Spacing` - Whether words are parted by a space.
-- `pub(crate) enum LineEnd` - The end of a line.
+- `pub enum Spacing` - Whether words are parted by a space.
+- `pub enum LineEnd` - The end of a line.
 - `pub(crate) struct Numbers` - The number formats of the words.
 - `pub(crate) enum UnitWords` - The words of the units.
 - `pub(crate) enum Distance` - Absolute or incremental coordinates.
@@ -352,16 +380,17 @@ The shape of a controller file: every record and switch a controller description
 - `pub(crate) struct Modal` - Which words repeat when unchanged.
 - `pub(crate) enum Repeat` - Whether a word is written again when its value has not changed.
 - `pub(crate) struct ArcsFile` - How arcs are written, as the file says it.
-- `pub(crate) enum ArcCentre` - How the centre of an arc is given.
+- `pub enum ArcCentre` - How the centre of an arc is given.
 - `pub enum ArcPlane` - A plane an arc turns in.
 - `pub(crate) enum ArcFallbackFile` - What happens to an arc the controller cannot write, as the file says it.
-- `pub(crate) struct Cycles` - Which drilling cycles the controller runs itself.
+- `pub(crate) struct CyclesFile` - Which drilling cycles the controller runs itself, as the file says it.
+- `pub(crate) enum CycleForm` - How a drilling cycle of the controller is written.
 - `pub(crate) struct NativeCycle` - A cycle the controller runs, and its word.
 - `pub enum CycleName` - A drilling cycle by name.
 - `pub(crate) enum CycleFallback` - What happens to a cycle the controller does not run.
 - `pub(crate) struct BackToWords` - The words of the level the tool returns to between holes.
 - `pub(crate) struct ToolChangeRule` - What the engine does around a tool change.
-- `pub(crate) enum FirstMove` - How the first rapid after a tool change is written: the tool stands where the change left it, which nobody here knows.
+- `pub enum FirstMove` - How the first rapid after a tool change is written: the tool stands where the change left it, which nobody here knows.
 - `pub(crate) enum ToolLength` - How the tool length is taken.
 - `pub(crate) struct SpindleWords` - The spindle words.
 - `pub(crate) enum SpindleOrder` - Whether the speed comes before the turn.
@@ -371,7 +400,7 @@ The shape of a controller file: every record and switch a controller description
 - `pub(crate) struct CommentsFile` - How comments are written, as the file says it.
 - `impl CommentsFile`
   - `pub(crate) fn reads(&self, character: char) -> bool` - Whether the controller reads `character` in a comment.
-- `pub(crate) enum CommentStyle` - The marks around a comment.
+- `pub enum CommentStyle` - The marks around a comment.
 - `pub(crate) enum CommentCase` - Whether the text of a comment is upper-cased.
 - `pub(crate) enum Charset` - Which characters may stand in a comment.
 - `pub(crate) struct Offsets` - The work offsets the controller has.
@@ -397,14 +426,33 @@ A block template of a controller: text with closed placeholders (`T{tool.number}
 - `impl Placeholder`
   - `pub const ALL: [Placeholder; 10]` - Every placeholder.
   - `pub const fn name(self) -> &'static str` - The name written between the braces.
-  - `fn named(name: &str) -> Option<Placeholder>` - The placeholder written as `name`; none for a name not on the list.
+- `impl Named for Placeholder`
+  - `fn named(name: &str) -> Option<Placeholder>`
+- `pub enum CycleValue` - A value the call of a drilling cycle may name.
+- `impl CycleValue`
+  - `pub const ALL: [CycleValue; 8]` - Every value.
+  - `pub const fn name(self) -> &'static str` - The name written between the braces.
+  - `pub const fn stands_in(self, cycle: CycleName) -> bool` - Whether the cycle `cycle` has the value: a peck in the cycles that peck, a pause in those that pause, a pitch in a tap, the others in every cycle.
+- `impl Named for CycleValue`
+  - `fn named(name: &str) -> Option<CycleValue>`
+- `trait Named` - A closed list of values a text may name.
 - `pub enum TemplateFault` - Why the text of a template was refused.
-- `enum Piece` - One piece of a template.
+- `enum Piece` - One piece of a text with values of the list `V`.
+- `struct Slotted` - A text with values of the list `V` between braces: the one grammar of a block template and of a call of a cycle.
+- `impl<V: Named> Slotted<V>`
+  - `fn parse(text: &str) -> Result<Slotted<V>, TemplateFault>` - The pieces of `text`, or the fault of the first brace that does not read.
+  - `fn mentions(&self, value: V) -> bool` - Whether the text names `value`.
+  - `fn fill<F>(&self, mut value: F) -> Result<String, PostRefusal> where F: FnMut(V) -> Result<String, PostRefusal>` - The text with every value filled by `value`.
 - `pub struct Template` - A parsed template.
 - `impl Template`
   - `pub fn parse(text: &str) -> Result<Template, TemplateFault>` - The template of `text`.
   - `pub fn mentions(&self, placeholder: Placeholder) -> bool` - Whether the template names `placeholder`.
-  - `pub(crate) fn fill<F>(&self, mut value: F) -> Result<String, PostRefusal> where F: FnMut(Placeholder) -> Result<String, PostRefusal>` - The text with every placeholder filled by `value`.
+  - `pub(crate) fn fill<F>(&self, value: F) -> Result<String, PostRefusal> where F: FnMut(Placeholder) -> Result<String, PostRefusal>` - The text with every placeholder filled by `value`.
+- `pub(crate) struct CycleCall` - The parsed call of a drilling cycle.
+- `impl CycleCall`
+  - `pub(crate) fn parse(text: &str, cycle: CycleName) -> Result<CycleCall, TemplateFault>` - The call `text` of the cycle `cycle`, or the fault of the first brace that does not read; a value the cycle has none of ([`CycleValue::stands_in`]) is a name not on its list.
+  - `pub(crate) fn mentions(&self, value: CycleValue) -> bool` - Whether the call names `value`.
+  - `pub(crate) fn fill<F>(&self, value: F) -> Result<String, PostRefusal> where F: FnMut(CycleValue) -> Result<String, PostRefusal>` - The call with every value filled by `value`.
 - `enum Closed` - Whether the brace being read was closed.
 
 ## `qymcad_post::writer`

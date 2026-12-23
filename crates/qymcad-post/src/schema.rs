@@ -23,12 +23,12 @@
 //! | 12 number format | `numbers` |
 //! | 13 modal words | `modal` |
 //! | 14 spacing, line end, line length | `program.spacing`, `program.line_end`, `program.max_line` |
-//! | 15 file extension | `extension` |
+//! | 15 file extension and name | `extension`, `program.file_name` |
 //! | 16 return at the end | `blocks.end` (a template: `G28`, `G53 G0 Z0`, `G30` are data) |
 //!
 //! Besides the sixteen: `distance` (absolute or incremental) and `motion` (the words of the four motions).
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::NumberSpec;
 
@@ -57,7 +57,7 @@ pub(crate) struct ControllerFile {
     /// How arcs are written (axis 5).
     pub(crate) arcs: ArcsFile,
     /// Which drilling cycles the controller runs itself (axis 6).
-    pub(crate) cycles: Cycles,
+    pub(crate) cycles: CyclesFile,
     /// What the engine does around a tool change (axes 7 and 8).
     pub(crate) tool_change: ToolChangeRule,
     /// The spindle words (axis 9).
@@ -124,6 +124,25 @@ pub(crate) struct ProgramShape {
     pub(crate) spacing: Spacing,
     /// The end of a line.
     pub(crate) line_end: LineEnd,
+    /// Which names the controller takes for a program; a file that does not say is of one that takes any.
+    #[serde(default)]
+    pub(crate) file_name: FileNameFile,
+}
+
+/// Which names a controller takes for a program kept as a file (axis 15).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub(crate) enum FileNameFile {
+    /// Any the disk of the controller holds: the file is named as the operation is.
+    #[default]
+    Any,
+    /// Latin letters, digits and `_` alone, begun by letters, to a length: `OP01_Contour_1`.
+    Identifier {
+        /// The letters every name begins with (`OP`): two or more Latin ones, so a name never begins with the digits
+        /// of its place.
+        begin: String,
+        /// The most characters of a name, without the extension.
+        max: u8,
+    },
 }
 
 /// Whether `%` opens and closes the file.
@@ -163,7 +182,7 @@ pub(crate) enum NameOnNumber {
 }
 
 /// Whether blocks are numbered.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum LineNumbersFile {
     /// No numbers.
     Off,
@@ -185,7 +204,7 @@ pub(crate) enum LineNumbersFile {
 }
 
 /// What the numbering does past its highest number.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum PastMax {
     /// Starts again from the first number.
     Wrap,
@@ -194,8 +213,8 @@ pub(crate) enum PastMax {
 }
 
 /// Whether words are parted by a space.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-pub(crate) enum Spacing {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Spacing {
     /// `G1 X10 Y5`.
     Spaced,
     /// `G1X10Y5`.
@@ -203,8 +222,8 @@ pub(crate) enum Spacing {
 }
 
 /// The end of a line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-pub(crate) enum LineEnd {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LineEnd {
     /// `\n`.
     Lf,
     /// `\r\n`.
@@ -298,8 +317,8 @@ pub(crate) struct ArcsFile {
 }
 
 /// How the centre of an arc is given.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-pub(crate) enum ArcCentre {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ArcCentre {
     /// `I J K` from the start of the arc: the norm.
     Incremental,
     /// `I J K` as a place (`G90.1`).
@@ -334,21 +353,34 @@ pub(crate) enum ArcFallbackFile {
     },
 }
 
-/// Which drilling cycles the controller runs itself.
+/// Which drilling cycles the controller runs itself, as the file says it.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Cycles {
-    /// The cycles the controller runs, each with its word.
+pub(crate) struct CyclesFile {
+    /// How a cycle of the controller is written; a file that does not say writes words.
+    #[serde(default)]
+    pub(crate) written: CycleForm,
+    /// The cycles the controller runs, each with its word or its call.
     pub(crate) native: Vec<NativeCycle>,
     /// What happens to a cycle not on the list.
     pub(crate) otherwise: CycleFallback,
     /// The words of the level the tool returns to between holes.
     pub(crate) back_to: BackToWords,
-    /// The word that ends a cycle (`G80`).
+    /// The word that ends a cycle (`G80`, `MCALL`).
     pub(crate) cancel: String,
     /// Whether every hole after the first repeats Z, R, Q and F (`Every`, as some controllers want) or only the place
     /// that changed.
     pub(crate) points: Repeat,
+}
+
+/// How a drilling cycle of the controller is written.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub(crate) enum CycleForm {
+    /// By a word and letters: `G98 G83 X10 Y10 Z-5 R1 Q3 F100`.
+    #[default]
+    Words,
+    /// By a call in force until its cancel word: `MCALL CYCLE81(10,1,0,-5)`, then the place of every hole.
+    Calls,
 }
 
 /// A cycle the controller runs, and its word.
@@ -357,7 +389,8 @@ pub(crate) struct Cycles {
 pub(crate) struct NativeCycle {
     /// Which cycle.
     pub(crate) kind: CycleName,
-    /// Its word (`G83`).
+    /// Its word (`G83`); of a controller that writes calls the whole call, its values between braces
+    /// ([`crate::CycleValue`]).
     pub(crate) code: String,
     /// The word written with the speed in a block of its own before the cycle, where the controller asks it: `M29` of
     /// a rigid tapping on Fanuc.
@@ -417,8 +450,8 @@ pub(crate) struct ToolChangeRule {
 
 /// How the first rapid after a tool change is written: the tool stands where the change left it, which nobody here
 /// knows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-pub(crate) enum FirstMove {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FirstMove {
     /// As the program has it.
     AsWritten,
     /// X and Y first, then Z in a block of its own: a changer leaves the tool up at the top of Z, so it is not lowered
@@ -527,8 +560,8 @@ impl CommentsFile {
 }
 
 /// The marks around a comment.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-pub(crate) enum CommentStyle {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CommentStyle {
     /// `(text)`.
     Parens,
     /// `; text`.

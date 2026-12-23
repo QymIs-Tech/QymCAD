@@ -697,6 +697,13 @@ impl Harness {
         })
     }
 
+    /// Whether a click at `at` lands on the 3D view itself: inside the part of it no panel covers, with no window,
+    /// popup nor box of a tool over it there, as the last frame laid them.
+    #[must_use]
+    pub fn view_open_at(&self, at: egui::Pos2) -> bool {
+        self.frontend.program().is_some_and(|program| crate::panels::bench::over_view(&self.ctx, program, at))
+    }
+
     /// Whether the last frame painted the sign of a rebuild: it stays up to [`qymcad_ui::SIGN_HOLDS`] after its rebuild
     /// ends, dimming the panels or veiling the view.
     #[must_use]

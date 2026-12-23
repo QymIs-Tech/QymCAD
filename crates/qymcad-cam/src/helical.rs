@@ -3,7 +3,7 @@
 //! pitch, the way round and the rates - checked by their own law, and their holes carried into the setup and cut by
 //! the boring and the thread milling of `qymcad-toolpath`.
 
-use qymcad_curve2::thread::{Hand, metric_coarse_pitch, metric_for_hole};
+use qymcad_curve2::thread::{Hand, Pitch, ThreadSide, ThreadSpec, metric_coarse_pitch, metric_for_hole};
 use qymcad_math::{Length, Point2};
 use qymcad_toolpath::{
     BoreClear, BoreJob, Direction, Feed, FeedTable, HoleLevels, InputRefusal, RoundAt, RoundEnd, SpindleSpeed,
@@ -87,10 +87,11 @@ impl BoreRecord {
     }
 }
 
-/// THE THREAD MILLING as the document keeps it: inner threads milled in holes with a thread mill.
+/// THE THREAD MILLING as the document keeps it: threads milled in holes or on rods with a thread mill.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThreadRecord {
-    /// The holes, as taken from the copy.
+    /// The holes, as taken from the copy; the rods, for a thread on them, in the words of holes: the top of each its
+    /// mouth, its length its depth.
     pub holes: HolesTaken,
     /// Its heights.
     pub heights: HelicalHeights,
@@ -115,15 +116,47 @@ pub struct ThreadKept {
     pub pitch: Length,
     /// Its hand.
     pub hand: Hand,
+    /// Whether it is cut in a hole or on a rod; a file says a rod alone.
+    #[serde(default = "in_a_hole", skip_serializing_if = "is_in_a_hole")]
+    pub side: ThreadSide,
+}
+
+/// The side of a thread a file says nothing of.
+fn in_a_hole() -> ThreadSide {
+    ThreadSide::Internal
+}
+
+/// Whether `side` is the one a file does not say.
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
+fn is_in_a_hole(side: &ThreadSide) -> bool {
+    *side == in_a_hole()
 }
 
 impl ThreadKept {
+    /// The metric thread cut on a rod of `rod`: as wide as it, of the coarse pitch of that size (ISO 261), right hand.
+    #[must_use]
+    pub fn for_rod(rod: Length) -> ThreadKept {
+        ThreadKept { nominal: rod, pitch: metric_coarse_pitch(rod), hand: Hand::Right, side: ThreadSide::External }
+    }
+
+    /// The diameter the tips of the teeth go to: the nominal in a hole, the minor of the metric profile on a rod.
+    #[must_use]
+    pub fn tips(self) -> Length {
+        match self.side {
+            ThreadSide::Internal => self.nominal,
+            ThreadSide::External => {
+                let pitch = Pitch::Given(self.pitch);
+                ThreadSpec { nominal: self.nominal, pitch, side: self.side, ..ThreadSpec::default() }.geometry().minor
+            }
+        }
+    }
+
     /// The metric coarse thread a hole of `hole` is drilled for (ISO 261), right hand; `None` for a hole drilled for
     /// none.
     #[must_use]
     pub fn for_hole(hole: Length) -> Option<ThreadKept> {
         let nominal = metric_for_hole(hole)?;
-        Some(ThreadKept { nominal, pitch: metric_coarse_pitch(nominal), hand: Hand::Right })
+        Some(ThreadKept { nominal, pitch: metric_coarse_pitch(nominal), hand: Hand::Right, side: ThreadSide::Internal })
     }
 }
 
@@ -301,7 +334,8 @@ pub(crate) fn thread_path(input: HelicalInput<'_, ThreadRecord>) -> Result<PathO
             let bottom = record.length.map_or(lowest, |length| (hole.at.mouth - length.mm - tip).max(lowest));
             ThreadAt {
                 centre: hole.at.centre,
-                major: record.thread.nominal,
+                side: record.thread.side,
+                tips: record.thread.tips(),
                 blank: hole.diameter,
                 top: hole.at.mouth,
                 bottom,

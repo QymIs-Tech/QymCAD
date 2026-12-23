@@ -31,6 +31,8 @@ The sketches of the parts brought in are seen on the parts on the table. A click
 with all that is drawn in it: the contours inside are islands the cutter runs round. A click on a text takes all its
 letters. When the sketch changes, the row of the pocket is marked: open its menu and press **Take the contour again**.
 
+![Clear pocket in hand on a sketch drawn on the top of a block: the rings of the pocket between the rectangle and the circle standing in it as an island.](img/machining-pocket-sketch.png)
+
 The path of the cutter is drawn at once: rings inside the walls and round the islands, from the middle out, at every
 level; the cuts in blue, the moves through the air in dashed yellow, the plunges in red. The **Depth** stands at the
 arrow down at the floor: it counts from the top of the stock and starts down to the floor itself, from an edge or a wall
@@ -56,7 +58,7 @@ corners and the narrow places after a large one:
    get in.
 
 Change the operation above, move it or leave it out of the work, and the path of the rest is computed again. A finishing
-pass, leads and relieved corners do not work with the rest.
+pass, leads, compensation other than **In computer** and relieved corners do not work with the rest.
 
 **Stock to leave** is what stays on the walls and round the islands; a number below 0 cuts past them.
 **Finishing pass** on the bar: the rings by the step down leave the thickness typed in the box, and one last ring at
@@ -79,6 +81,10 @@ walls and round the islands, and how it leaves it: **None** - straight across fr
 clearing with a finishing pass comes onto that pass by a short arc even so, to leave no mark), **Straight** with a length, or **Arc** with a radius. An arc leaves no mark on the wall where the ring begins and ends. The leads run over
 the cleared floor on the side away from the wall, and the program chooses the place of the ring itself - one where they
 touch no wall and no island.
+
+**Compensation**, under the leads, says who moves the cutter off the walls by its radius: **In computer**, **In
+control**, **Wear** or **Inverse wear**, the same as in a contour. It goes on along the lead-in and off along the
+lead-out, so both are needed; the rings inside the pocket are always computed in the program.
 
 **Between levels**, in the same section, says what the cutter does when a level is cleared: **Lift** rises to the
 retract height and comes down again at the start of the next level; **Stay down** goes back over the floor it has
@@ -120,8 +126,8 @@ it. A double click on the row of the pocket in the **Work plan** opens **Clear p
 - **"Take either a sketch or the part itself for one operation".** Take the faces and edges, or the sketch, out of what
   is selected.
 - **"The curves lie in two sketches".** Make a pocket for each sketch of the part.
-- **"The chains lie at two heights of the setup".** The rims selected stand at different heights: make a pocket for each
-  height.
+- **"Each part is cleared to its own depth..."** The parts selected are of different thickness or height. Leave the
+  depth as it is, or type one: then all of them are cleared to one level.
 - **"... cuts this place out through the stock earlier and leaves no tabs".** An operation higher in the plan has cut
   this part out already, and nothing holds it. Drag the pocket in the **Work plan** above that one, or give that one
   **Tabs**.
@@ -129,6 +135,12 @@ it. A double click on the row of the pocket in the **Work plan** opens **Clear p
 - **"The helix of radius ... does not fit in the pocket".** Type a smaller radius, or choose **On a ramp**.
 - **"The lead does not fit beside the walls of the pocket".** The walls stand too close: type a shorter length or a
   smaller radius, or choose **None**.
+- **"Cutter compensation goes on along the lead-in and off along the lead-out".** Choose a straight or arc lead-in and
+  lead-out, or **In computer** for **Compensation**.
+- **"Cutter compensation cannot cut relieved inner corners".** Switch **Relieve inner corners** off, or choose **In
+  computer**.
+- **"The control cannot offset the walls of the pocket ...".** An inner corner or arc of the pocket is tighter than the
+  cutter. Take a smaller cutter, or choose **In computer**.
 - **"The contour does not lie level in the setup".** The edges selected stand up on the table: a pocket is cleared at
   levels. Select edges or a face parallel to the table, or the round side of the part - the pocket then takes the outline
   of the whole part.

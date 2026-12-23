@@ -1,12 +1,14 @@
 //! THE CURVES OF A SKETCH READ IN RUNS ([`qymcad_ops::sketch_runs`]) on sketches drawn from the click: every kind of
 //! curve picked runs as its one curve on the plane its sketch stands on; a side of a rectangle, its contour, the sketch
 //! whole and all of them run once as its four sides; a text runs as the loops of its letters, a region round the
-//! letters in it; picks of nothing of a sketch, of two sketches and of a construction aid are refused by their causes.
+//! letters in it; picks of nothing of a sketch, of two sketches and of a construction aid are refused by their causes,
+//! and so are a sketch nothing was derived for and a text whose height has no number; a sketch whose support is gone
+//! reads where it stood.
 
-use qymcad_doc::{AnyId, Id, SketchRec};
+use qymcad_doc::{AnyId, Evaluation, Id, SketchRec};
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point2;
-use qymcad_ops::{DerivedFacts, RegionRuns, RunsAsk, RunsRefused, SketchRead, SketchRuns, sketch_runs};
+use qymcad_ops::{DerivedFacts, NothingDerived, RegionRuns, RunsAsk, RunsRefused, SketchRead, SketchRuns, sketch_runs};
 use qymcad_tool::{Aim, CurveKind};
 
 /// The runs `picks` make, read against the document, the facts and the values as they stand.
@@ -199,4 +201,50 @@ fn a_region_with_a_text_in_it_runs_round_its_letters() {
     ];
     driver.quit();
     assert_eq!(read, [Ok(3), Ok(1), Ok(2)], "the region, its outline alone, the region of the \"O\"");
+}
+
+/// A SKETCH NOTHING WAS DERIVED FOR IS UNSEATED, A TEXT WHOSE HEIGHT HAS NO NUMBER IS BROKEN: the same text read
+/// before the first rebuild, before its values, and with both.
+#[test]
+fn a_sketch_not_derived_yet_is_unseated_and_a_text_of_no_height_does_not_read() {
+    let mut driver = crate::sketch::kit::empty_sketch("sketch-runs-unread");
+    crate::sketch::lay_letters(&mut driver, Point2 { x: 10.0, y: 20.0 });
+    let sketch = crate::sketch::open_sketch(&mut driver);
+    let read = driver.harness().read(|read| {
+        let text = read.doc().sketch(sketch)?.texts.iter().next().map(|text| AnyId::Text(text.id))?;
+        let facts = read.facts();
+        let evaluation = &read.state().evaluation;
+        let unvalued = Evaluation::default();
+        let on = |facts: &dyn DerivedFacts, evaluation: &Evaluation, pick: AnyId| {
+            let ask = RunsAsk { picks: &[pick], region: RegionRuns::Outline };
+            sketch_runs(SketchRead { doc: read.doc(), facts, evaluation }, ask).map(|runs| runs.runs.len())
+        };
+        Some([
+            on(&NothingDerived, evaluation, text),
+            on(&facts, &unvalued, text),
+            on(&facts, &unvalued, AnyId::Sketch(sketch)),
+            on(&facts, evaluation, text),
+        ])
+    });
+    driver.quit();
+    let wanted = [Err(RunsRefused::Unseated), Err(RunsRefused::Broken), Err(RunsRefused::Broken), Ok(3)];
+    assert_eq!(read.flatten(), Some(wanted));
+}
+
+/// A SKETCH WHOSE SUPPORT IS GONE READS WHERE IT STOOD, from the click: the circle on the top of the block, the
+/// extrusion of the block deleted alone and the sketch left as it is - its one run stands on the top that was.
+#[test]
+fn a_sketch_left_without_its_support_reads_on_the_plane_it_stood_on() {
+    let mut driver = crate::start("sketch-runs-seat-lost");
+    let AnyId::Sketch(sketch) = crate::seat_lost::sketch_left_without_support(&mut driver) else {
+        panic!("the record of a sketch")
+    };
+    driver.press_words(&driver.say(qymcad_phrase::key!("seat-lost-leave"))).expect("the sketch left as it is");
+    driver.settle().expect("settled");
+    let runs = runs_of(&driver, &[AnyId::Sketch(sketch)]);
+    driver.quit();
+    let runs = runs.expect("the sketch reads");
+    assert_eq!(runs.runs.len(), 1, "the circle is not its one run");
+    let top = qymcad_tool::kit::BLOCK.height;
+    assert!((runs.plane.origin.z - top).abs() <= qymcad_math::tol::SAME_POINT.mm, "not at the top: {:?}", runs.plane);
 }

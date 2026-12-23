@@ -13,8 +13,9 @@ of a file and writes them.
   opens on its program or its file.
 
 On the left stand the programs, setup by setup, with their files under them: `01_Contour 1`, `02_Pocket 2`, numbered in
-the order they are cut, with the extension of the controller. Suppressed operations are not written. A long program is
-made in the background: the window says **The programs are being made...** until it is ready.
+the order they are cut, with the extension of the controller. For a Sinumerik the names are written as it reads them -
+Latin letters, digits and `_`, two letters first, at most 24 characters: `OP01_Contour_1`. Suppressed operations are not
+written. A long program is made in the background: the window says **The programs are being made...** until it is ready.
 
 ## The folder of the programs
 
@@ -141,8 +142,6 @@ raw stock: it does not cut the air the facing took off. The clearance and the re
 - **"The number O1005 is given twice".** Two programs overlap: give one of them another **Number**.
 - **"Two files would be named ...".** Rename one of the operations in the **Work plan** (F2), or one of the programs.
 - **"The program has no operation".** Tick an operation, or tick **The whole setup**.
-- **"T1 is two different cutters".** A project of an older version may number two cutters alike, and the machine would
-  cut with the wrong one. Give one of them another number on its card in the **Tools** panel.
 - **"The setup has no operations to write".** Add an operation to the setup first.
 - **The message line says the file could not be written.** The folder is not writable or the disk is full: choose
   another folder and press **Write all** again.

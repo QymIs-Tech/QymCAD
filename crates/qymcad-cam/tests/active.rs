@@ -6,11 +6,11 @@
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
 
-use common::{Brought, as_version, brought, span};
+use common::{Brought, brought, span, without_fields};
 use proptest::prelude::*;
 use qymcad_cam::{
-    CamOp, CamRefusal, CamSection, Made, PartCopyId, RecordOp, SECTION_VERSION, Setup, SetupAsk, SetupFor, SetupId,
-    apply, check, read_section, write_section,
+    CamOp, CamRefusal, CamSection, Made, PartCopyId, RecordOp, Setup, SetupAsk, SetupFor, SetupId, apply, check,
+    read_section, write_section,
 };
 use qymcad_math::{Point3, Vec3};
 
@@ -109,7 +109,7 @@ proptest! {
             let read = read_section(&bytes).expect("read");
             prop_assert_eq!(&read, &section);
             let text = String::from_utf8(bytes.clone()).expect("text");
-            let older = as_version(&text, &["active"], SECTION_VERSION);
+            let older = without_fields(&text, &["active"]);
             let older = read_section(older.as_bytes()).expect("a file naming no active setup reads");
             prop_assert_eq!(active(&older), stand.last().copied());
             for of in [vec![parts[0]], vec![parts[1], parts[2]], parts.clone()] {

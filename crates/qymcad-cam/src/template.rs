@@ -1,12 +1,13 @@
 //! A TEMPLATE OF OPERATIONS: operations and manual steps of a plan kept apart from any part - each operation with its
 //! cutter, its values and the rule its geometry is found by on the part it is laid on - as a record of a library the
 //! person keeps in their folder (`cam/templates/*.ron`, [`ResourceKind::OpTemplate`]), read and written by the one
-//! reader of libraries ([`Library`]). The one job owned here: a template made of rows of a section, its law, and the
-//! rows it lays on new geometry - which go into the section by the one door that adds rows (`RecordOp::AddRows`), so a
-//! template never writes a section itself.
+//! reader of libraries ([`Library`]), the starting set baked in ([`built_in_templates`]). The one job owned here: a
+//! template made of rows of a section, its law, and the rows it lays on new geometry - which go into the section by the
+//! one door that adds rows (`RecordOp::AddRows`), so a template never writes a section itself.
 
+use include_dir::{Dir, include_dir};
 use qymcad_doc::Name;
-use qymcad_home::ResourceKind;
+use qymcad_home::{BuiltIn, ResourceKind};
 use qymcad_math::Length;
 use qymcad_phrase::{Arg, DisplayName, Phrase, Said, Tone, key};
 use qymcad_tooling::{
@@ -25,8 +26,17 @@ use crate::{
 /// room for a whole family of parts.
 const MOST_STEPS: usize = 200;
 
+/// The built-in templates of operations, embedded at build time. Read only.
+static BUILT_IN: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/templates");
+
 /// A library of templates of operations.
 pub type TemplateLibrary = Library<OpTemplate>;
+
+/// The built-in libraries of templates as the resource engine takes them.
+#[must_use]
+pub fn built_in_templates() -> Vec<BuiltIn> {
+    BuiltIn::all_in(&BUILT_IN, ResourceKind::OpTemplate)
+}
 
 /// HOW A STEP FINDS ITS GEOMETRY on the part a template is laid on.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -147,6 +157,19 @@ pub struct TemplateDrafts {
 }
 
 impl OpTemplate {
+    /// The template of `steps` named `name`.
+    ///
+    /// # Errors
+    ///
+    /// The law of a template ([`OpTemplate::problem`]).
+    pub fn new(name: RecordName, steps: Vec<TemplateStep>) -> Result<OpTemplate, TemplateProblem> {
+        let template = OpTemplate { name, steps };
+        match template.problem() {
+            Some(problem) => Err(problem),
+            None => Ok(template),
+        }
+    }
+
     /// THE TEMPLATE OF THE ROWS `rows` of `section`, in the order of the plan, named `name`: each operation with its
     /// cutter whole, its geometry taken out and its rule found from it - flat areas found anew stay so, holes of one
     /// diameter are found by it, everything else takes the pick.
@@ -177,11 +200,7 @@ impl OpTemplate {
                 }
             }
         }
-        let template = OpTemplate { name, steps };
-        match template.problem() {
-            Some(problem) => Err(problem),
-            None => Ok(template),
-        }
+        OpTemplate::new(name, steps)
     }
 
     /// THE LAW OF A TEMPLATE: an operation at least, at most [`MOST_STEPS`] steps, no geometry in any, every cutter
@@ -231,6 +250,12 @@ impl OpTemplate {
             }
         }
         TemplateDrafts { rows, missed }
+    }
+
+    /// The template named `name`, its steps as they are.
+    #[must_use]
+    pub fn named(&self, name: RecordName) -> OpTemplate {
+        OpTemplate { name, steps: self.steps.clone() }
     }
 
     /// Its name.

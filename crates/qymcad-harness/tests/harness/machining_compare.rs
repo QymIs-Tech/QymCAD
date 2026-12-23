@@ -1,13 +1,16 @@
 //! COMPARE WITH THE CAD AND BRING THE PART IN AGAIN, from the click: the block on its setup, a contour round its top,
 //! the block made taller in the CAD - the row of the contour is marked by the change; "Compare with the CAD" taken on
-//! the copy selected says the faces moved, the volumes, the sides and that the contour is carried; Enter brings the
-//! part in again as one step and the contour lies on the top of the new copy, its mark gone; undo puts the old copy and
-//! the contour on it back, redo carries it again alike. A part not changed is said unchanged and Enter changes nothing.
+//! the copy selected says the faces moved, the volumes, the sides and that the contour is carried, the block as it is
+//! now standing beside the copy however the copy lies; Enter brings the part in again as one step and the contour lies
+//! on the top of the new copy, its mark gone; undo puts the old copy and the contour on it back, redo carries it again
+//! alike. A part not changed is said unchanged and Enter changes nothing.
 
-use qymcad_harness::{Driver, RunEnds, RunOn, plan_row_words};
-use qymcad_math::tol;
+use qymcad_doc::{ItemRef, LaidRef};
+use qymcad_harness::{Driver, Fixture, RunEnds, RunOn, plan_row_words};
+use qymcad_math::{Point2, Point3, Span3, tol};
 use qymcad_phrase::{Arg, LengthArg, Measure, Phrase, Precision, UnitWritten, key};
-use qymcad_tool::{Aim, code};
+use qymcad_raster::{Overlay, OverlayRole};
+use qymcad_tool::{Aim, FieldKey, code};
 
 use crate::machining::{cam_section, contours, enter, said_of_the_part, the_one};
 use crate::machining_engrave::{MarkAsked, row_marked};
@@ -42,10 +45,14 @@ impl Standing {
     }
 }
 
-/// "Compare with the CAD" taken with the copy of the block selected by a click on its top.
-fn compare_taken(driver: &mut Driver) {
-    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
-    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("compare"), ends: RunEnds::InHand })
+/// The top of the block as it was brought in.
+fn block_top() -> Aim {
+    Aim::Face(qymcad_tool::kit::BLOCK.top())
+}
+
+/// "Compare with the CAD" taken with the copy of the block selected by a click on it at `on`.
+fn compare_taken(driver: &mut Driver, on: &Aim) {
+    qymcad_harness::run_on(driver, RunOn { aim: on, command: code!("compare"), ends: RunEnds::InHand })
         .expect("Compare with the CAD taken on the copy");
     let held = driver.tool_in_hand().map(|tool| tool.tool.as_str().to_owned());
     assert_eq!(held.as_deref(), Some("compare"), "GUARD: the tool is in hand");
@@ -94,7 +101,7 @@ fn a_part_made_taller_in_the_cad_is_compared_and_brought_in_again_with_its_conto
     assert!(row_marked(&mut driver, &mark), "the row of the contour is not marked by the part changed");
     assert_eq!(Standing::of(&driver), before, "the change in the CAD alone changed the section");
 
-    compare_taken(&mut driver);
+    compare_taken(&mut driver, &block_top());
     let faces = |moved: usize| {
         Phrase::new(key!("cam-compare-faces"))
             .with("added", Arg::count(0_u32))
@@ -141,6 +148,103 @@ fn a_part_made_taller_in_the_cad_is_compared_and_brought_in_again_with_its_conto
     driver.quit();
 }
 
+/// How the copy of the block lies when it is compared.
+#[derive(Clone, Copy, Debug)]
+enum Lies {
+    /// As it came in.
+    AsBrought,
+    /// Tipped a quarter by this field of "Lay part": its own X or Y along the table still, its Z along it now.
+    Tipped(&'static str),
+}
+
+/// The box of what the view draws as the block now; `None` while it is not laid.
+fn block_now(driver: &mut Driver) -> Option<Span3> {
+    let item = now_item(driver);
+    driver.view().expect("the view").scene.item(item).and_then(qymcad_scene::SceneItem::full_bounds)
+}
+
+/// The item the block now is laid as: the one part, under the tag of the comparison.
+fn now_item(driver: &Driver) -> ItemRef {
+    let part = the_one(cam_section(driver).parts().map(|part| part.id).collect());
+    ItemRef::Laid(LaidRef::new("machining-compared", part.raw()))
+}
+
+/// THE BODY NOW STANDS BESIDE THE COPY, HOWEVER THE COPY LIES: the block as brought in and tipped a quarter about X
+/// and about Y, made taller in the CAD, "Compare" taken on its copy - the block now is drawn whole, as the copy lies
+/// and longer by what it grew along the same axis alone, its bottom level with the bottom of the copy, past the copy
+/// along X of the table and in line with it; its moved faces are filled on it and on the copy; the copy stands where
+/// it stood. The tool put down, the block now is laid no more; taken again on a view drawn close, it is seen whole.
+#[test]
+fn the_body_now_stands_beside_the_copy_however_the_copy_lies() {
+    let near = |a: f64, b: f64| (a - b).abs() <= tol::WELD.mm;
+    for lies in [Lies::AsBrought, Lies::Tipped("turn-x"), Lies::Tipped("turn-y")] {
+        let mut driver = crate::start("machining-compare-beside");
+        Fixture::BlockInMachining.build(&mut driver).expect("the block brought in");
+        let height = qymcad_tool::kit::BLOCK.height;
+        if let Lies::Tipped(field) = lies {
+            let top = Aim::Face(qymcad_tool::kit::BLOCK.on_top(Point2 { x: 10.0, y: 8.0 }));
+            qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("lay-part"), ends: RunEnds::InHand })
+                .expect("Lay part taken on the copy");
+            driver.type_field(&FieldKey::new(field).expect("a field code"), "90").expect("the tip typed");
+            driver.settle().expect("settled");
+            enter(&mut driver);
+            driver.put_down().expect("Lay part put down");
+        }
+        // the middle of the top of the copy as it lies now
+        let lying = crate::machining::the_copy(&mut driver);
+        let top = Aim::Face(Point3 { z: lying.max.z, ..lying.centre() });
+        qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied })
+            .expect("the copy set up as it lies");
+        driver.clear_selection().expect("the selection let go");
+        qymcad_harness::made_taller(&mut driver).expect("the block made taller in the CAD");
+        let before = crate::machining::the_copy(&mut driver);
+        assert_eq!(block_now(&mut driver), None, "GUARD: {lies:?}: nothing is laid beside the copy at rest");
+
+        compare_taken(&mut driver, &top);
+        let now = block_now(&mut driver).unwrap_or_else(|| panic!("{lies:?}: the block now is not laid"));
+        // the height of the block lies along the one axis of the table its copy is as long as its height on
+        let grew = |was: f64, now: f64| near(now - was, if near(was, height) { qymcad_harness::TALLER } else { 0.0 });
+        let was_size = before.max - before.min;
+        let now_size = now.max - now.min;
+        assert!(
+            grew(was_size.x, now_size.x) && grew(was_size.y, now_size.y) && grew(was_size.z, now_size.z),
+            "{lies:?}: the block now is {now:?} by a copy of {before:?}"
+        );
+        assert!(near(now.min.z, before.min.z), "{lies:?}: the block now does not stand level: {now:?}, {before:?}");
+        assert!(now.min.x > before.max.x + tol::WELD.mm, "{lies:?}: the block now is not clear of the copy: {now:?}");
+        assert!(
+            now.min.y < before.max.y && now.max.y > before.min.y,
+            "{lies:?}: the block now is out of line: {now:?}"
+        );
+
+        let item = now_item(&driver);
+        let mut filled: Vec<ItemRef> = Vec::new();
+        for overlay in crate::held_overlays(&mut driver) {
+            if let Overlay::Faces { item, role: OverlayRole::Modify, .. } = overlay {
+                filled.push(item);
+            }
+        }
+        assert_eq!(filled.len(), 2, "{lies:?}: the faces moved are not filled on the copy and on the block now");
+        assert!(filled.contains(&item), "{lies:?}: the faces moved are not filled on the block now: {filled:?}");
+
+        driver.put_down().expect("the tool put down by Esc");
+        driver.settle().expect("the program comes to rest");
+        assert_eq!(block_now(&mut driver), None, "{lies:?}: the block now is laid with the tool put down");
+        let after = crate::machining::the_copy(&mut driver);
+        assert_eq!(after, before, "{lies:?}: comparing moved the copy");
+
+        crate::machining_machine::drawn_close(&mut driver);
+        let close = !crate::machining_machine::stands_whole_in_view(&mut driver, now);
+        driver.run_named(qymcad::harness::MACHINING, code!("compare")).expect("the tool taken again");
+        driver.settle().expect("the program comes to rest");
+        assert!(close, "GUARD: {lies:?}: the view drawn close shows the place of the block now");
+        assert_eq!(block_now(&mut driver), Some(now), "{lies:?}: taken again, it lays the block now elsewhere");
+        let seen = crate::machining_machine::stands_whole_in_view(&mut driver, now);
+        assert!(seen, "{lies:?}: taken again, it leaves the block now out of the view");
+        driver.quit();
+    }
+}
+
 /// A PART NOT CHANGED IN THE CAD IS SAID UNCHANGED AND NOTHING IS BROUGHT IN: "Compare" taken on the copy of the block
 /// as it came in says so on its bar; Enter is refused in words, writes no step and the section stays as it was; the
 /// first Esc lets the copy go, the second puts the tool down, and the section stays as it was too.
@@ -148,7 +252,7 @@ fn a_part_made_taller_in_the_cad_is_compared_and_brought_in_again_with_its_conto
 fn a_part_not_changed_is_said_unchanged_and_compare_brings_nothing_in() {
     let mut driver = crate::contour_on_the_block("machining-compare-same");
     let before = cam_section(&driver);
-    compare_taken(&mut driver);
+    compare_taken(&mut driver, &block_top());
     assert!(shows(&driver, &Phrase::new(key!("cam-compare-same"))), "the bar does not say the part is unchanged");
     let steps = crate::undo_steps(&driver);
     let said = driver.harness().told_count();

@@ -1,6 +1,7 @@
 //! A tap and a reamer on every built-in controller: its own cycle where it has one (`G84`/`G74`, `G85`/`G89`), the
-//! rigid-tapping word before a tap where the controller wants it, a reamer spelt out in feeds where there is no
-//! cycle, and a tap refused there - a tap spelt out in feeds runs with no spindle held to its feed.
+//! rigid-tapping word before a tap where the controller wants it, a call over the holes where the controller writes
+//! calls (`CYCLE84`, `CYCLE85`), a reamer spelt out in feeds where there is no cycle, and a tap refused there - a tap
+//! spelt out in feeds runs with no spindle held to its feed.
 
 #[expect(dead_code, reason = "each probe of the post takes what it needs of the shared reference part")]
 mod common;
@@ -41,6 +42,8 @@ struct Row {
 
 const ALL: Cycles = Cycles { tap: Some("G84"), tap_left: Some("G74"), ream: Some("G85"), ream_dwell: Some("G89") };
 const NONE: Cycles = Cycles { tap: None, tap_left: None, ream: None, ream_dwell: None };
+const CALLS: Cycles =
+    Cycles { tap: Some("CYCLE84"), tap_left: Some("CYCLE84"), ream: Some("CYCLE85"), ream_dwell: Some("CYCLE85") };
 const REAM_ONLY: Cycles = Cycles { tap: None, tap_left: None, ream: Some("G85"), ream_dwell: Some("G89") };
 
 const ROWS: &[Row] = &[
@@ -52,7 +55,7 @@ const ROWS: &[Row] = &[
     Row { controller: "mach3", cycles: REAM_ONLY, rigid: Rigid::Nothing },
     Row { controller: "mach4", cycles: ALL, rigid: Rigid::Nothing },
     Row { controller: "pathpilot", cycles: ALL, rigid: Rigid::Nothing },
-    Row { controller: "sinumerik", cycles: NONE, rigid: Rigid::Nothing },
+    Row { controller: "sinumerik", cycles: CALLS, rigid: Rigid::Nothing },
     Row { controller: "sinumerik-iso", cycles: ALL, rigid: Rigid::Nothing },
 ];
 
@@ -106,6 +109,17 @@ fn a_tap_and_a_reamer_are_written_by_the_controllers_own_cycle_spelt_out_or_refu
                 Some(word) => {
                     let code = written.unwrap_or_else(|refusal| panic!("{what} is written: {refusal:?}"));
                     let blocks = blocks(code.text());
+                    if word.starts_with("CYCLE") {
+                        let call = blocks.iter().position(|block| {
+                            block.contains(&"MCALL") && block.iter().any(|one| one.starts_with(&format!("{word}(")))
+                        });
+                        let call = call.unwrap_or_else(|| panic!("{what} is written by a call of `{word}`"));
+                        let places = &blocks[call + 1..];
+                        let end = places.iter().position(|block| block.last() == Some(&"MCALL"));
+                        assert_eq!(end, Some(4), "{what}: the four holes, then the end of the call: {places:?}");
+                        assert!(places[0].contains(&"G0"), "{what}: the first hole is named with the rapid word");
+                        continue;
+                    }
                     let at = blocks.iter().position(|block| block.contains(&word));
                     let at = at.unwrap_or_else(|| panic!("{what} is written by its own `{word}`"));
                     let cycle = &blocks[at];

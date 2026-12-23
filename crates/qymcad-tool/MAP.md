@@ -197,7 +197,7 @@ The contract of a tool: what the harness checks of every tool, built-in or plugi
 - `pub struct Skip` - A point that does not apply to the tool, with its reason.
 - `pub enum SkipWhy` - Why a point does not apply.
 - `impl SkipWhy`
-  - `pub fn in_part(self) -> bool` - Whether the reason excuses a part of its point, which still runs ([`SkipWhy::HiddenByDefault`] field by field, [`SkipWhy::ListWidensPanel`] the view after Apply, [`SkipWhy::FramesItsPlate`] the camera), rather than the whole point.
+  - `pub fn in_part(self) -> bool` - Whether the reason excuses a part of its point, which still runs ([`SkipWhy::HiddenByDefault`] field by field, [`SkipWhy::ListWidensPanel`] the view after Apply, [`SkipWhy::FramesWhatItLays`] the camera), rather than the whole point.
 - `pub enum ContractPoint` - The points of a tool's contract.
 - `pub struct CheckPoint` - One point to check.
 - `pub enum About` - What of a tool a point is about.
@@ -868,7 +868,9 @@ WHAT AN ITEM OF A LIST SAYS OF THE WORK IT STANDS FOR: where it stands in a list
 - `pub struct TickCount` - How many of the items under one are ticked.
 - `impl TickCount`
   - `pub fn tick(self) -> ItemTick` - THE TICK OF WHAT STANDS OVER ITEMS: on with all of them ticked, half on with some, absent over none that may be.
-- `pub struct PictureRow` - A row of the picture of a body, as large as the panel gives it; its frame stays empty for no body.
+- `pub enum PictureOf` - What a picture on a row shows.
+- `pub struct DrawnLine` - A line of a drawing.
+- `pub struct PictureRow` - A row of a picture, as large as the panel gives it; its frame stays empty for none.
 - `pub enum WorkState` - The state of the work an item stands for.
 - `impl WorkState`
   - `pub const ALL: [WorkState; 6]` - Every state.
@@ -1058,7 +1060,10 @@ A pick of the tool in hand: what is under the pointer, where it is, which keys a
 
 What a tool that plays something over time shows: the bodies it lays in the view in place of those of the workbench,
 
-- `pub struct ToolLaid` - WHAT THE TOOL IN HAND LAYS IN THE VIEW, in place of what the workbench lays ([`crate::Workbench::laid`]): the stock as it is cut and the cutter over it, meshes of the tool's own with no kernel behind them.
+- `pub struct ToolLaid` - WHAT THE TOOL IN HAND LAYS IN THE VIEW: the stock as it is cut and the cutter over it, in place of what the workbench lays ([`crate::Workbench::laid`]); a body held against one of them, beside them all.
+- `pub enum LaidStands` - How the bodies a tool lays stand to those its workbench lays.
+- `impl ToolLaid`
+  - `pub fn laid_by(&self) -> LaidBy` - Whose bodies stand in the view while the tool lays these.
 - `pub enum LaidBy` - Whose bodies stand in the view.
 - `pub struct Track` - THE TRACK OF A TOOL: a number of one of its fields shown as a place on a line from zero, dragged along it ([`crate::ToolEvent::Tracked`]), with the places that matter marked - the time of a simulation with what goes wrong in it.
 - `pub struct TrackMark` - A place marked on a track: a press on it goes there.

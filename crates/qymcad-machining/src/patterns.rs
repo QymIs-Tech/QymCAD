@@ -1,17 +1,20 @@
 //! THE COPIES OF OPERATIONS AS THE TOOL "PATTERN" ASKS THEM: the kind chosen - once, in a row, in a grid, round a
-//! centre - and its numbers typed, read into the copies of the CAM's data ([`OpCopies`]) by the numbers of a pattern
-//! of the CAD ([`PatternNumbers`]). The one job owned here: the reading of a request of the tool.
+//! centre, at the points of a sketch - and its numbers typed or its points picked, read into the copies of the CAM's
+//! data ([`OpCopies`]) by the numbers of a pattern of the CAD ([`PatternNumbers`]), and copies laid shown in the same
+//! fields. The one job owned here: the fields of the copies, read and shown.
 
-use qymcad_cam::{CopiesAsk, OpCopies, OperationId};
+use qymcad_cam::{CopiesAsk, CopiesOrder, OpCopies, OperationId};
 use qymcad_doc::{PatternNumbers, Refusal, RowNumbers};
 use qymcad_math::{Angle, Point2, Vec2};
 use qymcad_phrase::{Phrase, Said, Tone, key};
-use qymcad_tool::SectionRequest;
-use qymcad_value::CountRange;
+use qymcad_tool::{SectionRequest, SlotValue};
+use qymcad_value::{CountRange, real};
 
+use crate::chain::ChainRead;
 use crate::named::{chosen_in, every_named};
 use crate::section::{told, typed};
 use crate::setup_stock::Offer;
+use crate::taken::sketch_picks;
 
 /// The group of the kind of the copies.
 pub(crate) const KIND: &str = "copies";
@@ -23,12 +26,27 @@ pub(crate) const ROW: &str = "row";
 pub(crate) const GRID: &str = "grid";
 /// Round a centre.
 pub(crate) const TURN: &str = "turn";
+/// At the points of a sketch.
+pub(crate) const POINTS: &str = "points";
 /// The kinds, as the bar lists them.
-pub(crate) const KINDS: [Offer; 4] = [
+pub(crate) const KINDS: [Offer; 5] = [
     Offer { code: ROW, word: key!("cam-copies-row") },
     Offer { code: GRID, word: key!("cam-copies-grid") },
     Offer { code: TURN, word: key!("cam-copies-turn") },
+    Offer { code: POINTS, word: key!("cam-copies-points") },
     Offer { code: ONCE, word: key!("cam-copies-once") },
+];
+
+/// The group of the order the copies are cut in.
+pub(crate) const ORDER: &str = "copies-order";
+/// Each operation at all its copies.
+pub(crate) const EACH: &str = "each";
+/// All the operations at one copy, then at the next.
+pub(crate) const WHOLE: &str = "whole";
+/// The orders, as the bar lists them.
+pub(crate) const ORDERS: [Offer; 2] = [
+    Offer { code: EACH, word: key!("cam-copies-order-each") },
+    Offer { code: WHOLE, word: key!("cam-copies-order-whole") },
 ];
 
 /// The most copies along one direction a field takes: the law of the copies bounds their product
@@ -61,6 +79,8 @@ pub(crate) enum CopiesSaid {
     NotANumber,
     /// No operation is selected.
     NoOperation,
+    /// The operations to stand at points lie in two setups, whose axes differ.
+    TwoSetups,
 }
 
 impl Said for CopiesSaid {
@@ -68,13 +88,62 @@ impl Said for CopiesSaid {
         match self {
             CopiesSaid::NotANumber => Phrase::new(key!("cam-copies-not-a-number")),
             CopiesSaid::NoOperation => Phrase::new(key!("cam-copies-no-operation")),
+            CopiesSaid::TwoSetups => Phrase::new(key!("cam-copies-two-setups")),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            CopiesSaid::NotANumber => Tone::Refusal,
+            CopiesSaid::NotANumber | CopiesSaid::TwoSetups => Tone::Refusal,
             CopiesSaid::NoOperation => Tone::Info,
+        }
+    }
+}
+
+/// A field of the copies as the tool shows it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct FieldShown {
+    /// The code of the field.
+    pub(crate) code: &'static str,
+    /// Its number, in the unit of the field: mm, degrees, a count.
+    pub(crate) number: f64,
+}
+
+/// Copies laid as the tool shows them.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CopiesShown {
+    /// The code of the kind chosen.
+    pub(crate) kind: &'static str,
+    /// The fields of that kind.
+    pub(crate) fields: Vec<FieldShown>,
+    /// The picks of the slot of the points; none for a kind of numbers.
+    pub(crate) picks: Vec<SlotValue>,
+}
+
+/// THE COPIES `copies` AS THE TOOL SHOWS THEM, the inverse of [`copies_asked`]: shown and read back they are the same
+/// copies.
+pub(crate) fn copies_shown(copies: &OpCopies) -> CopiesShown {
+    let field = |code, number| FieldShown { code, number };
+    let row =
+        |row: &RowNumbers| vec![field(COUNT, real(row.count)), field(STEP_X, row.step.x), field(STEP_Y, row.step.y)];
+    let numbers = |kind, fields| CopiesShown { kind, fields, picks: Vec::new() };
+    match copies {
+        OpCopies::One => numbers(ONCE, Vec::new()),
+        OpCopies::Laid(PatternNumbers::Linear { first, second: None }) => numbers(ROW, row(first)),
+        OpCopies::Laid(PatternNumbers::Linear { first, second: Some(rows) }) => {
+            let mut fields = row(first);
+            fields.push(field(ROWS, real(rows.count)));
+            fields.push(field(ROW_STEP_X, rows.step.x));
+            fields.push(field(ROW_STEP_Y, rows.step.y));
+            numbers(GRID, fields)
+        }
+        OpCopies::Laid(PatternNumbers::Circular { centre, count, total }) => {
+            let count = field(COUNT, real(*count));
+            let angle = field(ANGLE, total.to_degrees());
+            numbers(TURN, vec![count, angle, field(CENTRE_X, centre.x), field(CENTRE_Y, centre.y)])
+        }
+        OpCopies::AtPoints(points) => {
+            CopiesShown { kind: POINTS, fields: Vec::new(), picks: sketch_picks(&points.picks) }
         }
     }
 }
@@ -83,9 +152,9 @@ impl Said for CopiesSaid {
 ///
 /// # Errors
 ///
-/// No operation named; a number typed that is no number. The law of the copies is the section's
-/// ([`OpCopies::refused`]).
-pub(crate) fn copies_asked(request: &SectionRequest) -> Result<CopiesAsk, Refusal> {
+/// No operation named; a number typed that is no number; the refusal of [`crate::pattern_points::points_asked`]. The
+/// law of the copies is the section's ([`OpCopies::refused`]).
+pub(crate) fn copies_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<CopiesAsk, Refusal> {
     let rows: Vec<OperationId> = every_named(request);
     if rows.is_empty() {
         return Err(told(&CopiesSaid::NoOperation));
@@ -104,6 +173,7 @@ pub(crate) fn copies_asked(request: &SectionRequest) -> Result<CopiesAsk, Refusa
     let kind = chosen_in(&request.choices, KIND).map_or(ROW, |chosen| chosen.choice.as_str());
     let copies = match kind {
         ONCE => OpCopies::One,
+        POINTS => crate::pattern_points::points_asked(request, &rows, read)?,
         GRID => OpCopies::Laid(PatternNumbers::Linear {
             first: row(COUNT, STEP_X, STEP_Y)?,
             second: Some(row(ROWS, ROW_STEP_X, ROW_STEP_Y)?),
@@ -115,5 +185,10 @@ pub(crate) fn copies_asked(request: &SectionRequest) -> Result<CopiesAsk, Refusa
         }),
         _ => OpCopies::Laid(PatternNumbers::Linear { first: row(COUNT, STEP_X, STEP_Y)?, second: None }),
     };
-    Ok(CopiesAsk { rows, copies })
+    // operations cut once have no copies to order
+    let order = match chosen_in(&request.choices, ORDER).map(|chosen| chosen.choice.as_str()) {
+        Some(WHOLE) if !copies.is_one() => CopiesOrder::WholePart,
+        _ => CopiesOrder::EachOperation,
+    };
+    Ok(CopiesAsk { rows, copies, order })
 }

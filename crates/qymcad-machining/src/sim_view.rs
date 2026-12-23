@@ -7,12 +7,12 @@ use std::any::Any;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use qymcad_cam::{
-    Before, CamRefusal, CamSection, CutterAt, FixtureId, FixturesLaid, OffAsk, OffParts, OperationId, PartsCompared,
-    RestBefore, SetupId, SetupLaid, SimAsk, SimParts, Simulation, StockAt, off_parts,
+    Before, CamRefusal, CamSection, CopyCut, CutterAt, FixtureId, FixturesLaid, OffAsk, OffParts, OperationId,
+    PartsCompared, RestBefore, SetupId, SetupLaid, SimAsk, SimParts, Simulation, StockAt, off_parts,
 };
 use qymcad_doc::LaidRef;
 use qymcad_kernel_port::{NodeKey, Stop};
-use qymcad_math::{Fnv128, Length, Placement, Rotation3};
+use qymcad_math::{Fnv128, Length, Placement, Point2, Rotation3};
 use qymcad_mesh::{Mesh, MeshRefusal};
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, LastOf};
 use qymcad_phrase::{Phrase, Said, key};
@@ -27,7 +27,7 @@ use crate::marks::STOCK_LOOK;
 use crate::setup_bodies::{BodiesOf, ClampsOf, FixturesHeld, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of};
 use crate::setup_work::{WorkAsked, WorkMade, WorkPlanned, work_planned};
 use crate::sim_tiles::{Coloured, StockDrawn, TilesOf, tile_solid};
-use crate::surfaces::cut_fineness;
+use crate::surfaces::FinestCuts;
 
 /// What tells the run of a setup apart from another value the Machining derives under its digest.
 const RUN_TAG: &str = "machining-run";
@@ -175,9 +175,13 @@ fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<P
     let paths = asked.from.own.paths_of(of);
     // the numbers of the setup and all its stock starts from
     hash.bytes(&paths.stock_start(setup)?.to_le_bytes());
-    for entry in held.worked_in(setup) {
-        hash.bytes(&entry.id.raw().to_le_bytes());
-        hash.bytes(&paths.key_of(entry.id)?.to_le_bytes());
+    for one in held.cuts_in(setup) {
+        hash.bytes(&one.operation.raw().to_le_bytes());
+        hash.bytes(&paths.key_of(one.operation)?.to_le_bytes());
+        match one.cut {
+            CopyCut::Every => hash.bytes(b"every"),
+            CopyCut::At(copy) => hash.bytes(&copy.to_le_bytes()),
+        }
     }
     // each path is computed again from the meshes it is shown from; the key of the path holds what makes them
     let work = work_planned(WorkAsked { of, setup, until: Before::End, rates: flying.rapids.rates }, facts)?;
@@ -185,7 +189,8 @@ fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<P
     let on = held.setup(setup).map(|kept| kept.parts.clone()).unwrap_or_default();
     let Some(fixtures) = fixtures_held(of, facts, ClampsOf::Kept(setup)) else { return Ok(None) };
     fixtures.key_in(&mut hash);
-    let parts = match drawn_of(of, facts, &on, &|part| cut_fineness(held, setup, part)) {
+    let finest = FinestCuts::of(held);
+    let parts = match drawn_of(of, facts, &on, &|part| finest.fineness(setup, part)) {
         PartsRead::Drawn(parts) => Some(parts),
         PartsRead::Unread => None,
         PartsRead::Waiting => return Ok(None),
@@ -235,6 +240,7 @@ impl RunMade {
                 start,
                 fixtures: &self.fixtures,
                 nose: self.flying.nose.as_ref(),
+                change: self.flying.change,
                 stopped: &|| stop.asked(),
             })
         })
@@ -439,6 +445,6 @@ impl Derive for ComparedMade {
 }
 
 /// The tool turned from `outline`, its tip at the origin.
-fn cutter_drawn(outline: &[qymcad_math::Point2]) -> Result<qymcad_kernel_port::Drawn, MeshRefusal> {
+fn cutter_drawn(outline: &[Point2]) -> Result<qymcad_kernel_port::Drawn, MeshRefusal> {
     drawn_mesh(Mesh::turned(outline, CUTTER_SIDES)?, NodeKey::from_bits(0))
 }

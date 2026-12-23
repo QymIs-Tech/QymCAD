@@ -17,7 +17,7 @@ use qymcad_kernel_port::{
 };
 use qymcad_math::{Length, Placement, Point2, Point3, Unit3, Vec2, Vec3, tol};
 use qymcad_occt::OcctFactory;
-use qymcad_ops::{BodyDrawn, HoleEnd, HoleMouth, HoleStep, HolesAsk, HolesFound, LeftOut, holes_along};
+use qymcad_ops::{BodyDrawn, HoleEnd, HoleMouth, HoleStep, HolesAsk, HolesFound, LeftOut, holes_along, rods_along};
 use qymcad_threads::{ThreadCount, ThreadPool};
 
 /// The plate: its size, mm.
@@ -182,6 +182,21 @@ fn found_as_made(features: &[Feature]) -> Result<(), TestCaseError> {
         }
     }
     prop_assert!(from_top.left.is_empty(), "from the top, left out: {:?}", from_top.left);
+    // the bosses are the rods: each 5 high on the top of the plate, from below under it, hanging from its shoulder
+    let body = BodyDrawn { built: &drawn.built, lines: &drawn.lines };
+    let rods = rods_along(HolesAsk { body, kinds: &drawn.faces, down });
+    let bosses: Vec<&Feature> = features.iter().filter(|one| one.made == Made::Boss).collect();
+    prop_assert_eq!(rods.holes.len(), bosses.len(), "the rods from the top: {:?}", rods);
+    for one in bosses {
+        let near = |rod: &&qymcad_ops::RoundHole| rod.top.flat().distance(one.at) <= tol::HELD.mm;
+        let rod = rods.holes.iter().find(near).ok_or_else(|| TestCaseError::fail(format!("{one:?} not found")))?;
+        prop_assert!((rod.top.z - PLATE.z - 5.0).abs() <= tol::HELD.mm, "{:?}: its top at {}", one, rod.top.z);
+        prop_assert!((rod.diameter.mm - 2.0 * one.radius).abs() <= tol::HELD.mm, "{:?}: {:?}", one, rod.diameter);
+        prop_assert!((rod.depth.mm - 5.0).abs() <= tol::HELD.mm, "{:?}: {:?} long", one, rod.depth);
+        prop_assert_eq!(rod.end, HoleEnd::Flat, "{:?} stands on the plate", one);
+    }
+    let hanging = rods_along(HolesAsk { body, kinds: &drawn.faces, down: Unit3::Z });
+    prop_assert!(hanging.holes.is_empty(), "a boss is reached through the plate: {:?}", hanging.holes);
     // from below: the holes that come out, nothing of the blind ones
     let from_below = found(&drawn, Unit3::Z);
     let through = features.iter().filter(|one| one.made == Made::Through).count();

@@ -86,8 +86,9 @@ pub(crate) fn lay_in_sections(spec: &mut ToolSpec) {
             }
             OpPart::Spindle => COOLANT.row(spec).into_iter().chain(SPINDLE_TURN.row(spec)).collect(),
             OpPart::Passes => {
-                let ways = crate::clear_fields::rows(spec).chain(crate::surface_fields::rows(spec));
-                ways.chain(fields(part)).collect()
+                let side = crate::cut_side::row(spec).into_iter().chain(crate::helicals::THREAD_SIDE.row(spec));
+                let ways = side.chain(crate::clear_fields::rows(spec)).chain(crate::aside_fields::row(spec));
+                ways.chain(crate::surface_fields::rows(spec)).chain(fields(part)).collect()
             }
             OpPart::Order => crate::surface_fields::order_rows(spec).collect(),
             OpPart::InAndOut => entry_fields::rows(spec),

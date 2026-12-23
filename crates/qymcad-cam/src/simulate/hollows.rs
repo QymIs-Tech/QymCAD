@@ -3,7 +3,7 @@
 
 use qymcad_curve2::arrange::Region;
 
-use crate::path::pocket_laid;
+use crate::pocket_path::pockets_laid;
 use crate::{CamRefusal, OpCopies, OperationInput, OperationKind, PocketInput};
 
 /// A hollow drawn: the region it takes and the height of its floor in the axes of the setup.
@@ -22,7 +22,11 @@ pub(super) fn hollows_drawn(input: &OperationInput<'_>, copies: &OpCopies) -> Re
     let OperationInput { kind, tool, setup, parts, turn, .. } = *input;
     let OperationKind::Pocket(pocket) = kind else { return Ok(Vec::new()) };
     let input = PocketInput { pocket, tool, setup, parts, turn };
-    let laid = pocket_laid(input)?.at_every(&copies.maps());
-    let bottom = laid.job(input)?.heights.bottom();
-    Ok(laid.regions.into_iter().map(|region| Hollow { region, bottom }).collect())
+    let maps = copies.maps();
+    let drawn = pockets_laid(input)?.into_iter().flat_map(|laid| {
+        let laid = laid.at_every(&maps);
+        let bottom = laid.heights.bottom();
+        laid.regions.into_iter().map(move |region| Hollow { region, bottom })
+    });
+    Ok(drawn.collect())
 }

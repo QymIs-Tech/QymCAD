@@ -12,8 +12,8 @@ use qymcad_toolpath::MachineLimits;
 use crate::rates::RatesStood;
 use crate::section::Thicknesses;
 use crate::{
-    CamRefusal, CamSection, Drift, Fingerprint, ImportedPart, Lay, OperationId, OwnOutlines, PartCopyId, PartExtent,
-    PartSource, Seen, SetupId, copy_name, drift, write_section,
+    CamRefusal, CamSection, Drift, Fingerprint, ImportedPart, Lay, OperationId, OwnOutlines, PartCopyId, PartSource,
+    Seen, SetupId, copy_name, drift, write_section,
 };
 
 /// The copy of the shape of a body to bring in: taken by the program as the operation is applied, not yet while a
@@ -79,10 +79,7 @@ impl Bring {
     fn landing(&self, section: &CamSection, unseen: &[PartCopyId]) -> Vec3 {
         let spans = || {
             let seen = section.parts().filter(|entry| !unseen.contains(&entry.id));
-            seen.filter_map(|entry| match entry.part.extent {
-                PartExtent::Measured(span) => Some(span),
-                PartExtent::Unmeasured => None,
-            })
+            seen.map(|entry| entry.part.extent)
         };
         let Some(laid) = spans().reduce(Span3::union) else { return Vec3::ZERO };
         let own = self.extent;
@@ -97,15 +94,13 @@ impl Bring {
     /// down in the CAD stands on the table still; landed anew among the other parts of `section` when it has grown into
     /// one of them.
     fn landing_again(&self, held: &ImportedPart, section: &CamSection) -> Vec3 {
-        let PartExtent::Measured(was) = held.extent else { return held.laid_by };
+        let was = held.extent;
         let kept = Vec3 { z: was.min.z - self.extent.min.z, ..held.laid_by };
         let now = self.extent.shifted(kept);
-        let into = section.parts().any(|entry| match entry.part.extent {
+        let into = section.parts().any(|entry| {
+            let other = entry.part.extent;
             // one it stood in before is no fault of its growing
-            PartExtent::Measured(other) => {
-                now.gap_from_above(other) < -tol::SAME_POINT.mm && was.gap_from_above(other) >= -tol::SAME_POINT.mm
-            }
-            PartExtent::Unmeasured => false,
+            now.gap_from_above(other) < -tol::SAME_POINT.mm && was.gap_from_above(other) >= -tol::SAME_POINT.mm
         });
         if into { self.landing(section, &[]) } else { kept }
     }
@@ -119,7 +114,7 @@ impl Bring {
             print,
             imports,
             placed: Placement { rotation, shift: shift + by },
-            extent: PartExtent::Measured(self.extent.shifted(by)),
+            extent: self.extent.shifted(by),
             outline: self.outline.iter().map(|at| Point2 { x: at.x + by.x, y: at.y + by.y }).collect(),
             sides: self.sides.clone(),
             laid_by: by,

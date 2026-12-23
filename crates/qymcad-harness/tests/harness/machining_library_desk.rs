@@ -3,6 +3,10 @@
 //! by Write, an empty name not taken; with all the libraries chosen the button that deletes one stands greyed and
 //! says why; a library of the person's is deleted only after the question.
 
+use qymcad_cam::{
+    CamTool, ContourRecord, CurvesTaken, GeometryRule, OpTemplate, OperationKind, StepWords, TemplateOperation,
+    TemplateStep,
+};
 use qymcad_harness::{Driver, Fixture};
 use qymcad_home::{Resource, ResourceId, ResourceKind};
 use qymcad_math::Length;
@@ -81,13 +85,33 @@ fn materials() -> String {
     ])
 }
 
+/// Templates of 3, 1 and 2 steps: a contour, manual steps after it.
+fn templates() -> String {
+    let tool = CamTool::fresh_end_mill();
+    let contour = TemplateStep::Operation(Box::new(TemplateOperation {
+        name: None,
+        kind: OperationKind::Contour(ContourRecord::of(vec![CurvesTaken::blank()], &tool)),
+        tool,
+        coolant: qymcad_toolpath::Coolant::Off,
+        turn: qymcad_toolpath::SpindleTurn::Clockwise,
+        zero: qymcad_cam::OpZero::AsSetup,
+        takes: GeometryRule::Picked,
+    }));
+    let by_hand = TemplateStep::Manual(StepWords::new("turn the clamp").expect("words"));
+    let template = |steps: usize, name: &str| {
+        let steps = std::iter::once(contour.clone()).chain(vec![by_hand.clone(); steps - 1]).collect();
+        OpTemplate::new(typed_name(name), steps).expect("a template")
+    };
+    library_of(vec![template(3, NAMES[0]), template(1, NAMES[1]), template(2, NAMES[2])])
+}
+
 /// The name a library file of `R` gives.
 fn name_of<R: Shelvable>(bytes: &[u8]) -> Option<RecordName> {
     Library::<R>::parse(bytes).ok().map(|library| library.name().clone())
 }
 
 /// Every tab of records.
-const TABS: [Tab; 3] = [
+const TABS: [Tab; 4] = [
     Tab {
         words: key!("cam-lib-cutters"),
         kind: ResourceKind::ToolLibrary,
@@ -108,6 +132,13 @@ const TABS: [Tab; 3] = [
         head: key!("cam-lib-head-family"),
         three: materials,
         name_of: name_of::<MaterialRecord>,
+    },
+    Tab {
+        words: key!("cam-lib-templates"),
+        kind: ResourceKind::OpTemplate,
+        head: key!("cam-lib-head-template-steps"),
+        three: templates,
+        name_of: name_of::<OpTemplate>,
     },
 ];
 

@@ -233,7 +233,7 @@ pub(crate) fn zero_asked(read: StockRead<'_>) -> Result<ZeroAt, Refusal> {
 /// THE POINT `value` PICKS ON A COPY, in the frame of the copy: a vertex where it stands, the centre of a round edge (a
 /// hole), the end of another edge nearest the click, the point clicked on a face - a vertex and a face by the point the
 /// click names. `None` for a point on no copy of the section.
-fn part_point(value: &SlotValue, read: ChainRead<'_>) -> Option<PartPoint> {
+pub(crate) fn part_point(value: &SlotValue, read: ChainRead<'_>) -> Option<PartPoint> {
     let SlotValue::Space(SpacePoint { at, on: Some(Picked { item: ItemRef::Laid(laid), sub }), .. }) = value else {
         return None;
     };

@@ -1,31 +1,32 @@
-//! The tool "Compare with the CAD": a part brought in, changed in the CAD since, taken in hand. While it is in hand
-//! the copy the machining holds shows the faces the body lost in the colour of what is removed, and the faces the body
-//! gained and moved are filled where they stand now; the bar says how many faces were gained, lost and moved, the
-//! volume and the sides before and after, and how many operations are carried onto the new copy and how many must be
-//! picked again. Enter brings the part in again with its operations carried - the very request of the menu of its row
-//! ([`crate::plan::part_request`]); Esc leaves all as it was. A part selected before the command is taken at once;
-//! with none the tool waits for a click on a copy. The one job owned here: the tool, its spec and its command; the
-//! comparison is [`crate::compare::shape_change`].
+//! The tool "Compare with the CAD": a part brought in, changed in the CAD since, taken in hand. While it is in hand the
+//! copy the machining holds shows the faces the body lost and those that moved, and the body as the CAD holds it now
+//! stands whole beside the copy, lying as the copy lies, the faces it gained and moved in their colours; the bar says
+//! how many faces were gained, lost and moved, the volume and the sides before and after, and how many operations are
+//! carried onto the new copy and how many must be picked again. Enter brings the part in again with its operations
+//! carried - the very request of the menu of its row ([`crate::plan::part_request`]); Esc leaves all as it was. A part
+//! selected before the command is taken at once; with none the tool waits for a click on a copy. The one job owned
+//! here: the tool, its spec and its command; the comparison is [`crate::compare::shape_change`].
 
 use std::sync::Arc;
 
 use qymcad_cam::{CamSection, PartCopyId, PartEntry, ShapeSource};
-use qymcad_doc::{ItemRef, Refusal};
+use qymcad_doc::{ItemRef, LaidRef, Refusal};
 use qymcad_kernel_port::Drawn;
-use qymcad_mesh::Triangle3;
+use qymcad_math::{Box3, Placement, Vec3};
 use qymcad_notice::Notice;
 use qymcad_ops::ShapeDrawn;
 use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
-use qymcad_raster::{Cover, OverDepth, Overlay, OverlayList, OverlayRole, Space};
+use qymcad_raster::{Cover, Overlay, OverlayList, OverlayRole};
+use qymcad_scene::{LaidBody, LaidLook};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Derived, Draft, DraftRefusal, Ends, Flow, Follow,
-    FrameHooks, HitAnswer, IconId, InputRef, Made, Need, OpCode, Pick, PressAnswer, PressKey, PreviewKind, Product,
-    ProductKind, Remember, ReopenTarget, Reset, Shown, SlotKey, SlotSpec, Takes, TakesBefore, Tool, ToolContract,
-    ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, usual,
+    FrameHooks, HitAnswer, IconId, InputRef, LaidStands, Made, Need, OpCode, Pick, PressAnswer, PressKey, PreviewKind,
+    Product, ProductKind, Remember, ReopenTarget, Reset, Shown, SlotKey, SlotSpec, Takes, TakesBefore, Tool,
+    ToolContract, ToolLaid, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, usual,
 };
-use qymcad_tool::{FixtureCase, ModeOutcome, RefusalKind};
+use qymcad_tool::{ContractPoint, FixtureCase, ModeOutcome, RefusalKind, Skip, SkipWhy};
 
 use crate::cam_step::CamStep;
 use crate::chain::{ChainRead, SectionHeld, copy_drawn};
@@ -49,6 +50,11 @@ pub(crate) const HEAD: CommandHead = CommandHead {
 };
 /// The code of the slot of the copy.
 const COPY: &str = "copy";
+/// The tag the body now is laid under: it is no part of the section, so it takes a tag of its own beside the section's.
+const NOW: &str = "machining-compared";
+/// How far beside what stands on the table the body now stands, as a share of its longer side on the table: far enough
+/// to be told from the stock at a glance, near enough to be seen with it.
+const BESIDE_SHARE: f64 = 0.3;
 
 /// The tool.
 pub(crate) struct CompareTool {
@@ -138,8 +144,8 @@ impl CompareTool {
         Ok(Pair { part, now, change })
     }
 
-    /// The preview of the pair: the faces lost filled on the copy, those gained and moved where they stand now, and
-    /// the words of the bar.
+    /// The preview of the pair: the faces lost and moved filled on the copy, the body now laid beside it, and the
+    /// words of the bar.
     fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         let Some(part) = self.part(state) else { return Derived::default() };
         let section = match self.section.held_in(read.doc) {
@@ -159,7 +165,9 @@ impl CompareTool {
         derived.says.push(Notice::of(&ChangeSaid::Volume(&pair.change)));
         derived.says.push(Notice::of(&ChangeSaid::Size(&pair.change)));
         derived.says.push(Notice::of(&operations_said(&section, &pair, read)));
+        let now = body_now(&pair, &section);
         derived.inputs = overlays(&pair, &self.section);
+        derived.lays = now.map(|now| ToolLaid { bodies: vec![now], stands: LaidStands::Beside, of: None });
         derived
     }
 }
@@ -174,35 +182,52 @@ fn operations_said(section: &CamSection, pair: &Pair, read: &ToolRead<'_>) -> Ch
     ChangeSaid::Operations { carried: lost.len().saturating_sub(lost_count), lost: lost_count }
 }
 
-/// The fills of the pair: the faces the body lost over the copy in the colour of what is removed; those it gained in
-/// the colour of what is added and those moved in the colour of a change, where they stand now - in the frame of the
-/// copy, which is the frame of the body.
+/// The item the body now of the part `part` is laid as.
+fn now_item(part: PartCopyId) -> LaidRef {
+    LaidRef::new(NOW, part.raw())
+}
+
+/// THE BODY NOW LAID BESIDE THE COPY: lying as the copy lies, its bottom level with the bottom of the copy, and carried
+/// along X of the table past everything that stands on it ([`crate::table::on_table`]) - along the table and not along
+/// an axis of the part, which points up for a part laid on its side. `None` where one of them has no box.
+fn body_now(pair: &Pair, section: &CamSection) -> Option<LaidBody> {
+    let copy = section.part(pair.part)?;
+    let on = crate::table::on_table(section, pair.part);
+    let to_table = copy.placed.then(on.frame.inverse());
+    let Box3::Spanned(taken) = on.taken else { return None };
+    let Box3::Spanned(was) = pair.change.was.extent.placed(to_table) else { return None };
+    let Box3::Spanned(now) = pair.change.now.extent.placed(to_table) else { return None };
+    let size = now.max - now.min;
+    let gap = BESIDE_SHARE * size.x.max(size.y);
+    let aside = Placement::shift(Vec3 { x: taken.max.x + gap - now.min.x, y: 0.0, z: was.min.z - now.min.z });
+    Some(LaidBody {
+        item: now_item(pair.part),
+        built: Arc::clone(&pair.now.built),
+        kinds: pair.now.faces.clone(),
+        lines: Arc::clone(&pair.now.lines),
+        vertices: Arc::default(),
+        world: to_table.then(aside).then(on.frame),
+        look: LaidLook::Against { of: copy.source.component },
+    })
+}
+
+/// THE FILLS OF THE PAIR: on the copy the faces the body lost in the colour of what is removed and those that moved in
+/// the colour of a change, where they stood; on the body now those it gained in the colour of what is added and those
+/// that moved, where they stand.
 fn overlays(pair: &Pair, own: &OwnSection) -> OverlayList {
-    let item = ItemRef::Laid(copy_item(own, pair.part));
-    let removed: Vec<_> = pair.change.named(FaceChange::Removed).collect();
-    let mut overlays = OverlayList::default();
-    if !removed.is_empty() {
-        overlays =
-            overlays.with(Overlay::Faces { item, faces: removed, role: OverlayRole::Remove, cover: Cover::Tinted });
-    }
-    let fill = |change: FaceChange, role: OverlayRole| {
-        let triangles: Vec<Triangle3> = pair
-            .change
-            .named(change)
-            .flat_map(|name| pair.now.built.face_triangles(&name).collect::<Vec<_>>())
-            .collect();
-        (!triangles.is_empty()).then(|| Overlay::Triangles {
-            space: Space::Item(item),
-            triangles: Arc::from(triangles),
-            role,
-            cover: Cover::Trial,
-            depth: OverDepth::OnTop,
-        })
+    let copy = ItemRef::Laid(copy_item(own, pair.part));
+    let now = ItemRef::Laid(now_item(pair.part));
+    let fill = |item: ItemRef, change: FaceChange, role: OverlayRole| {
+        let faces: Vec<_> = pair.change.named(change).collect();
+        (!faces.is_empty()).then_some(Overlay::Faces { item, faces, role, cover: Cover::Tinted })
     };
-    let fills =
-        fill(FaceChange::Added, OverlayRole::Add).into_iter().chain(fill(FaceChange::Moved, OverlayRole::Modify));
-    overlays = fills.fold(overlays, OverlayList::with);
-    overlays
+    let fills = [
+        fill(copy, FaceChange::Removed, OverlayRole::Remove),
+        fill(copy, FaceChange::Moved, OverlayRole::Modify),
+        fill(now, FaceChange::Added, OverlayRole::Add),
+        fill(now, FaceChange::Moved, OverlayRole::Modify),
+    ];
+    fills.into_iter().flatten().fold(OverlayList::default(), OverlayList::with)
 }
 
 impl Tool for CompareTool {
@@ -306,6 +331,8 @@ impl crate::command::Offered for CompareTool {
             mode: None,
             setup: qymcad_tool::FixtureSetup::default(),
         };
-        Ok(ToolContract { fixtures: vec![same], ..crate::tool_parts::changing_contract(&self.spec, change)? })
+        // the body now is laid beside the copy and the view frames both
+        let skips = vec![Skip { point: ContractPoint::BarStays, why: SkipWhy::FramesWhatItLays }];
+        Ok(ToolContract { fixtures: vec![same], skips, ..crate::tool_parts::changing_contract(&self.spec, change)? })
     }
 }

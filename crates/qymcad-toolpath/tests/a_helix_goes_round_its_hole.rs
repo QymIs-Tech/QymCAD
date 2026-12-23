@@ -6,10 +6,10 @@
 //! spindle turning counter-clockwise goes as with it clockwise and the other direction: the hand of a thread is kept.
 
 use proptest::prelude::*;
-use qymcad_curve2::thread::Hand;
+use qymcad_curve2::thread::{Hand, ThreadSide};
 use qymcad_math::{Angle, Length, Point2, Point3};
 use qymcad_toolpath::{
-    BoreClear, BoreJob, BoreRefusal, Direction, EndMill, FlatEndMillSize, HoleLevels, Motion, MoveKind, RoundAt,
+    BoreClear, BoreJob, BoreRefusal, Direction, EndMill, FlatEndMillSize, HoleLevels, Leg, Motion, MoveKind, RoundAt,
     RoundEnd, SpindleTurn, Start, ThreadAt, ThreadMill, ThreadMillForm, ThreadMillJob, ThreadMillSize, Toolpath,
 };
 
@@ -186,9 +186,14 @@ proptest! {
             tip: Length::mm(tip),
         })
         .expect("a thread mill");
-        let thread =
-            ThreadAt { centre: AXIS, major: Length::mm(major), blank: Length::mm(blank), top: 0.0, bottom: -length };
-        let threads = [thread];
+        let threads = [ThreadAt {
+            side: ThreadSide::Internal,
+            centre: AXIS,
+            tips: Length::mm(major),
+            blank: Length::mm(blank),
+            top: 0.0,
+            bottom: -length,
+        }];
         let job = |asked: Asked| ThreadMillJob {
             threads: &threads,
             tool,
@@ -219,6 +224,76 @@ proptest! {
     }
 
     #[test]
+    fn a_thread_on_a_rod_is_cut_from_outside_to_its_minor_and_goes_a_pitch_a_turn_as_its_hand_asks(
+        rod in 5.0..40.0f64,
+        cutter in 2.0..12.0f64,
+        length in 2.0..15.0f64,
+        passes in 1u32..=4,
+        hand in hands(),
+        direction in directions(),
+        spindle in turns(),
+    ) {
+        let (pitch, minor) = (1.0, rod - 1.2);
+        let tool = ThreadMill::new(ThreadMillSize {
+            diameter: Length::mm(cutter),
+            included: Angle::degrees(60.0),
+            form: ThreadMillForm::SinglePoint,
+            flute_length: Length::mm(30.0),
+            flutes: 3,
+            tip: Length::mm(0.0),
+        })
+        .expect("a thread mill");
+        let thread = ThreadAt {
+            side: ThreadSide::External,
+            centre: AXIS,
+            tips: Length::mm(minor),
+            blank: Length::mm(rod),
+            top: 0.0,
+            bottom: -length,
+        };
+        let job = ThreadMillJob {
+            threads: &[thread],
+            tool,
+            pitch: Length::mm(pitch),
+            hand,
+            direction,
+            spindle,
+            passes,
+            levels: levels(),
+        };
+        let path = job.toolpath().expect("a thread on a rod");
+        let every = [MoveKind::Cut, MoveKind::LeadIn, MoveKind::LeadOut, MoveKind::Plunge];
+        let off = |kinds: &[MoveKind]| {
+            samples(&path, kinds).iter().map(|point| point.flat().distance(AXIS)).fold(f64::INFINITY, f64::min)
+        };
+        let nearest = f64::midpoint(minor, cutter);
+        prop_assert!((off(&every) - nearest).abs() < NEAR, "the centre comes {} near, not {nearest}", off(&every));
+        let down = off(&[MoveKind::Plunge]);
+        prop_assert!(down > f64::midpoint(rod, cutter) + 0.5, "it goes down {down} off the axis, at the rod");
+        // from outside climb goes round clockwise with a clockwise spindle, and a right-hand thread falls that way
+        let climbs_clockwise = (direction == Direction::Climb) == (spindle == SpindleTurn::Clockwise);
+        let up = (hand == Hand::Right) != climbs_clockwise;
+        for rise in cut_rises(&path) {
+            let wanted = if up { pitch / 2.0 } else { -pitch / 2.0 };
+            prop_assert!((rise - wanted).abs() < NEAR, "a half turn rises {rise}, not {wanted}");
+        }
+        // a lead meets the circle along it: no corner where the cut begins
+        let legs: Vec<Leg<'_>> = path.legs().collect();
+        let meets: Vec<f64> = legs
+            .windows(2)
+            .filter(|two| two[0].step.kind() == MoveKind::LeadIn && two[1].step.kind() == MoveKind::Cut)
+            .filter_map(|two| {
+                let (lead, cut) = (two[0].course()?, two[1].course()?);
+                let (into, out) = ((lead.to() - lead.at(0.99)).unit()?, (cut.at(0.001) - lead.to()).unit()?);
+                Some(into.get().dot(out.get()))
+            })
+            .collect();
+        prop_assert!(!meets.is_empty(), "no lead goes onto the thread");
+        let sharpest = meets.into_iter().fold(1.0, f64::min);
+        prop_assert!(sharpest > 0.9, "the way onto the thread turns by a corner: {sharpest}");
+    }
+
+    #[test]
     fn a_mill_of_rows_turns_once_a_step_of_as_many_pitches(
         length in 2.0..15.0f64,
         rows in 1u32..=5,
@@ -234,7 +309,14 @@ proptest! {
         })
         .expect("a thread mill");
         let major = Length::mm(10.0);
-        let thread = ThreadAt { centre: AXIS, major, blank: Length::mm(8.5), top: 0.0, bottom: -length };
+        let thread = ThreadAt {
+            side: ThreadSide::Internal,
+            centre: AXIS,
+            tips: major,
+            blank: Length::mm(8.5),
+            top: 0.0,
+            bottom: -length,
+        };
         let job = ThreadMillJob {
             threads: &[thread],
             tool,

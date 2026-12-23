@@ -3,22 +3,27 @@
 //! as the toolpath takes them.
 
 use qymcad_math::Length;
-use qymcad_toolpath::{ClearBy, Direction, FinishStock, InnerCorners, InputRefusal, Stepover};
+use qymcad_toolpath::{ClearBy, Compensation, Direction, FinishStock, InnerCorners, InputRefusal, Stepover};
 use serde::{Deserialize, Serialize};
 
 use crate::entries::{OpEntry, OpLeads};
+use crate::section::FarSide;
 use crate::stored::PocketStored;
 use crate::values::CutAsk;
-use crate::{CamTool, CurvesTaken, CutsWhat, JobValues, OpHeights, OpRates};
+use crate::{CamTool, CurvesTaken, CutsWhat, HeightAt, HeightFrom, JobValues, OpHeights, OpRates};
 
 /// THE 2D POCKET as the document keeps it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "PocketStored", into = "PocketStored")]
 pub struct PocketRecord {
     /// The loops it clears between: the walls, and the islands the cutter runs round, told apart by how deep each
-    /// stands in the others within one taking ([`CurvesTaken::regions`]); of one part or of several, all at one level
-    /// of the setup, cleared in the order taken; one taking at least.
+    /// stands in the others within one taking ([`CurvesTaken::regions`]); of one part or of several, cleared in the
+    /// order taken; one taking at least.
     pub curves: Vec<CurvesTaken>,
+    /// How far over its own curves the bottom of each taking stands, one to a taking, where they lie at unlike levels
+    /// or go down unlike depths; none where the bottom of `heights` is over the curves of them all alike
+    /// ([`PocketRecord::bottom_over`]).
+    pub bottoms: Vec<Length>,
     /// The four heights, each from its reference.
     pub heights: OpHeights,
     /// How deep each level cuts below the one before.
@@ -49,6 +54,8 @@ pub struct PocketRecord {
     pub between: qymcad_toolpath::Between,
     /// How the cutter comes onto the loops along the walls and the islands and leaves them; none until asked.
     pub leads: OpLeads,
+    /// Who moves the cutter off the walls by its radius: the program, or the controller along the loops of the walls.
+    pub compensation: Compensation,
 }
 
 /// What a pocket does with the holes of the part going down from the face it clears: a window, a drilled hole.
@@ -93,6 +100,7 @@ impl PocketRecord {
     pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> PocketRecord {
         PocketRecord {
             curves,
+            bottoms: Vec::new(),
             heights: OpHeights::DEFAULT,
             step_down: tool.step_down(),
             stepover: PocketRecord::usual_stepover(tool),
@@ -107,7 +115,29 @@ impl PocketRecord {
             corners: InnerCorners::Rounded,
             between: qymcad_toolpath::Between::Lift,
             leads: OpLeads::default(),
+            compensation: Compensation::InComputer,
         }
+    }
+
+    /// The bottom of the taking of the place `place` in the record, over its own curves.
+    #[must_use]
+    pub fn bottom_over(&self, place: usize) -> HeightAt {
+        let own = self.bottoms.get(place).map(|offset| HeightAt { from: HeightFrom::Chain, offset: *offset });
+        own.unwrap_or(self.heights.bottom)
+    }
+
+    /// The takings of `on_sheet` whose bottom stood at the far side of their sheet taken to where it stands now `far`;
+    /// every other taking goes as deep as it did.
+    pub(crate) fn cut_through(&mut self, on_sheet: impl Fn(&CurvesTaken) -> bool, far: FarSide) {
+        let mut each: Vec<HeightAt> = (0..self.curves.len()).map(|place| self.bottom_over(place)).collect();
+        for (bottom, _) in each.iter_mut().zip(&self.curves).filter(|(_, curves)| on_sheet(curves)) {
+            far.carry(bottom);
+        }
+        let Some(first) = each.first().copied() else { return };
+        // a bottom from the stock is one over them all, and none of it moved
+        let alike = each.iter().all(|one| *one == first);
+        self.heights.bottom = first;
+        self.bottoms = if alike { Vec::new() } else { each.iter().map(|one| one.offset).collect() };
     }
 
     /// The stepover of the record as the toolpath takes it, checked against `tool` ([`Stepover::fits`]).

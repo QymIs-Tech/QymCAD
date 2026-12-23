@@ -7,17 +7,37 @@ your own copy and edit it, and see at once what the program becomes.
 
 ## How to make your own controller
 
-![The tab "Controllers" of the window "Libraries": the list on the left, the text of an own copy of a controller in the middle, the program of a contour with that text on the right.](img/machining-kits.png)
+![The tab "Controllers" of the window "Libraries": the list on the left, the fields of an own copy of a controller in the middle, the program of a contour written by it on the right.](img/machining-kits.png)
 
 1. Add at least one operation to the **Work plan**: it shows what every edit changes.
 2. Press **Open libraries** on the bar of the Machining and choose the tab **Controllers**.
 3. Choose on the left the controller most like yours.
-4. Press **Make my own copy**. The copy appears in the list and its text can be edited. The built-in file does not
+4. Press **Make my own copy**. The copy appears in the list and its fields can be edited. The built-in file does not
    change.
-5. Edit the text. The program of the operation with that text stands on the right at once. Choose another operation on
-   the left, in the list **Operation of the sample**.
+5. Change the fields: its **Name**, the **Extension of the file**, the **Line numbers**, the decimals of the numbers,
+   how **Arcs** are written, the **First move after a tool change**, the words of the coolant, the **Comments**. The
+   program of the operation stands on the right at once as the controller now writes it. Choose another operation on the
+   left, in the list **Operation of the sample**. The word of a coolant left empty means the controller has none; the
+   longest line left empty means no limit.
 6. Press **Write**.
 7. Press **Choose machine** on the bar, choose your controller and press Enter.
+
+Tick **Text of the file** over the fields to see and edit the whole file: the beginning and the end of a program, the
+tool change, the drilling cycles, the work offsets. The comments of the file stay whichever way it is edited.
+
+### The drilling cycles of a controller
+
+In the section `cycles` of the file, `native` lists the cycles the controller drills by itself. Each line names the kind
+and the word: `(kind: Peck, code: "G83")`. A controller that calls its cycles with values in brackets has the line
+`written: Calls`, and the whole call stands in `code`:
+
+    (kind: Drill, code: "MCALL CYCLE81({cycle.back},{cycle.retract},0,{cycle.bottom})"),
+
+The program puts the numbers in place of the braces: `{cycle.back}` - the level of the return, `{cycle.retract}` - the
+level the feed begins at, `{cycle.bottom}` - the bottom, `{cycle.first}` - the bottom of the first peck,
+`{cycle.dwell}` - the pause, `{cycle.pitch}` - the pitch of a tap in millimetres, `{cycle.feed}` and `{cycle.speed}` -
+the feed and the speed. The line `otherwise` says what becomes of a cycle that is not on the list:
+`Expand` writes it as separate moves, `Refuse` refuses the program. A tap that is not on the list is always refused.
 
 ## How to make your own machine
 
@@ -36,9 +56,9 @@ your own copy and edit it, and see at once what the program becomes.
 
 A field of a size, a speed or a rate takes only a number above zero. A number the machine cannot have with the others -
 the slowest speed above the fastest - is refused in words, and the card keeps what it held. What the card has no field
-for is changed in the group **Text of the file** under it: the line `controller`, the id of the controller as the line
-`id` of its file says it, and a nose of the spindle of several steps or a cone. A spindle turned by a dial of steps
-shows its steps on the card and is changed in the text too.
+for is changed in the text, shown by the tick **Text of the file** over the fields: the line `controller`, the id of the
+controller as the line `id` of its file says it, and a nose of the spindle of several steps or a cone. A spindle
+turned by a dial of steps shows its steps on the card and is changed in the text too.
 
 The nose of the spindle over the holder is checked against the part and the clamps, and the simulation draws the
 cutter with its holder and the nose whole. A nose that is one cylinder is typed into the card; a nose of steps is given

@@ -33,10 +33,11 @@ mod window;
 
 use assembly::{arm_driven, arms_geared, neighbours_top_extruded, post_on_plate, post_sunk_in_plate, posts_in_a_row};
 use machining::{
-    bore_in_hand, chamfer_in_hand, clamp_in_hand, contour_entered, contour_in_hand, contour_made, controller_edited,
-    cutter_copied, engrave_in_hand, face_in_hand, flats_in_hand, holes_found, machine_edited, machine_in_hand,
-    manual_step_in_hand, parts_chosen_to_bring_in, pattern_in_hand, plan_with_its_menu, pocket_in_hand,
-    project_in_hand, setup_in_hand, setup_simulated, slot_in_hand, surface_in_hand, template_in_hand, v_carve_in_hand,
+    bore_in_hand, chamfer_in_hand, clamp_in_hand, contour_by_a_sketch, contour_entered, contour_in_hand, contour_made,
+    controller_edited, cutter_copied, engrave_in_hand, face_in_hand, flats_in_hand, holes_found, machine_edited,
+    machine_in_hand, manual_step_in_hand, parts_chosen_to_bring_in, pattern_in_hand, plan_with_its_menu,
+    pocket_by_a_sketch, pocket_in_hand, project_in_hand, setup_in_hand, setup_simulated, slot_in_hand, surface_in_hand,
+    template_in_hand, v_carve_in_hand,
 };
 use part::{
     block_in_a_grid, block_with_tool_in_hand, box_and_cylinder, eight_about_z, extrusion_reopened,
@@ -205,6 +206,7 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "machining-machine", take: Take::Window(machine_in_hand) },
     Shot { picture: "machining-setup", take: Take::Window(setup_in_hand) },
     Shot { picture: "machining-contour", take: Take::Window(contour_in_hand) },
+    Shot { picture: "machining-contour-sketch", take: Take::Window(contour_by_a_sketch) },
     Shot { picture: "machining-entry", take: Take::Window(contour_entered) },
     Shot { picture: "machining-plan", take: Take::Window(plan_with_its_menu) },
     Shot { picture: "machining-program", take: Take::Window(contour_made) },
@@ -214,6 +216,7 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "machining-machine-card", take: Take::Dialog(MACHINE_EDITED) },
     Shot { picture: "machining-libraries", take: Take::Dialog(CUTTER_COPIED) },
     Shot { picture: "machining-pocket", take: Take::Window(pocket_in_hand) },
+    Shot { picture: "machining-pocket-sketch", take: Take::Window(pocket_by_a_sketch) },
     Shot { picture: "machining-face", take: Take::Window(face_in_hand) },
     Shot { picture: "machining-flats", take: Take::Window(flats_in_hand) },
     Shot { picture: "machining-slot", take: Take::Window(slot_in_hand) },

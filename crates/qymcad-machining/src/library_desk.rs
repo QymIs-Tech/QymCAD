@@ -1,6 +1,6 @@
 //! THE LIBRARIES OF ONE KIND OF RECORDS ON THE DESK OF THE WINDOW: which library and which record are shown, and the
 //! libraries changed and not written yet. The one job owned here: a change of a record or of a library made on the
-//! desk, what of it is written into the person's folder, and the rows the three parts of the window show.
+//! desk, what of it is written into the person's folder, and the rows the parts of the window that hold records show.
 
 use std::collections::BTreeMap;
 
@@ -18,7 +18,7 @@ use qymcad_tool::{
 use qymcad_tooling::{Library, LibraryEntry, Shelvable};
 use qymcad_toolpath::RecordName;
 
-use crate::card_fields::{CardLook, CardOf, CardRecord, FieldGiven, FirstLibrary, card_rows};
+use crate::card_fields::{CardLook, CardOf, CardRecord, FieldGiven, card_rows};
 use crate::kit_text::KitTextSaid;
 use crate::shelved::{record_number, shelved_key};
 use crate::window_rows::{Face, button, buttons, group, list_of, lit_for, plain};
@@ -623,18 +623,15 @@ pub(crate) fn write<R: Shelvable>(library: &Library<R>, shelves: &dyn ShelfDoor)
     }
 }
 
-/// An empty library of the person's under an id no library of the shelf has, the first of a kind of cards.
-fn begun<R: CardRecord>(view: &BenchView<'_>) -> Result<Library<R>, Notice> {
-    begun_as(view, R::FIRST)
-}
-
-/// AN EMPTY LIBRARY OF THE PERSON'S, `first` by its id and name, under an id and a name no library of the shelf of
-/// the kind has: what a record is first written into - a cutter, a material, a template of operations.
+/// AN EMPTY LIBRARY OF THE PERSON'S, the first of its kind by its id and name ([`CardRecord::FIRST`]), under an id and
+/// a name no library of the shelf of the kind has: what a record is first written into - a cutter, a material, a
+/// template of operations.
 ///
 /// # Errors
 ///
 /// Every id is taken.
-pub(crate) fn begun_as<R: Shelvable>(view: &BenchView<'_>, first: FirstLibrary) -> Result<Library<R>, Notice> {
+pub(crate) fn begun<R: CardRecord>(view: &BenchView<'_>) -> Result<Library<R>, Notice> {
+    let first = R::FIRST;
     let items = view.shelves.items(R::KIND);
     let taken = |id: &str| items.iter().any(|item| item.id.as_str() == id);
     let id = if taken(first.id) { copied_id(first.id, &taken) } else { ResourceId::new(first.id) };

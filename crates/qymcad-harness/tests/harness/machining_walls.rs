@@ -130,3 +130,31 @@ fn the_walls_of_a_pocket_are_kept_as_typed_and_shown_again() {
     assert_eq!(changed, PocketRecord { stepover: qymcad_math::Length::mm(2.0), ..made }, "a change loses the rest");
     driver.quit();
 }
+
+/// THE PASSES ASIDE OF A CONTOUR, from the click: chosen in the box with the stepover typed they are kept in the record
+/// and stand in the box again when the contour is reopened; one pass chosen again takes them out.
+#[test]
+fn the_passes_aside_of_a_contour_are_chosen_kept_and_taken_out() {
+    let aside = |choice| crate::machining_entry::Chosen { group: code!("aside"), choice };
+    let mut driver = crate::start("machining-walls-aside");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
+        .expect("Cut contour in hand");
+    crate::machining_entry::choose(&mut driver, aside(code!("stock-edge")));
+    type_in(&mut driver, &[Typed { field: code!("stepover"), text: "2" }]);
+    enter(&mut driver);
+    let made = the_one(contours(&driver));
+    reopened(&mut driver, key!("cam-plan-contour-row"));
+    type_in(&mut driver, &[Typed { field: code!("overcut"), text: "0.5" }]);
+    enter(&mut driver);
+    let changed = the_one(contours(&driver));
+    reopened(&mut driver, key!("cam-plan-contour-row"));
+    crate::machining_entry::choose(&mut driver, aside(code!("one")));
+    enter(&mut driver);
+    let one = the_one(contours(&driver));
+    driver.quit();
+    assert_eq!(made.aside, Some(qymcad_math::Length::mm(2.0)), "the passes aside are not kept");
+    assert_eq!(changed, ContourRecord { overcut: qymcad_math::Length::mm(0.5), ..made }, "a change loses the rest");
+    assert_eq!(one, ContourRecord { aside: None, ..changed }, "one pass chosen again is not kept");
+}

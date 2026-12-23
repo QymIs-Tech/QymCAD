@@ -8,7 +8,7 @@ mod common;
 
 use common::{Brought, bring_of, brought, span};
 use proptest::prelude::*;
-use qymcad_cam::{CamOp, CamRefusal, Lay, LayAsk, PartExtent, ReimportAsk, apply, read_section, write_section};
+use qymcad_cam::{CamOp, CamRefusal, Lay, LayAsk, ReimportAsk, apply, read_section, write_section};
 use qymcad_math::{Angle, Box3, Placement, Point3, Rotation3, Span3, Unit3, Vec3, XyzTurns};
 
 /// A tip by hand and a turn in the CAD, one row of a table.
@@ -20,14 +20,6 @@ struct Pair {
 
 /// How near two numbers computed by a turn and back are one, mm.
 const NEAR: f64 = 1e-6;
-
-/// The box of a part as it is measured.
-fn measured(extent: PartExtent) -> Span3 {
-    match extent {
-        PartExtent::Measured(span) => span,
-        PartExtent::Unmeasured => panic!("not measured"),
-    }
-}
 
 /// Whether two points `gap` apart are one.
 fn near(gap: Vec3) -> bool {
@@ -56,8 +48,8 @@ proptest! {
         // the other part stays as it was
         prop_assert_eq!(after.part(parts[1]).expect("the second"), &other);
         // the middle of its box moves by the move, the box turned holds its corners turned
-        let was = measured(before.extent);
-        let now = measured(laid.extent);
+        let was = before.extent;
+        let now = laid.extent;
         let middle = was.centre() + lay.by;
         prop_assert!(near(now.centre() - middle), "{:?} against {:?}", now.centre(), middle);
         let s = Angle::degrees(turn).to_radians().sin();
@@ -88,7 +80,7 @@ proptest! {
         let back = apply(&moved_back, &CamOp::Lay(laid)).expect("back").section;
         let again = back.part(parts[0]).expect("back").clone();
         prop_assert!(near(again.placed.point(local) - before.placed.point(local)), "not back: {:?}", again.placed);
-        prop_assert!(near(measured(again.extent).min - was.min) && near(measured(again.extent).max - was.max));
+        prop_assert!(near(again.extent.min - was.min) && near(again.extent.max - was.max));
     }
 }
 
@@ -107,8 +99,8 @@ fn a_part_turned_keeps_its_turn_saved_and_read_and_brought_in_again() {
     let body = qymcad_cam::Bring { recipe: qymcad_math::Bits128::of(7), copy, ..bring_of(source, unit) };
     let again = apply(&laid, &CamOp::Reimport(ReimportAsk { part: parts[0], body })).expect("again").section;
     let part = again.part(parts[0]).expect("again");
-    let now = measured(part.extent);
-    let was = measured(held.extent);
+    let now = part.extent;
+    let was = held.extent;
     assert!(near(now.min - was.min) && near(now.max - was.max), "brought in again it lies elsewhere: {now:?}, {was:?}");
     assert!((part.turned.to_degrees() - 90.0).abs() < NEAR, "its turn is lost: {:?}", part.turned);
 }
@@ -162,14 +154,14 @@ fn a_part_tipped_over_lies_on_another_side_as_low_as_it_lay_and_tipped_back_stan
         for quarter in [90.0, -90.0, 270.0] {
             let Brought { section, parts } = brought(&[unit]);
             let held = section.part(parts[0]).expect("brought").clone();
-            let was = measured(held.extent);
+            let was = held.extent;
             let tip = Rotation3::about(axis, Angle::degrees(quarter));
             let lay = Lay { by: Vec3::ZERO, turn: Angle::ZERO, tip };
             let tipped = apply(&section, &CamOp::Lay(LayAsk { part: parts[0], drawn: Vec::new(), lay }))
                 .expect("tipped")
                 .section;
             let part = tipped.part(parts[0]).expect("tipped").clone();
-            let now = measured(part.extent);
+            let now = part.extent;
             let size = |box3: Span3| box3.max - box3.min;
             let swapped = if axis == Unit3::X {
                 Vec3 { x: size(was).x, y: size(was).z, z: size(was).y }
@@ -186,7 +178,7 @@ fn a_part_tipped_over_lies_on_another_side_as_low_as_it_lay_and_tipped_back_stan
                 .section;
             let stood = again.part(parts[0]).expect("back").clone();
             assert!(stood.placed.rotation.inverse().after(held.placed.rotation).is_identity(), "{axis:?} {quarter}");
-            assert!(near(measured(stood.extent).min - was.min) && near(measured(stood.extent).max - was.max));
+            assert!(near(stood.extent.min - was.min) && near(stood.extent.max - was.max));
             assert!(stood.tipped.is_identity(), "{axis:?} {quarter} deg: still tipped {:?}", stood.tipped);
         }
     }
@@ -243,7 +235,7 @@ fn a_wedge_tipped_over_rests_on_its_own_corners_and_laid_back_is_as_it_was() {
         for turn in [0.0, 35.0] {
             let Brought { section, parts } = brought(&[unit]);
             let held = section.part(parts[0]).expect("brought").clone();
-            let was = measured(held.extent);
+            let was = held.extent;
             let laid = |section: &qymcad_cam::CamSection, lay| {
                 let ask = LayAsk { part: parts[0], drawn: wedge(), lay };
                 apply(section, &CamOp::Lay(ask)).expect("laid").section
@@ -251,7 +243,7 @@ fn a_wedge_tipped_over_rests_on_its_own_corners_and_laid_back_is_as_it_was() {
             let by = Vec3 { x: 15.0, y: -5.0, z: 0.0 };
             let tipped = laid(&section, Lay { by, turn: Angle::degrees(turn), tip: Rotation3::from_turns(turns) });
             let part = tipped.part(parts[0]).expect("tipped").clone();
-            let now = measured(part.extent);
+            let now = part.extent;
             let Box3::Spanned(own) = Box3::of_points(wedge().into_iter().map(|at| part.placed.point(at))) else {
                 panic!("the wedge has corners")
             };
@@ -264,7 +256,7 @@ fn a_wedge_tipped_over_rests_on_its_own_corners_and_laid_back_is_as_it_was() {
                 assert!(near(size - Vec3 { x: 50.0, y: 20.0, z: 24.0 }), "on its slope it is {size:?}");
             }
             let back = Lay { by: -by, turn: Angle::degrees(-turn), tip: part.tip_to(Rotation3::IDENTITY) };
-            let stood = measured(laid(&tipped, back).part(parts[0]).expect("back").extent);
+            let stood = laid(&tipped, back).part(parts[0]).expect("back").extent;
             assert!(near(stood.min - was.min) && near(stood.max - was.max), "{turns:?} {turn}: back it is {stood:?}");
         }
     }

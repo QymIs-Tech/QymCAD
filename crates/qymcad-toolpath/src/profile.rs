@@ -19,8 +19,10 @@
 //! on at the first and off at the last only; after the chain up to the clearance height. With a finishing pass asked,
 //! the levels are cut farther from the wall, then the cutter goes down once more where they cleared the way, onto the
 //! wall at its full depth. A closed loop begins at the middle of its longest piece, the one nearest the start asked at
-//! its place nearest to it.
+//! its place nearest to it. With passes aside asked ([`Aside`]), rings round what is cut outside take the stock off
+//! from its edge in before the first outline of it (`aside.rs`).
 
+mod aside;
 mod band;
 mod compensated;
 
@@ -29,18 +31,20 @@ use qymcad_math::{Length, Point2, Point3, Unit2, tol};
 
 use crate::before::CutBefore;
 use crate::compensation::{Compensation, Told};
-use crate::cut::{Comes, Layer, Leaves, Pass, PassTold, Stand, ToldLine, Way, layers, rapid, way_round};
+use crate::cut::{Comes, Layer, Leaves, Pass, PassTold, Stand, Way, layers, rapid, way_round};
 use crate::entry::{Between, Meet};
 use crate::lead::{LeadPieces, LeadsOn, helix_down};
 use crate::piece::{Piece, begun_at, begun_mid_longest, length_of, nearest, pieces_of, reversed};
 use crate::relief::{Walls, relieved};
 use crate::tabs::{CourseBeside, Cut, Held, TabCut, Tabs, TabsBeside, begun_off};
+use crate::told_line::ToldWall;
 use crate::{
     EndMill, Entry, FeedTable, FinishStock, Heights, InnerCorners, InputRefusal, Lead, Leads, MoveKind, MoveRefusal,
     SpindleTurn, StepDown, Toolpath, ToolpathWriter,
 };
+pub use aside::{Aside, StockOutline};
 use band::Band;
-use compensated::CentreLaid;
+use compensated::WallTold;
 
 /// Where the cutter runs relative to a chain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -115,6 +119,9 @@ pub struct ProfileJob<'a, T: Copy> {
     pub compensation: Compensation,
     /// How the cutter goes from one level of a course to the next.
     pub between: Between,
+    /// The passes aside that take the stock off round the outlines cut outside, from its edge in; `None` for the
+    /// passes along the walls alone.
+    pub aside: Option<Aside>,
 }
 
 /// How far the cutter's centre keeps from the chains of a job.
@@ -208,6 +215,9 @@ struct Alike<'a, T: Copy> {
     band: Option<Band<'a, T>>,
     /// The length of the longest course along a wall.
     longest: f64,
+    /// How far from the chains the passes by the step down run: of the walls, or farther by what a finishing pass
+    /// takes.
+    beside: f64,
     /// The levels of the passes by the step down.
     levels: Vec<Layer>,
     /// The walls the courses before a finishing pass are relieved against; `None` for corners left as they are.
@@ -279,16 +289,16 @@ impl<T: Copy> ProfileJob<'_, T> {
     ///
     /// # Errors
     ///
-    /// [`ProfileRefusal::NoChains`] for no chain; [`ProfileRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`]
-    /// for a depth past the flutes; [`ProfileRefusal::StockOnCentreline`], [`ProfileRefusal::Input`] with
+    /// [`ProfileRefusal::NoChains`] for no chain; [`ProfileRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`] for
+    /// a depth past the flutes; [`ProfileRefusal::StockOnCentreline`], [`ProfileRefusal::Input`] with
     /// [`InputRefusal::StockPastTool`] and [`ProfileRefusal::LeadOnCentreline`] for stock or leads the side cannot
     /// take; [`ProfileRefusal::SideOfOpenChain`] for outside or inside asked of an open chain;
-    /// [`ProfileRefusal::ToolTooBig`] where nothing of a chain is left for the cutter;
-    /// [`ProfileRefusal::LeadHitsPart`] and [`ProfileRefusal::HelixHitsPart`] for a lead and a helix that cut into a
-    /// chain; [`ProfileRefusal::TabsTooMany`] for tabs the
-    /// longest course does not hold; [`ProfileRefusal::Input`] for a stock not finite or too many passes;
-    /// [`ProfileRefusal::Move`], [`ProfileRefusal::Offset`] and [`ProfileRefusal::PieceNotLaid`] for a fault of the
-    /// strategy.
+    /// [`ProfileRefusal::ToolTooBig`] where nothing of a chain is left for the cutter; [`ProfileRefusal::LeadHitsPart`]
+    /// and [`ProfileRefusal::HelixHitsPart`] for a lead and a helix that cut into a chain;
+    /// [`ProfileRefusal::TabsTooMany`] for tabs the longest course does not hold; [`ProfileRefusal::TooManyAside`] for
+    /// passes aside a stepover far too small for; [`ProfileRefusal::Input`] for a stock not finite, a stepover past the
+    /// radius of the flat or too many passes; [`ProfileRefusal::Move`], [`ProfileRefusal::Offset`] and
+    /// [`ProfileRefusal::PieceNotLaid`] for a fault of the strategy.
     pub fn toolpath(&self) -> Result<Toolpath, ProfileRefusal> {
         if self.chains.is_empty() {
             return Err(ProfileRefusal::NoChains);
@@ -299,10 +309,17 @@ impl<T: Copy> ProfileJob<'_, T> {
         let levels = layers(self.heights, self.step_down).map_err(ProfileRefusal::Input)?;
         let chains = self.laid_chains(keep)?;
         let longest = chains.iter().flat_map(|one| &one.walls).map(Course::length).fold(0.0, f64::max);
-        let rough_walls = self.roughing(keep)?.and_then(|keep| self.relief_of(keep));
-        let alike = Alike { band: self.band(keep)?, longest, levels, rough_walls };
+        let rough = self.roughing(keep)?;
+        let beside = rough.unwrap_or(keep).beside;
+        let rough_walls = rough.and_then(|keep| self.relief_of(keep));
+        let alike = Alike { band: self.band(keep)?, longest, beside, levels, rough_walls };
+        let around = self.around(keep)?;
         let mut writer = ToolpathWriter::new(self.feeds);
-        for one in &chains {
+        for (index, one) in chains.iter().enumerate() {
+            // the holes stand before their outline in the list: they are cut while the part is whole in its stock
+            if let Some(around) = around.as_ref().filter(|around| around.first == index) {
+                self.cut_aside(&mut writer, around, &alike)?;
+            }
             self.cut_chain(&mut writer, one, &alike)?;
         }
         Ok(writer.finish())
@@ -382,28 +399,15 @@ impl<T: Copy> ProfileJob<'_, T> {
         alike: &Alike<'_, T>,
     ) -> Result<(), ProfileRefusal> {
         let whole = [Layer { above: self.heights.top(), z: self.heights.bottom() }];
-        for HeldWall { course, held } in walls {
+        for wall in walls {
+            let course = wall.course;
             let passway = &self.passway(course, alike.band.as_ref())?;
             let mut onto = passway.leads.lead_in.iter().chain(&course.pieces).copied();
             let start = onto.clone().next().map(Piece::start);
             let lane = start.filter(|_| before.leaves_light(&mut onto)).and_then(|start| before.beside(start));
             let levels = if lane.is_some() { &whole[..] } else { &alike.levels };
-            let told_line = match self.compensation.told() {
-                Told::Radius => Some(compensated::told_of(
-                    self,
-                    CentreLaid { course, lead_in: &passway.leads.lead_in, lead_out: &passway.leads.lead_out },
-                )?),
-                Told::Nothing | Told::WearOnly => None,
-            };
-            let told = compensated::side_of(self, course).map(|side| PassTold {
-                side,
-                line: told_line.as_ref().map(|line| ToldLine {
-                    lead_in: &line.lead_in,
-                    course: &line.course,
-                    lead_out: &line.lead_out,
-                }),
-            });
-            let laid = Laid { course, held, passway, levels, lane, told };
+            let WallTold { held, told } = compensated::told_over_tabs(self, wall, &passway.leads)?;
+            let laid = Laid { course, held: &held, passway, levels, lane, told: told.as_ref().map(ToldWall::told) };
             self.moves(writer, laid).map_err(ProfileRefusal::Move)?;
         }
         Ok(())
@@ -715,6 +719,11 @@ pub enum ProfileRefusal {
         /// The place of the chain in the list.
         chain: usize,
     },
+    /// The passes aside would be more rings than are laid: a stepover far too small for the stock.
+    TooManyAside {
+        /// How many are laid at most.
+        most: u32,
+    },
     /// A value of the job is refused as an input: the stock not finite, or heights and a step down not divided into
     /// passes.
     Input(InputRefusal),
@@ -733,7 +742,8 @@ pub enum ProfileRefusal {
     CompensationNeedsLead,
     /// The radius told to the controller with the inner corners relieved: the cutter runs back on itself there.
     CompensationWithRelief,
-    /// The radius left to the controller with tabs: over a tab the cutter rises off the level of the line told.
+    /// The radius left to the controller with a tab over the corner a contour begins at: on a corner the controller
+    /// stands at one place alone, and the tab cannot be carried past the start.
     CompensationWithTabs,
     /// The controller cannot offset the line of a chain by the radius: a concave arc or a nook of it is tighter than
     /// the cutter, and the controller stops in alarm there.

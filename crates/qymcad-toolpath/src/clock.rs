@@ -94,6 +94,13 @@ impl Clock {
         self.push(course, Spent::Air, across.max(seconds(way.z.abs(), self.rates.z)));
     }
 
+    /// Through the air along `course`; nothing for one that stays at one place.
+    fn flown_on(&mut self, course: Course) {
+        if course.length() > 0.0 {
+            self.flown(course);
+        }
+    }
+
     fn finish(self) -> Clocked {
         Clocked { stretches: self.stretches }
     }
@@ -159,7 +166,40 @@ impl DrillCycle {
     }
 }
 
+/// The way from a path to the next one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PathLink {
+    /// Where the path before it ends.
+    pub from: Point3,
+    /// How fast the machine flies.
+    pub rates: AxisFeeds,
+    /// How long the cutter is changed before the next path; `None` for the same cutter, or a time nobody told.
+    pub change: Option<ChangeSeconds>,
+}
+
 impl Clocked {
+    /// THE PATH WITH THE WAY TO IT PUT BEFORE IT: from where the path before it ends straight up to the higher of that
+    /// place and of its own first one, the cutter changed there, then across at that height and down to its first
+    /// place, all through the air. A path of no stretch has no place to go to and stays as it is.
+    #[must_use]
+    pub fn led_by(self, link: PathLink) -> Clocked {
+        let PathLink { from, rates, change } = link;
+        let Some(first) = self.stretches.first().map(|one| one.course.from()) else { return self };
+        let height = from.z.max(first.z);
+        let up = Point3 { z: height, ..from };
+        let over = Point3 { z: height, ..first };
+        let mut clock = Clock::new(rates);
+        clock.flown_on(Course::Straight { from, to: up });
+        if let Some(change) = change {
+            clock.push(Course::Straight { from: up, to: up }, Spent::Pause, change.get());
+        }
+        clock.flown_on(Course::Straight { from: up, to: over });
+        clock.flown_on(Course::Straight { from: over, to: first });
+        let led = clock.now;
+        clock.stretches.extend(self.starting(led).stretches);
+        clock.finish()
+    }
+
     /// The stretches, in order.
     #[must_use]
     pub fn stretches(&self) -> &[Stretch] {

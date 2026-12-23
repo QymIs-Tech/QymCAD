@@ -94,7 +94,8 @@ impl Derive for SampleMade {
         let at = numbered_of(&self.section, self.operation)
             .ok_or_else(|| crate::section::told(&OutputSaid::LeftOut))
             .map_err(|refusal| said(&refusal))?;
-        let written = file_from(&self.section, self.operation, at, from).map_err(|refusal| said(&refusal))?;
+        let written = file_from(&self.section, qymcad_cam::OpCut::every(self.operation), at, from)
+            .map_err(|refusal| said(&refusal))?;
         let lines: Arc<[String]> = String::from_utf8_lossy(&written.bytes).lines().map(str::to_owned).collect();
         Ok(Arc::new(lines))
     }

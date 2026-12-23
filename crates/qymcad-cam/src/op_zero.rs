@@ -2,6 +2,8 @@
 //! floor, or on a face picked on a part. The one job owned here: that record of an operation, the level it stands at,
 //! what the operator is to do for it, and the face that cannot be touched yet.
 
+use std::collections::BTreeSet;
+
 use qymcad_doc::NameId;
 use qymcad_math::{Plane, Point3, tol};
 use qymcad_phrase::{Key, key};
@@ -9,8 +11,8 @@ use qymcad_toolpath::FlatLevels;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Before, CamOperation, CamRefusal, CamSection, OperationDraft, OperationId, OperationKind, PartCopyId, SetupId,
-    SetupLaid, StockForm, SurfaceRecord, SurfaceWay, TakenFrom, ZeroHeight,
+    Before, CamOperation, CamRefusal, CamSection, CopyCut, OpCut, OperationDraft, OperationId, OperationKind,
+    PartCopyId, SetupId, SetupLaid, StockForm, SurfaceRecord, SurfaceWay, TakenFrom, ZeroHeight,
 };
 
 /// WHERE THE TOOL OF AN OPERATION IS TOUCHED OFF for its Z zero. Only the height moves: X and Y are the setup's.
@@ -213,34 +215,56 @@ impl CamSection {
 
     /// WHAT THE OPERATOR DOES FOR THE Z ZERO OF THE OPERATION `at` before it is cut ([`TouchOff`]). An operation cut
     /// from the zero as set says so where one worked before it in the setup was touched off elsewhere: left unsaid,
-    /// its tool would go down by the depth of the other zero into the part.
+    /// its tool would go down by the depth of the other zero into the part. `cut` names the copies cut then: before a
+    /// later copy of operations cut copy by copy stand those after it in the plan too, cut at the copy before; asked
+    /// of every copy, it is said where one of them needs it.
     ///
     /// # Errors
     ///
     /// Those of [`CamSection::measured_before`] and of a face picked.
-    pub fn touched_off(&self, at: ZeroIn) -> Result<TouchOff, CamRefusal> {
+    pub fn touched_off(&self, at: ZeroIn, cut: CopyCut) -> Result<TouchOff, CamRefusal> {
         let laid = self.measured_before(at.setup, at.before)?;
         Ok(match self.touched(at.setup, laid, at.zero)? {
             Touched::OnFaced(_) => TouchOff::OnFaced,
             Touched::OnFace(level) => TouchOff::OnFace { level },
-            Touched::AsSet if self.zero_moved_before(at)? => TouchOff::SetBack { faced: laid.faced() },
-            Touched::AsSet => TouchOff::AsSet,
+            Touched::AsSet => {
+                let before = self.cut_by_then(at, cut);
+                if self.zero_moved_before(at.setup, before)? {
+                    TouchOff::SetBack { faced: self.measured_before(at.setup, before)?.faced() }
+                } else {
+                    TouchOff::AsSet
+                }
+            }
         })
     }
 
-    /// Whether an operation worked in the setup before `at` was touched off elsewhere than at the zero as set: any of
-    /// them, not the last alone - a program may be written of some of the operations of the setup, the one that set
+    /// WHAT OF THE PLAN IS CUT BY THE TIME `at` IS CUT AT THE COPIES `cut`, the last of them asked of every copy: all
+    /// above the first operation not begun yet. The operations cut copy by copy stand one after another in the plan, so
+    /// what is cut by then is always its beginning.
+    fn cut_by_then(&self, at: ZeroIn, cut: CopyCut) -> Before {
+        let Before::Op(id) = at.before else { return at.before };
+        let cuts = self.cuts_in(at.setup);
+        let asked = |one: &OpCut| one.operation == id && (cut == CopyCut::Every || one.cut == cut);
+        // one left out of the plan, or cut at every copy at once, stands where the plan has it
+        let Some(place) = cuts.iter().rposition(asked) else { return at.before };
+        let begun: BTreeSet<OperationId> = cuts.iter().take(place).map(|one| one.operation).collect();
+        let next = self.worked_in(at.setup).find(|entry| !begun.contains(&entry.id));
+        next.map_or(Before::End, |entry| Before::Op(entry.id))
+    }
+
+    /// Whether an operation worked in `setup` standing `before` was touched off elsewhere than at the zero as set: any
+    /// of them, not the last alone - a program may be written of some of the operations of the setup, the one that set
     /// the zero back left out of it. A face counts whether it is found or not: it was to move the zero.
-    fn zero_moved_before(&self, at: ZeroIn) -> Result<bool, CamRefusal> {
-        let by_setup = self.setup(at.setup).ok_or(CamRefusal::NoSuchSetup { setup: at.setup })?.zero_height;
-        for entry in self.worked_in(at.setup).take_while(|entry| at.before != Before::Op(entry.id)) {
+    fn zero_moved_before(&self, setup: SetupId, before: Before) -> Result<bool, CamRefusal> {
+        let by_setup = self.setup(setup).ok_or(CamRefusal::NoSuchSetup { setup })?.zero_height;
+        for entry in self.worked_in(setup).take_while(|entry| before != Before::Op(entry.id)) {
             let on_faced = match entry.op.zero {
                 OpZero::OnFace(_) => return Ok(true),
                 OpZero::AsSet => false,
                 OpZero::OnFaced => true,
                 OpZero::AsSetup => by_setup == ZeroHeight::OnFaced,
             };
-            if on_faced && self.measured_before(at.setup, Before::Op(entry.id))?.faced().is_some() {
+            if on_faced && self.measured_before(setup, Before::Op(entry.id))?.faced().is_some() {
                 return Ok(true);
             }
         }
@@ -305,10 +329,11 @@ impl CamSection {
             OperationKind::Surface(surface) => return self.roughed_floor(surface, at),
             OperationKind::Engrave(_) | OperationKind::VCarve(_) | OperationKind::Chamfer(_) => return false,
         };
-        let Some(cut) = kind.cut() else { return false };
-        let bottom = cut.under().bottom;
-        let mut curves = kind.curves().into_iter().filter(|curves| over_all || curves.part == at.part);
-        curves.any(|curves| self.height_refs(at.setup, curves).is_ok_and(|refs| there(refs.level(bottom))))
+        let on_part = kind.curves().into_iter().enumerate().filter(|(_, curves)| over_all || curves.part == at.part);
+        let mut levels = on_part.filter_map(|(place, curves)| {
+            Some(self.height_refs(at.setup, curves).ok()?.level(kind.bottom_over(place)?))
+        });
+        levels.any(there)
     }
 
     /// Whether `surface` leaves the floor `at` bare: a roughing of that part that cuts its level floors at layers of

@@ -11,7 +11,7 @@ use std::path::{Component, Path, PathBuf};
 use qymcad_doc::Name;
 use serde::{Deserialize, Serialize};
 
-use crate::{CamRefusal, CamSection, OperationId, RowUse, SetupId};
+use crate::{CamRefusal, CamSection, CopyCut, OpCut, OperationId, SetupId};
 
 /// The kind of the id of a program.
 #[derive(Debug)]
@@ -238,7 +238,7 @@ pub struct ProgramPlan {
     pub of: ProgramOf,
     /// Its setup.
     pub setup: SetupId,
-    /// The operations written, worked and in the order of the plan, each with its number.
+    /// The operations written, worked and in the order they are cut ([`CamSection::cuts_in`]), each with its number.
     pub files: Vec<ProgramFile>,
 }
 
@@ -247,6 +247,8 @@ pub struct ProgramPlan {
 pub struct ProgramFile {
     /// The operation it writes.
     pub operation: OperationId,
+    /// The copies of it: every one, or the one cut before the next operation of a whole part.
+    pub cut: CopyCut,
     /// Its place among the operations of its program (a setup with none made: of its setup), from 0: the `NN` of its
     /// name.
     pub place: usize,
@@ -257,7 +259,6 @@ pub struct ProgramFile {
 /// An operation of a setup and where it stands, as a program numbers its files.
 struct OpPlaced {
     id: OperationId,
-    used: RowUse,
     /// Its place among the operations of its setup, from 0, one left out counted.
     place: usize,
     /// Its place among the operations of the whole plan, from 0.
@@ -289,15 +290,16 @@ impl CamSection {
     #[must_use]
     pub fn program_plans(&self) -> Vec<ProgramPlan> {
         let placed = self.operations_placed();
+        let mut past: usize = placed.values().map(Vec::len).sum();
         let mut plans = Vec::new();
         for setup in self.setups() {
             let operations = placed.get(&setup.id).map_or(&[][..], Vec::as_slice);
             let before = plans.len();
             for entry in self.programs_of(setup.id) {
-                plans.push(plan_of(ProgramOf::Made(entry.id), entry.program, operations));
+                plans.push(self.plan_of(entry));
             }
             if plans.len() == before {
-                plans.push(implicit_plan(setup.id, operations));
+                plans.push(self.implicit_plan(setup.id, operations, &mut past));
             }
         }
         plans
@@ -310,7 +312,7 @@ impl CamSection {
         for row in self.rows() {
             let Some(entry) = row.operation() else { continue };
             let of_setup = placed.entry(entry.op.setup).or_default();
-            of_setup.push(OpPlaced { id: entry.id, used: row.used, place: of_setup.len(), in_plan });
+            of_setup.push(OpPlaced { id: entry.id, place: of_setup.len(), in_plan });
             in_plan += 1;
         }
         placed
@@ -359,30 +361,46 @@ impl CamSection {
     }
 }
 
-/// The whole setup `setup` of `operations` written as a setup was before programs were records, so no file of a project
-/// changes name or number: `NN` its place among the operations of the setup (one left out counted), the O-number
-/// `1000 + n`, `n` its place in the whole plan (from 1).
-fn implicit_plan(setup: SetupId, operations: &[OpPlaced]) -> ProgramPlan {
-    let worked = operations.iter().filter(|op| op.used == RowUse::Worked);
-    let files = worked.map(|op| {
-        let number = u32::try_from(op.in_plan + 1).ok().and_then(|n| FIRST_IMPLICIT.checked_add(n));
-        ProgramFile { operation: op.id, place: op.place, number }
-    });
-    ProgramPlan { of: ProgramOf::Implicit(setup), setup, files: files.collect() }
-}
+impl CamSection {
+    /// The whole setup `setup` of `operations` written as a setup was before programs were records, so no file of a
+    /// project changes name or number: `NN` its place among the operations of the setup (one left out counted), the
+    /// O-number `1000 + n`, `n` its place in the whole plan (from 1). A setup cut by whole parts has more files than
+    /// operations: `NN` is the place of the file in the order cut, and a copy past the first takes the next number past
+    /// `past`, the numbers of the plan given so far.
+    fn implicit_plan(&self, setup: SetupId, operations: &[OpPlaced], past: &mut usize) -> ProgramPlan {
+        let cuts = self.cuts_in(setup);
+        let by_parts = cuts.iter().any(|cut| cut.cut != CopyCut::Every);
+        let places: BTreeMap<OperationId, &OpPlaced> = operations.iter().map(|op| (op.id, op)).collect();
+        let files = cuts.iter().enumerate().filter_map(|(at, OpCut { operation, cut })| {
+            let op = places.get(operation)?;
+            let numbered = match cut {
+                CopyCut::Every | CopyCut::At(0) => op.in_plan,
+                CopyCut::At(_) => {
+                    *past += 1;
+                    *past - 1
+                }
+            };
+            let number = u32::try_from(numbered + 1).ok().and_then(|n| FIRST_IMPLICIT.checked_add(n));
+            let place = if by_parts { at } else { op.place };
+            Some(ProgramFile { operation: *operation, cut: *cut, place, number })
+        });
+        ProgramPlan { of: ProgramOf::Implicit(setup), setup, files: files.collect() }
+    }
 
-/// `program` as it is written, of the operations `operations` of its setup.
-fn plan_of(of: ProgramOf, program: &NcProgram, operations: &[OpPlaced]) -> ProgramPlan {
-    let chosen: Option<BTreeSet<OperationId>> = match &program.ops {
-        ProgramOps::Whole => None,
-        ProgramOps::Chosen(ids) => Some(ids.iter().copied().collect()),
-    };
-    let written =
-        |op: &&OpPlaced| op.used == RowUse::Worked && chosen.as_ref().is_none_or(|chosen| chosen.contains(&op.id));
-    let files = operations.iter().filter(written).enumerate().map(|(place, op)| ProgramFile {
-        operation: op.id,
-        place,
-        number: program.number.at(place),
-    });
-    ProgramPlan { of, setup: program.setup, files: files.collect() }
+    /// The program `entry` as it is written.
+    fn plan_of(&self, entry: ProgramEntry<'_>) -> ProgramPlan {
+        let ProgramEntry { id, program } = entry;
+        let chosen: Option<BTreeSet<OperationId>> = match &program.ops {
+            ProgramOps::Whole => None,
+            ProgramOps::Chosen(ids) => Some(ids.iter().copied().collect()),
+        };
+        let cuts = self.cuts_among(program.setup, |id| chosen.as_ref().is_none_or(|chosen| chosen.contains(&id)));
+        let files = cuts.into_iter().enumerate().map(|(place, OpCut { operation, cut })| ProgramFile {
+            operation,
+            cut,
+            place,
+            number: program.number.at(place),
+        });
+        ProgramPlan { of: ProgramOf::Made(id), setup: program.setup, files: files.collect() }
+    }
 }

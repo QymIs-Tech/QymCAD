@@ -8,7 +8,7 @@ mod common;
 use common::{Cut, SetUp, chain, flat, on_top, path_by, places, set_up};
 use qymcad_cam::{
     CamTool, ChamferRecord, ContourRecord, CurvesTaken, EngraveRecord, FaceRecord, FaceTo, FeedHeight, FlatsRecord,
-    HeightAt, HeightFrom, OpHeights, OperationKind, PathWork, PocketRecord, RecordOp, SetupSide, SlotRecord,
+    GivenBy, HeightAt, HeightFrom, OpHeights, OperationKind, PathWork, PocketRecord, RecordOp, SetupSide, SlotRecord,
     read_section, write_section,
 };
 use qymcad_math::{Frame3, Length, Point3, tol};
@@ -121,6 +121,48 @@ fn every_cut_starts_a_step_under_the_top_asked_whatever_it_is_measured_from() {
                 let want = CURVES + refs.level(asked).min(stock) - curves - STEP;
                 assert!((highest - want).abs() <= tol::WELD.mm, "{name} from {asked:?}: {highest}, not {want}");
             }
+        }
+    }
+}
+
+/// A cut that keeps heights of its own, those of `kind` to be set; `None` for a chamfer, whose cone tells them.
+fn heights_of(kind: &mut OperationKind) -> Option<&mut OpHeights> {
+    match kind {
+        OperationKind::Contour(record) => Some(&mut record.heights),
+        OperationKind::Pocket(record) => Some(&mut record.heights),
+        OperationKind::Flats(record) => Some(&mut record.heights),
+        OperationKind::Face(record) => Some(&mut record.heights),
+        OperationKind::Slot(record) => Some(&mut record.heights),
+        OperationKind::Engrave(record) | OperationKind::VCarve(record) => Some(&mut record.heights),
+        OperationKind::Surface(record) => Some(&mut record.heights),
+        OperationKind::Chamfer(_) | OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => None,
+    }
+}
+
+/// A BOTTOM OFFERED ANEW IS TAKEN BY A CUT WHOSE BOTTOM THE PROGRAM GAVE, and by no other: one typed stays where it was
+/// typed, and nothing else of the record moves. The file says who gave it only where the program did, so a file written
+/// before the mark reads as typed.
+#[test]
+fn a_bottom_offered_anew_moves_the_bottom_the_program_gave_and_never_one_typed() {
+    let held = set_up(1);
+    let new = height(HeightFrom::Chain, -7.0);
+    for row in fed(&held) {
+        for by in [GivenBy::Offered, GivenBy::Typed] {
+            let mut kind = row.kind.clone();
+            if let Some(heights) = heights_of(&mut kind) {
+                heights.bottom_by = by;
+            }
+            let text = ron::to_string(&kind).expect("the record written");
+            assert_eq!(ron::from_str::<OperationKind>(&text).expect("read back"), kind, "{} {by:?}", row.name);
+            let kept = heights_of(&mut kind).is_some();
+            let says = kept && by == GivenBy::Offered;
+            assert_eq!(text.contains("bottom_by"), says, "{} {by:?}: {text}", row.name);
+            let mut want = kind.clone();
+            if let Some(heights) = heights_of(&mut want).filter(|_| says) {
+                heights.bottom = new;
+            }
+            kind.offer_bottom(new);
+            assert_eq!(kind, want, "{} {by:?}", row.name);
         }
     }
 }

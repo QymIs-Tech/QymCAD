@@ -6,12 +6,11 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{SetUp, as_version, kit_of, set_up, with_own_kit};
+use common::{SetUp, kit_of, set_up, with_own_kit, without_fields};
 use qymcad_cam::{
     CamOp, CamRefusal, CamSection, KitBytes, KitHome, KitPart, Made, ManualStep, OperationChangeAsk, OperationDraft,
-    OperationId, OperationKind, PlanRow, RecordOp, RenameAsk, Renamed, RowUse, RowsCarryAsk, RowsUseAsk,
-    SECTION_VERSION, Setup, SetupAsk, SetupCopyAsk, SetupId, StepWords, StepsAround, apply, check, kit_name,
-    read_section, write_section,
+    OperationId, OperationKind, PlanRow, RecordOp, RenameAsk, Renamed, RowUse, RowsCarryAsk, RowsUseAsk, Setup,
+    SetupAsk, SetupCopyAsk, SetupId, StepWords, StepsAround, apply, check, kit_name, read_section, write_section,
 };
 use qymcad_doc::Name;
 use qymcad_math::Length;
@@ -201,7 +200,7 @@ fn a_section_of_no_name_and_no_row_left_out_is_written_as_before_either_could_be
     let full = text(&left);
     assert!(full.contains("used: Suppressed") && full.contains("\"Top\""), "GUARD: both are written: {full}");
     // the name of an operation was written before, as none
-    let without = as_version(&full, &["used"], SECTION_VERSION).replacen("name: Some(Given(\"Top\")),\n", "", 1);
+    let without = without_fields(&full, &["used"]).replacen("name: Some(Given(\"Top\")),\n", "", 1);
     let lines =
         |text: &str| text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect::<Vec<_>>();
     assert_eq!(lines(&without), lines(&plain), "more than the two fields changed");

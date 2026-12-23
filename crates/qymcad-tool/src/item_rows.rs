@@ -2,7 +2,10 @@
 //! is in, the short values in the columns on its right. The one job owned here: the data of these, declared by a
 //! workbench on the extras of an item ([`crate::ItemExtras`]) and drawn one way for every workbench.
 
+use std::sync::Arc;
+
 use qymcad_doc::BodyRef;
+use qymcad_math::Point2;
 use qymcad_phrase::{Key, Phrase};
 
 use crate::Fold;
@@ -79,11 +82,27 @@ impl TickCount {
     }
 }
 
-/// A row of the picture of a body, as large as the panel gives it; its frame stays empty for no body.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What a picture on a row shows.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PictureOf {
+    /// A body of the document as it was last built, drawn off the window's thread.
+    Body(BodyRef),
+    /// A drawing seen straight on, the whole of it fitted into the picture: the outlines of a flat part.
+    Drawing(Arc<[DrawnLine]>),
+}
+
+/// A line of a drawing.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DrawnLine {
+    /// The points it joins, in turn; X to the right, Y up.
+    pub points: Vec<Point2>,
+}
+
+/// A row of a picture, as large as the panel gives it; its frame stays empty for none.
+#[derive(Clone, Debug, PartialEq)]
 pub struct PictureRow {
-    /// The body.
-    pub body: Option<BodyRef>,
+    /// What it shows.
+    pub of: Option<PictureOf>,
 }
 
 /// The state of the work an item stands for.

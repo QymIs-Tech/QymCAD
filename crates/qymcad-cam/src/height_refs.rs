@@ -80,12 +80,11 @@ impl CamSection {
     ///
     /// # Errors
     ///
-    /// [`CamRefusal::NoSuchSetup`], [`CamRefusal::NoSuchPart`], the refusal of [`CamSection::measured`],
-    /// [`CamRefusal::PartUnmeasured`].
+    /// [`CamRefusal::NoSuchSetup`], [`CamRefusal::NoSuchPart`], the refusal of [`CamSection::measured`].
     pub fn top_refs(&self, setup: SetupId, part: PartCopyId) -> Result<HeightRefs, CamRefusal> {
         let held = self.part(part).ok_or(CamRefusal::NoSuchPart { part })?;
         let laid = self.measured(self.setup(setup).ok_or(CamRefusal::NoSuchSetup { setup })?)?;
-        crate::face_path::top_refs_laid(held, part, laid)
+        Ok(crate::face_path::top_refs_laid(held, laid))
     }
 
     /// THE LEVELS OF THE COPY `part` IN `setup`, over its zero: the highest and the lowest corner of its box as the
@@ -93,12 +92,11 @@ impl CamSection {
     ///
     /// # Errors
     ///
-    /// [`CamRefusal::NoSuchSetup`], [`CamRefusal::NoSuchPart`], the refusal of [`CamSection::measured`],
-    /// [`CamRefusal::PartUnmeasured`].
+    /// [`CamRefusal::NoSuchSetup`], [`CamRefusal::NoSuchPart`], the refusal of [`CamSection::measured`].
     pub fn part_levels(&self, setup: SetupId, part: PartCopyId) -> Result<crate::PartLevels, CamRefusal> {
         let held = self.part(part).ok_or(CamRefusal::NoSuchPart { part })?;
         let laid = self.measured(self.setup(setup).ok_or(CamRefusal::NoSuchSetup { setup })?)?;
-        crate::face_path::levels_of(held, part, laid)
+        Ok(crate::face_path::levels_of(held, laid))
     }
 }
 

@@ -11,15 +11,16 @@ use std::cell::Cell;
 
 use common::{SetUp, chain, of_every_kind, set_up};
 use qymcad_cam::{
-    CamOp, CamRefusal, CamSection, CamTool, ContourRecord, FaceRecord, GeometryMisfit, GeometryRule, HolesTaken, Made,
-    ManualStep, OpGeometry, OpTemplate, OperationDraft, OperationId, OperationKind, PlanRow, RecordOp, RowDraft,
-    SlotRecord, StepWords, SurfaceWay, TemplateLibrary, TemplateOperation, TemplateProblem, TemplateStep, apply, check,
-    read_section,
+    CamOp, CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, CycleBack, DrillBottom,
+    DrillCycleKind, DrillHeights, DrillRates, DrillRatesBy, DrillRecord, FaceRecord, FaceTo, FlatsRecord,
+    GeometryMisfit, GeometryRule, HolesTaken, LibraryRecord, Made, ManualStep, OpGeometry, OpTemplate, OperationDraft,
+    OperationId, OperationKind, PlanRow, PocketRecord, RecordOp, RowDraft, SlotRecord, StepWords, SurfaceWay,
+    TemplateLibrary, TemplateOperation, TemplateProblem, TemplateStep, apply, built_in_templates, check, read_section,
 };
-use qymcad_home::ResourceId;
+use qymcad_home::{Resource, ResourceId};
 use qymcad_math::Length;
 use qymcad_phrase::Said;
-use qymcad_tooling::{LibraryEntry, LibraryProblem};
+use qymcad_tooling::{LibraryEntry, LibraryProblem, ToolLibrary, built_in_tool_libraries};
 use qymcad_toolpath::{Coolant, RecordName};
 
 /// The most steps a template holds, as its law says it (`MOST_STEPS` of `src/template.rs`).
@@ -40,8 +41,8 @@ fn every_kind(held: &SetUp) -> Vec<OperationDraft> {
         tool: mill.clone(),
         kind,
     };
-    drafts.push(draft(OperationKind::Face(FaceRecord::of(qymcad_cam::FaceTo::Plane(chain(held.parts[0], 4)), &mill))));
-    drafts.push(draft(OperationKind::Face(FaceRecord::of(qymcad_cam::FaceTo::TopOf(held.parts[0]), &mill))));
+    drafts.push(draft(OperationKind::Face(FaceRecord::of(FaceTo::Plane(chain(held.parts[0], 4)), &mill))));
+    drafts.push(draft(OperationKind::Face(FaceRecord::of(FaceTo::TopOf(held.parts[0]), &mill))));
     drafts.push(draft(OperationKind::Slot(SlotRecord::of(chain(held.parts[0], 4), &mill))));
     drafts
 }
@@ -283,7 +284,7 @@ fn a_facing_down_to_the_top_of_a_part_is_kept_in_a_template_as_such_and_laid_dow
     let mut held = set_up(2);
     let mill = CamTool::fresh_end_mill();
     for at in 0..2 {
-        let kind = OperationKind::Face(FaceRecord::of(qymcad_cam::FaceTo::TopOf(held.parts[at]), &mill));
+        let kind = OperationKind::Face(FaceRecord::of(FaceTo::TopOf(held.parts[at]), &mill));
         let draft = OperationDraft { kind, ..held.contour(at) };
         held.add_row(RecordOp::AddOperation(Box::new(draft)));
     }
@@ -298,7 +299,7 @@ fn a_facing_down_to_the_top_of_a_part_is_kept_in_a_template_as_such_and_laid_dow
         let laid = kept.kind.taking(OpGeometry::TopOf(other)).expect("laid");
         let op = held.section.operation(*id).expect("the row");
         let OperationKind::Face(record) = &op.kind else { panic!("{id:?}: not a facing") };
-        let asked = OperationKind::Face(FaceRecord { to: qymcad_cam::FaceTo::TopOf(other), ..record.clone() });
+        let asked = OperationKind::Face(FaceRecord { to: FaceTo::TopOf(other), ..record.clone() });
         assert_eq!(laid, asked, "{id:?}");
     }
 }
@@ -445,4 +446,138 @@ fn a_library_of_templates_written_and_read_back_is_the_same_library_and_writes_t
     // a template put again under its key takes its place, not a second one
     let again = read.with(LibraryEntry { key: "plate".to_owned(), record: whole }).expect("put again");
     assert_eq!(again, read);
+}
+
+/// The library of cutters the starting templates cut with.
+const CUTTERS: &str = "router-start";
+
+/// The cutter `key` of the built-in library of cutters, numbered `number` in the table it is put into.
+fn cutter(number: u32, key: &str) -> CamTool {
+    let built_in = built_in_tool_libraries();
+    let library = ToolLibrary::read(built_in[0].bytes.clone()).expect("the built-in cutters read");
+    assert_eq!(library.id().as_str(), CUTTERS, "GUARD: the library of the starting cutters");
+    let entry = library.record(key).unwrap_or_else(|| panic!("no built-in cutter `{key}`"));
+    let from = LibraryRecord { library: library.id().clone(), key: key.to_owned() };
+    CamTool::from_library(number, entry.record.clone(), from)
+}
+
+/// A step that cuts `kind` with `tool` on what `takes` finds.
+fn finds(kind: &OperationKind, tool: &CamTool, takes: GeometryRule) -> TemplateStep {
+    let kind = kind.blanked();
+    let turn = qymcad_toolpath::SpindleTurn::Clockwise;
+    let zero = qymcad_cam::OpZero::AsSetup;
+    let op = TemplateOperation { name: None, tool: tool.clone(), kind, coolant: Coolant::Off, turn, zero, takes };
+    TemplateStep::Operation(Box::new(op))
+}
+
+/// The contour along `side` of what is picked, `left` mm left on its walls.
+fn contour_step(side: ContourSide, left: f64) -> TemplateStep {
+    let mill = cutter(1, "flat-6-2f");
+    let mut contour = ContourRecord::of(vec![CurvesTaken::blank()], &mill);
+    contour.side = side;
+    contour.stock_to_leave = Length::mm(left);
+    finds(&OperationKind::Contour(contour), &mill, GeometryRule::Picked)
+}
+
+/// A drilling of a starting template: its cutter, how it goes down, where it stops, its feed and its speed.
+struct Down {
+    tool: CamTool,
+    cycle: DrillCycleKind,
+    bottom: DrillBottom,
+    feed: f64,
+    spindle: f64,
+}
+
+/// A thread of a starting template: its nominal diameter, its pitch, the hole it is tapped in, the cutters of the hole
+/// and of the thread.
+struct Thread {
+    nominal: f64,
+    pitch: f64,
+    hole: f64,
+    drill: &'static str,
+    tap: &'static str,
+}
+
+/// The four drillings of `thread`: a spot 4 mm wide, the drill in pecks of its diameter, a countersink 0.4 mm wider
+/// than the thread, the tap at 300 turns a minute.
+fn thread_steps(thread: &Thread) -> Vec<TemplateStep> {
+    let hole = Length::mm(thread.hole);
+    let past = DrillBottom::TipThrough { past: Length::mm(1.0) };
+    let mouth = |across: f64| DrillBottom::AcrossMouth { across: Length::mm(across) };
+    let down = |tool, cycle, bottom, feed, spindle| Down { tool, cycle, bottom, feed, spindle };
+    let downs = [
+        down(cutter(1, "spot-6-90"), DrillCycleKind::Drill, mouth(4.0), 150.0, 3000.0),
+        down(cutter(2, thread.drill), DrillCycleKind::Peck { step: hole }, past, 200.0, 2000.0),
+        down(cutter(3, "countersink-10-90"), DrillCycleKind::Drill, mouth(thread.nominal + 0.4), 100.0, 1000.0),
+        down(cutter(4, thread.tap), DrillCycleKind::Tap, past, 300.0 * thread.pitch, 300.0),
+    ];
+    let step = |down: Down| {
+        let Down { tool, cycle, bottom, feed, spindle } = down;
+        let record = DrillRecord {
+            holes: HolesTaken::blank(),
+            cycle,
+            heights: DrillHeights { clearance: Length::mm(10.0), feed_above: Length::mm(2.0), bottom },
+            rates: DrillRates { feed, spindle, by: DrillRatesBy::OFFERED },
+            back: CycleBack::Clearance,
+        };
+        finds(&OperationKind::Drill(record), &tool, GeometryRule::HolesOf { diameter: hole })
+    };
+    downs.into_iter().map(step).collect()
+}
+
+/// THE STARTING SET AS THE MAKERS OF THE RECORDS MAKE IT: what `templates/start.ron` must hold.
+fn starting_set() -> TemplateLibrary {
+    let mill = cutter(1, "flat-6-2f");
+    let blank = || vec![CurvesTaken::blank()];
+    let to_size = |side| contour_step(side, 0.0);
+    let facing = FaceRecord::of(FaceTo::Plane(CurvesTaken::blank()), &mill);
+    let pocket = PocketRecord { stock_to_leave: Length::mm(0.3), ..PocketRecord::of(blank(), &mill) };
+    let flats = OperationKind::Flats(FlatsRecord::of(Vec::new(), &mill));
+    let m6 = Thread { nominal: 6.0, pitch: 1.0, hole: 5.0, drill: "drill-5", tap: "tap-m6" };
+    let m8 = Thread { nominal: 8.0, pitch: 1.25, hole: 6.8, drill: "drill-6-8", tap: "tap-m8" };
+    let entry = |key: &str, steps: Vec<TemplateStep>| {
+        let name = RecordName::Catalogue(format!("cam-template-{key}"));
+        let record = OpTemplate::new(name, steps).unwrap_or_else(|why| panic!("{key}: {why:?}"));
+        LibraryEntry { key: key.to_owned(), record }
+    };
+    let templates = [
+        entry(
+            "face-contour",
+            vec![
+                finds(&OperationKind::Face(facing), &mill, GeometryRule::TopOfPart),
+                contour_step(ContourSide::Outside, 0.3),
+                to_size(ContourSide::Outside),
+            ],
+        ),
+        entry(
+            "pocket-finish",
+            vec![finds(&OperationKind::Pocket(pocket), &mill, GeometryRule::Picked), to_size(ContourSide::Inside)],
+        ),
+        entry("flats-outline", vec![finds(&flats, &mill, GeometryRule::FoundFlats), to_size(ContourSide::Outside)]),
+        entry("thread-m6", thread_steps(&m6)),
+        entry("thread-m8", thread_steps(&m8)),
+    ];
+    let name = RecordName::Catalogue("cam-lib-templates-start".to_owned());
+    let empty = TemplateLibrary::new(ResourceId::declared("templates-start"), name);
+    templates.into_iter().fold(empty, |library, entry| library.with(entry).expect("the template put in"))
+}
+
+/// THE BAKED STARTING SET IS WHAT THE MAKERS OF THE RECORDS MAKE: every template read, holding its law, its cutters
+/// those of the built-in library, its names said in the catalogue. Where it differs, the file the makers make is
+/// printed whole, to be put in its place.
+#[test]
+fn the_built_in_templates_are_what_the_makers_of_the_records_make_and_every_name_of_them_is_said() {
+    let built_in = built_in_templates();
+    assert_eq!(built_in.len(), 1, "one built-in library of templates");
+    let want = starting_set();
+    let text = want.written().expect("the starting set written");
+    let read = TemplateLibrary::read(built_in[0].bytes.clone());
+    let read = read.unwrap_or_else(|why| panic!("the baked templates do not read: {why:?}; the makers make\n{text}"));
+    assert_eq!(read, want, "the makers make\n{text}");
+    let shown = |name: qymcad_phrase::DisplayName| matches!(name, qymcad_phrase::DisplayName::Made(_));
+    assert!(shown(read.shown()), "the name of the library is not of the catalogue");
+    for entry in read.records() {
+        let name = qymcad_tooling::Shelvable::shown(&entry.record, &entry.key);
+        assert!(shown(name), "{}: the name is not of the catalogue", entry.key);
+    }
 }

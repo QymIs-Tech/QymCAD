@@ -12,13 +12,13 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::{SetUp, set_up};
+use common::{SetUp, kit_of, set_up};
 use proptest::prelude::*;
 use qymcad_cam::{
-    Applied, CamOp, CamOperation, CamRefusal, CamSection, FolderChosen, Made, MoveAsk, NcProgram, OperationId,
+    Applied, CamOp, CamOperation, CamRefusal, CamSection, FolderChosen, KitAsk, Made, MoveAsk, NcProgram, OperationId,
     ProgramChangeAsk, ProgramFile, ProgramId, ProgramNumber, ProgramOf, ProgramOps, ProgramUnread, ProgramsFolder,
-    RecordOp, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk, Setup, SetupAsk, SetupId, apply, check, read_section,
-    write_section,
+    RecordOp, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk, Setup, SetupAsk, SetupCopyAsk, SetupId, apply, check,
+    read_section, write_section,
 };
 use qymcad_doc::Name;
 use qymcad_math::work::{WorkKind, counted};
@@ -61,7 +61,7 @@ fn step(section: &CamSection, op: RecordOp) -> Applied {
 
 /// The file of `operation` at `place` of its program, under `number`.
 fn file(operation: OperationId, place: usize, number: Option<u32>) -> ProgramFile {
-    ProgramFile { operation, place, number }
+    ProgramFile { operation, cut: qymcad_cam::CopyCut::Every, place, number }
 }
 
 /// A program of `setup` writing `ops` under `number`, named by its setup.
@@ -405,6 +405,12 @@ enum Drawn {
     AddContour { part: usize },
     /// A setup taken out.
     RemoveSetup { setup: usize },
+    /// A machine chosen for the project, its copy marked by the number.
+    ChooseKit { mark: u8 },
+    /// A row copied after itself.
+    CopyRow { row: usize },
+    /// A setup copied with its rows.
+    CopySetup { setup: usize },
 }
 
 /// The steps a seed draws.
@@ -421,6 +427,9 @@ fn drawn() -> impl Strategy<Value = Drawn> {
         2 => (any::<usize>(), any::<usize>()).prop_map(|pair| Drawn::MoveRow { row: pair.0, onto: pair.1 }),
         2 => any::<usize>().prop_map(|part| Drawn::AddContour { part }),
         1 => any::<usize>().prop_map(|setup| Drawn::RemoveSetup { setup }),
+        1 => any::<u8>().prop_map(|mark| Drawn::ChooseKit { mark }),
+        2 => any::<usize>().prop_map(|row| Drawn::CopyRow { row }),
+        1 => any::<usize>().prop_map(|setup| Drawn::CopySetup { setup }),
     ]
 }
 
@@ -430,7 +439,7 @@ fn asked(held: &SetUp, setups: &[SetupId], drawn: &Drawn) -> Option<RecordOp> {
     let rows: Vec<OperationId> = section.operations().map(|entry| entry.id).collect();
     let programs: Vec<ProgramId> = section.programs().map(|entry| entry.id).collect();
     let pick = |ids: &[OperationId], at: usize| ids.get(at % ids.len().max(1)).copied();
-    let setup = |at: usize| setups.get(at % setups.len()).copied();
+    let setup = |at: usize| setups.get(at % setups.len().max(1)).copied();
     let number = section.next_program_number().get();
     Some(match drawn {
         Drawn::AddWhole { setup: at } => RecordOp::AddProgram(program_of(setup(*at)?, ProgramOps::Whole, number)),
@@ -461,6 +470,9 @@ fn asked(held: &SetUp, setups: &[SetupId], drawn: &Drawn) -> Option<RecordOp> {
         }),
         Drawn::AddContour { part } => RecordOp::AddOperation(Box::new(held.contour(part % held.parts.len()))),
         Drawn::RemoveSetup { setup: at } => RecordOp::RemoveSetup(setup(*at)?),
+        Drawn::ChooseKit { mark } => RecordOp::ChooseKit(KitAsk::Machine(kit_of(*mark))),
+        Drawn::CopyRow { row } => RecordOp::DuplicateRow(pick(&rows, *row)?),
+        Drawn::CopySetup { setup: at } => RecordOp::DuplicateSetup(SetupCopyAsk { id: setup(*at)?, kit: None }),
     })
 }
 
@@ -474,9 +486,10 @@ proptest! {
     fn the_programs_as_written_agree_with_the_records_after_every_step_of_a_seeded_sequence(
         steps in prop::collection::vec(drawn(), 1..24),
     ) {
-        let Plan { mut held, both, .. } = plan();
-        let setups = vec![held.setups[0], held.setups[1], both];
+        let Plan { mut held, .. } = plan();
         for drawn in &steps {
+            // the copies of setups are picked with the setups they were made of
+            let setups: Vec<SetupId> = held.section.setups().map(|entry| entry.id).collect();
             let Some(op) = asked(&held, &setups, drawn) else { continue };
             let refused = check(&held.section, &CamOp::Record(op.clone()));
             match apply(&held.section, &CamOp::Record(op.clone())) {

@@ -1,7 +1,7 @@
 //! The round holes of a body drawn, along one way: every cylindrical face whose axis runs that way and whose material
 //! lies outside it, read with its neighbours at its two rims into a hole drilled from its top - its axis, its exact
-//! diameter, its depth, how it opens and how it ends. The one job owned here: a body drawn -> its holes along a way,
-//! and the round faces left out with why.
+//! diameter, its depth, how it opens and how it ends; and by the same rules the rods, whose material lies inside. The
+//! one job owned here: a body drawn -> its holes and its rods along a way, and the round faces left out with why.
 
 use core::f64::consts::PI;
 
@@ -198,6 +198,28 @@ struct Span {
 /// ([`HoleMouth::Countersink`]).
 #[must_use]
 pub fn holes_along(ask: HolesAsk<'_>) -> HolesFound {
+    let mut found = round_along(ask, CylinderSide::Hole, read_hole);
+    under_steps(&mut found.holes, ask.down);
+    found
+}
+
+/// THE ROUND RODS OF A BODY along `ask.down`: the cylindrical faces whose material lies inside them, read by the rules
+/// of [`holes_along`] and told in its words - `top` the centre of the end of the rod a tool comes down to, `depth` the
+/// length of its full diameter, `end` a shoulder it stands on ([`HoleEnd::Flat`], a rounding or a cone at its foot
+/// counted as one) or the bottom of the part ([`HoleEnd::Through`]). One hanging under a wider face is left out
+/// ([`LeftOut::FromBelow`]).
+#[must_use]
+pub fn rods_along(ask: HolesAsk<'_>) -> HolesFound {
+    round_along(ask, CylinderSide::Shaft, read_rod)
+}
+
+/// The round walls of a body along `ask.down` whose material lies on `side`, each read by `read`, and the round faces
+/// left out.
+fn round_along(
+    ask: HolesAsk<'_>,
+    side: CylinderSide,
+    read: fn(HolesAsk<'_>, &Wall) -> Result<RoundHole, LeftOut>,
+) -> HolesFound {
     let mut found = HolesFound::default();
     let mut walls: Vec<Wall> = Vec::new();
     let mut tilted: Vec<Wall> = Vec::new();
@@ -212,9 +234,9 @@ pub fn holes_along(ask: HolesAsk<'_>) -> HolesFound {
             continue;
         }
         match side_of_face(ask.body.built, &face.name, axis) {
-            Some(CylinderSide::Hole) => {}
-            // a boss, a pin: no hole, and nothing left out
-            Some(CylinderSide::Shaft) => continue,
+            Some(its) if its == side => {}
+            // a boss among the holes, a hole among the rods: nothing left out
+            Some(CylinderSide::Hole | CylinderSide::Shaft) => continue,
             None => {
                 found.left.push(left(LeftOut::Unreadable));
                 continue;
@@ -235,12 +257,11 @@ pub fn holes_along(ask: HolesAsk<'_>) -> HolesFound {
     // and nothing left out
     let round = |wall: &Wall| turned(ask.body, wall) > PI + HALF_TURN_SLACK && !flats_come_in(ask.body, wall);
     for wall in merged(walls).into_iter().filter(round) {
-        match read_hole(ask, &wall) {
+        match read(ask, &wall) {
             Ok(hole) => found.holes.push(hole),
             Err(why) => found.left.push(LeftHole { faces: wall.faces.clone(), why }),
         }
     }
-    under_steps(&mut found.holes, ask.down);
     let aside = merged(tilted).into_iter().filter(round);
     found.left.extend(aside.map(|wall| LeftHole { faces: wall.faces, why: LeftOut::Tilted }));
     found.holes.sort_by_key(|hole| hole.faces.first().map(|face| face.bits()));
@@ -466,6 +487,34 @@ fn read_hole(ask: HolesAsk<'_>, wall: &Wall) -> Result<RoundHole, LeftOut> {
         depth: Length::mm(wall.span.low - wall.span.high),
         end,
         mouth,
+        step: HoleStep::Alone,
+    })
+}
+
+/// The rod the wall `wall` is, or why it is left out ([`rods_along`]).
+fn read_rod(ask: HolesAsk<'_>, wall: &Wall) -> Result<RoundHole, LeftOut> {
+    let along = |p: Point3| (p - wall.axis.origin).dot(wall.axis.direction.get());
+    let mut end = HoleEnd::Through;
+    for rim in wall.faces.iter().flat_map(|face| rims(ask.body, *face)) {
+        let at = along(rim.centre);
+        for other in rim.faces.iter().copied().filter(|other| !wall.faces.contains(other)) {
+            let looks = looks_of(ask, other);
+            if (at - wall.span.high).abs() <= tol::HELD.mm && matches!(looks, Looks::Down | Looks::ConeDown) {
+                return Err(LeftOut::FromBelow);
+            }
+            let foot = (at - wall.span.low).abs() <= tol::HELD.mm;
+            if foot && matches!(looks, Looks::Up | Looks::ConeUp | Looks::Aside) {
+                end = HoleEnd::Flat;
+            }
+        }
+    }
+    Ok(RoundHole {
+        faces: wall.faces.clone(),
+        top: wall.axis.origin + wall.axis.direction.get() * wall.span.high,
+        diameter: Length::mm(2.0 * wall.radius.mm),
+        depth: Length::mm(wall.span.low - wall.span.high),
+        end,
+        mouth: HoleMouth::Plain,
         step: HoleStep::Alone,
     })
 }

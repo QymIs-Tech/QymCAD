@@ -9,7 +9,7 @@ use qymcad_math::Length;
 use qymcad_tool::SectionRequest;
 
 use crate::chain::ChainRead;
-use crate::cuts::{CutSaid, DIAMETER, OperationAsked, side_of};
+use crate::cuts::{CutSaid, DIAMETER, OperationAsked};
 use crate::section::typed;
 use crate::taken::{CurvesAsk, curves_asked};
 
@@ -19,7 +19,7 @@ pub(crate) const WIDTH: &str = "chamfer-width";
 pub(crate) const TIP_OFFSET: &str = "tip-offset";
 
 /// THE CHAMFER `request` ASKS: along the edges its picks make ([`curves_asked`]), of every part picked, cut in the
-/// setup chosen, outside them or inside where its switch is on, climb or conventional by its switch, by the cone chosen
+/// setup chosen, on the side of them chosen, climb or conventional by its switch, by the cone chosen
 /// or the fresh chamfer mill of the diameter typed, as wide as typed (1 mm untyped), its point under it by the offset
 /// typed (0.5 mm untyped).
 ///
@@ -36,7 +36,7 @@ pub(crate) fn chamfer_asked(request: &SectionRequest, read: ChainRead<'_>) -> Re
         None => CamTool::fresh_chamfer().typed(number(DIAMETER)?.map(Length::mm)),
     };
     let mut record = ChamferRecord::of(taken.into_iter().map(|one| one.curves).collect());
-    record.side = side_of(request);
+    record.side = crate::cut_side::asked(request);
     record.direction = crate::wall_fields::direction_asked(request);
     record.width = number(WIDTH)?.map_or(record.width, Length::mm);
     record.tip_offset = number(TIP_OFFSET)?.map_or(record.tip_offset, Length::mm);
@@ -49,6 +49,7 @@ pub(crate) fn chamfer_asked(request: &SectionRequest, read: ChainRead<'_>) -> Re
         zero: qymcad_cam::OpZero::AsSetup,
         part_at: None,
         beside: Vec::new(),
+        neighbours: Vec::new(),
         bottom: None,
         said: Vec::new(),
     })

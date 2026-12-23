@@ -812,7 +812,7 @@ What the groove of a thread takes off its stock, as the thread's contract states
 - `const MARGIN: f64` - How far the band of the material reaches past the groove's box on every side, mm: any length clear of the profile keeps the band's edges off it, so the boolean meets the profile at the stock's surface alone.
 - `struct Across` - A run along one axis of a profile, from the lower number to the higher.
 - `struct Band` - A rectangle of the plane of a groove: its span along the axis and its span out from it.
-- `fn band(rectangle: Band) -> Option<Contour<()>>` - The rectangle `along` the axis by `radial` out, counter-clockwise.
+- `fn band(rectangle: Band) -> Option<Contour<usize>>` - The rectangle `along` the axis by `radial` out, counter-clockwise.
 
 ## `qymcad_part::dress::hole`
 

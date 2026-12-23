@@ -13,11 +13,12 @@ mod common;
 use common::{brought, chain, of_every_kind, set_up, span};
 use proptest::prelude::*;
 use qymcad_cam::{
-    CamOp, CamRefusal, CamSection, CamTool, CamToolId, ContourRecord, Made, ManualStep, OperationDraft, OperationId,
-    OperationKind, PartCopyId, RecordOp, RowDraft, Setup, SetupAsk, SetupId, StepWords, ToolOrderMade, apply, check,
-    read_section,
+    CamOp, CamRefusal, CamSection, CamTool, CamToolId, ContourRecord, CopiesAsk, CopiesOrder, Made, ManualStep,
+    OpCopies, OperationDraft, OperationId, OperationKind, PartCopyId, RecordOp, RowDraft, Setup, SetupAsk, SetupId,
+    StepWords, ToolOrderMade, apply, check, read_section,
 };
-use qymcad_math::{Length, Point3, Vec3};
+use qymcad_doc::{PatternNumbers, RowNumbers};
+use qymcad_math::{Length, Point3, Vec2, Vec3};
 use qymcad_toolpath::Coolant;
 
 /// Whether a contour drawn leaves stock on its wall.
@@ -81,7 +82,7 @@ fn contour_on(part: PartCopyId, setup: SetupId, mill: f64, stock: Stock) -> Oper
     let record = ContourRecord { stock_to_leave: left, ..ContourRecord::of(vec![chain(part, 4)], &tool) };
     OperationDraft {
         zero: qymcad_cam::OpZero::AsSetup,
-        copies: qymcad_cam::OpCopies::One,
+        copies: OpCopies::One,
         setup,
         name: None,
         coolant: Coolant::Off,
@@ -330,4 +331,25 @@ fn a_tap_and_a_boring_go_after_their_drill_a_chamfer_after_its_wall_and_a_pocket
             panic!("{}: {fault}", case.what);
         }
     }
+}
+
+/// WHOLE PARTS CHANGE THE CUTTER AT EVERY COPY: two operations of ten copies kept apart by another are each cut at
+/// every copy at once; brought side by side they would change the cutter twenty times, so the order stays as given.
+#[test]
+fn operations_of_whole_parts_are_not_brought_together_where_that_changes_the_cutter_at_every_copy() {
+    let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
+    let held = brought(&[unit; 4]);
+    let WithSetup { section, setup } = setup_of(&held.section, held.parts.clone());
+    let first = RowNumbers { count: 10, step: Vec2 { x: 0.0, y: 50.0 } };
+    let ten = OpCopies::Laid(PatternNumbers::Linear { first, second: None });
+    let row = |at: usize, mill: f64| contour_on(held.parts[at], setup, mill, Stock::ToSize);
+    let rows = [row(0, 5.0), row(1, 3.0), row(2, 5.0), row(3, 4.0)].map(RowDraft::from).to_vec();
+    let made = apply(&section, &CamOp::Record(RecordOp::AddRows(rows))).expect("the plan");
+    let Made::Operations(rows) = made.made else { panic!("rows made") };
+    let ask = CopiesAsk { rows: vec![rows[1], rows[3]], copies: ten, order: CopiesOrder::WholePart };
+    let section = apply(&made.section, &CamOp::Record(RecordOp::ChangeCopies(ask))).expect("copies").section;
+    assert_eq!(section.tool_changes(setup), 3);
+    assert_eq!(section.tool_order(setup), Some(ToolOrderMade { before: 3, after: 3 }));
+    let asked = CamOp::Record(RecordOp::OrderByTools(setup));
+    assert_eq!(check(&section, &asked), Some(CamRefusal::OrderUnchanged { setup }));
 }

@@ -5,7 +5,7 @@
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Bulge, Closure, Contour, TaggedEdge, regions_by_depth};
-use qymcad_math::{Box2, Length, Point2, tol};
+use qymcad_math::{Box2, Length, Point2, Span2, tol};
 use qymcad_value::{CountRange, Stride, steps_of};
 
 use crate::cut::layers;
@@ -177,6 +177,7 @@ impl<T: Copy> FlatsJob<'_, T> {
             spindle: self.spindle,
             between: self.between,
             leads: self.leads,
+            compensation: crate::Compensation::InComputer,
         }
     }
 
@@ -215,16 +216,20 @@ impl<T: Copy> FlatsJob<'_, T> {
         let (Box2::Spanned(span), Some(edge)) = (bounds, flat.area.outer.edges().first()) else {
             return Err(PocketRefusal::NoRegions);
         };
-        let corners =
-            [span.min, Point2 { x: span.max.x, y: span.min.y }, span.max, Point2 { x: span.min.x, y: span.max.y }];
-        let round = Contour::of_bulges(&corners.map(|at| Bulge { at, bulge: 0.0 }), Closure::Closed);
-        let round = round.map_err(|_| PocketRefusal::PieceNotLaid)?;
-        let tagged = round.edges().iter().map(|one| TaggedEdge { curve: one.curve.clone(), tag: edge.tag }).collect();
-        let round = Contour::new(tagged).map_err(|_| PocketRefusal::PieceNotLaid)?;
+        let round = box_loop(span, edge.tag).ok_or(PocketRefusal::PieceNotLaid)?;
         // the box round everything has nothing in it but the part: what stands in the box is a hole of what is free
         let loops: Vec<Contour<T>> = std::iter::once(round).chain(flat.over.iter().cloned()).collect();
         regions_by_depth(&loops).map_err(|_| PocketRefusal::PieceNotLaid)
     }
+}
+
+/// THE LOOP ROUND THE BOX `span`, counter-clockwise from its lower corner, every side of it by `tag`; `None` for a box
+/// of no width.
+pub(crate) fn box_loop<T: Copy>(span: Span2, tag: T) -> Option<Contour<T>> {
+    let Span2 { min, max } = span;
+    let corners = [min, Point2 { x: max.x, y: min.y }, max, Point2 { x: min.x, y: max.y }];
+    let round = Contour::of_bulges(&corners.map(|at| Bulge { at, bulge: 0.0 }), Closure::Closed).ok()?;
+    Contour::new(round.edges().iter().map(|one| TaggedEdge { curve: one.curve.clone(), tag }).collect()).ok()
 }
 
 /// A place asked whether a cutter covers it, and how far from its centre the cutter reaches, mm.

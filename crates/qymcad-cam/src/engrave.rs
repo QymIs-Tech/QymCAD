@@ -6,7 +6,7 @@ use qymcad_math::Length;
 use qymcad_toolpath::InputRefusal;
 use serde::{Deserialize, Serialize};
 
-use crate::{CurvesTaken, HeightAt, HeightFrom, JobValues, OpHeights, OpRates};
+use crate::{CurvesTaken, GivenBy, HeightAt, HeightFrom, JobValues, OpHeights, OpRates};
 
 /// THE ENGRAVING as the document keeps it, and the V-carving: an engraving runs the centre of its cutter along the
 /// curves down to its bottom; a V-carving carves the regions the curves close by the flanks of a cone, each place as
@@ -45,6 +45,8 @@ impl EngraveRecord {
             heights: OpHeights {
                 top: HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) },
                 bottom: HeightAt { from: HeightFrom::Chain, offset: Length::mm(-FIRST_DEPTH) },
+                // the depth of an engraving is a value of it, not a height its curves offer
+                bottom_by: GivenBy::Typed,
                 ..OpHeights::DEFAULT
             },
             step_down: Length::mm(FIRST_DEPTH),

@@ -144,7 +144,7 @@ impl Driver {
         };
         let later = self.set_what_is_shown(using)?;
         for pick in picks {
-            self.click_aim(pick)?;
+            self.click_past_box(pick)?;
         }
         for mode in later.modes {
             self.set_mode(mode)?;
@@ -552,6 +552,18 @@ impl Driver {
             })
             .flatten();
         found.ok_or(DriverError::NoSuchNode { kind: kind.unwrap_or(FeatureCode::Sketch) })
+    }
+
+    /// The first node of `kind` made in the document.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchNode`] when there is none.
+    pub fn first_node(&self, kind: FeatureCode) -> Result<AnyId, DriverError> {
+        let of_kind = |read: qymcad_session::SessionView<'_>| {
+            let mut nodes = read.doc().timeline().in_order();
+            nodes.find(|node| node.kind.code() == kind).map(|node| AnyId::Node(node.id))
+        };
+        self.harness().read(of_kind).flatten().ok_or(DriverError::NoSuchNode { kind })
     }
 
     /// The last component made.

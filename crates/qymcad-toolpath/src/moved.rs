@@ -65,6 +65,14 @@ impl Toolpath {
         let first = paths.next()?;
         Some(paths.fold(first, Toolpath::followed_by))
     }
+
+    /// THE FIRST OF `count` COPIES JOINED IN THIS PATH ([`Toolpath::joined`]): the path of one, every copy having as
+    /// many moves. `None` for a path that is not `count` copies of one.
+    #[must_use]
+    pub fn first_of(&self, count: usize) -> Option<Toolpath> {
+        let size = self.moves().len().checked_div(count)?;
+        (size > 0 && size * count == self.moves().len()).then(|| self.first_moves(size))
+    }
 }
 
 impl DrillCycle {

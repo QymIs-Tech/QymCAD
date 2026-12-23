@@ -90,6 +90,7 @@ pub use fields::*;
 pub use flat_edge::flat_edge;
 pub use holes::{
     HoleEnd, HoleGroup, HoleMouth, HoleStep, HolesAsk, HolesFound, LeftHole, LeftOut, RoundHole, holes_along,
+    rods_along,
 };
 pub use named::value_key_of;
 pub use operation::*;

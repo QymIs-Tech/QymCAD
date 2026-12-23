@@ -445,6 +445,7 @@ A WRONG PICK REFUSED: the clicks the contract names, each refused in words with 
 
 WHERE A CLICK OF A CONTRACT LANDS ON THE WINDOW: a point of the model projected by the camera the window draws the
 
+- `const BOX_ASIDE: f32` - How far a box of a tool is dragged off a place it covers, points: farther than a box is wide (some 250).
 - `impl Driver`
   - `pub fn aim(&mut self, aim: &Aim) -> Result<Pos2, DriverError>` - THE POINT OF THE WINDOW a click of a contract lands on.
   - `fn handle_place(&mut self, handle: &qymcad_tool::HandleKey, near: Point3, aim: &Aim) -> Result<Pos2, DriverError>` - Where the tip of the handle `handle` of the tool in hand laid nearest the point `near` stands: of the elements of that handle (one an edge, for the arrow of a first leg), the one whose foot stands nearest the point on the screen, clicked at its tip as a person clicks an arrow.
@@ -454,6 +455,8 @@ WHERE A CLICK OF A CONTRACT LANDS ON THE WINDOW: a point of the model projected 
   - `fn row_place(&mut self, words: &str) -> Result<Pos2, DriverError>` - Where the row showing `words` stands: a row under the Origin of the tree, which stands folded, is reached as a person reaches it, by unfolding the Origin by its heading first.
   - `fn press_place(&self, press: &qymcad_tool::PressKey) -> Result<Pos2, DriverError>` - Where the button of the press `press` of the tool in hand stands, by its words.
   - `pub fn click_aim(&mut self, aim: &Aim) -> Result<(), DriverError>` - CLICK WHERE A CLICK OF A CONTRACT LANDS.
+  - `pub fn click_past_box(&mut self, aim: &Aim) -> Result<(), DriverError>` - CLICK WHERE `aim` LANDS THOUGH A BOX OF THE TOOL LIES OVER IT: the box is dragged off it first by a caption in it, as a person drags it.
+  - `fn box_dragged_off(&mut self, aim: &Aim) -> Result<(), DriverError>` - The box laid over the place of `aim` dragged by its caption nearest that place to the side of the view with more room.
   - `pub fn look_from(&mut self, side: qymcad_view::StandardView) -> Result<(), DriverError>` - THE VIEW TURNED TO LOOK FROM A SIDE, as a person turns it: the place of the view cube of that side clicked at its middle as the cube lays it, home by the button beside the cube, the turn waited for.
   - `pub fn looking_from<T>(&mut self, side: qymcad_view::StandardView, step: impl FnOnce(&mut Driver) -> Result<T, DriverError>) -> Result<T, DriverError>` - A STEP DONE WITH THE VIEW TURNED TO `side`, as a person turns the view to what the home view hides, and turned home after it.
   - `pub fn on_screen(&mut self, at: Point3) -> Option<Pos2>` - Where a point of the model stands in the window, by the camera of the view shown; `None` outside the view.
@@ -461,6 +464,7 @@ WHERE A CLICK OF A CONTRACT LANDS ON THE WINDOW: a point of the model projected 
   - `fn sheet_point(&mut self, at: Point2) -> Result<Option<Pos2>, DriverError>` - Where a point of the sheet of the open sketch stands in the window, the sheet zoomed out by the wheel at the middle of the view until it shows the point, as a person does who draws past the edge; `None` when it never does.
   - `pub fn sheet_on_screen(&mut self, at: Point2) -> Result<Option<Pos2>, DriverError>` - Where a point of the sheet of the open sketch stands in the window; `None` outside the view.
 - `const CLICK_INSIDE: f64` - How far inside the clear view a place is clicked, logical points: past the grip by which a panel at the edge of the view is resized, which reaches 5 into the view (egui's `resize_grab_radius_side`).
+- `fn in_the_view(aim: &Aim) -> bool` - Whether a click of `aim` lands in the view, not on a row of a panel or a button of a bar.
 - `fn clicked_in_view(clear: qymcad_view::ScreenRect, screen: qymcad_view::ScreenPoint) -> Option<Pos2>` - Where a place of the view at `screen` is clicked: `None` under a panel over the view or on the grip at its edge, where a click lands on the panel.
 - `const SHEET_ZOOMS: u32` - The most turns of the wheel a point of the sheet out of view is looked for with.
 - `fn hidden_depth(scene: &qymcad_scene::Scene, seen: Point3) -> f64` - How much nearer the eye than the point clicked the face the view shows there may stand before the point is hidden, mm: the faces are picked on their triangles, which stand off a hollow face toward the eye by the deflection of the drawing, that over the cosine of a glancing look.
@@ -740,7 +744,7 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 
 - `pub fn machining_on(driver: &mut Driver) -> Result<(), DriverError>` - THE MACHINING TURNED ON: ticked on the page of the add-ons when it is off, the settings closed again; nothing when it is on already, as the tick turns it off again.
 - `pub fn press_machining(driver: &mut Driver) -> Result<(), DriverError>` - The button of the Machining on the path bar pressed: the Machining chosen from the CAD, or the CAD given back from the Machining.
-- `pub fn choose_machine(driver: &mut Driver, chosen: &ModeIs) -> Result<(), DriverError>` - THE MACHINE OR THE CONTROLLER `chosen` CHOSEN FOR THE PROJECT: "Choose machine" taken, the choice made on its bar, Enter.
+- `pub fn choose_machine(driver: &mut Driver, chosen: &ModeIs) -> Result<(), DriverError>` - THE MACHINE OR THE CONTROLLER `chosen` CHOSEN FOR THE PROJECT: "Choose machine" taken, the choice made on its bar, Enter; the view, left on the whole of its table, framed on the parts from the menu of the view.
 - `pub fn bring_in_at(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError>` - The body at `aim` selected in the CAD, the Machining chosen, "Bring part in" run on it: the Machining worked in.
 - `pub fn part_set_up(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError>` - THE PART AS IT STANDS SET UP: the Machining turned on, the body at `aim` brought in, "Set up" run on it there.
 - `pub(crate) fn leave_machining(driver: &mut Driver) -> Result<(), DriverError>` - THE CAD WORKED IN: the Machining left by its button on the path bar when it is chosen.
@@ -753,6 +757,8 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub(super) fn block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK ON A SETUP: the block brought into the Machining, the top of its copy clicked, "Set up" run on it and Enter pressed - the setup as the tool offers it; nothing selected.
 - `pub const TALLER: f64` - How much taller the block is made in the CAD after it was brought in, mm: the change "Compare with the CAD" finds.
 - `pub fn made_taller(driver: &mut Driver) -> Result<(), DriverError>` - THE BLOCK MADE TALLER IN THE CAD after it was brought in: the CAD worked in, the extrusion of the block reopened from its row, its length typed [`TALLER`] more, Enter, and the Machining worked in again.
+- `pub enum BlockOf` - Which of the blocks extruded in the CAD.
+- `pub fn block_as_high_as(driver: &mut Driver, which: BlockOf, height: f64) -> Result<(), DriverError>` - THE BLOCK `which` OF THE CAD MADE `height` HIGH by reopening its extrusion, the CAD worked in.
 - `pub(super) fn changed_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK ON A SETUP, MADE TALLER IN THE CAD after: [`block_on_setup`], then [`made_taller`]; nothing selected.
 - `pub(super) fn contour_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK ON A SETUP WITH A CONTOUR: [`block_on_setup`], then "Contour" run on the top of its copy and applied - the first operation of the plan, "Contour 1"; nothing selected.
 - `pub(super) fn template_chosen_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK ON A SETUP WITH ITS CONTOUR KEPT AS A TEMPLATE AND CHOSEN: [`contour_on_setup`]; the row of the contour kept by "Save as template" of its menu unless the person's library lists that template already, so a second build over the same folder adds none; "Apply template" taken on the top, the template chosen on its bar by its name and the tool let go by Esc - it keeps the choice for its next take, as it does for a person; nothing selected.
@@ -1093,6 +1099,7 @@ WHAT A PERSON DOES, in the person's own steps, each made of the driver's gesture
   - `pub fn redo_steps(&self) -> Result<usize, DriverError>` - THE STEPS THE HISTORY CAN REDO now.
   - `pub fn row_words(&self, item: AnyId) -> Result<String, DriverError>` - The words of the row of a record in the tree: its name as the tree shows it (a node by what it does, "Fillet R2 (1 edges)").
   - `pub fn last_node(&self, kind: Option<FeatureCode>) -> Result<AnyId, DriverError>` - The last node of the timeline, of `kind` when one is named.
+  - `pub fn first_node(&self, kind: FeatureCode) -> Result<AnyId, DriverError>` - The first node of `kind` made in the document.
   - `pub fn last_component(&self) -> Result<AnyId, DriverError>` - The last component made.
   - `pub fn select_row(&mut self, item: AnyId) -> Result<(), DriverError>` - SELECT THE ROW of a record in the tree.
   - `pub fn open_row(&mut self, item: AnyId) -> Result<(), DriverError>` - DOUBLE-CLICK THE ROW of a record in the tree: a part stepped into, a sketch opened, a node reopened.
@@ -1166,7 +1173,7 @@ THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block 
 
 WHAT AN OPERATION MADE IN THE CHAIN OF REAL USE HOLDS of what was chosen in its box: a contour led in by an arc, a
 
-- `pub(super) fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError>` - Whether the contour made is led onto its passes by an arc, as chosen in its box.
+- `pub(super) fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError>` - Whether the contour made runs inside, as its arrow was clicked, and is led onto its passes by an arc, as chosen in its box.
 - `pub(super) fn faced_staying_down(driver: &Driver) -> Result<(), DriverError>` - Whether the facing made stays down between levels, as chosen in its box.
 - `pub(super) fn faced_from_its_feed_height(driver: &Driver) -> Result<(), DriverError>` - Whether the facing made feeds from a height of its own, as typed in its box.
 - `pub(super) fn cleared_adaptive(driver: &Driver) -> Result<(), DriverError>` - Whether the pocket made clears its floor adaptive, as chosen in its box.
@@ -1193,6 +1200,15 @@ THE COPY OF THE HOUSING LAID WHERE THE PERSON WANTS IT IN THE CHAIN OF REAL USE:
 - `fn lay_the_housing(driver: &mut Driver, side: &Aim) -> Result<StepKind, DriverError>` - THE COPY CLICKED AT `side` LAID BY THE TOOL: its field of X showing where it stands, that set 20 further and its turn set to 90 ([`Laid::as_asked`]).
 - `pub(super) fn laid_and_undone(driver: &mut Driver, watch: &mut Watch, side: &Aim)` - THE COPY OF THE HOUSING LAID BY THE TOOL "Lay part" AND THAT UNDONE.
 
+## `qymcad_harness::user_case::machining::rim_steps`
+
+THE RIM OF THE HOUSING CHAMFERED in the chain of real use: a band 2 wide zoomed onto, clicked from above and
+
+- `pub(super) fn chamfer_the_rim(driver: &mut Driver) -> Result<(), DriverError>` - THE RIM OF THE HOUSING CHAMFERED: its top clicked from above at the back, where it stands 2 wide between the outside and the opening, "Chamfer" run on it and Enter: a cone along its outline outside and round its opening.
+- `const RIM_SEEN: f32` - How wide the rim of the housing stands on the screen before it is clicked, logical points: wide enough that a click in its middle picks its face, not one of its edges.
+- `const RIM_ZOOMS: u32` - The most turns of the wheel the rim is zoomed onto by.
+- `fn zoomed_onto_the_rim(driver: &mut Driver) -> Result<(), DriverError>` - THE VIEW ZOOMED ONTO THE RIM by the wheel over it, as a person does to click a band 2 wide on a table seen whole, until the band stands [`RIM_SEEN`] wide on the screen.
+
 ## `qymcad_harness::user_case::machining::setup_steps`
 
 THE SETUP OF THE HOUSING CHANGED IN THE CHAIN OF REAL USE: reopened by its row of the plan, its side margin typed
@@ -1202,6 +1218,17 @@ THE SETUP OF THE HOUSING CHANGED IN THE CHAIN OF REAL USE: reopened by its row o
 - `fn set_down_by_an_edge(driver: &mut Driver, side: &Aim) -> Result<StepKind, DriverError>` - THE SETUP SET DOWN BY A FACE, ITS X ALONG AN EDGE: reopened by its row, "On a face", the side `side` of the housing clicked, X "Along an edge" and the top edge of that side clicked, Enter - the setup stands on that side, its X along the edge (the world's Y).
 - `const HIDDEN_AT_MOST: usize` - How many pixels of the colour of a cut a view of a setup with its tick off may still hold: measured, the paths of the housing stand in 12135 pixels and none is left with the tick off; the edges of the stock and of the part drawn smooth may come near that colour in a few.
 - `pub(super) fn hide_and_show_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE TICK OF THE SETUP TAKEN OFF IN THE PLAN AND PUT ON AGAIN: its paths go from the view with it and come back as they were; the document is not changed.
+
+## `qymcad_harness::user_case::machining::sheet_steps`
+
+A SHEET OF A SKETCH CUT IN THE CHAIN OF REAL USE: a sketch with no body selected in the CAD, brought in as a sheet
+
+- `const THICKNESS: f64` - The thickness typed, mm; the first one offered is 3.
+- `const THICKNESS_TYPED: &str` - The same as typed.
+- `fn sheet_with(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - The section of the one sheet with `records` records.
+- `fn bring_the_sheet_in(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SKETCH SELECTED BROUGHT IN AS A SHEET: "Bring part in" opens the window with it ticked, the thickness is typed and the button pressed.
+- `fn cut_through(driver: &mut Driver, top: &Aim) -> Result<StepKind, DriverError>` - THE SHEET CUT ROUND by a contour offered down to its far side: the thickness typed under its top.
+- `pub(crate) fn sheet_cut_through(driver: &mut Driver, watch: &mut Watch)` - A SHEET BROUGHT IN, SET UP, CUT THROUGH AND THAT UNDONE, on a project of its own.
 
 ## `qymcad_harness::user_case::machining::surface_steps`
 
@@ -1223,7 +1250,7 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `fn copy_the_controller(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE CONTROLLER GRBL COPIED AS THE PERSON'S OWN on the tab of the controllers of the window of the libraries and the copy deleted after the question: the shelf holds it, then does not, the document untouched.
 - `fn copy_a_cutter(driver: &mut Driver) -> Result<StepKind, DriverError>` - A BUILT-IN CUTTER COPIED AS THE PERSON'S OWN on the tab of the cutters of the window of the libraries and written: the person's folder holds it; the copy deleted and written again leaves none there, the document untouched.
 - `fn own_cutters(driver: &Driver) -> usize` - How many cutters the libraries of cutters of the person's folder hold, read by the shelf.
-- `struct Cut` - A cut of the floor of the housing: its command, the switch ticked where one is named, the tool chosen on its bar by its key where one is named, a choice of its box made where one is named.
+- `struct Cut` - A cut of the floor of the housing: its command, the switch ticked and the arrow clicked where one is named, the tool chosen on its bar by its key where one is named, a choice of its box made where one is named.
 - `fn face_and_undo(driver: &mut Driver, watch: &mut Watch)` - THE STOCK OVER THE HOUSING FACED, its rows one way, staying down between levels, and undone.
 - `fn first_tool(driver: &Driver) -> Option<qymcad_cam::CamToolId>` - The first tool of the table of the Machining's section.
 - `fn one_tool(driver: &Driver, kind: StepKind) -> Result<StepKind, DriverError>` - Whether the table of tools holds one tool: the pocket cut with the tool of the contour put none in.
@@ -1235,10 +1262,6 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `const CHANGER_PLACE: &str` - The number typed on the card of the tool.
 - `fn number_the_tool(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE TOOL OF THE TABLE GIVEN ANOTHER NUMBER on its card: the contour and the pocket cut with it as before.
 - `fn cut_the_floor(driver: &mut Driver, cut: &Cut<'_>) -> Result<(), DriverError>` - THE FLOOR OF THE HOUSING CUT by the command of `cut`, the view turned to look down into it - its walls hide its floor from the home view, and its rim, 2 mm wide, is taken by its edges at a click: the floor of its copy clicked, the command run on it, its switch ticked, its tool and its choice taken where they are named, the depth typed 10 from the top of the stock (the floor lies deeper than the 22 mm the cutter cuts with) and the feed [`CUT_FEED`], Enter; the view turned home after.
-- `fn chamfer_the_rim(driver: &mut Driver) -> Result<(), DriverError>` - THE RIM OF THE HOUSING CHAMFERED: its top clicked from above at the back, where it stands 2 wide between the outside and the opening, "Chamfer" run on it and Enter: a cone along its outline outside and round its opening.
-- `const RIM_SEEN: f32` - How wide the rim of the housing stands on the screen before it is clicked, logical points: wide enough that a click in its middle picks its face, not one of its edges.
-- `const RIM_ZOOMS: u32` - The most turns of the wheel the rim is zoomed onto by.
-- `fn zoomed_onto_the_rim(driver: &mut Driver) -> Result<(), DriverError>` - THE VIEW ZOOMED ONTO THE RIM by the wheel over it, as a person does to click a band 2 wide on a table seen whole, until the band stands [`RIM_SEEN`] wide on the screen.
 - `fn no_holes_from_the_top(driver: &mut Driver) -> Result<(), DriverError>` - HOLES SOUGHT ON THE HOUSING FROM THE TOP OF ITS SETUP: its side clicked, "Find holes" run - its holes go through the front, along Y, so none is drilled from the top: that is said and Enter adds nothing; Esc puts the tool down.
 - `fn run_on_the_sketch(driver: &mut Driver, housing: AnyId, command: qymcad_value::Code) -> Result<(), DriverError>` - THE SKETCH OF THE HOUSING CUT ALONG BY `command`, SELECTED BEFORE IT: the CAD worked in, the housing stepped into and the sketch it was extruded from - on XY, level in the setup - selected by its row of the tree, the Machining chosen again, the command taken - it takes the sketch at once, every run of its curves - and Enter.
 - `fn slot_out_of_reach(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError>` - A SLOT ASKED ALONG THE SKETCH OF THE HOUSING, which lies at the table, 3 under it: the top of the stock stands higher over that bottom than the flutes of the cutter are long - said in words, and Enter makes none.

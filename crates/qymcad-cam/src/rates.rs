@@ -14,40 +14,50 @@ use crate::{
     SetupId,
 };
 
-/// Who gave a rate of an operation: what a change of the material, of the machine or of the cutter works out again.
+/// Who gave a value of an operation: a rate, that a change of the material, of the machine or of the cutter works out
+/// again, or the bottom of a cut, that new curves work out again.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum RateBy {
-    /// The person typed it: it stays. A rate of a section that kept no such mark is one typed.
+pub enum GivenBy {
+    /// The person typed it: it stays. A value of a section that kept no such mark is one typed.
     #[default]
     Typed,
-    /// The program offers it: from the material of the setup, or the rate the last operation of its kind had.
+    /// The program offers it: a rate from the material of the setup, or the one the last operation of its kind had; a
+    /// bottom from the curves the cut runs along.
     Offered,
+}
+
+impl GivenBy {
+    /// Whether the person typed it: what a file leaves unwritten.
+    #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde hands the field by reference")]
+    pub(crate) fn typed(&self) -> bool {
+        *self == GivenBy::Typed
+    }
 }
 
 /// Who gave each rate of a cut.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CutRatesBy {
     /// The feed along.
-    pub cut: RateBy,
+    pub cut: GivenBy,
     /// The feed down.
-    pub plunge: RateBy,
+    pub plunge: GivenBy,
     /// The speed of the spindle.
-    pub spindle: RateBy,
+    pub spindle: GivenBy,
 }
 
 /// Who gave each rate of a drilling.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DrillRatesBy {
     /// The feed down.
-    pub feed: RateBy,
+    pub feed: GivenBy,
     /// The speed of the spindle.
-    pub spindle: RateBy,
+    pub spindle: GivenBy,
 }
 
 impl CutRatesBy {
     /// Every rate offered by the program: those of a fresh operation.
     pub const OFFERED: CutRatesBy =
-        CutRatesBy { cut: RateBy::Offered, plunge: RateBy::Offered, spindle: RateBy::Offered };
+        CutRatesBy { cut: GivenBy::Offered, plunge: GivenBy::Offered, spindle: GivenBy::Offered };
 
     /// Whether the person typed every rate: what a file leaves unwritten.
     #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde hands the field by reference")]
@@ -58,7 +68,7 @@ impl CutRatesBy {
 
 impl DrillRatesBy {
     /// Every rate offered by the program: those of a fresh drilling.
-    pub const OFFERED: DrillRatesBy = DrillRatesBy { feed: RateBy::Offered, spindle: RateBy::Offered };
+    pub const OFFERED: DrillRatesBy = DrillRatesBy { feed: GivenBy::Offered, spindle: GivenBy::Offered };
 
     /// Whether the person typed every rate: what a file leaves unwritten.
     #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde hands the field by reference")]
@@ -105,7 +115,7 @@ pub struct RatesOffered {
 /// The speed of the spindle of an operation and who gave it.
 struct SpindleHeld {
     rpm: f64,
-    by: RateBy,
+    by: GivenBy,
 }
 
 /// `rate` down to the whole unit a person reads and a controller takes, so a rate held by a machine stays within it;
@@ -207,8 +217,8 @@ impl OperationKind {
 
     /// The operation with the rates of `plan` in the place of those the program offers.
     fn with_plan(&self, plan: &CuttingPlan) -> OperationKind {
-        let put = |rate: &mut f64, by: RateBy, number: f64| {
-            if by == RateBy::Offered {
+        let put = |rate: &mut f64, by: GivenBy, number: f64| {
+            if by == GivenBy::Offered {
                 *rate = whole(number);
             }
         };
@@ -266,7 +276,7 @@ pub fn offered_rates(ask: RatesAsk<'_>) -> RatesOffered {
         let spindle = SpindleIntent::Fixed { rpm: held.rpm };
         data.iter().map(|one| MaterialCutting { spindle, ..one.clone() }).collect()
     };
-    let asked = (held.by == RateBy::Offered).then(|| plan(&data));
+    let asked = (held.by == GivenBy::Offered).then(|| plan(&data));
     let missing = asked.as_ref().and_then(|asked| asked.as_ref().err().copied());
     let missing = missing.filter(|refusal| *refusal == CuttingRefusal::NoSpindleMax);
     let planned = asked.filter(|_| missing.is_none()).unwrap_or_else(|| plan(&at_held()));

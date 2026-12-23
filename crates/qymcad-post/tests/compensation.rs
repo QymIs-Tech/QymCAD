@@ -110,6 +110,7 @@ fn made(asked: Asked) -> Made {
         spindle: SpindleTurn::Clockwise,
         compensation: asked.compensation,
         between: qymcad_toolpath::Between::Lift,
+        aside: None,
     };
     let path = job.toolpath().unwrap_or_else(|refusal| panic!("{asked:?}: {refusal:?}"));
     let mut writer = ProgramWriter::new();

@@ -138,10 +138,7 @@ fn a_pocket_clears_the_tops_of_two_parts_and_stays_of_both_when_it_is_changed() 
     let after = parts(&changed);
     let section = cam_section(&driver);
     driver.quit();
-    let far = section
-        .parts()
-        .find(|part| matches!(part.part.extent, qymcad_cam::PartExtent::Measured(span) if span.min.x > 30.0))
-        .map(|part| part.id);
+    let far = section.parts().find(|part| part.part.extent.min.x > 30.0).map(|part| part.id);
     assert_eq!(made.iter().map(Vec::len).collect::<Vec<_>>(), vec![2], "one pocket inside both tops: {made:?}");
     assert_eq!(made[0].first().copied(), far, "the top clicked first is not cleared first");
     assert!((changed[0].stepover.mm - 1.5).abs() <= qymcad_math::tol::SAME_POINT.mm, "the stepover is not changed");

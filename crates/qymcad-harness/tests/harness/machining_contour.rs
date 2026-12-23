@@ -11,6 +11,7 @@ use qymcad_phrase::key;
 use qymcad_tool::{Aim, code};
 
 use crate::machining::{cam_section, cut_pixels};
+use crate::machining_entry::{Chosen, choose};
 
 /// The top of the copy of the block clicked, and "Cut contour" run.
 fn contour_on_the_top(driver: &mut Driver) {
@@ -61,8 +62,7 @@ fn enter_adds_the_contour_outside_or_inside_as_one_step_and_undo_takes_it_back()
         let before = cut_pixels(&mut driver);
         contour_on_the_top(&mut driver);
         if side == ContourSide::Inside {
-            driver.press(key!("cam-contour-inside")).expect("Inside ticked");
-            driver.settle().expect("the program comes to rest");
+            choose(&mut driver, Chosen { group: code!("side"), choice: code!("inside") });
         }
         driver.enter().expect("Enter");
         driver.settle().expect("the program comes to rest");
@@ -77,6 +77,31 @@ fn enter_adds_the_contour_outside_or_inside_as_one_step_and_undo_takes_it_back()
         assert_eq!(cut_pixels(&mut driver), before, "{side:?}: the path stays drawn after undo");
         driver.quit();
     }
+}
+
+/// THE ARROW ON THE CONTOUR TURNS IT OVER: the contour of the top in hand, outside; its arrow clicked, the cutter runs
+/// inside and the path is drawn anew; clicked again, outside; clicked once more and Enter, the contour is kept inside.
+#[test]
+fn the_arrow_on_a_contour_clicked_moves_the_cutter_to_its_other_side_and_back() {
+    let mut driver = crate::start("machining-contour-side-arrow");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    contour_on_the_top(&mut driver);
+    let arrow =
+        Aim::Handle { handle: qymcad_tool::HandleKey::of(code!("side-arrow")), near: qymcad_tool::kit::BLOCK.top() };
+    let mut drawn = vec![crate::machining_tree::points_of_paths(crate::held_overlays(&mut driver))];
+    for _click in 0..3 {
+        driver.click_past_box(&arrow).expect("the arrow clicked");
+        driver.settle().expect("the program comes to rest");
+        drawn.push(crate::machining_tree::points_of_paths(crate::held_overlays(&mut driver)));
+    }
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let kept = contours(&cam_section(&driver));
+    driver.quit();
+    assert!(!drawn[0].is_empty(), "GUARD: the path is drawn before the arrow is clicked");
+    assert_ne!(drawn[1], drawn[0], "the arrow clicked left the path on its side");
+    assert_eq!(drawn[2], drawn[0], "the arrow clicked again did not bring the path back");
+    assert_eq!(kept, vec![ContourSide::Inside], "the contour is not kept on the side the arrow turned it to");
 }
 
 #[test]
@@ -233,10 +258,7 @@ fn a_contour_runs_along_the_chains_of_two_parts_in_the_order_they_are_clicked() 
     let entry = section.operations().next().expect("the contour");
     let OperationKind::Contour(contour) = &entry.op.kind else { panic!("not a contour") };
     let parts: Vec<_> = contour.curves.iter().map(|curves| curves.part).collect();
-    let far_part = section
-        .parts()
-        .find(|part| matches!(part.part.extent, qymcad_cam::PartExtent::Measured(span) if span.min.x > 30.0))
-        .map(|part| part.id);
+    let far_part = section.parts().find(|part| part.part.extent.min.x > 30.0).map(|part| part.id);
     assert_eq!(parts.len(), 2, "the contour does not run along both chains: {parts:?}");
     assert_eq!(parts.first().copied(), far_part, "the chain clicked first is not cut first");
 }

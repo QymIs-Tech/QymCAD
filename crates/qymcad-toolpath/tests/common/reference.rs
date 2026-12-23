@@ -82,6 +82,7 @@ fn profile(chains: &[Contour<usize>], side: Side, lead: f64) -> Toolpath {
         spindle: SpindleTurn::Clockwise,
         compensation: qymcad_toolpath::Compensation::InComputer,
         between: qymcad_toolpath::Between::Lift,
+        aside: None,
     }
     .toolpath()
     .expect("the profile of the reference part")

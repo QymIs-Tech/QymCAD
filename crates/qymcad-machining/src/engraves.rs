@@ -107,6 +107,7 @@ pub(crate) fn line_asked(
         zero: qymcad_cam::OpZero::AsSetup,
         part_at: None,
         beside: Vec::new(),
+        neighbours: Vec::new(),
         bottom: None,
         said: Vec::new(),
     })

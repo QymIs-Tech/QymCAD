@@ -455,9 +455,14 @@ fn cases_of_nothing(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) 
     gaps
 }
 
-/// Whether `mode` names a group of the spec and a choice of it.
+/// Whether `mode` names a group of the spec and a choice of it. A group whose spec holds one choice alone is a list the
+/// take fills ([`crate::LiveChoices`]): its spec cannot tell a choice of the shelf from a misspelt one, so any is
+/// taken here and the run, which chooses it on the bar, refuses the one not listed.
 fn known_mode(spec: &ToolSpec, mode: &ModeIs) -> bool {
-    spec.mode(&mode.group).is_some_and(|group| group.choices.iter().any(|choice| choice.key == mode.choice))
+    spec.mode(&mode.group).is_some_and(|group| match group.choices.as_slice() {
+        [_only] => true,
+        choices => choices.iter().any(|choice| choice.key == mode.choice),
+    })
 }
 
 /// The facts of the steps: one undo step, the node reopened, a view tool that changes nothing, upstream and dependency.

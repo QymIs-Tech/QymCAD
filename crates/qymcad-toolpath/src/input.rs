@@ -39,6 +39,17 @@ pub struct Heights {
 }
 
 impl Heights {
+    /// Whether every height of it stands at the one of `other`, within [`tol::SAME_POINT`].
+    #[must_use]
+    pub fn level_with(self, other: Heights) -> bool {
+        let same = |one: f64, two: f64| (one - two).abs() <= tol::SAME_POINT.mm;
+        same(self.spec.clearance, other.spec.clearance)
+            && same(self.spec.retract, other.spec.retract)
+            && same(self.spec.top, other.spec.top)
+            && same(self.spec.bottom, other.spec.bottom)
+            && same(self.feed, other.feed)
+    }
+
     /// The heights of `spec`, fed from the retract.
     ///
     /// # Errors

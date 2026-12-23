@@ -556,10 +556,11 @@ pub enum SkipWhy {
     /// view after Apply alone, and only narrowed from its right: the view stands still while the tool is in hand.
     ListWidensPanel,
     /// Given at [`ContractPoint::BarStays`]: the tool chooses the plate what is laid stands on (the machine and its
-    /// table) and the view frames the whole plate while it is in hand, then the parts again: a table of 1650 mm under a
-    /// part of 40 is seen only so. Taken for the camera alone: the bar, the head of the tool and the edges of the view
-    /// still stand.
-    FramesItsPlate,
+    /// table) and the view frames the whole plate while it is in hand and once it is applied, the parts again when it is
+    /// let go: a table of 1650 mm under a part of 40 is seen only so. Or it lays a body beside the others to be held
+    /// against one (a part as the CAD holds it now), and the view frames both. Taken for the camera alone: the bar, the
+    /// head of the tool and the edges of the view still stand.
+    FramesWhatItLays,
     /// Given at [`ContractPoint::WrongPicks`]: every slot is filled from a list and the view takes nothing, so a click
     /// of the view is told in the tone of information, not refused, as the released relation told that its joints are
     /// picked in the list; the probe of the tool checks the words.
@@ -572,11 +573,11 @@ pub enum SkipWhy {
 
 impl SkipWhy {
     /// Whether the reason excuses a part of its point, which still runs ([`SkipWhy::HiddenByDefault`] field by field,
-    /// [`SkipWhy::ListWidensPanel`] the view after Apply, [`SkipWhy::FramesItsPlate`] the camera), rather than the whole
-    /// point.
+    /// [`SkipWhy::ListWidensPanel`] the view after Apply, [`SkipWhy::FramesWhatItLays`] the camera), rather than the
+    /// whole point.
     #[must_use]
     pub fn in_part(self) -> bool {
-        matches!(self, SkipWhy::HiddenByDefault | SkipWhy::ListWidensPanel | SkipWhy::FramesItsPlate)
+        matches!(self, SkipWhy::HiddenByDefault | SkipWhy::ListWidensPanel | SkipWhy::FramesWhatItLays)
     }
 }
 

@@ -3,7 +3,7 @@
 //! entry of the timeline asked through the one door of the menu ([`qymcad_tree::node_menu_request`]); a sketch's row
 //! renames, copies, cuts and deletes; a datum's row renames; a component's row renames, copies, cuts, clones a part and
 //! deletes (the root is neither renamed nor deleted). The commands a workbench or a plugin places on rows of the kind
-//! follow.
+//! follow, and in the CAD, by the name of each add-on that is on, its commands for rows of the kind.
 //! An entry acting on the row makes the row the selection first, so a delete asks of the row the menu was opened on.
 
 use egui_phosphor::regular as ph;
@@ -217,6 +217,7 @@ pub(super) fn row_menu(
         (Shows::Record | Shows::Around { .. }, _, _) => {}
     }
     workbench_commands(ui, program, row, menu.asks);
+    add_on_commands(ui, program, row, menu.asks);
 }
 
 /// THE MENU OF AN OPERATION'S ROW: edit, rename, switch off or on; the rollback bar here or cleared; one row up or
@@ -372,6 +373,36 @@ fn workbench_commands(ui: &mut egui::Ui, program: &Program, row: &SeenRow, asks:
             asks.push(Ask::Select(SelectionChange::of(SelectionOp::Replace, vec![row.row.picked])));
             asks.extend(chosen);
         }
+    }
+}
+
+/// The commands an add-on that is on offers for rows of this kind of the tree of the CAD
+/// ([`CommandPlace::CadTreeMenu`]), under its name: one chosen enters the add-on, makes the row the selection there and
+/// runs, so its tool takes the row at once. The row is selected after the add-on is entered: entering puts the tool in
+/// hand down.
+fn add_on_commands(ui: &mut egui::Ui, program: &Program, row: &SeenRow, asks: &mut Vec<Ask>) {
+    let world = &program.world;
+    let Some(kind) = picked_kind(&row.row.picked).filter(|_| world.add_on.is_none()) else { return };
+    let offered = |place: &CommandPlace| matches!(place, CommandPlace::CadTreeMenu(kinds) if kinds.contains(&kind));
+    for add_on in world.registry.add_ons().iter().filter(|add_on| world.add_on_lit(&add_on.id)) {
+        let rows = world.registry.commands().rows().filter(|command| command.id.bench == add_on.id);
+        let commands: Vec<_> =
+            rows.filter(|command| command.places.iter().any(offered)).map(|command| command.id.clone()).collect();
+        if commands.is_empty() {
+            continue;
+        }
+        let name = world.words.say(&qymcad_phrase::Phrase::of_key(add_on.head.name.clone()));
+        let _submenu = ui.menu_button(name, |ui| {
+            for command in &commands {
+                let mut chosen = Vec::new();
+                super::super::menu::command_item(ui, program, command, &mut chosen);
+                if !chosen.is_empty() {
+                    asks.push(Ask::AddOn(Some(add_on.id.clone())));
+                    asks.push(Ask::Select(SelectionChange::of(SelectionOp::Replace, vec![row.row.picked])));
+                    asks.extend(chosen);
+                }
+            }
+        });
     }
 }
 

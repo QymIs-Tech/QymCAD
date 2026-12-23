@@ -272,6 +272,38 @@ fn on_the_line(driver: &mut Driver, command: qymcad_value::Code) -> Result<(), S
     on_the_sketch(driver, Sketched::Line, command)
 }
 
+/// A CONTOUR BY A SKETCH, the sketches of the part listed in the plan: the ring drawn on the top of the block, "Cut
+/// contour" taken and its outer edge clicked, the part opened in the plan - the row of its sketch under it with its
+/// tick.
+pub(super) fn contour_by_a_sketch(driver: &mut Driver) -> Result<(), String> {
+    on_the_ring(driver, code!("contour"))
+}
+
+/// A POCKET BY A SKETCH: the same block, "Clear pocket" taken and the ring clicked between its edge and its island.
+pub(super) fn pocket_by_a_sketch(driver: &mut Driver) -> Result<(), String> {
+    on_the_ring(driver, code!("pocket"))
+}
+
+/// The block with a rectangle 30 x 20 round a circle of radius 5 drawn on its top, brought in and set up, its row in
+/// the plan opened, `command` taken and the region between the two clicked.
+fn on_the_ring(driver: &mut Driver, command: qymcad_value::Code) -> Result<(), String> {
+    let at = |x: f64, y: f64| qymcad_math::Point2 { x, y };
+    Fixture::Block.build(driver).map_err(said)?;
+    qymcad_harness::sketch_on(driver, qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top())).map_err(said)?;
+    let corners = qymcad_harness::Corners { from: at(5.0, 5.0), to: at(35.0, 25.0) };
+    qymcad_harness::rectangle(driver, corners).map_err(said)?;
+    qymcad_harness::circle(driver, at(20.0, 15.0), 5.0).map_err(said)?;
+    driver.finish_open().map_err(said)?;
+    let clear = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.on_top(at(37.5, 27.5)));
+    qymcad_harness::part_set_up(driver, &clear).map_err(said)?;
+    let arrows = driver.widgets(egui_phosphor::regular::CARET_RIGHT).into_iter().filter_map(|node| node.bounds);
+    let row = arrows.max_by(|a, b| a.top().total_cmp(&b.top())).ok_or("the arrow of the row of the part")?;
+    driver.click(row.center()).map_err(said)?;
+    driver.settle().map_err(said)?;
+    let ring = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.on_top(at(10.0, 15.0)));
+    qymcad_harness::run_on(driver, RunOn { aim: &ring, command, ends: RunEnds::InHand }).map_err(said)
+}
+
 /// What the sketch on the top of the block holds, as its fixture draws it.
 #[derive(Clone, Copy)]
 enum Sketched {

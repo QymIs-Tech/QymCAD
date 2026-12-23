@@ -14,6 +14,7 @@
 //! - [`Mesh::section`]: the cap of a plane section, from the mesh alone.
 //! - [`Mesh::simplified`]: fewer triangles within a deviation.
 //! - [`Mesh::of_heights`]: a field of heights over a bottom as a closed mesh, what is left of a block cut from above.
+//! - [`Mesh::walls_lit`]: the steps of such a field lit as the outline they stand for.
 //! - [`Mesh::turned`]: a body turned about Z from its outline as a closed mesh, a cutter drawn with no kernel.
 //! - [`cylinders::analyse`]: what a cylindrical face or a rim says: radius, hole or shaft, which way it runs.
 //! - [`Bvh`]: the one hierarchy of boxes, walked by a ray, by a reach and for the highest.
@@ -25,6 +26,7 @@ mod built;
 mod bvh;
 mod faces;
 mod heights;
+mod lit;
 mod mesh;
 mod section;
 mod shading;
@@ -44,6 +46,7 @@ pub use built::{Built, BuiltParts, EdgeCircle, EdgeShape, FaceTriangles, MeshEdg
 pub use bvh::{Bvh, HighestAsk, Line, Straightened, Visited, entry, span_of};
 pub use faces::{MeshFace, Outline};
 pub use heights::{Floors, HeightField};
+pub use lit::HeightsAbout;
 pub use mesh::{Facet, Mesh, MeshRefusal, Triangle, Triangle3, TriangleIndex, VertexIndex};
 pub use section::{CapRegion, SectionCap};
 pub use triangulate::{Corner2, Ring, RingCorner, Triangle2, TriangulateRefusal, flatten, triangulate};

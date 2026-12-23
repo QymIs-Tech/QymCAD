@@ -444,3 +444,41 @@ fn the_spindle_of_the_machine_stands_over_the_holder_in_the_simulation() {
         "with the 3018 the tool is drawn {spindled:?}, {bare:?} with no nose: not taller by its spindle {nose:?}"
     );
 }
+
+/// THE ZEROS AND THE PATHS OVER A SIMULATION ARE THOSE OF THE SETUP IT PLAYS, whichever is active: the block in two
+/// setups of the offsets G54 and G55, a contour in each, the second active; each played in turn shows the word of its
+/// own offset and a path, and never the word of the other.
+#[test]
+fn a_simulation_shows_the_zero_and_the_paths_of_the_setup_it_plays_and_of_no_other() {
+    let mut driver = crate::start("machining-simulate-own-marks");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    crate::applied_on_top(&mut driver, code!("contour"));
+    let top = Aim::Face(qymcad_math::Point3 { x: 36.0, y: 26.0, z: qymcad_tool::kit::BLOCK.height });
+    let second = qymcad_harness::RunOn { aim: &top, command: code!("setup"), ends: qymcad_harness::RunEnds::InHand };
+    qymcad_harness::run_on(&mut driver, second).expect("the second setup in hand");
+    chosen(&mut driver, ModeKey::of(code!("offset")), "2");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    driver.clear_selection().expect("the selection let go");
+    crate::applied_on_top(&mut driver, code!("contour"));
+    assert_eq!(qymcad_harness::active_setup_place(&driver), Some(1), "GUARD: the setup made last is active");
+    let setups: Vec<u64> = crate::machining::cam_section(&driver).setups().map(|entry| entry.id.raw()).collect();
+    driver.clear_selection().expect("the selection let go");
+    driver.run_named(qymcad::harness::MACHINING, code!("simulate")).expect("the command pressed");
+    let words = ["G54", "G55"];
+    let mut wrong = Vec::new();
+    for (place, setup) in setups.iter().enumerate() {
+        chosen(&mut driver, ModeKey::of(code!("setup")), &format!("setup-{setup}"));
+        driver.settle().expect("the program comes to rest");
+        let said = driver.harness().words_laid_over();
+        let shown: Vec<bool> = words.iter().map(|word| said.iter().any(|one| one == word)).collect();
+        let paths = crate::machining_tree::path_points(&driver).len();
+        let own: Vec<bool> = (0..words.len()).map(|one| one == place).collect();
+        if shown != own || paths == 0 {
+            wrong.push(format!("setup {place}: words {said:?}, {paths} runs of a path"));
+        }
+    }
+    driver.quit();
+    assert_eq!(setups.len(), 2, "GUARD: two setups");
+    assert!(wrong.is_empty(), "the marks are not of the setup played: {wrong:?}");
+}

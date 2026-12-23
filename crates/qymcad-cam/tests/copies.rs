@@ -1,19 +1,20 @@
-//! THE COPIES OF AN OPERATION: over seeded rows, grids and turns the path at every copy is the path of one moved by
-//! the map of that copy - as many moves, as many cutting moves, each at its place, Z, kind, feed and way round kept,
-//! the original first - and a drilling's holes go the same way; the count of copies is the count of the numbers and
-//! the law refuses fewer than two, more than the most, and steps or angles of no size; laying operations at copies is
-//! one step taken back by asking them cut once, refused when it changes nothing, and kept by a section written and
+//! THE COPIES OF AN OPERATION: over seeded rows, grids, turns and points the path at every copy is the path of one
+//! moved by the map of that copy - as many moves, as many cutting moves, each at its place, Z, kind, feed and way round
+//! kept, the original first - and a drilling's holes go the same way; the count of copies is the count of the numbers
+//! and the law refuses fewer than two, more than the most, and steps or angles of no size; laying operations at copies
+//! is one step taken back by asking them cut once, refused when it changes nothing, and kept by a section written and
 //! read back.
 
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
 
-use common::{Cut, laid_by, set_up};
+use common::{Cut, chain, laid_by, set_up};
 use proptest::prelude::*;
 use qymcad_cam::{
-    CamOp, CamRefusal, CamTool, CopiesAsk, DrillRecord, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom, HolesTaken,
-    Made, ManualStep, OpCopies, OperationKind, PathOf, PathWork, RecordOp, SetupSide, StepWords, apply, check,
-    read_section, write_section,
+    CamOp, CamRefusal, CamTool, CopiesAsk, CopiesOrder, CopyCut, CutsWhat, DrillRecord, HoleEndKept, HoleMouthKept,
+    HoleTaken, HolesFrom, HolesTaken, Made, ManualStep, OpCopies, OpCut, OperationDraft, OperationId, OperationKind,
+    PathOf, PathWork, PocketRecord, PointCopies, RecordOp, SetupSide, StepWords, apply, check, read_section,
+    write_section,
 };
 use qymcad_curve2::Map2;
 use qymcad_doc::{PatternNumbers, RowNumbers};
@@ -75,6 +76,11 @@ enum PatternDraw {
         /// Over how much.
         spread: Spread,
     },
+    /// The points of a sketch: how far each stands from the first, the first left out.
+    Points {
+        /// The others.
+        others: Vec<Vec2>,
+    },
 }
 
 /// A count of `n`.
@@ -83,9 +89,9 @@ fn count_of(n: u32) -> usize {
 }
 
 impl PatternDraw {
-    /// Its numbers as the CAD keeps them.
-    fn numbers(&self) -> PatternNumbers {
-        match *self {
+    /// The copies an operation keeps of it.
+    fn copies(&self) -> OpCopies {
+        let laid = match *self {
             PatternDraw::Row { count, step } => {
                 PatternNumbers::Linear { first: row(count_of(count), step), second: None }
             }
@@ -96,7 +102,12 @@ impl PatternDraw {
             PatternDraw::Turn { count, centre, spread } => {
                 PatternNumbers::Circular { centre, count: count_of(count), total: Angle::degrees(total_of(spread)) }
             }
-        }
+            PatternDraw::Points { ref others } => {
+                let shifts = std::iter::once(Vec2::default()).chain(others.iter().copied()).collect();
+                return at_points(shifts);
+            }
+        };
+        OpCopies::Laid(laid)
     }
 
     /// The map of every copy: a shift by the steps for a row and a grid, a turn by an even share of the spread.
@@ -110,8 +121,16 @@ impl PatternDraw {
                 let step = total_of(spread) / f64::from(count);
                 (0..count).map(|k| Map2::turn(centre, Angle::degrees(step * f64::from(k)))).collect()
             }
+            PatternDraw::Points { ref others } => {
+                std::iter::once(Map2::IDENTITY).chain(others.iter().map(|other| Map2::shift(*other))).collect()
+            }
         }
     }
+}
+
+/// Copies at points of a sketch standing `shifts` from the first.
+fn at_points(shifts: Vec<Vec2>) -> OpCopies {
+    OpCopies::AtPoints(PointCopies { sketch: ron::from_str("1").expect("an id"), picks: Vec::new(), shifts })
 }
 
 /// The degrees a spread covers.
@@ -127,7 +146,7 @@ fn step_draw() -> impl Strategy<Value = Vec2> {
     (1.0..60.0f64, -60.0..60.0f64).prop_map(|(x, y)| Vec2 { x, y })
 }
 
-/// A row of 2 to 6, a grid of 2 to 3 by 2 to 3, or a turn of 2 to 8 over a whole or a quarter turn.
+/// A row of 2 to 6, a grid of 2 to 3 by 2 to 3, a turn of 2 to 8 over a whole or a quarter turn, or 2 to 6 points.
 fn pattern_draw() -> impl Strategy<Value = PatternDraw> {
     prop_oneof![
         (2u32..7, step_draw()).prop_map(|(count, step)| PatternDraw::Row { count, step }),
@@ -139,6 +158,7 @@ fn pattern_draw() -> impl Strategy<Value = PatternDraw> {
         }),
         (2u32..9, -50.0..50.0f64, -50.0..50.0f64, prop_oneof![Just(Spread::Whole), Just(Spread::Quarter)])
             .prop_map(|(count, x, y, spread)| PatternDraw::Turn { count, centre: Point2 { x, y }, spread }),
+        prop::collection::vec(step_draw(), 1..6).prop_map(|others| PatternDraw::Points { others }),
     ]
 }
 
@@ -177,13 +197,13 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(48))]
 
     #[test]
-    fn the_path_at_every_copy_of_a_row_a_grid_or_a_turn_is_the_path_of_one_moved_by_its_map(
+    fn the_path_at_every_copy_of_a_row_a_grid_a_turn_or_points_is_the_path_of_one_moved_by_its_map(
         draw in pattern_draw(),
     ) {
         let held = set_up(1);
         let draft = held.contour(0);
         let cut = Cut { side: SetupSide::Top, kind: &draft.kind, tool: &draft.tool };
-        let copies = OpCopies::Laid(draw.numbers());
+        let copies = draw.copies();
         let maps = draw.maps();
         prop_assert_eq!(copies.count(), maps.len());
         prop_assert_eq!(copies.refused(), None);
@@ -196,6 +216,17 @@ proptest! {
         let laid = laid_by(&held, cut, &copies).expect("the path at every copy");
         prop_assert_eq!(laid.frame, one.frame);
         is_moved_copies(moves_of(&one), &maps, moves_of(&laid))?;
+        // each copy taken out of the whole alone is the path of one moved by its map
+        for (place, map) in maps.iter().enumerate() {
+            let copy = laid.of_copy(&copies, CopyCut::At(place)).expect("a copy of the path");
+            let moved = moves_of(&one).moved(*map).expect("one moved");
+            prop_assert_eq!(moves_of(&copy).moves().len(), moved.moves().len());
+            prop_assert_eq!(moves_of(&copy).spans().len(), moved.spans().len());
+            for (got, wanted) in moves_of(&copy).moves().iter().zip(moved.moves()) {
+                prop_assert!(got.to().distance(wanted.to()) <= tol::SAME_POINT.mm, "copy {place}: {got:?}");
+            }
+        }
+        prop_assert!(laid.of_copy(&copies, CopyCut::At(maps.len())).is_err(), "a copy past the last");
     }
 }
 
@@ -219,7 +250,7 @@ fn the_cycles_of_a_drilling_at_copies_drill_every_hole_at_every_copy() {
     let draw = PatternDraw::Grid { columns: 3, rows: 2, along, across: Vec2 { x: 0.0, y: 40.0 } };
     let maps = draw.maps();
     let one = laid_by(&held, cut, &OpCopies::One).expect("the cycles of one");
-    let laid = laid_by(&held, cut, &OpCopies::Laid(draw.numbers())).expect("the cycles at every copy");
+    let laid = laid_by(&held, cut, &draw.copies()).expect("the cycles at every copy");
     let PathWork::Cycles(one) = &one.work else { panic!("a drilling of one laid as moves") };
     let PathWork::Cycles(laid) = &laid.work else { panic!("a drilling at copies laid as moves") };
     assert_eq!(laid.feeds, one.feeds);
@@ -292,6 +323,13 @@ fn the_count_of_copies_is_the_count_of_their_numbers_and_the_law_refuses_too_few
         case("a turn over nothing", turn(o, 6, 0.0), 6, Refused::Yes),
         case("a turn about no place", turn(Point2 { x: f64::NAN, y: 0.0 }, 6, 360.0), 6, Refused::Yes),
         case("a turn of the most", turn(o, MOST_COPIES, 360.0), MOST_COPIES, Refused::No),
+        case("two points", at_points(vec![still, along]), 2, Refused::No),
+        case("no point", at_points(Vec::new()), 0, Refused::Yes),
+        case("one point", at_points(vec![still]), 1, Refused::Yes),
+        case("a first point away from the original", at_points(vec![along, across]), 2, Refused::Yes),
+        case("a point of no number", at_points(vec![still, nan]), 2, Refused::Yes),
+        case("the most points", at_points(vec![still; MOST_COPIES]), MOST_COPIES, Refused::No),
+        case("points past the most", at_points(vec![still; MOST_COPIES + 1]), MOST_COPIES + 1, Refused::Yes),
         case("a turn past the most", turn(o, MOST_COPIES + 1, 360.0), MOST_COPIES + 1, Refused::Yes),
     ];
     let held = set_up(1);
@@ -322,9 +360,11 @@ fn laying_operations_at_copies_is_one_step_taken_back_by_cutting_them_once_and_k
     let words = StepWords::new("turn the clamp").expect("words");
     let step = held.add_row(RecordOp::AddManual(ManualStep { setup: held.setups[0], words }));
     let before = held.section.clone();
-    let ask = |rows, copies| CamOp::Record(RecordOp::ChangeCopies(CopiesAsk { rows, copies }));
+    let ask = |rows, copies| {
+        CamOp::Record(RecordOp::ChangeCopies(CopiesAsk { rows, copies, order: CopiesOrder::EachOperation }))
+    };
     let three = OpCopies::Laid(PatternNumbers::Linear { first: row(3, Vec2 { x: 30.0, y: 0.0 }), second: None });
-    let laid = apply(&before, &ask(vec![first, second], three)).expect("laid at copies");
+    let laid = apply(&before, &ask(vec![first, second], three.clone())).expect("laid at copies");
     assert_eq!(laid.made, Made::Operations(vec![first, second]));
     for id in [first, second] {
         let op = laid.section.operation(id).expect("the operation");
@@ -342,16 +382,19 @@ fn laying_operations_at_copies_is_one_step_taken_back_by_cutting_them_once_and_k
     let text = String::from_utf8(write_section(&before).expect("written")).expect("text");
     assert!(!text.contains("copies:"), "a section of no copies writes them");
     // one of the two laid already: the other is laid, so the step is taken
-    let half = apply(&before, &ask(vec![first], three)).expect("one laid").section;
-    assert_eq!(check(&half, &ask(vec![first, second], three)), None);
+    let half = apply(&before, &ask(vec![first], three.clone())).expect("one laid").section;
+    assert_eq!(check(&half, &ask(vec![first, second], three.clone())), None);
     // refused: nothing asked, a manual step, a row gone, nothing changed, copies that break their law
-    let gone = qymcad_cam::OperationId::of_raw(99);
+    let gone = OperationId::of_raw(99);
     let one_copy = OpCopies::Laid(PatternNumbers::Linear { first: row(1, Vec2 { x: 30.0, y: 0.0 }), second: None });
-    assert_eq!(check(&before, &ask(Vec::new(), three)), Some(CamRefusal::NothingToAdd));
-    assert_eq!(check(&before, &ask(vec![step], three)), Some(CamRefusal::NoSuchOperation { operation: step }));
-    assert_eq!(check(&before, &ask(vec![first, gone], three)), Some(CamRefusal::NoSuchOperation { operation: gone }));
+    assert_eq!(check(&before, &ask(Vec::new(), three.clone())), Some(CamRefusal::NothingToAdd));
+    assert_eq!(check(&before, &ask(vec![step], three.clone())), Some(CamRefusal::NoSuchOperation { operation: step }));
     assert_eq!(
-        check(&laid.section, &ask(vec![first, second], three)),
+        check(&before, &ask(vec![first, gone], three.clone())),
+        Some(CamRefusal::NoSuchOperation { operation: gone })
+    );
+    assert_eq!(
+        check(&laid.section, &ask(vec![first, second], three.clone())),
         Some(CamRefusal::OperationUnchanged { operation: first })
     );
     assert_eq!(
@@ -359,4 +402,154 @@ fn laying_operations_at_copies_is_one_step_taken_back_by_cutting_them_once_and_k
         Some(CamRefusal::OperationUnchanged { operation: first })
     );
     assert_eq!(check(&before, &ask(vec![first], one_copy)), Some(CamRefusal::CopiesBad { most: MOST_COPIES }));
+}
+
+/// COPIES AT POINTS ARE KEPT AND TOLD MOVED BY THEIR PLACES: written and read back they are the same; a last digit off
+/// they stand alike, a hundredth of a millimetre off or one point fewer they do not.
+#[test]
+fn copies_at_points_are_kept_by_a_section_read_back_and_told_moved_by_their_places() {
+    let mut held = set_up(1);
+    let row = held.add_row(RecordOp::AddOperation(Box::new(held.contour(0))));
+    let places = |x: f64| vec![Vec2::default(), Vec2 { x, y: 12.5 }, Vec2 { x: -7.0, y: 3.0 }];
+    let of = |shifts| PointCopies { sketch: ron::from_str("1").expect("an id"), picks: Vec::new(), shifts };
+    let points = of(places(20.0));
+    let ask = CamOp::Record(RecordOp::ChangeCopies(CopiesAsk {
+        rows: vec![row],
+        copies: OpCopies::AtPoints(points.clone()),
+        order: CopiesOrder::EachOperation,
+    }));
+    let laid = apply(&held.section, &ask).expect("laid at points").section;
+    assert_eq!(laid.operation(row).map(|op| op.copies.count()), Some(3));
+    let written = write_section(&laid).expect("written");
+    assert_eq!(read_section(&written).as_ref(), Ok(&laid), "copies at points read back");
+    assert!(points.stand_as(&of(places(20.0 + 1e-12))), "a last digit off is another place");
+    assert!(!points.stand_as(&of(places(20.01))), "a point moved stands alike");
+    assert!(!points.stand_as(&of(places(20.0)[..2].to_vec())), "a point fewer stands alike");
+}
+
+/// A row of a plan drawn: how its operation is laid, or a step done by hand.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum RowDraw {
+    /// An operation cut once.
+    Once,
+    /// One at copies, each operation at all of them.
+    Each,
+    /// One at copies by whole parts, two of them or three.
+    Whole(u32),
+    /// One that cuts the rest, by whole parts at two copies: it is planned at both at once.
+    Rest,
+    /// A manual step.
+    Hand,
+}
+
+/// The copies in a row a drawn operation is laid at.
+fn copies_drawn(count: u32) -> OpCopies {
+    OpCopies::Laid(PatternNumbers::Linear { first: row(count_of(count), Vec2 { x: 30.0, y: 0.0 }), second: None })
+}
+
+/// THE CUTS WANTED OF `rows`, told here from the rows alone: a stretch of operations by whole parts at as many copies
+/// goes copy by copy, anything else stands for itself, and so does one that cuts the rest.
+fn cuts_wanted(rows: &[RowDraw], ids: &[OperationId]) -> Vec<OpCut> {
+    let mut wanted = Vec::new();
+    let mut at = 0;
+    while let Some(row) = rows.get(at) {
+        let run = rows[at..].iter().take_while(|next| *next == row).count();
+        match row {
+            RowDraw::Hand => at += 1,
+            RowDraw::Whole(count) if run > 1 => {
+                for copy in 0..count_of(*count) {
+                    let cut = CopyCut::At(copy);
+                    wanted.extend(ids[at..at + run].iter().map(|id| OpCut { operation: *id, cut }));
+                }
+                at += run;
+            }
+            RowDraw::Once | RowDraw::Each | RowDraw::Whole(_) | RowDraw::Rest => {
+                wanted.push(OpCut::every(ids[at]));
+                at += 1;
+            }
+        }
+    }
+    wanted
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
+
+    /// OPERATIONS BY WHOLE PARTS ARE CUT COPY BY COPY, over seeded plans of a setup: the cuts are those of the plan
+    /// told from its rows; its program writes one file a cut in that order, no two under one number, and an operation
+    /// by itself is numbered as it is in a plan of no whole parts; an operation changed keeps its order; the section
+    /// reads back.
+    #[test]
+    fn operations_by_whole_parts_are_cut_and_written_copy_by_copy(
+        rows in prop::collection::vec(
+            prop_oneof![
+                1 => Just(RowDraw::Once),
+                1 => Just(RowDraw::Each),
+                1 => Just(RowDraw::Hand),
+                1 => Just(RowDraw::Rest),
+                3 => (2u32..4).prop_map(RowDraw::Whole),
+            ],
+            1..8,
+        ),
+    ) {
+        let mut held = set_up(1);
+        let mut ids = Vec::new();
+        for draw in &rows {
+            if *draw == RowDraw::Hand {
+                let words = StepWords::new("turn the clamp").expect("words");
+                ids.push(held.add_row(RecordOp::AddManual(ManualStep { setup: held.setups[0], words })));
+                continue;
+            }
+            let mut asked = held.contour(0);
+            if *draw == RowDraw::Rest {
+                let curves = vec![chain(held.parts[0], 4)];
+                let pocket = PocketRecord { cuts: CutsWhat::Rest, ..PocketRecord::of(curves, &asked.tool) };
+                asked.kind = OperationKind::Pocket(pocket);
+            }
+            let id = held.add_row(RecordOp::AddOperation(Box::new(asked)));
+            ids.push(id);
+            let laid = match draw {
+                RowDraw::Each => Some(CopiesAsk {
+                    rows: vec![id], copies: copies_drawn(2), order: CopiesOrder::EachOperation,
+                }),
+                RowDraw::Whole(count) => Some(CopiesAsk {
+                    rows: vec![id], copies: copies_drawn(*count), order: CopiesOrder::WholePart,
+                }),
+                RowDraw::Rest => Some(CopiesAsk {
+                    rows: vec![id], copies: copies_drawn(2), order: CopiesOrder::WholePart,
+                }),
+                RowDraw::Once | RowDraw::Hand => None,
+            };
+            if let Some(ask) = laid {
+                held.section = apply(&held.section, &CamOp::Record(RecordOp::ChangeCopies(ask))).expect("laid").section;
+            }
+        }
+        let cuts = held.section.cuts_in(held.setups[0]);
+        prop_assert_eq!(&cuts, &cuts_wanted(&rows, &ids));
+        let plans = held.section.program_plans();
+        let files = &plans[0].files;
+        let written: Vec<OpCut> =
+            files.iter().map(|file| OpCut { operation: file.operation, cut: file.cut }).collect();
+        prop_assert_eq!(&written, &cuts, "the files of the setup");
+        let mut numbers: Vec<u32> = files.iter().filter_map(|file| file.number).collect();
+        numbers.sort_unstable();
+        numbers.dedup();
+        prop_assert_eq!(numbers.len(), files.len(), "two files under one number");
+        let in_plan: Vec<OperationId> = held.section.operations().map(|entry| entry.id).collect();
+        for file in files.iter().filter(|file| matches!(file.cut, CopyCut::Every | CopyCut::At(0))) {
+            let place = in_plan.iter().position(|id| *id == file.operation).expect("in the plan");
+            prop_assert_eq!(file.number, u32::try_from(1001 + place).ok());
+        }
+        let bytes = write_section(&held.section).expect("written");
+        let read = read_section(&bytes);
+        prop_assert_eq!(read.as_ref(), Ok(&held.section));
+        for entry in held.section.operations() {
+            let asked: OperationDraft = held.section.draft(entry.op).expect("its draft");
+            let turned = OperationDraft { turn: qymcad_toolpath::SpindleTurn::CounterClockwise, ..asked };
+            let ask = qymcad_cam::OperationChangeAsk { id: entry.id, op: turned };
+            let after = apply(&held.section, &CamOp::Record(RecordOp::ChangeOperation(Box::new(ask))));
+            let after = after.expect("changed");
+            prop_assert_eq!(after.section.operation(entry.id).map(|op| op.order), Some(entry.op.order));
+        }
+    }
 }

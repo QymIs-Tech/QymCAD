@@ -12,9 +12,9 @@ use common::{Brought, brought, span};
 use proptest::prelude::*;
 use qymcad_cam::{
     Along, BarAxis, BarEnds, BarOwn, BarSizes, BodyStock, BoxPoint, BoxSizes, CamOp, CamRefusal, CamSection, FaceAsk,
-    FaceDown, FixedBox, Made, Margins, MarginsAsked, PartCopyId, PartExtent, PartPoint, PartsAt, RecordOp, RestStock,
-    RoundBar, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupLaid, SetupSide, Stock, StockFault, TablePlace, XAlong,
-    ZeroAt, apply, check, read_section, write_section,
+    FaceDown, FixedBox, Made, Margins, MarginsAsked, PartCopyId, PartPoint, PartsAt, RecordOp, RestStock, RoundBar,
+    Setup, SetupAsk, SetupChangeAsk, SetupId, SetupLaid, SetupSide, Stock, StockFault, TablePlace, XAlong, ZeroAt,
+    apply, check, read_section, write_section,
 };
 use qymcad_math::{Angle, Box3, Length, Point3, Span3, Unit3, Vec3, tol};
 use qymcad_toolpath::WorkOffset;
@@ -82,10 +82,7 @@ impl Bench {
 
     /// The box of the world a part stands in.
     fn world_box(&self, part: PartCopyId) -> Span3 {
-        let PartExtent::Measured(extent) = self.section.part(part).expect("the part").extent else {
-            panic!("a part brought in is measured")
-        };
-        extent
+        self.section.part(part).expect("the part").extent
     }
 
     /// The corners of the world every stock of `stock` must hold: those of the part, and of the body or of the stock
@@ -563,6 +560,7 @@ fn a_body_taken_as_stock_starts_the_run_round_the_part_as_it_stands_in_the_cad()
         start: qymcad_cam::StockStart::Body(&triangles),
         fixtures: &qymcad_cam::FixturesLaid::default(),
         nose: None,
+        change: None,
     })
     .expect("a run of nothing");
     let start = run.stock_at(0.0, None);

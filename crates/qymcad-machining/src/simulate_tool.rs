@@ -18,8 +18,8 @@ use qymcad_tool::kit::{KitFault, builtin, named_choice};
 use qymcad_tool::{
     After, AfterApply, Animates, Back, BoxLayout, BoxOption, BoxPlace, BoxRow, BoxSection, ChoiceKey, CommandRow,
     Condition, Derived, Draft, Ends, FactKey, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin,
-    FieldSpec, FieldValue, Flow, Follow, Found, FrameHooks, Gesture, HitAnswer, ItemGlyph, Lit, Made, Memo, ModeCase,
-    ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Moved, Naming, Outcome, Pick, PressAnswer, PressKey,
+    FieldSpec, FieldValue, Flow, Follow, Found, FrameHooks, Gesture, HitAnswer, ItemGlyph, LaidStands, Lit, Made, Memo,
+    ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Moved, Naming, Outcome, Pick, PressAnswer, PressKey,
     PressSpec, PreviewKind, ProductKind, Remember, ReopenTarget, Shown, Stand, SwitchCase, SwitchIs, SwitchKey,
     SwitchLook, SwitchSpec, Tool, ToolContract, ToolLaid, ToolRead, ToolSpec, ToolStart, ToolState, Track, TrackMark,
     WorkbenchId, usual,
@@ -28,6 +28,7 @@ use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::derived::Seen;
+use crate::eyes::setup_item;
 use crate::kept::OwnSection;
 use crate::kit::{KitAt, RAPID_UNKNOWN, flying_of, machine_of};
 use crate::laid::copy_of;
@@ -223,6 +224,8 @@ fn waits_for(state: &ToolState) -> Option<OperationId> {
 /// What the tool shows as it stands.
 struct Showing {
     section: Arc<CamSection>,
+    /// The setup played.
+    setup: SetupId,
     /// How its parts stand on the table of its machine.
     stand: Option<Stand>,
     /// Whether the rapids of its machine are known.
@@ -373,7 +376,7 @@ impl SimulateTool {
         let facts: &dyn DerivedFacts = read.facts;
         let run = run_seen(RunAsked { setup, held: &section, from: at.from, flying: &flying }, facts)
             .map_err(|refusal| told(&refusal))?;
-        Ok(Showing { section, stand, rapids: flying.rapids.told, run })
+        Ok(Showing { section, setup, stand, rapids: flying.rapids.told, run })
     }
 
     /// The time the field holds, seconds, a formula worked out, held to the run `run`; the start while it does not
@@ -476,7 +479,11 @@ impl SimulateTool {
             says,
             bar_says,
             inputs: shown.outline().iter().cloned().fold(OverlayList::default(), OverlayList::with),
-            lays: Some(ToolLaid { bodies: laid.bodies }),
+            lays: Some(ToolLaid {
+                bodies: laid.bodies,
+                stands: LaidStands::InPlace,
+                of: Some(setup_item(showing.setup)),
+            }),
             stand: showing.stand,
             legend,
             track: Some(Track {

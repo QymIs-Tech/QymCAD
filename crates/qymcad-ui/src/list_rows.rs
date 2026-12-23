@@ -12,7 +12,7 @@ use qymcad_phrase::{Phrase, Tone, key};
 use qymcad_select::Picked;
 use qymcad_tool::{
     Fold, ItemButton, ItemCell, ItemChosen, ItemDelete, ItemGlyph, ItemLit, ItemSaid, ItemTick, ItemUnder, ListCarried,
-    ListCarry, ListItem, ListPicked, ListRow, RowCode, UiEvent, WorkState,
+    ListCarry, ListItem, ListPicked, ListRow, PictureOf, RowCode, UiEvent, WorkState,
 };
 use qymcad_words::Words;
 
@@ -21,6 +21,7 @@ use crate::declared::{
     DeclaredEvent, DeclaredLook, DeclaredState, ItemLetGo, ItemRenamed, ItemRenaming, ItemSelected, MenuPlace,
     PictureAsk, PictureSide, ROW_ICON, RenameOpen, fold_caret, note, value_field,
 };
+use crate::drawing::drawing;
 use crate::field::Pressed;
 use crate::found::{FieldWidth, FoundName, FoundRow, Kept, SearchField, kept_rows};
 use crate::icon::icon_widget;
@@ -377,9 +378,9 @@ impl RowsDrawn<'_> {
             let _mark = tone_mark(ui, mark, self.look.palette, self.look.words);
         }
         let icon = item.icon.as_ref().and_then(|icon| self.look.icons.icon(icon));
-        if let Some(body) = item.extras.picture {
+        if let Some(of) = &item.extras.picture {
             let side = ui.spacing().interact_size.y;
-            let place = PicturePlace { ask: Some(PictureAsk { body, side: PictureSide::Row }), side };
+            let place = PicturePlace { of: Some(of), size: PictureSide::Row, side };
             if let Some(rect) = picture_missing(ui, self.look, place)
                 && let Some(icon) = icon
             {
@@ -553,20 +554,31 @@ pub fn tick_box(ui: &mut Ui, tick: ItemTick) -> egui::Response {
     ui.add(egui::Checkbox::without_text(&mut on).indeterminate(tick == ItemTick::Partly))
 }
 
-/// A square a picture of a body is drawn in.
+/// A square a picture is drawn in.
 #[derive(Clone, Copy)]
-pub(crate) struct PicturePlace {
-    /// The picture; none keeps the square empty.
-    pub(crate) ask: Option<PictureAsk>,
+pub(crate) struct PicturePlace<'a> {
+    /// What it shows; none keeps the square empty.
+    pub(crate) of: Option<&'a PictureOf>,
+    /// How large a picture of a body is drawn.
+    pub(crate) size: PictureSide,
     /// Its side, in points.
     pub(crate) side: f32,
 }
 
-/// THE PICTURE OF A BODY in a square of the line; while there is none, where the square stands, for the caller to show
-/// something in its place.
-pub(crate) fn picture_missing(ui: &mut Ui, look: &DeclaredLook<'_>, place: PicturePlace) -> Option<egui::Rect> {
+/// THE PICTURE in a square of the line, of a body as the program draws it, of a drawing at once; while there is none,
+/// where the square stands, for the caller to show something in its place.
+pub(crate) fn picture_missing(ui: &mut Ui, look: &DeclaredLook<'_>, place: PicturePlace<'_>) -> Option<egui::Rect> {
     let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(place.side), egui::Sense::hover());
-    let texture = place.ask.zip(look.pictures).and_then(|(ask, pictures)| pictures.body(ui.ctx(), ask));
+    let body = match place.of {
+        Some(PictureOf::Drawing(lines)) => {
+            drawing(ui, rect, lines);
+            return None;
+        }
+        Some(PictureOf::Body(body)) => *body,
+        None => return Some(rect),
+    };
+    let ask = PictureAsk { body, side: place.size };
+    let texture = look.pictures.and_then(|pictures| pictures.body(ui.ctx(), ask));
     let Some(texture) = texture else { return Some(rect) };
     egui::Image::from_texture(egui::load::SizedTexture::new(texture, rect.size())).paint_at(ui, rect);
     None

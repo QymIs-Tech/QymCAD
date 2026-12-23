@@ -64,11 +64,14 @@ pub(crate) fn tree_items(tree: TreeOf<'_>) -> Vec<ListItem> {
             let text = match &file.made {
                 Ok(bytes) => Phrase::new(key!("choice-named"))
                     .with("name", Arg::Text(bytes.file.stem.with_extension(&bytes.file.extension))),
-                Err(_) => names.get(&file.operation).cloned().unwrap_or_else(|| Phrase::new(key!("cam-cell-none"))),
+                Err(_) => names.get(&file.operation).map_or_else(
+                    || Phrase::new(key!("cam-cell-none")),
+                    |name| crate::output::cut_name(name.clone(), file.cut),
+                ),
             };
             let mut item = plain(id, text);
             item.lit = crate::window_rows::lit_for(
-                &Shown::File(FileAt { of: program.of, operation: file.operation }),
+                &Shown::File(FileAt { of: program.of, operation: file.operation, cut: file.cut }),
                 tree.shown.as_ref(),
             );
             item.extras.place = ItemPlace::at(1);

@@ -115,8 +115,8 @@ impl SceneItem {
         self.elements
     }
 
-    /// Whether the pick takes it: every body of the CAD and every laid thing but the table
-    /// ([`crate::LaidLook::pickable`]).
+    /// Whether the pick takes it: every body of the CAD and every laid thing but the table and a body held against a
+    /// copy ([`crate::LaidLook::pickable`]).
     #[must_use]
     pub fn pickable(&self) -> Pickable {
         self.pickable

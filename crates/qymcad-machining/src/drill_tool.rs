@@ -23,7 +23,7 @@ use qymcad_tool::{
 use qymcad_value::Quantity;
 
 use crate::cam_step::CamStep;
-use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
+use crate::command::{BarCommand, CamGroup, CommandHead, bar_row, on_a_sketch};
 use crate::cuts::OperationAsked;
 use crate::drills::{
     ACROSS, BOTTOM, BottomChoice, CYCLE, CycleChoice, DEPTH, DRILL_DIAMETER, DWELL, HOLES, PECK, fresh_across,
@@ -389,6 +389,7 @@ impl crate::command::Offered for DrillTool {
     /// A code of the command is no code.
     fn command(&self) -> Result<CommandRow, KitFault> {
         bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-drill-hint"), group: CamGroup::Holes })
+            .map(on_a_sketch)
     }
 
     /// THE CONTRACT of the tool: on the block drilled through on its setup, a click on the rim of its hole makes a

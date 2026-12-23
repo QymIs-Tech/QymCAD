@@ -99,7 +99,7 @@ impl Run<'_> {
         // a measure, a switch of the bar, a constraint move no camera either: only a tool of the view turns it, and one
         // that frames the plate it chooses
         let views = self.spec.product.each().contains(&qymcad_tool::ProductKind::View)
-            || self.contract.skips.iter().any(|skip| skip.why == SkipWhy::FramesItsPlate);
+            || self.contract.skips.iter().any(|skip| skip.why == SkipWhy::FramesWhatItLays);
         let moved = stands.held.looks_otherwise(&stands.rest) || stands.down.looks_otherwise(&stands.rest);
         faults.extend(unless((!views && moved).then_some(PointFault::CameraMoved)));
         faults

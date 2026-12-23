@@ -268,6 +268,7 @@ impl StockRooms {
             spindle: self.spindle,
             between: self.between,
             leads: Leads::DIRECT,
+            compensation: crate::Compensation::InComputer,
         })
     }
 

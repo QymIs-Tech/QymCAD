@@ -201,6 +201,7 @@ pub(crate) fn job(chains: &[SidedChain<usize>], direction: Direction, leads: Lea
         spindle: SpindleTurn::Clockwise,
         compensation: qymcad_toolpath::Compensation::InComputer,
         between: qymcad_toolpath::Between::Lift,
+        aside: None,
     }
 }
 
@@ -223,6 +224,7 @@ pub(crate) fn pocket(regions: &[Region<usize>], stepover: Stepover) -> PocketJob
         spindle: SpindleTurn::Clockwise,
         between: qymcad_toolpath::Between::Lift,
         leads: direct(),
+        compensation: qymcad_toolpath::Compensation::InComputer,
     }
 }
 

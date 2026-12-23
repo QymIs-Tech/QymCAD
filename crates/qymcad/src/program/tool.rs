@@ -515,6 +515,7 @@ pub(crate) fn with_views<R>(
         add_on: world.add_on.as_ref(),
         in_hand: holding.tool.as_ref(),
         laid_by: holding.laid_by,
+        laid_of: holding.laid_of,
         standing: &world.watched.standing,
         probe: &trials,
         zoom: zoom_of(&read.view().view),
@@ -542,6 +543,8 @@ pub(crate) struct Holding {
     pub(crate) tool: Option<qymcad_tool::ToolId>,
     /// Whose bodies stand in the view with it in hand.
     pub(crate) laid_by: qymcad_tool::LaidBy,
+    /// The record those bodies are of ([`qymcad_tool::ToolLaid::of`]).
+    pub(crate) laid_of: Option<qymcad_doc::LaidRef>,
 }
 
 /// What the tool in hand holds of the document; nothing with nothing in hand.
@@ -562,10 +565,8 @@ pub(crate) fn held_records(tools: &ToolHost) -> Holding {
             | qymcad_tool::Editing::Mate(_) => None,
         },
         tool: Some(tool.spec.id.clone()),
-        laid_by: match tool.derived.lays {
-            Some(_) => qymcad_tool::LaidBy::Tool,
-            None => qymcad_tool::LaidBy::Workbench,
-        },
+        laid_by: tool.derived.lays.as_ref().map_or(qymcad_tool::LaidBy::Workbench, qymcad_tool::ToolLaid::laid_by),
+        laid_of: tool.derived.lays.as_ref().and_then(|laid| laid.of),
     })
 }
 

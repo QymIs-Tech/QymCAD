@@ -1,8 +1,8 @@
 # Boring and thread milling
 
 **Bore** cuts round holes with an end mill that goes down a helix: a hole wider than any drill at hand, or a hole to
-its size. **Mill a thread** cuts an inner thread in a drilled hole with a thread mill that goes round the wall on a
-helix of the pitch.
+its size. **Mill a thread** cuts a thread in a drilled hole or outside on a round rod, with a thread mill that goes
+round the wall on a helix of the pitch.
 
 ## Boring holes
 
@@ -47,6 +47,15 @@ If your thread mill has a plain tip under its lowest tooth, type its length on t
 teeth**. The tip then stays off the floor of a blind hole - the thread ends that much over it - and in a hole that comes
 out the cutter goes lower, so the thread runs to the bottom. Check that there is room for it under the part.
 
+### On a rod
+
+1. Turn or mill the rod to the size of the thread: 10 mm for M10.
+2. Select the wall of the rod or the circle of its rim, press **Mill a thread** and choose **Thread**: **On a rod**.
+
+The **Thread size** starts at the diameter of the rod. The cutter goes down 1 mm off the rod, on its side towards X+ of
+the setup, moves onto it along an arc, goes round outside and leaves along an arc. Keep clamps and other parts of the
+stock out of that room: the path does not go round them, the simulation shows them met.
+
 The feeds, the speed, the **Setup** and the **Tool** on the bar, Enter, Esc and a double click on the row in the
 **Work plan** work as in **Drill holes**.
 
@@ -60,6 +69,9 @@ The feeds, the speed, the **Setup** and the **Tool** on the bar, Enter, Esc and 
 - **"The hole is drilled for no metric coarse thread".** Type the **Thread size**.
 - **"A thread of ... is no wider than the hole".** The hole is too wide for the thread: type a larger size, or drill a
   smaller hole.
+- **"This is not a round rod standing along the tool".** Select the wall or the rim of the rod; for a thread in a hole
+  choose **Thread**: **In a hole**.
+- **"The rod ... is no wider than the bottom of the thread".** Type a smaller **Thread size**.
 - **"The end of the thread mill stands ... under its teeth".** The hole is no deeper than the tip: choose a thread mill
   with teeth nearer its end.
 - **"A thread mill of ... does not go round in a hole of ...".** Type a smaller **Cutter diameter**.

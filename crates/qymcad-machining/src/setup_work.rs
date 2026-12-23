@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use qymcad_cam::{
-    Before, CamRefusal, CamSection, LeaveAsk, OperationId, OperationParts, PartMesh, SetupId, SetupLaid, SimOperation,
-    StockForm, StockLeft, StockStart, left_after,
+    Before, CamRefusal, CamSection, LeaveAsk, OpCut, OperationId, OperationParts, PartMesh, SetupId, SetupLaid,
+    SimOperation, StockForm, StockLeft, StockStart, left_after,
 };
 use qymcad_kernel_port::Stop;
 use qymcad_math::{Fnv128, Vec3};
@@ -125,6 +125,16 @@ fn worked_before(
     held.worked_in(setup).take_while(move |entry| until != Before::Op(entry.id))
 }
 
+/// The same operations as the cutter goes over them, copy by copy where whole parts are asked. The stock left before an
+/// operation is the same in either order, and the one being changed may stand among those cut by parts: up to it each
+/// is cut at all its copies.
+fn cuts_before(held: &CamSection, setup: SetupId, until: Before) -> Vec<OpCut> {
+    match until {
+        Before::End => held.cuts_in(setup),
+        Before::Op(_) => worked_before(held, setup, until).map(|entry| OpCut::every(entry.id)).collect(),
+    }
+}
+
 impl WorkPlanned {
     /// The setup as it stands.
     pub(crate) fn laid(&self) -> SetupLaid {
@@ -134,13 +144,15 @@ impl WorkPlanned {
     /// The work, its operations drafted off `held`.
     pub(crate) fn made(self, held: &CamSection) -> WorkMade {
         let setups = held.setups_found();
-        let operations = worked_before(held, self.setup, self.until)
-            .filter_map(|entry| {
+        let operations = cuts_before(held, self.setup, self.until)
+            .into_iter()
+            .filter_map(|one| {
+                let entry = held.operation_entry(one.operation)?;
                 // an operation whose meshes could not be read has none here: its path says so
                 let meshes = self.meshes.get(&entry.id).cloned().unwrap_or_default();
                 let parts = OperationParts::of(held, &entry.op.kind).meshed(meshes);
                 let left_top = setups.get(&entry.id)?.ok()?.found.left_top;
-                Some(SimOperation { id: entry.id, asked: held.draft(entry.op)?, parts, left_top })
+                Some(SimOperation { id: entry.id, asked: held.draft(entry.op)?, cut: one.cut, parts, left_top })
             })
             .collect();
         let start = match self.start {

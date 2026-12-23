@@ -50,7 +50,13 @@ impl Bench {
             tool,
             kind,
         };
-        SimOperation { id: OperationId::of_raw(row), asked, parts, left_top: self.setup.left_top }
+        SimOperation {
+            id: OperationId::of_raw(row),
+            asked,
+            cut: qymcad_cam::CopyCut::Every,
+            parts,
+            left_top: self.setup.left_top,
+        }
     }
 
     /// The wall of the part round as the row `row` of the plan, from the top of the stock down through it.
@@ -81,6 +87,7 @@ impl Bench {
             start: StockStart::OfSetup,
             fixtures: &FixturesLaid::default(),
             nose: None,
+            change: None,
         })
         .expect("a run")
     }

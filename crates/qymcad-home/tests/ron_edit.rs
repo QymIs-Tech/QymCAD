@@ -1,8 +1,9 @@
-//! A ROW OF A LIST FIELD OF A RON RECORD PUT BY ITS KEY in its place: written over, taken out with its line, added after
-//! the last row - every other row and every comment as it stood - over lists with and without a comma after their
-//! last row, an empty list, and a record with no such field.
+//! A ROW OF A LIST FIELD OF A RON RECORD PUT BY ITS KEY in its place: written over, taken out with its line, added
+//! after the last row - every other row and every comment as it stood - over lists with and without a comma after their
+//! last row, an empty list, and a record with no such field. A value put in a field of a record inside the record: its
+//! own alone changed, of several fields of one name the one on the path.
 
-use qymcad_home::{RonWrong, RowIs, RowPut, ron_comments, with_rows};
+use qymcad_home::{Put, RonWrong, RowIs, RowPut, ron_comments, with_rows, with_values};
 
 /// A library as a person keeps it: comments above, inside and after its rows, one with brackets of its own.
 const KEPT: &str = r#"// my cutters (the ones on the left shelf)
@@ -118,4 +119,39 @@ fn a_row_added_after_a_last_row_with_a_comment_on_its_line_leaves_the_comment_wh
     let escaped = "Lib(tools: [(key: \"it\\'s\", d: 1), (key: \"b\", d: 2)])";
     let gone = with_rows(escaped, "tools", &put("it's", RowIs::Gone)).expect("a list");
     assert_eq!(gone, "Lib(tools: [(key: \"b\", d: 2)])");
+}
+
+/// A record of records: one name on three levels, a comment inside the inner record, a named value with fields.
+const NESTED: &str = r#"Controller(
+    // spacing: said here only
+    spacing: Outer,
+    program: (
+        numbers: On(letter: "N", step: 10), // every tenth (as the manual)
+        spacing: Spaced,
+    ),
+    words: (program: (spacing: Inner)),
+)
+"#;
+
+#[test]
+fn a_value_put_by_the_path_of_its_field_changes_that_field_alone() {
+    struct Row {
+        path: &'static str,
+        from: &'static str,
+        to: &'static str,
+    }
+    let rows = [
+        Row { path: "spacing", from: "spacing: Outer", to: "spacing: New" },
+        Row { path: "program.spacing", from: "spacing: Spaced", to: "spacing: New" },
+        Row { path: "words.program.spacing", from: "spacing: Inner", to: "spacing: New" },
+        Row { path: "program.numbers.step", from: "step: 10", to: "step: New" },
+    ];
+    for Row { path, from, to } in rows {
+        let written = with_values(NESTED, &[Put { field: path, value: "New".to_owned() }]).expect("the field is there");
+        assert_eq!(written, NESTED.replacen(from, to, 1), "{path}");
+    }
+    for lost in ["step", "program.step", "program.spacing.step", "program."] {
+        let refused = with_values(NESTED, &[Put { field: lost, value: "New".to_owned() }]);
+        assert!(matches!(refused, Err(RonWrong::Missing { .. })), "{lost}: {refused:?}");
+    }
 }

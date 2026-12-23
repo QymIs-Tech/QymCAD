@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use qymcad_cam::{CamSection, OperationId, ProgramOf, ProgramPlan, SetupId};
+use qymcad_cam::{CamSection, CopyCut, OpCut, OperationId, ProgramOf, ProgramPlan, SetupId};
 use qymcad_doc::Refusal;
 use qymcad_home::{FileMark, OnDisk, WrittenLedger};
 use qymcad_kernel_port::Stop;
@@ -38,6 +38,8 @@ const DISK_TAG: &str = "machining-programs-disk";
 pub(crate) struct FileMade {
     /// The operation it writes.
     pub(crate) operation: OperationId,
+    /// The copies of it.
+    pub(crate) cut: CopyCut,
     /// What it is, or why it is not written.
     pub(crate) made: Result<MadeBytes, Phrase>,
 }
@@ -177,7 +179,8 @@ impl Making {
         let path = self.paths.get(&file.operation).ok_or_else(gone)?.as_ref().map_err(Phrase::clone)?;
         let from = FileFrom { path: &path.path, kit, words: self.words.as_ref() };
         let at = Numbered { place: file.place, number };
-        let made = file_from(&self.section, file.operation, at, from).map_err(|refusal| said(&refusal))?;
+        let one = OpCut { operation: file.operation, cut: file.cut };
+        let made = file_from(&self.section, one, at, from).map_err(|refusal| said(&refusal))?;
         let lines = String::from_utf8_lossy(&made.bytes).lines().map(str::to_owned).collect();
         Ok(MadeBytes { file: Arc::new(made), number, lines })
     }
@@ -193,6 +196,7 @@ impl Derive for Making {
                 .iter()
                 .map(|file| FileMade {
                     operation: file.operation,
+                    cut: file.cut,
                     made: self.file(plan, *file).and_then(|bytes| taken.take(bytes)),
                 })
                 .collect();

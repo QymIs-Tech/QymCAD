@@ -413,11 +413,11 @@ fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut Declar
     }
 }
 
-/// The picture of a body, a square as wide as the panel gives, up to [`PICTURE_MOST`]; a cube while there is none.
+/// The picture of a row, a square as wide as the panel gives, up to [`PICTURE_MOST`]; a cube while there is none.
 fn picture_row(ui: &mut Ui, row: &PictureRow, look: &DeclaredLook<'_>) {
     let side = ui.available_width().min(PICTURE_MOST);
-    let ask = row.body.map(|body| PictureAsk { body, side: PictureSide::Whole });
-    if let Some(rect) = picture_missing(ui, look, PicturePlace { ask, side }) {
+    let place = PicturePlace { of: row.of.as_ref(), size: PictureSide::Whole, side };
+    if let Some(rect) = picture_missing(ui, look, place) {
         let font = egui::FontId::proportional(side / 4.0);
         let _cube = ui.painter().text(
             rect.center(),

@@ -10,6 +10,7 @@ use qymcad_tool::{FieldKey, code};
 
 use crate::machining::{contours, enter, reopened, slots};
 use crate::machining_engrave::path_pixels;
+use crate::machining_entry::{Chosen, choose};
 
 /// A place of the line of the sketch on the top of the block.
 const ON_THE_LINE: Point3 = Point3 { x: 15.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height };
@@ -61,7 +62,7 @@ fn a_slot_runs_along_a_line_half_the_cutter_deep_and_keeps_what_was_typed_when_r
 }
 
 #[test]
-fn a_contour_runs_beside_a_line_on_the_side_of_its_switch_and_a_pocket_refuses_it_in_words() {
+fn a_contour_runs_beside_a_line_on_the_side_chosen_and_a_pocket_refuses_it_in_words() {
     let mut driver = crate::start("machining-slot-beside");
     Fixture::LinedBlockOnSetup.build(&mut driver).expect("the block with a line on its setup");
     let sides = |driver: &Driver| contours(driver).into_iter().map(|contour| contour.side).collect::<Vec<_>>();
@@ -74,7 +75,7 @@ fn a_contour_runs_beside_a_line_on_the_side_of_its_switch_and_a_pocket_refuses_i
     enter(&mut driver);
     assert_eq!(sides(&driver), vec![ContourSide::Outside]);
     reopened(&mut driver, key!("cam-plan-contour-row"));
-    driver.press(key!("cam-contour-inside")).expect("Inside pressed");
+    choose(&mut driver, Chosen { group: code!("side"), choice: code!("inside") });
     enter(&mut driver);
     assert_eq!(sides(&driver), vec![ContourSide::Inside]);
     while driver.tool_in_hand().is_some() {

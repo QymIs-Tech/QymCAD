@@ -10,7 +10,7 @@ use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 use super::{PocketJob, PocketRefusal};
 use crate::cut::layers;
 use crate::stock_rooms::{PAST_STOCK, Planned, RoomAsk, RoomAt, RoomsRefusal, StockRooms, wanted};
-use crate::{BlockLeft, InnerCorners, RoughOrder, RoughPath, ToolpathWriter};
+use crate::{BlockLeft, Compensation, InnerCorners, RoughOrder, RoughPath, ToolpathWriter};
 
 /// A 2D pocket cleared of what stands in it.
 #[derive(Clone, Copy, Debug)]
@@ -33,6 +33,8 @@ pub enum RestBar {
     Leads,
     /// Relieved inner corners.
     Relief,
+    /// Walls told to the controller.
+    Compensation,
 }
 
 /// Why a pocket by the rest was not laid.
@@ -44,6 +46,8 @@ pub enum RestRefusal {
     NotReached {
         /// The diameter of the cutter.
         diameter: Length,
+        /// How many rooms of it there are.
+        rooms: usize,
     },
     /// The pocket asks what the rest does not do.
     Bars {
@@ -71,12 +75,13 @@ impl Said for RestRefusal {
     fn phrase(&self) -> Phrase {
         match self {
             RestRefusal::NothingLeft => Phrase::new(key!("toolpath-rest-nothing-left")),
-            RestRefusal::NotReached { diameter } => {
+            RestRefusal::NotReached { diameter, .. } => {
                 Phrase::new(key!("toolpath-rest-not-reached")).with("diameter", Arg::length(diameter.mm))
             }
             RestRefusal::Bars { what: RestBar::Finish } => Phrase::new(key!("toolpath-rest-no-finish")),
             RestRefusal::Bars { what: RestBar::Leads } => Phrase::new(key!("toolpath-rest-no-leads")),
             RestRefusal::Bars { what: RestBar::Relief } => Phrase::new(key!("toolpath-rest-no-relief")),
+            RestRefusal::Bars { what: RestBar::Compensation } => Phrase::new(key!("toolpath-rest-no-compensation")),
             RestRefusal::Stopped => Phrase::new(key!("toolpath-stopped")),
             RestRefusal::Pocket(cause) => cause.phrase(),
         }
@@ -109,7 +114,7 @@ impl<T: Copy> RestPocket<'_, T> {
         let unreached = planned.unreached();
         if planned.nodes.is_empty() {
             return Err(if unreached > 0 {
-                RestRefusal::NotReached { diameter: self.pocket.tool.diameter().length() }
+                RestRefusal::NotReached { diameter: self.pocket.tool.diameter().length(), rooms: unreached }
             } else {
                 RestRefusal::NothingLeft
             });
@@ -174,6 +179,9 @@ impl<T: Copy> RestPocket<'_, T> {
         }
         if !job.leads.is_direct() {
             return bars(RestBar::Leads);
+        }
+        if job.compensation != Compensation::InComputer {
+            return bars(RestBar::Compensation);
         }
         match job.corners {
             InnerCorners::Rounded => Ok(()),

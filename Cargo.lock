@@ -4134,6 +4134,7 @@ dependencies = [
 name = "qymcad-cam"
 version = "0.2.1"
 dependencies = [
+ "include_dir",
  "proptest",
  "qymcad-curve2",
  "qymcad-doc",

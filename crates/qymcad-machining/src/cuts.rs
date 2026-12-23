@@ -5,21 +5,22 @@
 //! reading the operation of the section and the preview of the tool make.
 
 use qymcad_cam::{
-    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FaceRecord, FaceTo, FlatsRecord,
-    HeightAt, HeightFrom, OpEntry, OpZero, OperationDraft, OperationKind, PartCopyId, PartEntry, PathOf, PocketRecord,
+    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FaceRecord, FaceTo, FlatsRecord, GivenBy,
+    HeightAt, HeightFrom, OpHeights, OpZero, OperationDraft, OperationKind, PartCopyId, PartEntry, PocketRecord,
     SetupId, SetupSide, SlotRecord,
 };
 use qymcad_doc::Refusal;
-use qymcad_math::Length;
+use qymcad_math::{Length, tol};
 use qymcad_phrase::{Notice, Phrase, Said, Tone, key};
 use qymcad_tool::{Lit, SectionRequest};
-use qymcad_toolpath::{Coolant, CutterSwept, CutterUse, Direction, FaceRows, MoveKind};
+use qymcad_toolpath::{Coolant, CutterSwept, CutterUse, Direction, FaceRows};
 
 use crate::chain::{ChainRead, copy_drawn};
+use crate::flats::FlatsSaid;
 use crate::kept::OwnSection;
 use crate::named::OperationSort;
 use crate::section::{told, typed};
-use crate::swept::{CutOver, OffWalls, PartUnder, Swept, WaysOver};
+use crate::swept::{CutOver, OffWalls, PartUnder, Swept};
 use crate::taken::{CurvesAsk, TakenOn, curves_asked, one_taken, one_to_a_part};
 
 /// The field of the depth, from the top of the stock down to the bottom of the cut.
@@ -30,8 +31,6 @@ pub(crate) const DIAMETER: &str = "diameter";
 pub(crate) const STEP: &str = "step-down";
 /// The field of the stepover: how far each ring of a pocket, each row of a facing stands from the one before.
 pub(crate) const STEPOVER: &str = "stepover";
-/// The switch that cuts a contour inside the chain rather than outside it.
-pub(crate) const INSIDE: &str = "inside";
 /// The switch that runs every row of a facing one way, climbing, rather than there and back.
 pub(crate) const ONE_WAY: &str = "one-way";
 
@@ -73,14 +72,28 @@ pub(crate) struct OperationAsked {
     pub(crate) zero: OpZero,
     /// How high over its chain the part a cut goes into stands ([`crate::swept::PartUnder::highest`]); `None` where it
     /// goes into nothing, and for a hole drilled and letters cut.
-    pub(crate) part_at: Option<Length>,
-    /// The parts a contour is held against along its ways onto the walls and off them ([`into_part_on_ways`]) and flat
-    /// areas along all of their path ([`hangs_in_the_way`]); none for any other operation.
+    pub(crate) part_at: Option<StandsAt>,
+    /// The parts a contour is held against along its ways onto the walls and off them
+    /// ([`crate::past_part::into_part_on_ways`]) and flat areas along all of their path
+    /// ([`crate::past_part::in_the_way`]); none for any other operation.
     pub(crate) beside: Vec<PartUnder>,
+    /// The other parts of the setup held along all of the path ([`crate::past_part::in_the_way`]) against flat areas, at
+    /// the level of the lowest, and against a contour that clears the stock to its edge; none for any other operation.
+    pub(crate) neighbours: Vec<PartUnder>,
     /// The bottom offered to a cut where none is typed ([`bottom_offered`]); `None` for a hole drilled and letters cut.
     pub(crate) bottom: Option<HeightAt>,
     /// What there is to say of the rates the program offers it ([`crate::op_rates::rated`]).
     pub(crate) said: Vec<Notice>,
+}
+
+/// How high a part stands over the curves a cut goes into it along.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct StandsAt {
+    /// How high over their chain.
+    pub(crate) over: Length,
+    /// The place of the curves among those of the operation: each taking of a pocket has a bottom and a chain of its
+    /// own.
+    pub(crate) place: usize,
 }
 
 impl OperationAsked {
@@ -99,11 +112,19 @@ impl OperationAsked {
     }
 }
 
-/// The values every cut takes: as typed, `None` where the field is not typed, and its bottom.
+/// The values every cut takes: as typed, `None` where the field is not typed, and its bottom with who gave it.
 #[derive(Clone, Copy, Debug)]
 struct CutTyped {
     step: Option<Length>,
     bottom: HeightAt,
+    bottom_by: GivenBy,
+}
+
+impl CutTyped {
+    /// `heights` with the bottom of the cut.
+    fn deep(self, heights: OpHeights) -> OpHeights {
+        OpHeights { bottom: self.bottom, bottom_by: self.bottom_by, ..heights }
+    }
 }
 
 /// THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the
@@ -111,7 +132,7 @@ struct CutTyped {
 /// the diameter typed (6 mm untyped) stepping down half of it, at most its flutes, unless typed; down from the top
 /// of the stock by the depth typed - kept against the chain, so it stays in the part whatever the stock becomes
 /// ([`qymcad_cam::HeightRefs::at_depth`]) - to the one offered where none is ([`bottom_offered`]). A contour runs
-/// outside the chain, or inside where its switch is on; a pocket clears inside the chain round its islands, stepping
+/// on the side of its curves chosen ([`crate::cut_side`]); a pocket clears inside the chain round its islands, stepping
 /// over 0.4 of the flat of the cutter unless a stepover is typed; a facing takes the whole top of the stock off down
 /// to the level of the chain, stepping over 0.7 of the flat of the cutter, its rows there and back, or one way where
 /// its switch is on; a slot runs along the chain, half of the cutter deep until typed. The way in and out of each is
@@ -192,17 +213,19 @@ pub(crate) fn asks_of(request: &SectionRequest, own: &OwnSection, sort: Operatio
 fn face_top_asked(request: &SectionRequest, read: ChainRead<'_>, part: PartCopyId) -> Result<OperationAsked, Refusal> {
     let setup = crate::op_setup::of_parts(request, read.section, &[part])?;
     let tool = tool_asked(request, read)?;
-    let offered = HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) };
+    let offered = AT_THE_CURVES;
     let refs = read.section.top_refs(setup, part).map_err(|refusal| told(&refusal))?;
-    let bottom = length_typed(request, DEPTH)?.map_or(offered, |depth| refs.at_depth(depth));
-    let typed = CutTyped { step: length_typed(request, STEP)?, bottom };
+    let depth = length_typed(request, DEPTH)?;
+    let bottom = depth.map_or(offered, |depth| refs.at_depth(depth));
+    let typed = CutTyped { step: length_typed(request, STEP)?, bottom, bottom_by: given_by(depth) };
     let kind = crate::entry_fields::of_kind(request, face_asked(request, FaceTo::TopOf(part), &tool, typed)?, &tool)?;
     let coolant = crate::op_coolant::COOLANT.asked(request);
     // the other parts of the setup standing higher are faced down to this top too: said as a cut into a part
     let parts = read.section.setup(setup).map(|held| held.parts.clone()).unwrap_or_default();
     let chain = refs.level(offered);
     let tops = parts.iter().filter_map(|other| read.section.part_levels(setup, *other).ok());
-    let part_at = tops.map(|levels| Length::mm(levels.top - chain)).max_by(|one, other| one.mm.total_cmp(&other.mm));
+    let part_at = tops.map(|levels| levels.top - chain).reduce(f64::max);
+    let part_at = part_at.map(|over| StandsAt { over: Length::mm(over), place: 0 });
     let bottom = Some(offered);
     let turn = crate::op_spindle::SPINDLE_TURN.asked(request);
     Ok(OperationAsked {
@@ -214,6 +237,7 @@ fn face_top_asked(request: &SectionRequest, read: ChainRead<'_>, part: PartCopyI
         zero: OpZero::AsSetup,
         part_at,
         beside: Vec::new(),
+        neighbours: Vec::new(),
         bottom,
         said: Vec::new(),
     })
@@ -232,7 +256,7 @@ fn tool_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<CamTool, 
 fn face_asked(request: &SectionRequest, to: FaceTo, tool: &CamTool, typed: CutTyped) -> Result<OperationKind, Refusal> {
     let mut record = FaceRecord::of(to, tool);
     record.step_down = typed.step.unwrap_or_else(|| tool.step_down());
-    record.heights.bottom = typed.bottom;
+    record.heights = typed.deep(record.heights);
     record.stepover = length_typed(request, STEPOVER)?.unwrap_or(record.stepover);
     record.rows = rows_of(request);
     Ok(OperationKind::Face(record))
@@ -249,7 +273,7 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
         CutSort::Pocket => one_to_a_part(picked()?)?,
         CutSort::Flats => {
             let crate::flats::FlatsTaken { areas, covered } = crate::flats::taken(request, read)?;
-            said.extend((covered > 0).then(|| Notice::of(&crate::flats::FlatsSaid::LeftCovered { count: covered })));
+            said.extend((covered > 0).then(|| Notice::of(&FlatsSaid::LeftCovered { count: covered })));
             areas
         }
         CutSort::Face => match crate::chain::top_faced(&crate::named::picks_in(request, crate::taken::CURVES), read) {
@@ -262,21 +286,30 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
     let setup = crate::op_setup::of_parts(request, read.section, &parts)?;
     let depth = length_typed(request, DEPTH)?;
     let tool = tool_asked(request, read)?;
-    let offered = bottom_offered(read.section, CutIn { setup, sort, half: tool.radius() }, &taken);
+    let cut = CutIn { setup, sort, half: tool.radius() };
+    let BottomsOffered { bottom: offered, each: offered_each } = bottoms_offered(read.section, cut, &taken);
+    if depth.is_none() && !offered_each.is_empty() {
+        said.push(Notice { tone: Tone::Info, phrase: Phrase::new(key!("cam-pocket-own-bottoms")) });
+    }
     let bottom = match depth {
         Some(depth) => bottom_at(&taken, read.section, DepthIn { setup, depth })?,
         None => offered,
     };
-    let typed = CutTyped { step: length_typed(request, STEP)?, bottom };
+    let typed = CutTyped { step: length_typed(request, STEP)?, bottom, bottom_by: given_by(depth) };
     let under = match sort {
         CutSort::Contour | CutSort::Pocket | CutSort::Flats | CutSort::Slot => None,
         CutSort::Face => taken.first().map(|one| faced(read, setup, one)),
     };
     let from = read.section.side_of(setup);
     let kind = kind_asked(request, Cutting { sort, tool: &tool, typed, taken: &taken, from })?;
+    let each = match depth {
+        Some(_) => bottoms_each(read.section, cut, BottomsAsk { taken: &taken, depth }),
+        None => offered_each,
+    };
     let kind = started(crate::entry_fields::of_kind(request, kind, &tool)?, request, read);
+    let kind = down_each(kind, each);
     let band = Band {
-        side: side_of(request),
+        side: crate::cut_side::asked(request),
         from,
         cutter: tool.record.shape.swept(),
         off: crate::wall_fields::off_walls(&kind),
@@ -288,9 +321,17 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
         CutSort::Flats => crate::flats::lowest_of_each_part(&taken),
         CutSort::Pocket | CutSort::Face | CutSort::Slot => Vec::new(),
     };
-    let held = taken.iter().chain(under.iter().flatten());
-    let standing = held.filter_map(|one| part_at(one, sort, band));
-    let part_at = standing.max_by(|one, other| one.mm.total_cmp(&other.mm));
+    let neighbours = match (sort, taken.last()) {
+        // the lowest of the areas is taken last
+        (CutSort::Flats, Some(lowest)) => others_at(read, LevelIn { setup, on: lowest, taken: &parts }),
+        // the curves of a contour stand at one level
+        (CutSort::Contour, Some(any)) if matches!(&kind, OperationKind::Contour(contour) if contour.clears_stock()) => {
+            others_at(read, LevelIn { setup, on: any, taken: &parts })
+        }
+        (CutSort::Flats | CutSort::Contour | CutSort::Pocket | CutSort::Face | CutSort::Slot, _) => Vec::new(),
+    };
+    let own = |place| Band { bottom: kind.bottom_over(place).map_or(band.bottom, |own| own.offset), ..band };
+    let part_at = deepest_in(taken.iter().chain(under.iter().flatten()), sort, own);
     let coolant = crate::op_coolant::COOLANT.asked(request);
     let turn = crate::op_spindle::SPINDLE_TURN.asked(request);
     Ok(OperationAsked {
@@ -302,40 +343,25 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
         zero: OpZero::AsSetup,
         part_at,
         beside,
+        neighbours,
         bottom: Some(offered),
         said,
     })
 }
 
-/// WHETHER A PART HANGS IN THE WAY OF THE FLAT AREAS `asked` cut along `path`: beside an area, over its level, where no
-/// loop at that level tells of it ([`PartUnder::hangs_over`]). Never for another operation.
-pub(crate) fn hangs_in_the_way(asked: &OperationAsked, path: &PathOf, from: SetupSide) -> bool {
-    let OperationKind::Flats(record) = &asked.kind else { return false };
-    let kinds = &[MoveKind::Cut, MoveKind::Ramp, MoveKind::Plunge, MoveKind::LeadIn, MoveKind::LeadOut];
-    let past = Length::mm((-record.stock_to_leave.mm).max(0.0));
-    let bottom = Length::mm(0.0);
-    let ways = WaysOver { path, kinds, from, cutter: asked.tool.record.shape.swept(), past, bottom };
-    asked.beside.iter().any(|part| part.hangs_over(&ways))
-}
-
-/// HOW HIGH A PART STANDS OVER ITS CURVES where the cutter of the contour `asked` goes onto its walls and off them
-/// along `path`: leads and a helix reach farther from the walls than its passes do. `None` where they go into nothing.
-pub(crate) fn into_part_on_ways(asked: &OperationAsked, path: &PathOf, from: SetupSide) -> Option<Length> {
-    let OperationKind::Contour(record) = &asked.kind else { return None };
-    let kinds: &[MoveKind] = match record.entry {
-        OpEntry::Helix { .. } => &[MoveKind::LeadIn, MoveKind::LeadOut, MoveKind::Ramp],
-        OpEntry::Ramp { .. } | OpEntry::Plunge => &[MoveKind::LeadIn, MoveKind::LeadOut],
-    };
-    let past = Length::mm((-record.stock_to_leave.mm).max(0.0));
-    let bottom = asked.kind.cut()?.under().bottom.offset;
-    let ways = WaysOver { path, kinds, from, cutter: asked.tool.record.shape.swept(), past, bottom };
-    let standing = asked.beside.iter().filter_map(|part| part.highest_on_ways(&ways));
-    standing.max_by(|one, other| one.mm.total_cmp(&other.mm))
-}
-
-/// The side of a contour and of a chamfer by its switch.
-pub(crate) fn side_of(request: &SectionRequest) -> ContourSide {
-    if switched(request, INSIDE) == Lit::On { ContourSide::Inside } else { ContourSide::Outside }
+/// Where a part stands over the curves `held` of a cut of `sort`, each held against the cut `own` says of its place:
+/// the one the cut goes the deepest into its part at.
+fn deepest_in<'a>(
+    held: impl Iterator<Item = &'a TakenOn>,
+    sort: CutSort,
+    own: impl Fn(usize) -> Band,
+) -> Option<StandsAt> {
+    let standing = held.enumerate().filter_map(|(place, one)| {
+        let over = part_at(one, sort, own(place))?;
+        Some(StandsAt { over, place })
+    });
+    let into = |one: &StandsAt| one.over.mm - own(one.place).bottom.mm;
+    standing.max_by(|one, other| into(one).total_cmp(&into(other)))
 }
 
 /// A cut whose record is made.
@@ -362,15 +388,16 @@ fn kind_asked(request: &SectionRequest, cutting: Cutting<'_>) -> Result<Operatio
         CutSort::Contour => {
             let mut record = ContourRecord::of(curves, tool);
             record.step_down = step_down;
-            record.heights.bottom = typed.bottom;
-            record.side = side_of(request);
+            record.heights = typed.deep(record.heights);
+            record.side = crate::cut_side::asked(request);
             record.tabs = crate::tab_fields::asked(request)?;
+            record.aside = crate::aside_fields::asked(request, crate::aside_fields::usual_stepover(tool))?;
             OperationKind::Contour(crate::wall_fields::of_contour(request, record)?)
         }
         CutSort::Pocket => {
             let mut record = PocketRecord::of(curves, tool);
             record.step_down = step_down;
-            record.heights.bottom = typed.bottom;
+            record.heights = typed.deep(record.heights);
             record.stepover = stepover(record.stepover)?;
             let record = crate::clear_fields::of_pocket(request, record);
             OperationKind::Pocket(crate::wall_fields::of_pocket(request, record)?)
@@ -388,7 +415,7 @@ fn kind_asked(request: &SectionRequest, cutting: Cutting<'_>) -> Result<Operatio
         CutSort::Slot => {
             let mut record = SlotRecord::of(one()?, tool);
             record.step_down = step_down;
-            record.heights.bottom = typed.bottom;
+            record.heights = typed.deep(record.heights);
             OperationKind::Slot(crate::wall_fields::of_slot(request, tool, record)?)
         }
     })
@@ -412,15 +439,31 @@ fn rows_of(request: &SectionRequest) -> FaceRows {
 /// THE OTHER PARTS OF `setup` A FACING DOWN TO THE CURVES `taken` GOES OVER TOO: each with the same level under it, its
 /// copy as the view draws it; one not drawn yet is passed over.
 fn faced(read: ChainRead<'_>, setup: SetupId, taken: &TakenOn) -> Vec<TakenOn> {
-    let Some(own) = read.section.part(taken.curves.part) else { return Vec::new() };
-    let level = taken.curves.plane.moved(own.placed);
+    let others = others_at(read, LevelIn { setup, on: taken, taken: &[taken.curves.part] });
+    let under = |part| TakenOn { curves: taken.curves.clone(), part: Some(part), walls_down: None };
+    others.into_iter().map(under).collect()
+}
+
+/// A level in a setup: that of the curves `on`, and the parts taken with them.
+#[derive(Clone, Copy)]
+struct LevelIn<'a> {
+    setup: SetupId,
+    on: &'a TakenOn,
+    taken: &'a [PartCopyId],
+}
+
+/// THE OTHER PARTS OF THE SETUP, those taken left out, each with the level `at` under it, its copy as the view draws
+/// it; one not drawn yet is passed over.
+fn others_at(read: ChainRead<'_>, at: LevelIn<'_>) -> Vec<PartUnder> {
+    let LevelIn { setup, on, taken } = at;
+    let Some(own) = read.section.part(on.curves.part) else { return Vec::new() };
+    let level = on.curves.plane.moved(own.placed);
     let parts = read.section.setup(setup).map(|setup| setup.parts.clone()).unwrap_or_default();
-    let others = parts.into_iter().filter(|id| *id != taken.curves.part);
+    let others = parts.into_iter().filter(|id| !taken.contains(id));
     let under = others.filter_map(|id| {
         let part = read.section.part(id)?;
         let drawn = copy_drawn(PartEntry { id, part }, read).ok()?;
-        let under = PartUnder { drawn, plane: level.moved(part.placed.inverse()), placed: part.placed };
-        Some(TakenOn { curves: taken.curves.clone(), part: Some(under), walls_down: None })
+        Some(PartUnder { drawn, plane: level.moved(part.placed.inverse()), placed: part.placed })
     });
     under.collect()
 }
@@ -442,12 +485,111 @@ struct DepthIn {
     depth: Length,
 }
 
+/// The bottoms of a pocket over several takings, asked for: `depth` under the top of the stock, or those offered.
+#[derive(Clone, Copy)]
+struct BottomsAsk<'a> {
+    taken: &'a [TakenOn],
+    depth: Option<Length>,
+}
+
+/// How a taking of a pocket stands in its setup: the level of its curves, and its bottom over them.
+struct DownAt {
+    chain: f64,
+    offset: Length,
+}
+
+/// THE BOTTOM OF EACH TAKING OF A POCKET over its own curves: at the depth asked under the top of the stock, or
+/// halfway through its own sheet and at the foot of its own window. None where the curves of all lie at one level and
+/// go down alike, and for another cut: the one bottom of its heights is over them all.
+fn bottoms_each(section: &CamSection, cut: CutIn, ask: BottomsAsk<'_>) -> Vec<Length> {
+    if cut.sort != CutSort::Pocket {
+        return Vec::new();
+    }
+    let down = |one: &TakenOn| {
+        let refs = section.height_refs(cut.setup, &one.curves).ok()?;
+        let offered = || {
+            let to = sheet_bottom(section, cut, &one.curves).or(one.walls_down.map(|down| -down.mm));
+            Length::mm(to.unwrap_or(0.0))
+        };
+        let offset = ask.depth.map_or_else(offered, |depth| refs.at_depth(depth).offset);
+        let chain = refs.level(HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) });
+        Some(DownAt { chain, offset })
+    };
+    let downs: Vec<DownAt> = ask.taken.iter().filter_map(down).collect();
+    let near = |one: f64, other: f64| (one - other).abs() <= tol::SAME_POINT.mm;
+    let alike = downs.first().is_none_or(|first| {
+        downs.iter().all(|one| near(one.chain, first.chain) && near(one.offset.mm, first.offset.mm))
+    });
+    // a taking the setup does not measure stands at no level to go down from
+    if alike || downs.len() < ask.taken.len() { Vec::new() } else { downs.iter().map(|one| one.offset).collect() }
+}
+
+/// The bottom offered to a cut: of its first taking, and of each taking of a pocket that goes down unlike.
+struct BottomsOffered {
+    bottom: HeightAt,
+    /// As [`bottoms_each`] gives them.
+    each: Vec<Length>,
+}
+
+/// The bottom `cut` is offered along `taken` ([`bottom_offered`]), and that of each taking where they are unlike.
+fn bottoms_offered(section: &CamSection, cut: CutIn, taken: &[TakenOn]) -> BottomsOffered {
+    let each = bottoms_each(section, cut, BottomsAsk { taken, depth: None });
+    let on_chain = |offset: &Length| HeightAt { from: HeightFrom::Chain, offset: *offset };
+    let bottom = each.first().map_or_else(|| bottom_offered(section, cut, taken), on_chain);
+    BottomsOffered { bottom, each }
+}
+
+/// The operation `kind`, a pocket going down to the bottom of each of its takings in `each`.
+fn down_each(kind: OperationKind, each: Vec<Length>) -> OperationKind {
+    let OperationKind::Pocket(record) = kind else { return kind };
+    OperationKind::Pocket(PocketRecord { bottoms: each, ..record })
+}
+
 /// The bottom `at` under the top of the stock of its setup, kept against the curves: the first of a contour, all its
 /// curves at one level.
 fn bottom_at(taken: &[TakenOn], section: &CamSection, at: DepthIn) -> Result<HeightAt, Refusal> {
     let first = taken.first().ok_or_else(|| told(&CamRefusal::NoChain))?;
     let refs = section.height_refs(at.setup, &first.curves).map_err(|refusal| told(&refusal))?;
     Ok(refs.at_depth(at.depth))
+}
+
+/// Who gave the bottom of a cut whose depth is `typed`: the person where one is.
+pub(crate) fn given_by(typed: Option<Length>) -> GivenBy {
+    match typed {
+        Some(_) => GivenBy::Typed,
+        None => GivenBy::Offered,
+    }
+}
+
+/// The bottom at the curves themselves.
+pub(crate) const AT_THE_CURVES: HeightAt = HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) };
+
+/// New curves of a cut that was made along others: the setup it is cut in, its cutter, the curves.
+#[derive(Clone, Copy)]
+pub(crate) struct CutAgain<'a> {
+    pub(crate) setup: SetupId,
+    pub(crate) tool: &'a CamTool,
+    pub(crate) taken: &'a [TakenOn],
+}
+
+/// THE BOTTOM OF `kind` OFFERED ANEW along the curves `again` where the program offered the one it has
+/// ([`bottom_offered`], [`OperationKind::offer_bottom`]): a contour through a sheet of 6 mm goes through one of 10 mm
+/// too, a pocket of a recess goes to the floor of another; a cut over a surface goes to the foot of its parts
+/// ([`crate::surfaces::foot_again`]). A bottom typed stays, and so does an operation that is no such cut.
+pub(crate) fn bottom_again(kind: &mut OperationKind, section: &CamSection, again: CutAgain<'_>) {
+    let CutAgain { setup, tool, taken } = again;
+    match CutSort::of(OperationSort::of(kind)) {
+        Some(sort) => {
+            let offered = bottoms_offered(section, CutIn { setup, sort, half: tool.radius() }, taken);
+            kind.offer_bottom(offered.bottom);
+            if let OperationKind::Pocket(pocket) = kind
+                && pocket.heights.bottom_by == GivenBy::Offered
+            {
+                pocket.bottoms = offered.each;
+            }
+        }
+        None => crate::surfaces::foot_again(kind, section, setup),
+    }
 }
 
 /// A cut of a sort in a setup.
@@ -463,24 +605,16 @@ struct CutIn {
 
 /// THE BOTTOM OFFERED TO A CUT along `curves`: the curves themselves, as they lie on the part at the depth they were
 /// drawn for; on a sheet, whose curves lie on a face of it, a contour goes through it to its far side, a pocket and a
-/// slot to the middle of it, a facing to its near side - a contour by the deepest of several sheets, a pocket by the
-/// shallowest; along the rim of a window, to the foot of its walls, the shallowest of several, a face among them being
-/// its own level. A facing goes down to the curves whatever falls away from
-/// them, a slot half the cutter under them.
+/// slot to the middle of it, a facing to its near side - a contour by the deepest of several sheets; along the rim of
+/// a window, to the foot of its walls, the shallowest of several, a face among them being its own level. A facing goes
+/// down to the curves whatever falls away from them, a slot half the cutter under them. The takings of a pocket that
+/// go down unlike have a bottom each ([`bottoms_each`]).
 fn bottom_offered(section: &CamSection, cut: CutIn, taken: &[TakenOn]) -> HeightAt {
     // each of flat areas is its own level
     if cut.sort == CutSort::Flats {
-        return HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) };
+        return AT_THE_CURVES;
     }
-    let bottoms = taken.iter().map(|one| &one.curves).filter_map(|curves| {
-        section.part(curves.part).filter(|part| part.source.shape.sheet().is_some())?;
-        let Sides { near, far } = part_sides(section, cut.setup, curves)?;
-        Some(match cut.sort {
-            CutSort::Contour => far,
-            CutSort::Pocket | CutSort::Slot => f64::midpoint(near, far),
-            CutSort::Face | CutSort::Flats => near,
-        })
-    });
+    let bottoms = taken.iter().filter_map(|one| sheet_bottom(section, cut, &one.curves));
     let window = || {
         let downs = taken.iter().map(|one| one.walls_down.map_or(0.0, |down| -down.mm));
         match cut.sort {
@@ -495,6 +629,18 @@ fn bottom_offered(section: &CamSection, cut: CutIn, taken: &[TakenOn]) -> Height
     };
     let offset = of_sheets.or_else(window).unwrap_or(0.0);
     HeightAt { from: HeightFrom::Chain, offset: Length::mm(offset) }
+}
+
+/// How high over `curves` the bottom offered to `cut` stands in the sheet they lie on ([`bottom_offered`]); `None` for
+/// curves of a body.
+fn sheet_bottom(section: &CamSection, cut: CutIn, curves: &CurvesTaken) -> Option<f64> {
+    section.part(curves.part).filter(|part| part.source.shape.sheet().is_some())?;
+    let Sides { near, far } = part_sides(section, cut.setup, curves)?;
+    Some(match cut.sort {
+        CutSort::Contour => far,
+        CutSort::Pocket | CutSort::Slot => f64::midpoint(near, far),
+        CutSort::Face | CutSort::Flats => near,
+    })
 }
 
 /// How high the upper and the under side of a part stand over curves in a setup, below zero under them.
@@ -566,6 +712,24 @@ pub(crate) enum CutSort {
 }
 
 impl CutSort {
+    /// The sort of cut an operation of `sort` is; `None` for one cut otherwise.
+    fn of(sort: OperationSort) -> Option<CutSort> {
+        match sort {
+            OperationSort::Contour => Some(CutSort::Contour),
+            OperationSort::Pocket => Some(CutSort::Pocket),
+            OperationSort::Flats => Some(CutSort::Flats),
+            OperationSort::Face => Some(CutSort::Face),
+            OperationSort::Slot => Some(CutSort::Slot),
+            OperationSort::Drill
+            | OperationSort::Engrave
+            | OperationSort::VCarve
+            | OperationSort::Chamfer
+            | OperationSort::Bore
+            | OperationSort::Thread
+            | OperationSort::Surface(_) => None,
+        }
+    }
+
     /// The sort of the operation it makes.
     pub(crate) fn operation(self) -> OperationSort {
         match self {
@@ -590,7 +754,8 @@ impl CutSort {
     /// The stepover a fresh cut of it by `tool` takes; `None` for one that has none.
     pub(crate) fn usual_stepover(self, tool: &CamTool) -> Option<Length> {
         match self {
-            CutSort::Contour | CutSort::Slot => None,
+            CutSort::Slot => None,
+            CutSort::Contour => Some(crate::aside_fields::usual_stepover(tool)),
             CutSort::Pocket | CutSort::Flats => Some(PocketRecord::usual_stepover(tool)),
             CutSort::Face => Some(FaceRecord::usual_stepover(tool)),
         }

@@ -9,7 +9,7 @@ use crate::{Library, Shelvable};
 
 /// The keys of the catalogue the built-in records name themselves by: a key written in a file of the person's that is
 /// not here is shown as written.
-const KNOWN_NAMES: [Key; 34] = [
+const KNOWN_NAMES: [Key; 40] = [
     key!("cam-lib-router-start"),
     key!("cam-lib-holders-start"),
     key!("cam-holder-er11-nut"),
@@ -44,6 +44,12 @@ const KNOWN_NAMES: [Key; 34] = [
     key!("cam-material-stainless"),
     key!("cam-material-cast-iron"),
     key!("cam-material-titanium"),
+    key!("cam-lib-templates-start"),
+    key!("cam-template-face-contour"),
+    key!("cam-template-pocket-finish"),
+    key!("cam-template-flats-outline"),
+    key!("cam-template-thread-m6"),
+    key!("cam-template-thread-m8"),
 ];
 
 /// The name of `name`, or of `described` for a record with none ([`RecordName::shown`] over the built-in names).

@@ -3,6 +3,8 @@
 //! clamp or a part, each written only by the button that says so. The one job owned here: that judgement, read before
 //! a folder is asked for; what stands in the window is [`crate::programs_window`]'s.
 
+use std::collections::BTreeSet;
+
 use qymcad_cam::{CamSection, ProgramOf};
 use qymcad_doc::Refusal;
 use qymcad_phrase::{Notice, Phrase, Tone, key};
@@ -126,7 +128,9 @@ fn clashes_refused(files: &[&FileMade], read: &WriteRead<'_>) -> Option<Notice> 
     let mut rates = MachineRates::default();
     let mut operations = Vec::new();
     let mut why: Option<Phrase> = None;
-    for file in files {
+    // the check is of the whole path of an operation: one cut copy by copy is asked of once
+    let mut asked = BTreeSet::new();
+    for file in files.iter().filter(|file| asked.insert(file.operation)) {
         let Some(entry) = section.operation_entry(file.operation) else { continue };
         // a machine that does not read times no move: its paths are not checked, as their rows say
         let Some(flying) = rates.flying(section, KitAt { setup: entry.op.setup, from: read.from }) else { continue };

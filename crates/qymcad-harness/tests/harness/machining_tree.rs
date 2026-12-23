@@ -94,7 +94,13 @@ fn the_plan_at_rest_derives_nothing_over_ten_frames() {
 }
 
 /// The points of every run of a path the view shows now, in the order they are laid.
-fn path_points(driver: &Driver) -> Vec<Arc<[Point3]>> {
+pub(crate) fn path_points(driver: &Driver) -> Vec<Arc<[Point3]>> {
+    points_of_paths(driver.harness().marks_laid_over())
+}
+
+/// The points of every run of a path among `marks`, in the order they are laid: those at rest ([`path_points`]) and
+/// those a tool in hand draws alike.
+pub(crate) fn points_of_paths(marks: Vec<Overlay>) -> Vec<Arc<[Point3]>> {
     let of_a_path = |mark| {
         let Overlay::Lines { points, role, .. } = mark else { return None };
         let cut = matches!(
@@ -103,7 +109,7 @@ fn path_points(driver: &Driver) -> Vec<Arc<[Point3]>> {
         );
         cut.then_some(points)
     };
-    driver.harness().marks_laid_over().into_iter().filter_map(of_a_path).collect()
+    marks.into_iter().filter_map(of_a_path).collect()
 }
 
 /// THE PATHS SHOWN ARE COPIED AND KEYED FOR NO FRAME: at rest, over ten frames, no key of a path is worked out, the

@@ -110,7 +110,10 @@ impl OperationKind {
                 contour.curves = vec![CurvesTaken::blank()];
                 contour.start = None;
             }
-            OperationKind::Pocket(pocket) => pocket.curves = vec![CurvesTaken::blank()],
+            OperationKind::Pocket(pocket) => {
+                pocket.curves = vec![CurvesTaken::blank()];
+                pocket.bottoms.clear();
+            }
             OperationKind::Chamfer(chamfer) => chamfer.curves = vec![CurvesTaken::blank()],
             OperationKind::Flats(flats) => flats.areas.clear(),
             // down to a face or to the top of a part alike: the rule of the step of a template tells them apart

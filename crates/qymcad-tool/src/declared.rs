@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use qymcad_doc::{AnyId, BodyRef, LaidRef, ValueInput, ValueKey};
+use qymcad_doc::{AnyId, LaidRef, ValueInput, ValueKey};
 use qymcad_notice::Notice;
 use qymcad_ops::{OpRequest, SetValue, ValueOp};
 use qymcad_phrase::{DisplayName, Key, LanguageCode, MessageKey, Phrase, PluginId};
@@ -16,8 +16,8 @@ use qymcad_settings::{FieldId, SettingRow, SettingValue, SettingsChange, Setting
 
 use crate::{
     ButtonRow, ButtonsRow, CardKey, ChoiceKey, Code, CodeRow, ColumnsRow, IconRef, ItemCell, ItemPlace, ItemState,
-    ItemTick, ListHeads, Lit, ModeChoice, Owned, PanelCode, PictureRow, RowCode, SwitchKey, TextGiven, TextRow,
-    WorkbenchId,
+    ItemTick, ListHeads, Lit, ModeChoice, Owned, PanelCode, PictureOf, PictureRow, RowCode, SwitchKey, TextGiven,
+    TextRow, WorkbenchId,
 };
 
 /// A card of the properties a workbench declares: shown when the selection holds things of these kinds.
@@ -249,7 +249,7 @@ pub enum UiRow {
     Columns(ColumnsRow),
     /// Buttons on one line.
     Buttons(ButtonsRow),
-    /// The picture of a body.
+    /// A picture: of a body, of a drawing.
     Picture(PictureRow),
     /// A figure turned about an upright axis: a cutter in its holder.
     Profile(crate::ProfileRow),
@@ -460,8 +460,8 @@ pub struct ItemExtras {
     pub selects: Option<LaidRef>,
     /// The tick before its words ([`UiEvent::ListTicked`]).
     pub tick: ItemTick,
-    /// The body drawn small in place of its icon, the icon standing until the picture is drawn.
-    pub picture: Option<BodyRef>,
+    /// The picture drawn small in place of its icon, the icon standing until it is drawn.
+    pub picture: Option<PictureOf>,
 }
 
 /// A state an item of a list says on its line: the words in their tone, and what they say further under the pointer.

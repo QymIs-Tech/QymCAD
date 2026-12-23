@@ -25,6 +25,8 @@ qymcad-home.workspace = true
 qymcad-tooling.workspace = true
 # the cells of a stock are counted as numbers
 qymcad-value.workspace = true
+# the built-in templates are the same files baked in
+include_dir.workspace = true
 serde.workspace = true
 ron.workspace = true
 

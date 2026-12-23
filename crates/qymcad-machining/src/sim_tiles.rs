@@ -1,15 +1,15 @@
 //! THE STOCK LEFT DRAWN TILE BY TILE, each place of it in the look of what it is: material and a cut into a part, or
 //! how it stands against the parts asked for. The one job owned here: the cells of a tile sorted by what they show and
 //! made meshes, kept while neither the tile nor what sorts it changed - so a frame of a run played makes again only the
-//! tiles the cutter touched.
+//! tiles the cutter touched and those beside them.
 
 use std::sync::Arc;
 
 use qymcad_cam::{Compared, PartsCompared, Simulation};
 use qymcad_doc::{LaidRef, NameId};
 use qymcad_kernel_port::{FaceKinds, FaceName, FaceRole, NameSource, NodeKey};
-use qymcad_math::Placement;
-use qymcad_mesh::{Built, FaceTriangles, Floors, HeightField, Mesh, MeshRefusal};
+use qymcad_math::{Placement, Point2};
+use qymcad_mesh::{Built, FaceTriangles, Floors, HeightField, HeightsAbout, Mesh, MeshRefusal};
 use qymcad_scene::{LaidBody, LaidLook};
 use qymcad_toolpath::{BlockLeft, CellAt, HeightTile, TILE, TileLayer, TileMaterial, TilePlace};
 
@@ -82,10 +82,11 @@ struct PartShown {
     mesh: TileMesh,
 }
 
-/// A tile of the stock drawn: its heights and the meshes of the parts it has.
+/// A tile of the stock drawn: what it was drawn from and the meshes of the parts it has.
 #[derive(Debug)]
 struct TileDrawn {
-    heights: Arc<HeightTile>,
+    /// Its heights and those of the tiles beside it: its walls are lit by the cells about them.
+    from: Vec<Arc<HeightTile>>,
     shown: Vec<PartShown>,
 }
 
@@ -108,7 +109,8 @@ pub(crate) struct TilesOf<'a> {
 }
 
 impl StockDrawn {
-    /// The tiles of `of` drawn: those whose heights are the very ones drawn last, sorted by the same, are kept.
+    /// The tiles of `of` drawn: those whose heights, and those of the tiles beside them, are the very ones
+    /// drawn last, sorted by the same, are kept.
     pub(crate) fn retile(&mut self, of: TilesOf<'_>) {
         if !self.by.sorts_as(of.coloured) {
             self.tiles.clear();
@@ -118,7 +120,7 @@ impl StockDrawn {
         self.tiles.truncate(tiles.len());
         for (number, heights) in tiles.iter().enumerate() {
             match self.tiles.get_mut(number) {
-                Some(held) if Arc::ptr_eq(&held.heights, heights) => {}
+                Some(held) if held.stands_in(of.left, number) => {}
                 Some(held) => *held = of.drawn(number, heights),
                 None => self.tiles.push(of.drawn(number, heights)),
             }
@@ -144,6 +146,25 @@ impl StockDrawn {
             })
         })
     }
+}
+
+impl TileDrawn {
+    /// Whether the tile `number` of `left` and those beside it are the very ones it was drawn from.
+    fn stands_in(&self, left: &BlockLeft, number: usize) -> bool {
+        tiles_about(left, number).map(Arc::as_ptr).eq(self.from.iter().map(Arc::as_ptr))
+    }
+}
+
+/// The heights of the tile `number` of `left` and of those beside it, corners too.
+fn tiles_about(left: &BlockLeft, number: usize) -> impl Iterator<Item = &Arc<HeightTile>> {
+    let across = left.grid().tiles_across().max(1);
+    let (column, row) = (number % across, number / across);
+    let near = |at: usize| at.saturating_sub(1)..=at.saturating_add(1);
+    near(row)
+        .flat_map(move |row| {
+            near(column).filter(move |column| *column < across).map(move |column| row * across + column)
+        })
+        .filter_map(|number| left.tiles().get(number))
 }
 
 impl TilesOf<'_> {
@@ -183,17 +204,21 @@ impl TilesOf<'_> {
             .into_iter()
             .filter(|part| parts.contains(part))
             .map(|part| PartShown { part, mesh: tile_solid(left, number, &only(part)).and_then(one_face) });
-        TileDrawn { heights: Arc::clone(heights), shown: shown.collect() }
+        TileDrawn { from: tiles_about(left, number).map(Arc::clone).collect(), shown: shown.collect() }
     }
 }
 
 /// THE MATERIAL OF THE TILE `number` of `left`, `heights` its heights, as one mesh: its heights over the bottom, or
 /// its layers ([`BlockLeft::tile_material`]) each a slab closed by itself, so a hollow open on a wall of the block or
-/// cut into from above shows as air.
+/// cut into from above shows as air. The steps of a round side of the block or of a cut are lit as the round, not as a
+/// stair ([`Mesh::walls_lit`]); a layer is drawn as it is.
 pub(crate) fn tile_solid(left: &BlockLeft, number: usize, heights: &[f32]) -> Result<Mesh, MeshRefusal> {
     let field = height_field(left, left.grid().tile_cell(TilePlace { number, place: 0 }), heights);
     match left.tile_material(number, heights) {
-        TileMaterial::Whole => Mesh::of_heights(&field),
+        TileMaterial::Whole => {
+            let over = |at: Point2| left.height_over(at);
+            Mesh::of_heights(&field)?.walls_lit(&HeightsAbout { cell: field.cell, over: &over })
+        }
         TileMaterial::Layered(layers) => {
             let slab = |layer: &TileLayer| {
                 Mesh::of_heights(&HeightField { heights: layer.tops(), floors: Floors::Cells(layer.floors()), ..field })

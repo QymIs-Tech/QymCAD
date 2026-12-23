@@ -149,6 +149,19 @@ A field of heights made a closed mesh: what is left of a block of material cut f
   - `fn corners(&self, cells: Cells) -> [Point2; 4]` - The corners of a rectangle of cells, counter-clockwise from above.
   - `fn walls(&self) -> Vec<Wall>` - Every wall: along the lines between columns, up, then along the lines between rows, to the right.
 
+## `qymcad_mesh::lit`
+
+THE WALLS OF A FIELD OF HEIGHTS LIT AS THE OUTLINE THEY ARE THE STEPS OF: a round side cut in square cells is a
+
+- `const ABOUT: u32` - How many cells about a corner tell the way the outline faces there: within 9 deg of round for a round side 100 to 400 cells in radius, 14 deg at 30 cells, where the step itself is up to 88 deg off.
+- `const LONGEST_STEP: f64` - The longest wall read as a step of an outline, in cells: a longer one is a flat side, or lies along the round, and keeps its own way.
+- `pub struct HeightsAbout` - The heights about a mesh of a field of heights: past the sides of the field too, so two fields laid side by side are lit alike where they meet.
+- `impl Mesh`
+  - `pub fn walls_lit(self, about: &HeightsAbout<'_>) -> Result<Mesh, MeshRefusal>` - THE MESH OF A FIELD OF HEIGHTS ([`Mesh::of_heights`]) WITH ITS SHORT WALLS LIT ROUND: the normal at each end of a wall no longer than a step is the way the outline of what stands over the middle of the wall faces there, by the heights `about` it; every other corner keeps the way its triangle faces.
+- `fn step_level(corners: &[qymcad_math::Point3; 3], facing: Option<Unit3>, cell: CellSide) -> Option<f64>` - The height the outline a triangle of a wall is a step of is read at, the middle of the wall; `None` for a triangle of a top or a floor and for a wall longer than a step.
+- `impl HeightsAbout<'_>`
+  - `fn outward(&self, at: Point2, level: f64) -> Option<Unit3>` - THE WAY THE OUTLINE OF WHAT STANDS OVER `level` FACES at the corner `at` of the grid: away from the middle of the cells about it that stand over it.
+
 ## `qymcad_mesh::mesh`
 
 The triangle mesh and its one job: hold vertices and triangles whose every index is in range and every coordinate

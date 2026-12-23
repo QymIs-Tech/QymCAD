@@ -59,6 +59,8 @@ pub(crate) struct FirstLibrary {
 pub(crate) enum CardPart {
     /// A heading over the fields under it.
     Title(Phrase),
+    /// Words read and not changed: a step of a template.
+    Note(Phrase),
     /// A field.
     Field(CardField),
     /// A button of a record of the person's: a row or a part added or taken away. A built-in record has none.
@@ -214,16 +216,18 @@ impl Given {
 }
 
 /// The code of the name of a record, a field of every card.
-const NAME: &str = "name";
+pub(crate) const NAME: &str = "name";
 
-/// WHOSE A CARD IS: a record of a library, or a file of a machine - the codes of their rows begin apart, so a field of
-/// one is never taken for a field of the other of the same number.
+/// WHOSE A CARD IS: a record of a library, or a file of a machine or a controller - the codes of their rows begin
+/// apart, so a field of one is never taken for a field of the other of the same number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CardOf {
     /// A record of a library of the shelf.
     Record,
     /// The file of a machine.
     Machine,
+    /// The file of a controller.
+    Controller,
 }
 
 impl CardOf {
@@ -232,6 +236,7 @@ impl CardOf {
         match self {
             CardOf::Record => "lib-card-",
             CardOf::Machine => "machine-card-",
+            CardOf::Controller => "controller-card-",
         }
     }
 }
@@ -324,6 +329,7 @@ pub(crate) fn part_rows(parts: Vec<CardPart>, look: CardLook<'_>) -> Vec<UiRow> 
         .into_iter()
         .filter_map(|part| match part {
             CardPart::Title(words) => Some(UiRow::Heading(words)),
+            CardPart::Note(words) => Some(UiRow::Note(words)),
             CardPart::Field(field) => match look.from {
                 ShelfFrom::Own => edited(field, look),
                 ShelfFrom::BuiltIn => read(&field, look),

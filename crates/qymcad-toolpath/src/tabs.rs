@@ -7,7 +7,7 @@ use std::ops::RangeInclusive;
 
 use qymcad_math::{Length, Point2, Point3, tol};
 
-use crate::cut::{Along, Layer, rapid, run};
+use crate::cut::{Along, Layer, fed, rapid, run};
 use crate::entry::{Descent, plunge, zigzag};
 use crate::input::positive;
 use crate::piece::{Piece, begun_at, far_along, length_of, nearest, place_at};
@@ -91,12 +91,10 @@ impl Tabs {
         for middle in middles {
             // a course a little shorter than the one the tabs were spaced along may have no room to bend one longer
             let half = half_of(pieces, TabAt { middle, spaced: Spaced { space, half } }).unwrap_or(half);
-            match edges.last_mut() {
-                Some(end) if middle - half <= *end => *end = middle + half,
-                Some(_) | None => edges.extend([middle - half, middle + half]),
-            }
+            put_after(&mut edges, TabEdges { from: middle - half, to: middle + half });
         }
-        let inside = |edge: &f64| (0.0..=length_of(pieces)).contains(edge);
+        let long = length_of(pieces);
+        let inside = |edge: &f64| *edge > tol::SAME_POINT.mm && *edge < long - tol::SAME_POINT.mm;
         if !edges.iter().all(inside) {
             return None;
         }
@@ -254,7 +252,7 @@ fn half_of(pieces: &[Piece], at: TabAt) -> Option<f64> {
 }
 
 /// The course `pieces` parted at `edges`, how far along it each tab begins and ends in turn: it begins between two
-/// tabs.
+/// tabs. An edge at the end of a piece is the start of the next: no piece of no length is left before it.
 fn parted_at(pieces: &[Piece], edges: &[f64]) -> Option<Vec<Part>> {
     let mut parts = vec![Part { lies: Lies::Between, pieces: Vec::new() }];
     let mut gone = 0.0;
@@ -262,7 +260,7 @@ fn parted_at(pieces: &[Piece], edges: &[f64]) -> Option<Vec<Part>> {
     for piece in pieces {
         let mut left = *piece;
         let end = gone + piece.length();
-        while let Some(edge) = ahead.next_if(|edge| **edge < end) {
+        while let Some(edge) = ahead.next_if(|edge| **edge < end - tol::SAME_POINT.mm) {
             if edge - gone > tol::SAME_POINT.mm {
                 let halves = left.parted((edge - gone) / left.length())?;
                 parts.last_mut()?.pieces.push(halves.first);
@@ -288,14 +286,14 @@ enum Lies {
 }
 
 /// A part of a course parted at its tabs.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 struct Part {
     lies: Lies,
     pieces: Vec<Piece>,
 }
 
 /// A course parted at its tabs.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Tabbed {
     /// Its parts in the order run, the first and the last of them between two tabs.
     parts: Vec<Part>,
@@ -305,7 +303,44 @@ pub(crate) struct Tabbed {
     places: Vec<Point2>,
 }
 
+impl Tabbed {
+    /// Whether a pass at the level `z` goes under the tops of the tabs.
+    pub(crate) fn under(&self, z: f64) -> bool {
+        z < self.top - tol::SAME_POINT.mm
+    }
+
+    /// How far along the course each tab begins and ends in turn.
+    fn edges(&self) -> Vec<f64> {
+        let mut gone = 0.0;
+        let parts = self.parts.iter().take(self.parts.len().saturating_sub(1));
+        parts
+            .map(|part| {
+                gone += length_of(&part.pieces);
+                gone
+            })
+            .collect()
+    }
+
+    /// THE SAME TABS ON THE LINE OF THE PART `line`, told in place of the course they part: every edge at the foot of
+    /// its place on the line, the radius off it, where the controller stands told that foot. `None` where the feet do
+    /// not run along the line in the order of the course.
+    fn on(&self, line: &[Piece]) -> Option<Tabbed> {
+        let mut edges: Vec<f64> = Vec::new();
+        for part in self.parts.iter().take(self.parts.len().saturating_sub(1)) {
+            let foot = far_along(line, nearest(line, part.pieces.last()?.end())?.place);
+            if edges.last().is_some_and(|before| foot <= *before) {
+                return None;
+            }
+            edges.push(foot);
+        }
+        let parts = parted_at(line, &edges)?;
+        let held = parts.len() == self.parts.len() && parts.iter().all(|part| !part.pieces.is_empty());
+        held.then(|| Tabbed { parts, top: self.top, places: self.places.clone() })
+    }
+}
+
 /// A course with its tabs.
+#[derive(Clone)]
 pub(crate) struct Held<'a> {
     /// Its pieces as they are.
     free: &'a [Piece],
@@ -372,8 +407,52 @@ impl<'a> Held<'a> {
 
     /// What a pass at the level `z` runs: the pieces as they are where it does not go under the tabs.
     pub(crate) fn at(&self, z: f64) -> Cut<'_> {
-        let under = self.tabbed.as_ref().filter(|tabbed| z < tabbed.top - tol::SAME_POINT.mm);
+        let under = self.tabbed.as_ref().filter(|tabbed| tabbed.under(z));
         under.map_or(Cut::Free(self.free), Cut::OverTabs)
+    }
+
+    /// THE COURSE AND THE LINE OF THE PART `line` TOLD IN ITS PLACE, over the same tabs. Every place of an arc of the
+    /// course round a sharp corner of the line stands over that one corner, where a controller stands at the start of
+    /// the arc whatever place is told: an edge on such an arc is carried off it, a tab only longer. `None` where a tab
+    /// carried so runs past the place the course begins at.
+    pub(crate) fn told_on(&self, line: &[Piece]) -> Option<ToldTabs<'a>> {
+        let Some(tabbed) = &self.tabbed else { return Some(ToldTabs { held: self.clone(), on_line: None }) };
+        let corners = self.corners_over(line);
+        let mut edges: Vec<f64> = Vec::new();
+        for [from, to] in tabbed.edges().as_chunks::<2>().0 {
+            // corner after corner: an edge carried off one arc onto the next is carried on
+            let back = |at: f64, corner: &RangeInclusive<f64>| if corner.contains(&at) { *corner.start() } else { at };
+            let on = |at: f64, corner: &RangeInclusive<f64>| if corner.contains(&at) { *corner.end() } else { at };
+            let from = corners.iter().rev().fold(*from, back);
+            put_after(&mut edges, TabEdges { from, to: corners.iter().fold(*to, on) });
+        }
+        let inside = edges.first().is_none_or(|first| *first > tol::SAME_POINT.mm)
+            && edges.last().is_none_or(|last| *last < length_of(self.free) - tol::SAME_POINT.mm);
+        let parts = inside.then(|| parted_at(self.free, &edges)).flatten()?;
+        let tabbed = Tabbed { parts, top: tabbed.top, places: tabbed.places.clone() };
+        let on_line = Some(tabbed.on(line)?);
+        Some(ToldTabs { held: Held { free: self.free, tabbed: Some(tabbed) }, on_line })
+    }
+
+    /// The stretches of the course over the corners of `line`, in the order run, each [`OFF_CORNER`] longer at either
+    /// end: its arcs about a sharp corner of the line, or about an arc of it no wider than that.
+    fn corners_over(&self, line: &[Piece]) -> Vec<RangeInclusive<f64>> {
+        let mut corners = Vec::new();
+        let mut gone = 0.0;
+        for piece in self.free {
+            let end = gone + piece.length();
+            let corner = match piece {
+                // the foot of its middle on the line is what it turns about: a round wall has it a radius away
+                Piece::Arc(arc) => nearest(line, piece.curve().at(0.5))
+                    .is_some_and(|near| near.place.point.distance(arc.centre) <= OFF_CORNER),
+                Piece::Line(_) => false,
+            };
+            if corner {
+                corners.push(gone - OFF_CORNER..=end + OFF_CORNER);
+            }
+            gone = end;
+        }
+        corners
     }
 }
 
@@ -397,6 +476,36 @@ pub(crate) struct Stood {
     pub(crate) way: TabWay,
 }
 
+/// How far off a corner of the line told the edge of a tab is carried: the cutter then stands over a straight stretch
+/// of it, and the controller rises and goes down square to that stretch.
+const OFF_CORNER: f64 = 0.1;
+
+/// Where a tab begins and ends along a course.
+#[derive(Clone, Copy)]
+struct TabEdges {
+    /// Where it begins.
+    from: f64,
+    /// Where it ends.
+    to: f64,
+}
+
+/// The tab `tab` put after those of `edges`, how far along the course each begins and ends in turn; one that runs into
+/// the last of them is crossed as one with it.
+fn put_after(edges: &mut Vec<f64>, tab: TabEdges) {
+    match edges.last_mut() {
+        Some(end) if tab.from <= *end => *end = end.max(tab.to),
+        Some(_) | None => edges.extend([tab.from, tab.to]),
+    }
+}
+
+/// A course with its tabs, and the line of the part told in its place with the same tabs.
+pub(crate) struct ToldTabs<'a> {
+    /// The course.
+    pub(crate) held: Held<'a>,
+    /// The line told; `None` with no tabs.
+    pub(crate) on_line: Option<Tabbed>,
+}
+
 /// How a pass goes over its tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TabWay {
@@ -412,9 +521,7 @@ pub(crate) enum TabWay {
 /// THE MOVES OF A PASS OVER TABS, the cutter over the start of the course as it `stood`. There and back
 /// ([`TabWay::ThereAndBack`]): along every stretch between two tabs down a slope from the level of the pass before -
 /// where the material not cut yet begins - to the level of this one, then level along it; up to the top of the tab
-/// ahead at the rapid and level across it. Forward ([`TabWay::Forward`]): over a tab one fed move up to its top, then
-/// level across; past it one move straight down to the level of the pass at the plunge feed - one step down into the
-/// material, as a rectangular tab is cut under compensation - then level along.
+/// ahead at the rapid and level across it. Forward ([`TabWay::Forward`]): the moves of [`forward_over`].
 pub(crate) fn over_tabs(
     writer: &mut ToolpathWriter,
     tabbed: &Tabbed,
@@ -423,39 +530,65 @@ pub(crate) fn over_tabs(
 ) -> Result<(), MoveRefusal> {
     let Layer { above, z } = layer;
     let Stood { level: mut stood, slope, way } = stood;
+    if way == TabWay::Forward {
+        let moves = forward_over(tabbed, Forward { stood, z })?;
+        return moves.into_iter().try_for_each(|step| writer.push(step));
+    }
     for Part { lies, pieces } in &tabbed.parts {
         let Some(start) = pieces.first().map(|piece| piece.start()) else { continue };
         match lies {
             Lies::OnTab => {
                 if stood < tabbed.top - tol::SAME_POINT.mm {
-                    let up = Point3::at(start, tabbed.top);
-                    let step = match way {
-                        TabWay::ThereAndBack => rapid(MoveKind::Retract, up)?,
-                        TabWay::Forward => Move::new(MoveKind::Cut, Motion::Line { to: up, feed: FeedRef::Cut })?,
-                    };
-                    writer.push(step)?;
+                    writer.push(rapid(MoveKind::Retract, Point3::at(start, tabbed.top))?)?;
                 }
                 stood = tabbed.top;
             }
             Lies::Between => {
-                match way {
-                    TabWay::ThereAndBack => {
-                        if stood > above + tol::SAME_POINT.mm {
-                            plunge(writer, Point3::at(start, above))?;
-                            stood = above;
-                        }
-                        zigzag(writer, Descent { course: pieces, above: stood, z, slope })?;
-                    }
-                    TabWay::Forward => {
-                        if stood > z + tol::SAME_POINT.mm {
-                            plunge(writer, Point3::at(start, z))?;
-                        }
-                    }
+                if stood > above + tol::SAME_POINT.mm {
+                    plunge(writer, Point3::at(start, above))?;
+                    stood = above;
                 }
+                zigzag(writer, Descent { course: pieces, above: stood, z, slope })?;
                 stood = z;
             }
         }
         run(writer, Along { kind: MoveKind::Cut, pieces, z: stood })?;
     }
     Ok(())
+}
+
+/// The levels of a pass over tabs that goes forward only.
+#[derive(Clone, Copy)]
+pub(crate) struct Forward {
+    /// Where the cutter stands as it comes onto the course.
+    pub(crate) stood: f64,
+    /// The level of the pass between the tabs.
+    pub(crate) z: f64,
+}
+
+/// THE MOVES OF A PASS OVER TABS THAT NEVER TURNS BACK: over a tab one fed move up to its top, then level across; past
+/// it one move straight down to the level of the pass at the plunge feed - one step down into the material, as a
+/// rectangular tab is cut under compensation - then level along. The centre and the line of the part told in its place
+/// are both written by it, so the controller rises and goes down where the centre does.
+pub(crate) fn forward_over(tabbed: &Tabbed, levels: Forward) -> Result<Vec<Move>, MoveRefusal> {
+    let Forward { stood: mut level, z } = levels;
+    let mut out = Vec::new();
+    for Part { lies, pieces } in &tabbed.parts {
+        let Some(start) = pieces.first().map(|piece| piece.start()) else { continue };
+        let onto = match lies {
+            Lies::OnTab => tabbed.top,
+            Lies::Between => z,
+        };
+        let to = Point3::at(start, onto);
+        if onto > level + tol::SAME_POINT.mm {
+            out.push(Move::new(MoveKind::Cut, Motion::Line { to, feed: FeedRef::Cut })?);
+        } else if onto < level - tol::SAME_POINT.mm {
+            out.push(Move::new(MoveKind::Plunge, Motion::Line { to, feed: FeedRef::Plunge })?);
+        }
+        level = onto;
+        for piece in pieces {
+            out.push(fed(MoveKind::Cut, *piece, level)?);
+        }
+    }
+    Ok(out)
 }

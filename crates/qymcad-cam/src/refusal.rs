@@ -78,11 +78,6 @@ pub enum CamRefusal {
         /// The setup.
         setup: SetupId,
     },
-    /// A part kept by an older file holds no measure: brought in again, it is measured.
-    PartUnmeasured {
-        /// The part.
-        part: PartCopyId,
-    },
     /// The part is machined in a setup: the setup goes first.
     PartInSetup {
         /// The part.
@@ -274,6 +269,8 @@ pub enum CamRefusal {
         /// The most copies an operation is laid at.
         most: usize,
     },
+    /// A contour cleared to the edge of the stock is asked at several copies: its passes aside cut the others away.
+    AsideCopied,
     /// A manual step of no words.
     StepBlank,
     /// The words of a manual step are too long.
@@ -419,7 +416,6 @@ impl Said for CamRefusal {
             CamRefusal::KitNotHeld => Phrase::new(key!("cam-kit-not-held")),
             CamRefusal::KitUnchanged => Phrase::new(key!("cam-kit-unchanged")),
             CamRefusal::PlaceOutOfRange => Phrase::new(key!("cam-setup-place-out-of-range")),
-            CamRefusal::PartUnmeasured { .. } => Phrase::new(key!("cam-part-unmeasured")),
             CamRefusal::PartInSetup { .. } => Phrase::new(key!("cam-part-in-setup")),
             CamRefusal::PartCut { .. } => Phrase::new(key!("cam-setup-part-cut")),
             CamRefusal::MarginOutOfRange => Phrase::new(key!("cam-setup-margin-out-of-range")),
@@ -462,6 +458,7 @@ impl Said for CamRefusal {
             CamRefusal::ToolTwice { .. } => Phrase::new(key!("cam-tool-twice")),
             CamRefusal::NumberHeld { number } => with_number(key!("cam-tool-number-held"), *number),
             CamRefusal::NothingToAdd => Phrase::new(key!("cam-nothing-to-add")),
+            CamRefusal::AsideCopied => Phrase::new(key!("cam-aside-copied")),
             CamRefusal::CopiesBad { most } => with_most(key!("cam-copies-bad"), Arg::count(*most)),
             CamRefusal::StepBlank => Phrase::new(key!("cam-manual-blank")),
             CamRefusal::StepTooLong { most } => with_most(key!("cam-manual-too-long"), Arg::count(*most)),
@@ -524,7 +521,6 @@ impl Said for CamRefusal {
             | CamRefusal::NoParts
             | CamRefusal::PartTwiceInSetup { .. }
             | CamRefusal::NoSuchSetup { .. }
-            | CamRefusal::PartUnmeasured { .. }
             | CamRefusal::PartInSetup { .. }
             | CamRefusal::PartCut { .. }
             | CamRefusal::MarginOutOfRange
@@ -559,6 +555,7 @@ impl Said for CamRefusal {
             | CamRefusal::NumberHeld { .. }
             | CamRefusal::NothingToAdd
             | CamRefusal::CopiesBad { .. }
+            | CamRefusal::AsideCopied
             | CamRefusal::StepBlank
             | CamRefusal::StepTooLong { .. }
             | CamRefusal::CurvesBroken

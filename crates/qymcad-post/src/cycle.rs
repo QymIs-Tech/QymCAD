@@ -1,7 +1,8 @@
 //! A drilling cycle of the toolpath as blocks: the controller's own cycle (`G98 G83 X Y Z R Q F` ... `G80`) where it
-//! runs it, or the rapids and feeds the cycle stands for where it does not.
+//! runs it - by a word and letters, or by a call in force over the holes (`MCALL CYCLE83(...)` ... `MCALL`) - or the
+//! rapids and feeds the cycle stands for where it does not.
 //!
-//! One job: one [`DrillCycle`] -> blocks. The arrival over the first hole is the same for both forms; the spelt-out
+//! One job: one [`DrillCycle`] -> blocks. The arrival over the first hole is the same for every form; the spelt-out
 //! form writes its moves through the motion blocks of [`crate::motion`], so its words follow the same modal rules as
 //! every other move.
 
@@ -10,11 +11,13 @@ use qymcad_math::{Point2, Point3};
 use qymcad_toolpath::{CycleMove, CycleReturn, DrillCycle, Peck};
 
 use crate::PostRefusal;
+use crate::controller::OwnWord;
 use crate::emit::{Axis, Run};
 use crate::motion::AxisRule;
 use crate::number::{Places, Same};
 use crate::problem::NumberRole;
 use crate::schema::{CycleFallback, CycleName, Distance, FirstMove, Repeat};
+use crate::template::{CycleCall, CycleValue};
 
 /// The levels of one cycle in program units.
 #[derive(Clone, Copy, Debug)]
@@ -74,7 +77,7 @@ impl Run<'_> {
             Distance::Absolute => controller.cycles.native.iter().find(|cycle| cycle.kind == name),
             Distance::Incremental => None,
         };
-        let run = CycleRun { levels, step, dwell, feed };
+        let run = CycleRun { name, levels, step, dwell, feed };
         // A tap spelt out in feeds runs with no spindle held to its feed and strips its thread or breaks: refused.
         let spelt = match spec.peck {
             Peck::Tapped { .. } => CycleFallback::Refuse,
@@ -91,8 +94,12 @@ impl Run<'_> {
                     let speed = format!("S{}", self.number(NumberRole::Spindle, speed)?);
                     self.writer.block(&[word.clone(), speed])?;
                 }
-                let code = native.code.clone();
-                self.native(&NativeRun { code, back: spec.back, cycle: run }, &holes)
+                match &native.word {
+                    OwnWord::Code(code) => {
+                        self.native(&NativeRun { code: code.clone(), back: spec.back, cycle: run }, &holes)
+                    }
+                    OwnWord::Call(call) => self.called(call, run, &holes),
+                }
             }
             None => match spelt {
                 CycleFallback::Expand => self.spelt_out(cycle, feed, name),
@@ -120,10 +127,8 @@ impl Run<'_> {
     /// The controller's own cycle over `holes`, then its cancel word.
     fn native(&mut self, run: &NativeRun, holes: &[Point2]) -> Result<(), PostRefusal> {
         let controller = self.controller;
-        let format = self.format(NumberRole::Axis);
-        let every = controller.cycles.points == Repeat::Every;
         for (index, hole) in holes.iter().enumerate() {
-            let full = index == 0 || every;
+            let place = if index == 0 { Repeat::Every } else { controller.cycles.points };
             let mut words = Vec::new();
             if index == 0 {
                 words.push(match run.back {
@@ -132,26 +137,89 @@ impl Run<'_> {
                 });
                 words.push(run.code.clone());
             }
-            let over = Point3 { x: hole.x, y: hole.y, z: run.cycle.levels.bottom };
-            for axis in [Axis::X, Axis::Y] {
-                let target = format.rounded(axis.of(over));
-                let changed =
-                    self.place.get(axis).is_none_or(|old| format.same_digits(Places { old, new: target }) == Same::No);
-                if full || changed {
-                    words.push(format!("{}{}", axis.letter(), self.number(NumberRole::Axis, target)?));
-                }
-                self.place.set(axis, target);
-            }
-            if full {
+            words.extend(self.hole_words(*hole, place)?);
+            if place == Repeat::Every {
                 words.extend(self.cycle_words(run.cycle)?);
             }
             self.writer.block(&words)?;
         }
-        self.place.set(Axis::Z, format.rounded(run.cycle.levels.back));
-        self.writer.block(std::slice::from_ref(&controller.cycles.cancel))?;
-        // The cancel word ends the motion mode: the next motion writes its word whatever it is.
+        self.cancelled(run.cycle.levels.back)
+    }
+
+    /// THE CONTROLLER'S OWN CYCLE AS A CALL IN FORCE over `holes`: the feed in a block of its own where the call names
+    /// no feed and no pitch, the call, the place of every hole - the controller runs the call after each - and the word
+    /// that ends it. The first place is written with the word of a rapid though the tool stands there already: that
+    /// word alone makes the controller run the call.
+    fn called(&mut self, call: &CycleCall, cycle: CycleRun, holes: &[Point2]) -> Result<(), PostRefusal> {
+        let controller = self.controller;
+        if !call.mentions(CycleValue::Feed) && !call.mentions(CycleValue::Pitch) {
+            let feed = format!("F{}", self.number(NumberRole::Feed, cycle.feed)?);
+            self.writer.block(&[feed])?;
+        }
+        let call = call.fill(|value| self.cycle_value(value, cycle))?;
+        self.writer.block(&[call])?;
+        for (index, hole) in holes.iter().enumerate() {
+            let place = if index == 0 { Repeat::Every } else { controller.cycles.points };
+            let mut words = Vec::new();
+            if index == 0 || controller.modal.motion == Repeat::Every {
+                words.push(controller.motion.rapid.clone());
+            }
+            words.extend(self.hole_words(*hole, place)?);
+            self.writer.block(&words)?;
+        }
+        // the feed the cycle leaves in force is its own business: the next fed move writes its feed
+        self.feed = None;
+        self.cancelled(cycle.levels.back)
+    }
+
+    /// The words of the place `hole` in the plan, the tool taken to it: both where every hole repeats them, else those
+    /// whose digits change.
+    fn hole_words(&mut self, hole: Point2, repeat: Repeat) -> Result<Vec<String>, PostRefusal> {
+        let format = self.format(NumberRole::Axis);
+        let over = Point3 { x: hole.x, y: hole.y, z: 0.0 };
+        let mut words = Vec::new();
+        for axis in [Axis::X, Axis::Y] {
+            let target = format.rounded(axis.of(over));
+            let changed =
+                self.place.get(axis).is_none_or(|old| format.same_digits(Places { old, new: target }) == Same::No);
+            if repeat == Repeat::Every || changed {
+                words.push(format!("{}{}", axis.letter(), self.number(NumberRole::Axis, target)?));
+            }
+            self.place.set(axis, target);
+        }
+        Ok(words)
+    }
+
+    /// The end of the controller's own cycle, the tool left at `back`: its cancel word, which ends the motion mode too,
+    /// so the next motion writes its word whatever it is.
+    fn cancelled(&mut self, back: f64) -> Result<(), PostRefusal> {
+        let controller = self.controller;
+        self.place.set(Axis::Z, self.format(NumberRole::Axis).rounded(back));
         self.motion = None;
-        Ok(())
+        self.writer.block(std::slice::from_ref(&controller.cycles.cancel))
+    }
+
+    /// The digits of `value` in a call of `cycle`.
+    fn cycle_value(&self, value: CycleValue, cycle: CycleRun) -> Result<String, PostRefusal> {
+        let absent = PostRefusal::CycleNotWritable { cycle: cycle.name };
+        let levels = cycle.levels;
+        match value {
+            CycleValue::Back => self.number(NumberRole::Axis, levels.back),
+            CycleValue::Retract => self.number(NumberRole::Axis, levels.retract),
+            CycleValue::Bottom => self.number(NumberRole::Axis, levels.bottom),
+            CycleValue::First => {
+                let step = cycle.step.ok_or(absent)?;
+                self.number(NumberRole::Axis, (levels.retract - step).max(levels.bottom))
+            }
+            CycleValue::Dwell => self.dwell_time(cycle.dwell.ok_or(absent)?),
+            CycleValue::Pitch => {
+                let speed = self.speed.ok_or(absent)?;
+                // the program units of one millimetre bring the feed back to millimetres
+                self.number(NumberRole::Axis, cycle.feed / speed / self.length_of(1.0))
+            }
+            CycleValue::Feed => self.number(NumberRole::Feed, cycle.feed),
+            CycleValue::Speed => self.number(NumberRole::Spindle, self.speed.ok_or(absent)?),
+        }
     }
 
     /// The words of a full block of a cycle after its place: `Z` its bottom, `R` its retract plane, `Q` its peck, `P`
@@ -190,9 +258,11 @@ impl Run<'_> {
     }
 }
 
-/// One cycle in program units, in either form.
+/// One cycle in program units, in any form.
 #[derive(Clone, Copy, Debug)]
 struct CycleRun {
+    /// Which cycle.
+    name: CycleName,
     /// Its levels.
     levels: Levels,
     /// The peck; none for a cycle in one stroke.

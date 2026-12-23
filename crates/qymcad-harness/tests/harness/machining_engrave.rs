@@ -219,9 +219,21 @@ fn a_sketch_changed_in_the_cad_after_its_engraving_is_said_once_and_marks_the_ro
 
 /// The part `part` of the assembly moved to 25 along X by its card, in the CAD.
 pub(crate) fn put_at_25(driver: &mut Driver, part: Id<ComponentRec>) {
+    put_along(driver, part, PutAlong { axis: qymcad_doc::Axis3::X, to: "25" });
+}
+
+/// Where a part is moved along an axis of its assembly, as typed.
+#[derive(Clone, Copy)]
+pub(crate) struct PutAlong<'a> {
+    pub(crate) axis: qymcad_doc::Axis3,
+    pub(crate) to: &'a str,
+}
+
+/// The part `part` of the assembly moved by its card, in the CAD.
+pub(crate) fn put_along(driver: &mut Driver, part: Id<ComponentRec>, put: PutAlong<'_>) {
     driver.select_row(AnyId::Component(part)).expect("the row of the part");
-    let x = driver.say(qymcad_doc::Axis3::X.word());
-    driver.fill_field(&qymcad_harness::Entry { caption: &x, text: "25" }).expect("X of the part");
+    let caption = driver.say(put.axis.word());
+    driver.fill_field(&qymcad_harness::Entry { caption: &caption, text: put.to }).expect("the place of the part");
     driver.enter().expect("Enter");
     driver.settle().expect("moved");
 }
@@ -391,4 +403,35 @@ fn a_curve_of_every_kind_is_engraved_as_it_is_drawn_half_a_millimetre_under_it()
         }
     }
     driver.quit();
+}
+
+/// AN ENGRAVING OF A SKETCH WHOSE SUPPORT IS GONE CUTS ON: the line engraved, the extrusion of the block deleted alone
+/// in the CAD and the sketch left where it stood - the curves of the engraving and its path are the ones they were.
+#[test]
+fn an_engraving_keeps_its_curves_and_its_path_when_the_support_of_its_sketch_is_gone() {
+    let mut driver = crate::start("machining-engrave-seat-lost");
+    Fixture::LinedBlockOnSetup.build(&mut driver).expect("the block with a line on its setup");
+    engrave_on_the_line(&mut driver);
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    driver.clear_selection().expect("the selection let go");
+    let curves = |driver: &Driver| {
+        cam_operations(driver, |kind| {
+            Some(kind.curves().into_iter().cloned().collect::<Vec<qymcad_cam::CurvesTaken>>())
+        })
+    };
+    let before = curves(&driver);
+    let drawn = crate::machining_tree::path_points(&driver);
+    press_machining(&mut driver).expect("the CAD worked in");
+    crate::seat_lost::extrusion_deleted_alone(&mut driver);
+    driver.press_words(&driver.say(key!("seat-lost-leave"))).expect("the sketch left as it is");
+    driver.settle().expect("the rebuild lands");
+    press_machining(&mut driver).expect("the Machining worked in");
+    driver.settle().expect("the program comes to rest");
+    let after = curves(&driver);
+    let still = crate::machining_tree::path_points(&driver);
+    driver.quit();
+    assert!(!drawn.is_empty(), "GUARD: the path of the engraving is drawn");
+    assert_eq!(after, before, "the curves of the engraving changed with the support of the sketch");
+    assert_eq!(still, drawn, "the path of the engraving is another one");
 }

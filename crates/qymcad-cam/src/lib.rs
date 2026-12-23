@@ -4,7 +4,7 @@
 //! section ([`qymcad_doc::SectionChange`]). No kernel, no session, no words of the interface: the shape bytes come in
 //! as values, the refusals go out as phrases.
 //!
-//! - [`CamSection`], [`ImportedPart`], [`PartCopyId`], [`PartSource`], [`PartExtent`]: the section's data and its
+//! - [`CamSection`], [`ImportedPart`], [`PartCopyId`], [`PartSource`]: the section's data and its
 //!   invariants (one copy per source body, ids never reused, one side file per copy).
 //! - [`Fingerprint`], [`drift`]: whether a part changed in the CAD since it was copied, or was only rebuilt.
 //! - [`KitAsk`], [`KitHeld`], [`CamSection::kit_in`]: the machine and the controller of the project, and the kit
@@ -17,7 +17,7 @@
 //!   operations - in the one order of the plan.
 //! - [`CamOp`], [`RecordOp`], [`check`], [`apply`]: bring parts in, bring one in again, take one out; make, change and
 //!   remove a setup; add, change and remove an operation; name, leave out, copy and carry the rows of the plan.
-//! - [`StockMaterial`], [`RateBy`], [`offered_rates`]: the material of a setup and the feeds and speeds it offers.
+//! - [`StockMaterial`], [`GivenBy`], [`offered_rates`]: the material of a setup and the feeds and speeds it offers.
 //! - [`CamSection::lets_go_before`], [`CamSection::cut_loose`]: the operation of a plan that lets go of what a
 //!   later one cuts.
 //! - [`CamId`]: the id of a part, a setup or an operation, given once.
@@ -33,6 +33,7 @@
 //!   copy.
 //! - [`CamRefusal`]: why, in words.
 
+mod aside;
 mod carve;
 mod chamfer;
 mod clash;
@@ -41,6 +42,7 @@ mod compared;
 mod contour;
 mod copies;
 mod curves;
+mod cuts;
 mod cuts_what;
 mod drill;
 mod engrave;
@@ -62,6 +64,7 @@ mod op_zero;
 mod operation;
 mod path;
 mod pocket;
+mod pocket_path;
 mod print;
 mod program;
 mod rates;
@@ -85,19 +88,18 @@ mod tool;
 mod tool_order;
 mod travel;
 mod uncut;
-mod v1;
-mod v2;
-mod v4;
 mod values;
 mod zero;
 
+pub use aside::thin_walls_left;
 pub use chamfer::{ChamferRecord, ChamferRun, FIRST_CHAMFER, FIRST_TIP_OFFSET};
 pub use clash::{ClashAsk, ClashGrounds, ClashKind, GroundsAsk, PathClash, path_clashes};
 pub use codec::{SECTION_VERSION, read_section, write_section};
 pub use compared::{Compared, OffAsk, OffPart, OffParts, PartsCompared, off_parts};
 pub use contour::{ContourRecord, ContourSide, OpTabs};
-pub use copies::{OpCopies, laid_path};
+pub use copies::{CopiesOrder, CopyCut, OpCopies, PointCopies, laid_path};
 pub use curves::{CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, SketchPick, SketchSource, runs_print};
+pub use cuts::OpCut;
 pub use cuts_what::CutsWhat;
 pub use drill::{
     CycleBack, DeepHole, Diameters, DrillBottom, DrillCycleKind, DrillCycles, DrillHeights, DrillInput, DrillRates,
@@ -117,7 +119,7 @@ pub use geometry::{GeometryMisfit, OpGeometry};
 pub use height_refs::HeightRefs;
 pub use helical::{BoreRecord, HelicalHeights, ThreadKept, ThreadRecord, ThreadValues};
 pub use id::{CamId, CamToolId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord, ToolKind};
-pub use imported::{ImportedPart, Lay, OwnOutlines, PartExtent, copy_name};
+pub use imported::{ImportedPart, Lay, OwnOutlines, copy_name};
 pub use kit::{KitAsk, KitBytes, KitHeld, KitHome, KitPart, ResourceText, kit_name};
 pub use let_go::{AskedAt, CutLoose};
 pub use manual::{ManualStep, PlanRow, RowEntry, RowUse, StepWords, StepsAround};
@@ -125,16 +127,16 @@ pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, LayAsk, Made, ReimportA
 pub use op_zero::{Doubted, OpZero, TouchDoubt, TouchFace, TouchFault, TouchOff, ZeroIn};
 pub use operation::{CamOperation, CutView, OperationDraft, OperationEntry, OperationKind, TakenFrom, ToolValues};
 pub use path::{
-    OperationInput, OperationParts, PathInput, PathOf, PathWork, PocketInput, contour_path, flats_unreached,
-    operation_path, pocket_path,
+    OperationInput, OperationParts, PathInput, PathOf, PathWork, contour_path, flats_unreached, operation_path,
 };
 pub use pocket::{PocketRecord, WindowsIn};
+pub use pocket_path::{PocketInput, pocket_path};
 pub use print::{Drift, Fingerprint, Seen, drift};
 pub use program::{
     FolderChosen, NcProgram, ProgramChangeAsk, ProgramEntry, ProgramFile, ProgramId, ProgramNumber, ProgramOf,
     ProgramOps, ProgramPlan, ProgramRecord, ProgramUnread, ProgramsFolder,
 };
-pub use rates::{CutRatesBy, DrillRatesBy, RateBy, RatesAsk, RatesOffered, StockMaterial, offered_rates};
+pub use rates::{CutRatesBy, DrillRatesBy, GivenBy, RatesAsk, RatesOffered, StockMaterial, offered_rates};
 pub use records::{
     CopiesAsk, ManualChangeAsk, OperationChangeAsk, RecordOp, RowDraft, SetupAsk, SetupChangeAsk, ToolChangeAsk,
 };
@@ -165,6 +167,7 @@ pub use surface::{
 pub use surface_path::{PartMesh, SurfaceCut, SurfaceFault, SurfaceInput, surface_path};
 pub use template::{
     GeometryRule, OpTemplate, TemplateDrafts, TemplateLibrary, TemplateOperation, TemplateProblem, TemplateStep,
+    built_in_templates,
 };
 pub use tool::{CamTool, LibraryRecord, TableTool, ToolOrigin};
 pub use tool_order::ToolOrderMade;

@@ -503,6 +503,7 @@ A chain of exact plane curves with a tag per edge: the one form a profile, a reg
 - `pub enum Winding` - The way a closed contour runs round what it encloses.
 - `impl Winding`
   - `pub fn of_signed(turn: f64) -> Winding` - THE WAY A SIGNED TURN RUNS - a sweep, a signed area, the cross product of two spokes or chords: counter-clockwise for zero or more, clockwise below.
+  - `pub fn turned_over(self) -> Winding` - The other way round.
 - `pub enum ContourRefusal` - Why edges did not make a contour.
 - `pub struct Station` - A place on a contour at a length along it ([`Contour::at_length`]).
 - `pub struct Contour` - A chain of exact curves, each with a tag; open or closed.

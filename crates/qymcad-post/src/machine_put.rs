@@ -3,7 +3,7 @@
 //! read again by the one reader ([`Machine::parse`]), so a card never writes a file that does not read. The one job
 //! owned here: the values a card puts, as the file writes them.
 
-use qymcad_toolpath::{MachineFrame, SpindleNose};
+use qymcad_toolpath::{MachineFrame, RecordName, SpindleNose};
 
 use qymcad_home::{Put, RonWrong, quoted, ron_line, with_field_added, with_values};
 use serde::Serialize;
@@ -145,6 +145,8 @@ impl RatesPut {
 /// ONE FIELD OF A MACHINE AS A CARD PUTS IT; `None` of a field that may be not known puts it not known.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MachinePut {
+    /// The name it is listed by.
+    Name(String),
     /// How far the axes travel.
     Travels(Option<TravelsPut>),
     /// The table.
@@ -171,6 +173,7 @@ impl MachinePut {
     /// The name of its field in the file.
     fn field(&self) -> &'static str {
         match self {
+            MachinePut::Name(_) => "name",
             MachinePut::Travels(_) => "travels",
             MachinePut::Table(_) => "table",
             MachinePut::Spindle(_) => "spindle",
@@ -187,6 +190,7 @@ impl MachinePut {
     /// Its value as the file writes it: the types the reader reads the file by, written by RON on one line.
     fn value(&self) -> String {
         match self {
+            MachinePut::Name(name) => one_line(&RecordName::Typed(name.clone())),
             MachinePut::Travels(travels) => one_line(&travels.map_or(TravelsFile::Unknown, |at| TravelsFile::Known {
                 x_mm: at.x_mm,
                 y_mm: at.y_mm,
@@ -230,7 +234,7 @@ impl MachinePut {
 /// `value` as RON writes it on one line ([`ron_line`]). RON fails to write only a value its types cannot hold, which
 /// these have none of; the empty text given then does not read, and the reader that checks every text written refuses
 /// it.
-fn one_line<T: Serialize>(value: &T) -> String {
+pub(crate) fn one_line<T: Serialize>(value: &T) -> String {
     ron_line(value).unwrap_or_default()
 }
 

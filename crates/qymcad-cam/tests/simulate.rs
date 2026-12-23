@@ -14,16 +14,16 @@ use common::{chain, rates};
 use proptest::prelude::{ProptestConfig, prop_assert};
 use proptest::test_runner::TestRunner;
 use qymcad_cam::{
-    CamRefusal, CamTool, ContourRecord, CopyPick, CurveRun, CurvesFrom, CurvesTaken, DrillCycleKind, DrillRecord,
-    EngraveRecord, FaceRecord, FixturesLaid, HeightAt, HeightFrom, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom,
-    HolesTaken, OperationId, OperationKind, PocketRecord, SetupSide, SimAsk, SimEventKind, SimOperation, SimStep,
-    Simulation, SketchSource, StockAt, StockStart, simulate,
+    CamRefusal, CamTool, ContourRecord, CopyCut, CopyPick, CurveRun, CurvesFrom, CurvesTaken, DrillCycleKind,
+    DrillRecord, EngraveRecord, FaceRecord, FixturesLaid, HeightAt, HeightFrom, HoleEndKept, HoleMouthKept, HoleTaken,
+    HolesFrom, HolesTaken, OpCopies, OperationId, OperationKind, PocketRecord, SetupId, SetupSide, SimAsk,
+    SimEventKind, SimOperation, SimStep, Simulation, SketchSource, StockAt, StockStart, simulate,
 };
 use qymcad_curve2::{Curve, Segment2};
-use qymcad_doc::IdAlloc;
+use qymcad_doc::{IdAlloc, PatternNumbers, RowNumbers};
 use qymcad_math::work::{WorkDone, WorkKind, counted};
-use qymcad_math::{Frame3, Length, Point2, Point3, Unit3};
-use qymcad_toolpath::{BlockLeft, BlockRefusal, Spent, Sweep3};
+use qymcad_math::{Frame3, Length, Point2, Point3, Unit3, Vec2};
+use qymcad_toolpath::{BlockLeft, BlockRefusal, ChangeSeconds, Spent, Sweep3};
 
 impl Bench {
     /// The whole top of the part cleared 4 mm under the top of the stock.
@@ -78,6 +78,22 @@ impl Bench {
         record.heights.bottom = under_stock(-2.0);
         record.step_down = Length::mm(2.0);
         self.operation(4, CamTool::fresh_end_mill(), OperationKind::Engrave(record))
+    }
+
+    /// The run of the hole and of the wall after it, `fixtures` on the table, a change of the tool taking `change`.
+    fn hole_and_wall(&self, fixtures: &FixturesLaid, change: Option<ChangeSeconds>) -> Simulation {
+        simulate(SimAsk {
+            stopped: &|| false,
+            setup: self.setup,
+            operations: &[self.hole(), self.wall(1)],
+            rates: rates(),
+            parts: None,
+            start: StockStart::OfSetup,
+            fixtures,
+            nose: None,
+            change,
+        })
+        .expect("a run")
     }
 }
 
@@ -155,6 +171,7 @@ fn a_run_wanted_no_more_is_stopped_at_the_next_move_with_the_rest_of_the_stock_u
             start: StockStart::OfSetup,
             fixtures: &clamps,
             nose: None,
+            change: None,
             stopped: &stopped,
         };
         let run = counted(|| simulate(ask));
@@ -544,6 +561,7 @@ fn a_setup_whose_stock_has_no_height_is_refused() {
         start: StockStart::OfSetup,
         fixtures: &FixturesLaid::default(),
         nose: None,
+        change: None,
     })
     .map(|run| run.total());
     assert_eq!(refused, Err(CamRefusal::Block { block: BlockRefusal::NoBox }));
@@ -598,4 +616,105 @@ fn an_event_is_told_on_its_move_and_nowhere_before() {
         longest += usize::from(later);
     }
     assert!(longest > 0, "no event of several moves is tried: {:?}", run.events());
+}
+
+/// WHOLE PARTS LEAVE THE STOCK THAT EACH OPERATION AT ALL ITS COPIES LEAVES, every cut at its copy: the grooves of two
+/// operations at two copies, run copy by copy and operation by operation.
+#[test]
+fn operations_run_copy_by_copy_leave_the_stock_they_leave_one_after_another() {
+    let bench = bench(SetupSide::Top);
+    let copies = OpCopies::Laid(PatternNumbers::Linear {
+        first: RowNumbers { count: 2, step: Vec2 { x: 0.0, y: 9.0 } },
+        second: None,
+    });
+    let operations = [2.0, 5.0].map(|y| {
+        let mut one = bench.grooves(&[across(y)], 1.0);
+        one.asked.copies = copies.clone();
+        one
+    });
+    let by_parts: Vec<SimOperation> = [0, 1]
+        .into_iter()
+        .flat_map(|copy| operations.iter().map(move |one| SimOperation { cut: CopyCut::At(copy), ..one.clone() }))
+        .collect();
+    let left = |operations: &[SimOperation]| {
+        let run = bench.run(operations);
+        assert!(run.left_out().is_empty(), "{:?}", run.left_out());
+        heights(run.stock_at(run.total(), None).left())
+    };
+    let (each, whole) = (left(&operations), left(&by_parts));
+    assert_eq!(each, whole);
+    assert_ne!(left(&by_parts[..2]), whole, "GUARD: the second copy cuts nothing");
+}
+
+/// THE WAY FROM AN OPERATION TO THE NEXT IS RUN: from where the hole ends the tool goes nowhere lower on its way to the
+/// first place of the wall, no move of the run begins away from where the one before it ended, and the change of the
+/// drill for the mill takes the seconds of the machine - none for one that tells none, none between two operations of
+/// one tool.
+#[test]
+fn the_way_to_the_next_operation_is_run_unbroken_and_a_change_of_the_tool_takes_the_time_of_the_machine() {
+    let bench = bench(SetupSide::Top);
+    let change = ChangeSeconds::new(12.0);
+    let run = bench.hole_and_wall(&FixturesLaid::default(), change);
+    let courses: Vec<_> = run.runs().iter().flat_map(|one| one.clocked.stretches()).map(|one| one.course).collect();
+    for pair in courses.windows(2) {
+        let off = pair[0].to().distance(pair[1].from());
+        assert!(off < 1e-9, "a move begins {off} mm from where the one before it ended: {pair:?}");
+    }
+    let hole = &run.runs()[0].clocked;
+    let ends = hole.stretches().last().expect("a move of the hole").course.to();
+    let wall = &run.runs()[1].clocked;
+    let link: Vec<_> = wall.stretches().iter().take_while(|one| one.spent != Spent::Feed).collect();
+    assert!(link.first().is_some_and(|one| one.course.from() == ends), "the way does not begin where the hole ends");
+    let changed: f64 = link.iter().filter(|one| one.spent == Spent::Pause).map(|one| one.takes).sum();
+    assert!((changed - 12.0).abs() < 1e-9, "the change takes {changed} s");
+    let untold = bench.hole_and_wall(&FixturesLaid::default(), None);
+    assert!((run.total() - untold.total() - 12.0).abs() < 1e-9, "a time nobody told is counted");
+    let one_tool = simulate(SimAsk {
+        stopped: &|| false,
+        setup: bench.setup,
+        operations: &[bench.wall(1), bench.pocket()],
+        rates: rates(),
+        parts: None,
+        start: StockStart::OfSetup,
+        fixtures: &FixturesLaid::default(),
+        nose: None,
+        change,
+    })
+    .expect("a run");
+    let paused = one_tool.runs().iter().flat_map(|one| one.clocked.stretches()).any(|one| one.spent == Spent::Pause);
+    assert!(!paused, "one tool is changed for itself");
+}
+
+/// A CLAMP IN THE WAY TO THE NEXT OPERATION IS TOLD: a bolt standing higher than the tool flies, halfway from the hole
+/// to the first place of the wall, clear of both, is struck on the way to the wall and named with it.
+#[test]
+fn a_clamp_standing_in_the_way_to_the_next_operation_is_told_with_that_operation() {
+    let bench = bench(SetupSide::Top);
+    let free = bench.hole_and_wall(&FixturesLaid::default(), None);
+    let across = |one: &&qymcad_toolpath::Stretch| one.course.from().flat().distance(one.course.to().flat()) > 1.0;
+    let way = free.runs()[1].clocked.stretches().iter().find(across).expect("the way across");
+    let at = way.course.at(0.5);
+    let middle = bench.setup.block.centre();
+    let size =
+        qymcad_cam::BoltSize { diameter: Length::mm(1.0), height: Length::mm(at.z - bench.setup.block.min.z + 2.0) };
+    let bolt = qymcad_cam::Fixture {
+        setup: SetupId::of_raw(0),
+        shape: qymcad_cam::FixtureShape::Bolt(size),
+        at: qymcad_cam::FixtureAt {
+            x: Length::mm(at.x - middle.x),
+            y: Length::mm(at.y - middle.y),
+            turn: qymcad_math::Angle::ZERO,
+            stands: qymcad_cam::FixtureStands::Table,
+        },
+    };
+    let ask = qymcad_cam::FixturesAsk { laid: bench.setup, fixtures: &[bolt], copy: &|_| None };
+    let run = bench.hole_and_wall(&qymcad_cam::fixtures_laid(ask), None);
+    let struck = run.events().iter().find(|event| event.kind == SimEventKind::RapidInFixture);
+    let struck = struck.unwrap_or_else(|| panic!("the bolt in the way is not told: {:?}", run.events()));
+    let wall = &run.runs()[1];
+    assert_eq!(struck.operation, wall.operation, "it is told of another operation");
+    let holds = |one: &qymcad_toolpath::Stretch| one.start <= struck.time && struck.time < one.start + one.takes;
+    let on = wall.clocked.stretches().iter().position(holds).expect("a move of the wall");
+    let cuts = wall.clocked.stretches().iter().position(|one| one.spent == Spent::Feed).expect("the wall is cut");
+    assert!(on < cuts, "it is told on the wall itself, not on the way to it");
 }

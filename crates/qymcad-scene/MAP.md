@@ -209,9 +209,9 @@ What a workbench, or its tool in hand, lays in the view beside the bodies of the
 - `pub enum LaidLook` - How a laid body looks: a colour of the palette or of the document, never one of the code.
 - `pub enum Pickable` - Whether the pick takes an item of the scene ([`crate::SceneItem::pickable`]).
 - `impl LaidLook`
-  - `pub fn offers_elements(self) -> bool` - WHETHER ITS FACES, EDGES AND VERTICES ARE PICKED ONE BY ONE, as those of a body of the CAD are: the copy of a part, whose faces and edges an operation machines and whose vertex a zero is put on; a stock or a clamp is picked whole only, the table not at all ([`LaidLook::pickable`]).
+  - `pub fn offers_elements(self) -> bool` - WHETHER ITS FACES, EDGES AND VERTICES ARE PICKED ONE BY ONE, as those of a body of the CAD are: the copy of a part, whose faces and edges an operation machines and whose vertex a zero is put on; a stock or a clamp is picked whole only, the table and a body held against a copy not at all ([`LaidLook::pickable`]).
   - `pub fn pickable(self) -> Pickable` - WHETHER THE PICK TAKES IT AT ALL: the table under the stock is what everything stands on, never a thing picked - as large as the view and taken, it lit the whole view as a body under the pointer, off and on again as the pointer crossed the edges of the parts on it.
-  - `pub fn frames_the_view(self) -> bool` - WHETHER ONE MORE OF IT FRAMES THE VIEW AGAIN: a copy of a part brought in is to be seen; a clamp put, a stock or a cutter of a simulation laid moves no camera - a clamp put and taken back by undo left the view zoomed out.
+  - `pub fn frames_the_view(self) -> bool` - WHETHER ONE MORE OF IT FRAMES THE VIEW AGAIN: a copy of a part brought in is to be seen, and a body laid beside it to be held against it; a clamp put, a stock or a cutter of a simulation laid moves no camera - a clamp put and taken back by undo left the view zoomed out.
 - `impl LaidBody`
   - `pub(crate) fn hash_into(&self, hasher: &mut impl std::hash::Hasher)` - What keys the scene: the item, the very mesh, where it stands and how it looks.
 - `pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCache) -> Option<SceneItem>` - THE SCENE ITEM of `laid`: its block from `cache`, standing in the world of the document beside the root; `None` when the section leaves nothing of it.
@@ -257,7 +257,7 @@ THE SCENE: what is shown, as one value every reader takes (the renderers, the pi
   - `pub fn item(&self) -> ItemRef` - The item: [`ItemRef::Body`] of the body shown, a copy of a pattern among them.
   - `pub fn body(&self) -> Option<BodyRef>` - The body of the CAD whose mesh is drawn; `None` for what a workbench lays ([`crate::LaidBody`]).
   - `pub fn element_of(&self) -> Option<ElementOf>` - WHAT ITS FACES, EDGES AND VERTICES BELONG TO when they are picked one by one: the body of the CAD drawn, or the copy a workbench lays ([`crate::LaidLook::offers_elements`]); `None` for what is picked whole only (a stock, a clamp).
-  - `pub fn pickable(&self) -> Pickable` - Whether the pick takes it: every body of the CAD and every laid thing but the table ([`crate::LaidLook::pickable`]).
+  - `pub fn pickable(&self) -> Pickable` - Whether the pick takes it: every body of the CAD and every laid thing but the table and a body held against a copy ([`crate::LaidLook::pickable`]).
   - `pub fn owner(&self) -> Id<ComponentRec>` - The part it stands in: the body's part, the copy for a copy of a pattern.
   - `pub fn world(&self) -> Placement` - Where it stands in the world, as the document's one door of world placements gives it.
   - `pub fn standing(&self) -> Standing` - How it stands in the context.

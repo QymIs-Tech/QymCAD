@@ -13,15 +13,17 @@ use qymcad_home::{
 use qymcad_phrase::Said;
 use qymcad_toolpath::WorkOffset;
 
+use crate::CycleName;
 use crate::copy::CopyAs;
 use crate::number::{NumberFormat, NumberSpec};
 use crate::problem::{ControllerProblem, NumberRole};
 use crate::schema::{
-    ArcCentre, ArcFallbackFile, ArcPlane, BlockName, Charset, CommentCase, CommentStyle, CommentsFile,
-    CompensationFile, ControllerFile, CoolantWords, Cycles, Distance, DwellWord, LineFile, LineNumbersFile, Modal,
-    MotionWords, OffsetRun, Offsets, ProgramNumber, ProgramShape, SpindleWords, ToolChangeRule, UnitWords,
+    ArcCentre, ArcFallbackFile, ArcPlane, BackToWords, BlockName, Charset, CommentCase, CommentStyle, CommentsFile,
+    CompensationFile, ControllerFile, CoolantWords, CycleFallback, CycleForm, CyclesFile, Distance, DwellWord,
+    FileNameFile, LineFile, LineNumbersFile, Modal, MotionWords, OffsetRun, Offsets, ProgramNumber, ProgramShape,
+    Repeat, SpindleWords, ToolChangeRule, UnitWords,
 };
-use crate::template::Template;
+use crate::template::{CycleCall, Template};
 
 /// The largest controller file read. The built-in ones weigh 3 to 5 KiB; sixty-four leaves room for a long hand-made
 /// header and refuses a stray archive unread.
@@ -29,6 +31,10 @@ const MAX_CONTROLLER_BYTES: u64 = 64 * 1024;
 
 /// The longest program number padding taken: ten digits hold every `u32`.
 const MAX_NUMBER_DIGITS: u8 = 10;
+
+/// The fewest characters a name of a program may be held to past its first letters: the place of the operation in its
+/// program and the mark after it (`01_`), and five of the name of the operation.
+const LEAST_NAME_ROOM: usize = 8;
 
 /// The built-in controllers, embedded at build time from `controllers` beside this crate's manifest. Read only.
 static BUILT_IN: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/controllers");
@@ -63,6 +69,41 @@ pub(crate) struct Arcs {
     pub(crate) max_sweep: f64,
     /// What happens to an arc the controller cannot write; a `Lines` sag is above zero.
     pub(crate) fallback: ArcFallbackFile,
+}
+
+/// How the controller runs one drilling cycle itself, checked.
+#[derive(Clone, Debug)]
+pub(crate) enum OwnWord {
+    /// By a word (`G83`), the values in letters after it.
+    Code(String),
+    /// By a call with the values inside it.
+    Call(CycleCall),
+}
+
+/// A drilling cycle the controller runs itself, checked.
+#[derive(Clone, Debug)]
+pub(crate) struct OwnCycle {
+    /// Which cycle.
+    pub(crate) kind: CycleName,
+    /// How it is written.
+    pub(crate) word: OwnWord,
+    /// The word written with the speed in a block of its own before it; none on most.
+    pub(crate) spindle_word: Option<String>,
+}
+
+/// The drilling cycles of the controller, checked.
+#[derive(Clone, Debug)]
+pub(crate) struct Cycles {
+    /// The cycles it runs.
+    pub(crate) native: Vec<OwnCycle>,
+    /// What happens to a cycle not on the list.
+    pub(crate) otherwise: CycleFallback,
+    /// The words of the level the tool returns to between holes.
+    pub(crate) back_to: BackToWords,
+    /// The word that ends a cycle.
+    pub(crate) cancel: String,
+    /// Whether every hole after the first repeats the whole of its words.
+    pub(crate) points: Repeat,
 }
 
 /// One line of a block template, parsed.
@@ -174,7 +215,7 @@ impl Controller {
             motion: file.motion,
             modal: file.modal,
             arcs: arcs_of(file.arcs)?,
-            cycles: file.cycles,
+            cycles: cycles_of(file.cycles)?,
             tool_change: file.tool_change,
             spindle: file.spindle,
             coolant: file.coolant,
@@ -220,6 +261,22 @@ impl Controller {
             ProgramNumber::NotWritten => None,
             ProgramNumber::Word { letter, digits, .. } => {
                 Some(format!("{letter}{number:0width$}", width = usize::from(*digits)))
+            }
+        }
+    }
+
+    /// THE NAME OF A FILE CALLED `title` as the controller takes it, without the extension: as it stands where any name
+    /// is taken; else in Latin letters, digits and `_` - a Cyrillic letter by its sound, any other character as `_` -
+    /// after the first letters the controller asks, cut to the longest name it reads.
+    #[must_use]
+    pub fn file_name(&self, title: &str) -> String {
+        match &self.program.file_name {
+            FileNameFile::Any => title.to_owned(),
+            FileNameFile::Identifier { begin, max } => {
+                let latin = title.chars().map(|one| crate::latin::in_latin(one).unwrap_or_else(|| String::from(one)));
+                let written = latin.collect::<String>();
+                let read = written.chars().map(|one| if one.is_ascii_alphanumeric() { one } else { '_' });
+                begin.chars().chain(read).take(usize::from(*max)).collect()
             }
         }
     }
@@ -344,7 +401,7 @@ fn format_of(spec: NumberSpec, role: NumberRole) -> Result<NumberFormat, Control
     NumberFormat::new(spec).ok_or(ControllerProblem::BadNumberFormat { role })
 }
 
-/// The program number and the line numbers hold.
+/// The program number, the line numbers and the names of the files hold.
 fn check_frame(program: &ProgramShape) -> Result<(), ControllerProblem> {
     if let ProgramNumber::Word { digits, max, .. } = &program.number
         && (*digits > MAX_NUMBER_DIGITS || *max == 0)
@@ -355,6 +412,12 @@ fn check_frame(program: &ProgramShape) -> Result<(), ControllerProblem> {
         && (*step == 0 || start > max)
     {
         return Err(ControllerProblem::BadLineNumbers);
+    }
+    if let FileNameFile::Identifier { begin, max } = &program.file_name {
+        let letters = begin.len() >= 2 && begin.chars().all(|one| one.is_ascii_alphabetic());
+        if !letters || usize::from(*max) < begin.len() + LEAST_NAME_ROOM {
+            return Err(ControllerProblem::BadFileName);
+        }
     }
     Ok(())
 }
@@ -390,6 +453,29 @@ fn arcs_of(file: crate::schema::ArcsFile) -> Result<Arcs, ControllerProblem> {
         planes: file.planes,
         max_sweep: file.max_sweep_deg.to_radians(),
         fallback: file.fallback,
+    })
+}
+
+/// The drilling cycles of the file, the calls parsed.
+fn cycles_of(file: CyclesFile) -> Result<Cycles, ControllerProblem> {
+    let form = file.written;
+    let native = file.native.into_iter().map(|one| {
+        let kind = one.kind;
+        let word = match form {
+            CycleForm::Words => OwnWord::Code(one.code),
+            CycleForm::Calls => OwnWord::Call(
+                CycleCall::parse(&one.code, kind)
+                    .map_err(|fault| ControllerProblem::BadCycleCall { cycle: kind, fault })?,
+            ),
+        };
+        Ok(OwnCycle { kind, word, spindle_word: one.spindle_word })
+    });
+    Ok(Cycles {
+        native: native.collect::<Result<_, ControllerProblem>>()?,
+        otherwise: file.otherwise,
+        back_to: file.back_to,
+        cancel: file.cancel,
+        points: file.points,
     })
 }
 

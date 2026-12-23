@@ -97,6 +97,8 @@ impl<T: Copy> PocketJob<'_, T> {
     /// stand, and with a finishing pass, its stock laid into the layer, a ring `keep` off the walls at the last level,
     /// led in across the stock ([`Planner::finishing`]). Material the walk leaves - a nook no free place leads to - is
     /// taken by those rings, at more than the load.
+    /// The rings along the walls of the pocket itself - of every level without a finishing pass, of the last with one -
+    /// are told to the controller where it is asked ([`PocketJob::told_along`]).
     fn plan(&self, region: &Region<T>, keep: f64) -> Result<Plan, PocketRefusal> {
         let finish = self.finish.map_or(0.0, |finish| finish.length().mm);
         let centres = region.shrunk(Length::mm(keep + finish)).map_err(PocketRefusal::Offset)?;
@@ -125,7 +127,22 @@ impl<T: Copy> PocketJob<'_, T> {
         }
         .and_then(|start| planner.back_to(start, &rooms));
         let last = self.last_rings(&mut planner, region, &centres, keep)?;
-        Ok(Plan { every, last, back })
+        let lines = self.told_lines(region)?;
+        Ok(match self.finish {
+            None => Plan { every: self.told_rings(every, &lines)?, last, back },
+            Some(_) => Plan { every, last: self.told_rings(last, &lines)?, back },
+        })
+    }
+
+    /// `stretches` with their rings told to the controller by `lines`.
+    fn told_rings(&self, stretches: Vec<Stretch>, lines: &[Vec<Piece>]) -> Result<Vec<Stretch>, PocketRefusal> {
+        let told = |stretch| match stretch {
+            Stretch::Ring(lap) => self.told_along(lap, lines).map(Stretch::Ring),
+            Stretch::Down(_) | Stretch::Over(_) | Stretch::Above(_) | Stretch::Cut(_) | Stretch::Course(_) => {
+                Ok(stretch)
+            }
+        };
+        stretches.into_iter().map(told).collect()
     }
 
     /// Where a cutter whose centre stays in `rooms` reaches inside `region`.

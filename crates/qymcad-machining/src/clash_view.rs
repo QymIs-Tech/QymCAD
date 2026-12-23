@@ -20,7 +20,7 @@ use crate::path_view::{PathAt, PathFound};
 use crate::setup_bodies::{
     BodiesOf, ClampsOf, FixturesHeld, HandClamp, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of,
 };
-use crate::surfaces::cut_fineness;
+use crate::surfaces::FinestCuts;
 
 /// The width of a move gone wrong drawn, points: twice the path, so it reads over the cut it lies on.
 const CLASH_LINE: f64 = 3.0;
@@ -42,6 +42,9 @@ pub(crate) struct Clashes {
 pub(crate) struct ClashRead<'a> {
     /// The section and its side files.
     pub(crate) of: BodiesOf<'a>,
+    /// How finely the parts are read, of the whole plan at once: read anew for each path, the frames of the window
+    /// walked the plan once for every operation of it.
+    pub(crate) finest: &'a FinestCuts,
     /// The seat of derived values.
     pub(crate) facts: &'a dyn DerivedFacts,
     /// How fast the machine flies - the moves are told by the stretches the simulation plays - and the nose of its
@@ -58,7 +61,7 @@ pub(crate) fn clashes_seen(at: &PathAt<'_>, found: &Arc<PathFound>, read: ClashR
     let clamps = read.hand.map_or(ClampsOf::Kept(setup), ClampsOf::InHand);
     let Some(fixtures) = fixtures_held(read.of, read.facts, clamps) else { return Seen::Waiting };
     let on = read.of.held.setup(setup).map(|kept| kept.parts.clone()).unwrap_or_default();
-    let parts = match drawn_of(read.of, read.facts, &on, &|part| cut_fineness(read.of.held, setup, part)) {
+    let parts = match drawn_of(read.of, read.facts, &on, &|part| read.finest.fineness(setup, part)) {
         PartsRead::Drawn(parts) => Some(parts),
         PartsRead::Unread => None,
         PartsRead::Waiting => return Seen::Waiting,

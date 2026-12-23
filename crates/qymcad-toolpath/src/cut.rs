@@ -9,7 +9,7 @@ use qymcad_math::{Point2, Point3};
 use crate::compensation::CompSide;
 use crate::entry::{Descent, Entry, RampOn, WayDown, go_down, plunge};
 use crate::piece::{Piece, turn_of};
-use crate::tabs::{Cut, Stood, TabWay, over_tabs};
+use crate::tabs::{Cut, Forward, Stood, TabWay, Tabbed, forward_over, over_tabs};
 use crate::{
     ArcTo, Direction, FeedRef, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal, SpindleTurn, StepDown,
     ToolpathWriter,
@@ -71,7 +71,17 @@ pub(crate) fn way_round(direction: Direction, spindle: SpindleTurn, stand: Stand
 /// with the cutter left of the wall laid counter-clockwise): climb goes counter-clockwise with the spindle clockwise,
 /// clockwise with it turning the other way.
 pub(crate) fn round_inside(direction: Direction, spindle: SpindleTurn) -> Winding {
-    match way_round(direction, spindle, Stand::Beside(OffsetSide::Left)) {
+    round_from(direction, spindle, OffsetSide::Left)
+}
+
+/// The way round a circle cut from outside, the material inside it: the other way than from inside.
+pub(crate) fn round_outside(direction: Direction, spindle: SpindleTurn) -> Winding {
+    round_from(direction, spindle, OffsetSide::Right)
+}
+
+/// The way round a wall laid counter-clockwise, the cutter standing on the side `stands` of it.
+fn round_from(direction: Direction, spindle: SpindleTurn, stands: OffsetSide) -> Winding {
+    match way_round(direction, spindle, Stand::Beside(stands)) {
         Way::Along => Winding::CounterClockwise,
         Way::Against => Winding::Clockwise,
     }
@@ -163,13 +173,15 @@ pub(crate) struct PassTold<'a> {
 }
 
 /// The line of the part a controller is told in place of the centre: its lead in, beginning where the centre's does,
-/// its course, and its lead out, ending where the centre's does.
+/// its course with the tabs of the centre, and its lead out, ending where the centre's does.
 #[derive(Clone, Copy)]
 pub(crate) struct ToldLine<'a> {
     /// The lead in.
     pub(crate) lead_in: &'a [Piece],
     /// The course.
     pub(crate) course: &'a [Piece],
+    /// The course parted at the tabs of the centre; `None` for none.
+    pub(crate) tabbed: Option<&'a Tabbed>,
     /// The lead out.
     pub(crate) lead_out: &'a [Piece],
 }
@@ -210,28 +222,51 @@ pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), M
 fn from_above(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<f64, MoveRefusal> {
     down_over(writer, pass.down, pass.heights)?;
     let stood = onto_course(writer, pass)?;
-    if let Some(told) = pass.told {
-        writer.compensate(told.side)?;
-    }
-    run(writer, Along { kind: MoveKind::LeadIn, pieces: pass.lead_in, z: pass.layer.z })?;
+    led_on(writer, LeadRun { pieces: pass.lead_in, z: pass.layer.z, told: pass.told })?;
     Ok(stood)
 }
 
-/// The way of `pass` off its course and up to the retract plane over its end, compensation gone off where it is told
-/// and the line of the part told in its place.
-fn up(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal> {
-    let z = pass.layer.z;
-    let split = pass.lead_out.len().saturating_sub(1);
-    let before = pass.lead_out.get(..split).unwrap_or_default();
-    let last = pass.lead_out.get(split..).unwrap_or_default();
+/// A lead run level, with what the controller is told along its course.
+#[derive(Clone, Copy)]
+pub(crate) struct LeadRun<'a> {
+    /// The pieces of the lead.
+    pub(crate) pieces: &'a [Piece],
+    /// The level.
+    pub(crate) z: f64,
+    /// What is told; `None` for nothing.
+    pub(crate) told: Option<PassTold<'a>>,
+}
+
+/// The lead in `lead` run onto its course, compensation gone on along the first piece of it where it is told.
+pub(crate) fn led_on(writer: &mut ToolpathWriter, lead: LeadRun<'_>) -> Result<(), MoveRefusal> {
+    let LeadRun { pieces, z, told } = lead;
+    if let Some(told) = told {
+        writer.compensate(told.side)?;
+    }
+    run(writer, Along { kind: MoveKind::LeadIn, pieces, z })
+}
+
+/// The lead out `lead` run off its course, compensation gone off along the last piece of it where it is told, and the
+/// line of the part told in place of the centre since it went on.
+pub(crate) fn led_off(writer: &mut ToolpathWriter, lead: LeadRun<'_>) -> Result<(), MoveRefusal> {
+    let LeadRun { pieces, z, told } = lead;
+    let split = pieces.len().saturating_sub(1);
+    let before = pieces.get(..split).unwrap_or_default();
+    let last = pieces.get(split..).unwrap_or_default();
     run(writer, Along { kind: MoveKind::LeadOut, pieces: before, z })?;
-    if pass.told.is_some() {
+    if told.is_some() {
         writer.cancel()?;
     }
     run(writer, Along { kind: MoveKind::LeadOut, pieces: last, z })?;
-    if let Some(line) = pass.told.and_then(|told| told.line) {
-        writer.tell(told_moves(line, z)?)?;
+    match told.and_then(|told| told.line) {
+        Some(line) => writer.tell(told_moves(line, z)?),
+        None => Ok(()),
     }
+}
+
+/// The way of `pass` off its course and up to the retract plane over its end.
+fn up(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal> {
+    led_off(writer, LeadRun { pieces: pass.lead_out, z: pass.layer.z, told: pass.told })?;
     writer.push(rapid(MoveKind::Retract, Point3::at(pass.up, pass.heights.retract()))?)
 }
 
@@ -270,12 +305,19 @@ pub(crate) struct LoopDown<'a> {
     pub(crate) start: Point2,
 }
 
-/// The moves of the line `line` told at the level `z`.
+/// The moves of the line `line` told at the level `z`, over its tabs where the pass goes under their tops.
 fn told_moves(line: ToldLine<'_>, z: f64) -> Result<Vec<Move>, MoveRefusal> {
-    let lead_in = line.lead_in.iter().map(|piece| fed(MoveKind::LeadIn, *piece, z));
-    let course = line.course.iter().map(|piece| fed(MoveKind::Cut, *piece, z));
-    let lead_out = line.lead_out.iter().map(|piece| fed(MoveKind::LeadOut, *piece, z));
-    lead_in.chain(course).chain(lead_out).collect()
+    let level = |along: Along<'_>| {
+        let Along { kind, pieces, z } = along;
+        pieces.iter().map(|piece| fed(kind, *piece, z)).collect::<Result<Vec<Move>, MoveRefusal>>()
+    };
+    let mut moves = level(Along { kind: MoveKind::LeadIn, pieces: line.lead_in, z })?;
+    moves.extend(match line.tabbed.filter(|tabbed| tabbed.under(z)) {
+        Some(tabbed) => forward_over(tabbed, Forward { stood: z, z })?,
+        None => level(Along { kind: MoveKind::Cut, pieces: line.course, z })?,
+    });
+    moves.extend(level(Along { kind: MoveKind::LeadOut, pieces: line.lead_out, z })?);
+    Ok(moves)
 }
 
 /// The way down of `pass` from over its start onto its course; the level the cutter stands at then.

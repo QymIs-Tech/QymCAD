@@ -5,7 +5,7 @@
 //! the material is told before Enter and on the row; the part brought in anew carries the face.
 
 use qymcad_cam::OpZero;
-use qymcad_harness::{Button, DragPath, Driver, RunEnds, RunOn};
+use qymcad_harness::{Driver, RunEnds, RunOn};
 use qymcad_math::{Point2, Point3, tol};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, code, kit::BLOCK};
@@ -35,17 +35,9 @@ fn zero(driver: &mut Driver, choice: Code) {
     choose(driver, Chosen { group: code!("op-zero"), choice });
 }
 
-/// How far to the right the box of the tool is dragged, points: off the part, inside the window.
-const ASIDE: f32 = 330.0;
-
-/// The face at `on` clicked with a tool in hand: the box of the tool, laid beside the first pick, may cover it, so it
-/// is dragged aside first by a caption in it, as a person drags it.
+/// The face at `on` clicked with a tool in hand.
 fn face_clicked(driver: &mut Driver, on: Point3) {
-    let caption = driver.say(key!("cam-cutter-diameter"));
-    let from = driver.widget(&caption).and_then(|node| node.bounds).expect("a caption of the box").center();
-    let to = from + egui::vec2(ASIDE, 0.0);
-    driver.drag(&DragPath { from, to, button: Button::Primary, steps: None }).expect("the box dragged aside");
-    driver.click_aim(&Aim::Face(on)).expect("the face clicked");
+    driver.click_past_box(&Aim::Face(on)).expect("the face clicked");
     driver.settle().expect("the program comes to rest");
 }
 

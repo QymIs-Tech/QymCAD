@@ -3,7 +3,8 @@
 //! path. Each tick hides what its row stands for alone: a setup unticked leaves its parts in the view, a part its
 //! setups. Setups are clamped in turn, each in the middle of the table: with one active, the parts, the stocks and the
 //! paths of the others are left out whatever their ticks, so one clamping never stands over another and nothing moves
-//! when the active one changes; a part of no setup is left to its tick. A tick is the person's tick of the item of its
+//! when the active one changes; a part of no setup is left to its tick. While a tool plays a setup, the marks laid are
+//! of that one, clamped in turn whichever is active. A tick is the person's tick of the item of its
 //! record or of its copy, kept by the one door of the ticks (`BenchAsk::HandShow`, read back through
 //! [`qymcad_tool::SketchEyes::hand_ticked`]): for the document open, not saved, no step. The one job owned here: which
 //! parts, setups and operations the view leaves out, the tick a row of the plan shows, and the tick a press turns.
@@ -27,12 +28,19 @@ pub(crate) struct Hidden<'a> {
     own: &'a OwnSection,
     /// What it holds: the parts and setups a folder turns.
     section: &'a CamSection,
+    /// The setup a tool in hand plays, clamped in place of the active one.
+    played: Option<SetupId>,
 }
 
 impl<'a> Hidden<'a> {
     /// The ticks as `eyes` holds them, of the records and copies of `own`, which holds `section`.
     pub(crate) fn of(eyes: &'a dyn SketchEyes, own: &'a OwnSection, section: &'a CamSection) -> Hidden<'a> {
-        Hidden { eyes, own, section }
+        Hidden { eyes, own, section, played: None }
+    }
+
+    /// The same with the setup `played` clamped in place of the active one; as it was with none played.
+    pub(crate) fn playing(self, played: Option<SetupId>) -> Hidden<'a> {
+        Hidden { played, ..self }
     }
 
     /// How the person ticked the item `laid`: shown where they never touched it.
@@ -65,9 +73,10 @@ impl<'a> Hidden<'a> {
         self.section.setups().find(|entry| entry.setup.parts.contains(&part)).map(|entry| entry.id)
     }
 
-    /// Whether `setup` is another than the active one.
+    /// Whether `setup` is another than the one clamped: the one played, else the active one.
     fn away(self, setup: SetupId) -> bool {
-        self.section.active_setup().is_some_and(|active| active.id != setup)
+        let clamped = self.played.or_else(|| self.section.active_setup().map(|active| active.id));
+        clamped.is_some_and(|clamped| clamped != setup)
     }
 
     /// Whether the stock, the zero and the paths of `setup` are left out: its row unticked, or it is not the active
@@ -182,7 +191,7 @@ impl<'a> Hidden<'a> {
 }
 
 /// The item the row of `setup` stands for.
-fn setup_item(setup: SetupId) -> LaidRef {
+pub(crate) fn setup_item(setup: SetupId) -> LaidRef {
     item_of(Named { id: setup, sort: SetupSort::Setup })
 }
 

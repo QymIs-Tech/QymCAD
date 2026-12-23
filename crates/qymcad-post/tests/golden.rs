@@ -20,7 +20,8 @@ struct Golden {
     extension: &'static str,
 }
 
-/// Every controller x every operation of the reference part: the contour and the four drilling cycles.
+/// Every controller x every operation of the reference part: the contour and the four drilling cycles, a tap and a
+/// reamer where the controller writes its cycles as calls.
 const GOLDEN: &[Golden] = &[
     Golden {
         controller: "grbl",
@@ -182,6 +183,42 @@ const GOLDEN: &[Golden] = &[
         controller: "sinumerik",
         operation: Operation::DrillDwell,
         text: include_str!("golden/sinumerik-drill-dwell.mpf"),
+        extension: "mpf",
+    },
+    Golden {
+        controller: "sinumerik",
+        operation: Operation::DrillPlain,
+        text: include_str!("golden/sinumerik-drill-plain.mpf"),
+        extension: "mpf",
+    },
+    Golden {
+        controller: "sinumerik",
+        operation: Operation::DrillChipBreak,
+        text: include_str!("golden/sinumerik-drill-chip-break.mpf"),
+        extension: "mpf",
+    },
+    Golden {
+        controller: "sinumerik",
+        operation: Operation::Tap,
+        text: include_str!("golden/sinumerik-tap.mpf"),
+        extension: "mpf",
+    },
+    Golden {
+        controller: "sinumerik",
+        operation: Operation::TapLeft,
+        text: include_str!("golden/sinumerik-tap-left.mpf"),
+        extension: "mpf",
+    },
+    Golden {
+        controller: "sinumerik",
+        operation: Operation::Ream,
+        text: include_str!("golden/sinumerik-ream.mpf"),
+        extension: "mpf",
+    },
+    Golden {
+        controller: "sinumerik",
+        operation: Operation::ReamDwell,
+        text: include_str!("golden/sinumerik-ream-dwell.mpf"),
         extension: "mpf",
     },
 ];
