@@ -1,17 +1,20 @@
 //! The bundle as a zip: the one writer and the one reader of its entries.
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Cursor, Read, Seek, Write};
 use std::sync::Arc;
 
 use qymcad_compat::{KeptNames, SCHEMA, UpgradeNote, UpgradeRefusal, upgrade};
 use qymcad_doc::{DocumentFile, NameTable, Section, SideFile, SideName, SourceEntry, to_ron};
 use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey, ShapeBytes};
+use qymcad_threads::ThreadBudget;
 use qymcad_value::Code;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use zip::ZipArchive;
 use zip::write::SimpleFileOptions;
+use zip::{ZipArchive, ZipWriter};
 
 use crate::bundle::{Bundle, BundleCache, BundleKind, CacheBytes, KeptBytes, KeptGeometry, PartManifest, PngBytes};
 use crate::format::FormatId;
@@ -45,10 +48,30 @@ const THUMBNAIL: &str = "thumbnail.png";
 const NAMES: &str = "names.ron";
 /// The entry of the derived data.
 const DERIVED: &str = "cache/derived.bin";
+/// The bytes of the derived data one entry holds: the rest goes into entries of its own, each packed on a thread of its
+/// own.
+const DERIVED_PIECE: usize = 1 << 23;
 /// The folder of the shapes of the bodies.
 const BREP_FOLDER: &str = "cache/brep/";
 /// The extension of a shape of a body.
 const BREP_EXTENSION: &str = ".brep";
+/// The entry of the bodies whose shape is written once, under another body.
+const BREP_SAME: &str = "cache/brep/same.ron";
+
+/// A body whose shape is the very shape of another: the file writes the shape once. Left out by a reader that knows no
+/// such entry, the body is built again when it is asked for, as every body the cache lacks.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct SameShape {
+    /// The body.
+    body: u64,
+    /// The body its shape is written under.
+    written: u64,
+}
+
+/// The entry of the piece `piece` of the derived data.
+fn derived_entry(piece: usize) -> String {
+    if piece == 0 { DERIVED.to_owned() } else { format!("{DERIVED}.{piece}") }
+}
 
 /// What `bundle.ron` holds: the kind of the bundle and the schema its document is written in
 /// ([`qymcad_compat::SCHEMA`] for a bundle this build writes).
@@ -157,29 +180,33 @@ fn broken(kind: BundleKind, name: &str) -> FileRefusal {
     FileRefusal::Broken { format: format_of(kind), at: FileSpot::Entry { name: name.to_owned() } }
 }
 
+/// How a bundle is written.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Writing<'w> {
+    /// The file being written over, where there is one: an embedded original whose digest that file records for the
+    /// same source is copied from it as it lies, compressed, rather than compressed again. On an assembly with 89 MB of
+    /// embedded originals that was four seconds of every save. The digest decides, never the size: an original edited
+    /// in place to the same length is written again.
+    pub previous: Option<&'w [u8]>,
+    /// The threads the entries are compressed on; the calling thread alone when none are given. The bytes written are
+    /// the same on any number of them.
+    pub threads: Option<&'w ThreadBudget>,
+}
+
 /// The bytes of the bundle.
-///
-/// `previous` is the file being written over, where there is one: an embedded original whose digest the previous
-/// file records for the same source is copied from it as it lies, compressed, rather than compressed again. On an
-/// assembly with 89 MB of embedded originals that was four seconds of every save. The digest decides, never the
-/// size: an original edited in place to the same length is written again.
 ///
 /// # Errors
 ///
 /// [`FileRefusal::Document`] when the document would not read back; [`FileRefusal::Broken`] naming the entry the
 /// zip writer failed on.
-pub fn write_bundle(bundle: &Bundle, previous: Option<&[u8]>) -> Result<Vec<u8>, FileRefusal> {
+pub fn write_bundle(bundle: &Bundle, how: Writing<'_>) -> Result<Vec<u8>, FileRefusal> {
     let kind = bundle.kind;
     let text = to_ron(&bundle.document).map_err(|error| FileRefusal::Document { error })?;
-    let mut out = Writer {
-        zip: zip::ZipWriter::new(Cursor::new(Vec::new())),
-        kind,
-        options: SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated),
-    };
+    let mut out = Writer { entries: Vec::new(), kind };
     out.put_ron(HEAD, &Head { kind, schema_version: SCHEMA })?;
-    out.put(DOCUMENT, text.as_bytes())?;
-    out.put_sources(&bundle.document, previous)?;
-    out.put_sections(&bundle.document, previous)?;
+    out.put(DOCUMENT, text.as_bytes());
+    out.put_sources(&bundle.document, how.previous)?;
+    out.put_sections(&bundle.document, how.previous)?;
     if let Some(part) = &bundle.part {
         out.put_ron(PART, part)?;
     }
@@ -187,10 +214,10 @@ pub fn write_bundle(bundle: &Bundle, previous: Option<&[u8]>) -> Result<Vec<u8>,
         out.put_ron(NAMES, names)?;
     }
     if let Some(png) = &bundle.thumbnail {
-        out.put(THUMBNAIL, &png.bytes)?;
+        out.put(THUMBNAIL, &png.bytes);
     }
     out.put_cache(bundle)?;
-    out.zip.finish().map(Cursor::into_inner).map_err(|_| broken(kind, DOCUMENT))
+    out.written(how.threads)
 }
 
 /// The previous file an entry may be copied from, and whether the entry's bytes are the ones it held there.
@@ -199,35 +226,105 @@ struct Kept<'z, 'b> {
     same: bool,
 }
 
-/// The zip of a bundle being written, the kind of the bundle, and how its entries are packed.
-struct Writer {
-    zip: zip::ZipWriter<Cursor<Vec<u8>>>,
-    kind: BundleKind,
-    options: SimpleFileOptions,
+/// One entry of a bundle being written.
+enum EntryOut<'b> {
+    /// Bytes to compress.
+    Bytes { name: String, bytes: Cow<'b, [u8]> },
+    /// A zip of the one entry, compressed already.
+    Zipped { name: String, zip: Vec<u8> },
 }
 
-impl Writer {
-    /// One entry, compressed.
-    fn put(&mut self, name: &str, bytes: &[u8]) -> Result<(), FileRefusal> {
-        self.zip.start_file(name, self.options).map_err(|_| broken(self.kind, name))?;
-        self.zip.write_all(bytes).map_err(|_| broken(self.kind, name))
+impl EntryOut<'_> {
+    /// The name it is written under.
+    fn name(&self) -> &str {
+        match self {
+            EntryOut::Bytes { name, .. } | EntryOut::Zipped { name, .. } => name,
+        }
+    }
+}
+
+/// The entries of a bundle being written, in their order, and the kind of the bundle.
+struct Writer<'b> {
+    entries: Vec<EntryOut<'b>>,
+    kind: BundleKind,
+}
+
+/// An entry alone in a zip of its own.
+struct Lone {
+    name: String,
+    zip: Vec<u8>,
+}
+
+/// The level the entries are compressed at: the file of an engine of 374 MB of embedded originals came to 419 MB at the
+/// fastest level and to 321 MB at this one, saved in the same ten seconds.
+const PACKED_AT: i64 = 3;
+
+/// A zip of one entry, as the writer of the whole bundle copies it in.
+fn zipped(name: &str, bytes: &[u8]) -> Option<Vec<u8>> {
+    let options = SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .compression_level(Some(PACKED_AT));
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    zip.start_file(name, options).ok()?;
+    zip.write_all(bytes).ok()?;
+    zip.finish().ok().map(Cursor::into_inner)
+}
+
+impl<'b> Writer<'b> {
+    /// One entry, to be compressed.
+    fn put(&mut self, name: &str, bytes: impl Into<Cow<'b, [u8]>>) {
+        self.entries.push(EntryOut::Bytes { name: name.to_owned(), bytes: bytes.into() });
     }
 
     /// One entry of a value as RON text.
     fn put_ron<T: Serialize>(&mut self, name: &str, value: &T) -> Result<(), FileRefusal> {
         let text = ron_text(value).ok_or(broken(self.kind, name))?;
-        self.put(name, text.as_bytes())
+        self.put(name, text.into_bytes());
+        Ok(())
+    }
+
+    /// The bytes of the bundle, every entry compressed on a thread of its own where `threads` are given.
+    fn written(self, threads: Option<&ThreadBudget>) -> Result<Vec<u8>, FileRefusal> {
+        let kind = self.kind;
+        let pack = |entry: EntryOut<'b>| match entry {
+            EntryOut::Bytes { name, bytes } => {
+                zipped(&name, &bytes).map(|zip| Lone { name: name.clone(), zip }).ok_or(name)
+            }
+            EntryOut::Zipped { name, zip } => Ok(Lone { name, zip }),
+        };
+        let packed: Vec<Result<Lone, String>> = match threads {
+            Some(threads) => {
+                let names: Vec<String> = self.entries.iter().map(|entry| entry.name().to_owned()).collect();
+                let packed = threads.map(self.entries, pack);
+                packed.into_iter().zip(names).map(|(packed, name)| packed.unwrap_or(Err(name))).collect()
+            }
+            None => self.entries.into_iter().map(pack).collect(),
+        };
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for entry in packed {
+            let Lone { name, zip: alone } = entry.map_err(|name| broken(kind, &name))?;
+            let copied = ZipArchive::new(Cursor::new(alone.as_slice()))
+                .is_ok_and(|mut old| old.by_index_raw(0).is_ok_and(|file| zip.raw_copy_file(file).is_ok()));
+            if !copied {
+                return Err(broken(kind, &name));
+            }
+        }
+        zip.finish().map(Cursor::into_inner).map_err(|_| broken(kind, DOCUMENT))
     }
 
     /// An entry copied as it lies from the previous file; whether it was.
     fn copy_raw(&mut self, old: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> bool {
         let Some(index) = old.index_for_name(name) else { return false };
-        old.by_index_raw(index).is_ok_and(|file| self.zip.raw_copy_file(file).is_ok())
+        let mut alone = ZipWriter::new(Cursor::new(Vec::new()));
+        let copied = old.by_index_raw(index).is_ok_and(|file| alone.raw_copy_file(file).is_ok());
+        let Some(zip) = copied.then(|| alone.finish().ok()).flatten() else { return false };
+        self.entries.push(EntryOut::Zipped { name: name.to_owned(), zip: zip.into_inner() });
+        true
     }
 
     /// The embedded originals - each copied from `previous` as it lies where the digest it records is the one the
     /// original has now - then their digests.
-    fn put_sources(&mut self, document: &DocumentFile, previous: Option<&[u8]>) -> Result<(), FileRefusal> {
+    fn put_sources(&mut self, document: &'b DocumentFile, previous: Option<&[u8]>) -> Result<(), FileRefusal> {
         let mut old = previous.and_then(|p| ZipArchive::new(Cursor::new(p)).ok());
         let old_digests = recorded_digests(old.as_mut());
         let mut digests = Vec::with_capacity(document.sources.len());
@@ -235,8 +332,8 @@ impl Writer {
             let entries = packed(id.raw(), source);
             let sha256 = digest_of(&entries);
             let same = old_digests.get(&id.raw()) == Some(&sha256);
-            for Packed { name, bytes } in &entries {
-                self.put_or_copy(Kept { old: old.as_mut(), same }, name, bytes)?;
+            for Packed { name, bytes } in entries {
+                self.put_or_copy(Kept { old: old.as_mut(), same }, &name, bytes);
             }
             digests.push(SourceDigest { id: id.raw(), sha256 });
         }
@@ -245,17 +342,19 @@ impl Writer {
 
     /// One entry copied as it lies from the previous file when `kept.same` says its bytes are the ones it held, else
     /// written: THE door of an entry kept across saves, for the embedded originals and the side files of sections.
-    fn put_or_copy(&mut self, kept: Kept<'_, '_>, name: &str, bytes: &[u8]) -> Result<(), FileRefusal> {
+    fn put_or_copy(&mut self, kept: Kept<'_, '_>, name: &str, bytes: &'b [u8]) {
         let reused = kept.same && kept.old.is_some_and(|z| self.copy_raw(z, name));
-        if reused { Ok(()) } else { self.put(name, bytes) }
+        if !reused {
+            self.put(name, bytes);
+        }
     }
 
     /// The sections add-ons keep: each main bytes, then its side files - each copied from `previous` as it lies where
     /// the digest it records is the one the file has now - and their digests.
-    fn put_sections(&mut self, document: &DocumentFile, previous: Option<&[u8]>) -> Result<(), FileRefusal> {
+    fn put_sections(&mut self, document: &'b DocumentFile, previous: Option<&[u8]>) -> Result<(), FileRefusal> {
         let mut old = previous.and_then(|p| ZipArchive::new(Cursor::new(p)).ok());
         for (code, section) in &document.sections {
-            self.put(&section_entry(code), section.main())?;
+            self.put(&section_entry(code), &**section.main());
             let folder = side_folder(code);
             let digests_entry = format!("{folder}{SIDE_DIGESTS}");
             let old_digests: BTreeMap<String, String> =
@@ -265,7 +364,7 @@ impl Writer {
                 let fnv128 = hex(&side.file.digest().to_be_bytes());
                 let same = old_digests.get(side.name.as_str()) == Some(&fnv128);
                 let name = format!("{folder}{}", side.name.as_str());
-                self.put_or_copy(Kept { old: old.as_mut(), same }, &name, side.file.bytes())?;
+                self.put_or_copy(Kept { old: old.as_mut(), same }, &name, side.file.bytes());
                 digests.push(SideDigest { name: side.name.as_str().to_owned(), fnv128 });
             }
             if !digests.is_empty() {
@@ -276,12 +375,26 @@ impl Writer {
     }
 
     /// The cache of the bodies; a template is written without one, as a new document starts from it and rebuilds.
-    fn put_cache(&mut self, bundle: &Bundle) -> Result<(), FileRefusal> {
+    fn put_cache(&mut self, bundle: &'b Bundle) -> Result<(), FileRefusal> {
         if let (Some(cache), BundleKind::Project | BundleKind::Part) = (&bundle.cache, self.kind) {
-            self.put(DERIVED, &cache.derived.bytes)?;
+            for (piece, bytes) in cache.derived.bytes.chunks(DERIVED_PIECE).enumerate() {
+                self.put(&derived_entry(piece), bytes);
+            }
+            // by the bytes the bodies share: a part standing a thousand times is written once
+            let mut written: HashMap<*const u8, u64> = HashMap::new();
+            let mut same = Vec::new();
             for blob in &cache.blobs.blobs {
-                let name = format!("{BREP_FOLDER}{}{BREP_EXTENSION}", blob.body.bits());
-                self.put(&name, blob.shape.bytes())?;
+                let body = blob.body.bits();
+                match written.entry(blob.shape.bytes().as_ptr()) {
+                    Entry::Occupied(first) => same.push(SameShape { body, written: *first.get() }),
+                    Entry::Vacant(place) => {
+                        place.insert(body);
+                        self.put(&format!("{BREP_FOLDER}{body}{BREP_EXTENSION}"), blob.shape.bytes());
+                    }
+                }
+            }
+            if !same.is_empty() {
+                self.put_ron(BREP_SAME, &same)?;
             }
         }
         Ok(())
@@ -419,7 +532,23 @@ impl<'b> Package<'b> {
         if self.schema < HEADED {
             return None;
         }
-        let derived = CacheBytes { bytes: self.entry(DERIVED).ok()?? };
+        let derived = self.derived()?;
+        Some(BundleCache { derived, blobs: self.blobs()? })
+    }
+
+    /// The derived data, its pieces put together.
+    fn derived(&mut self) -> Option<CacheBytes> {
+        let mut bytes = self.entry(DERIVED).ok()??;
+        let mut piece = 1;
+        while let Some(more) = self.entry(&derived_entry(piece)).ok()? {
+            bytes.extend(more);
+            piece += 1;
+        }
+        Some(CacheBytes { bytes })
+    }
+
+    /// The shapes of the bodies, one several bodies share read once.
+    fn blobs(&mut self) -> Option<BodyBlobs> {
         let names: Vec<String> = self
             .zip
             .file_names()
@@ -427,13 +556,23 @@ impl<'b> Package<'b> {
             .map(str::to_owned)
             .collect();
         let mut blobs = Vec::with_capacity(names.len());
+        let mut again = Vec::new();
         for name in names {
             let bits = name.strip_prefix(BREP_FOLDER)?.strip_suffix(BREP_EXTENSION)?.parse::<u64>().ok()?;
             let bytes = self.entry(&name).ok()??;
             blobs.push(BodyBlob { body: BodyKey::from_bits(bits), shape: ShapeBytes::new(bytes) });
         }
+        let same: Vec<SameShape> =
+            self.entry(BREP_SAME).ok().flatten().and_then(|b| ron::de::from_bytes(&b).ok()).unwrap_or_default();
         blobs.sort_by_key(|b| b.body);
-        Some(BundleCache { derived, blobs: BodyBlobs { blobs } })
+        for SameShape { body, written } in same {
+            let Ok(at) = blobs.binary_search_by_key(&BodyKey::from_bits(written), |b| b.body) else { continue };
+            let shape = blobs.get(at).map(|b| b.shape.clone());
+            again.extend(shape.map(|shape| BodyBlob { body: BodyKey::from_bits(body), shape }));
+        }
+        blobs.append(&mut again);
+        blobs.sort_by_key(|b| b.body);
+        Some(BodyBlobs { blobs })
     }
 }
 

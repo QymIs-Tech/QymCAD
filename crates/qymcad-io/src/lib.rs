@@ -36,8 +36,8 @@ mod xml;
 
 pub use bundle::{
     Bundle, BundleCache, BundleKind, CacheBytes, CacheRead, ContentWeight, KeptBytes, KeptGeometry, Opened, OpenedWith,
-    OverwriteGuard, PartManifest, PngBytes, Saved, content_weight, open_bundle_with, read_bundle, read_part_manifest,
-    read_thumbnail, save_bundle, write_bundle,
+    OverwriteGuard, PartManifest, PngBytes, Saved, Writing, content_weight, open_bundle_with, read_bundle,
+    read_part_manifest, read_thumbnail, save_bundle, write_bundle,
 };
 pub use drawing::{DrawingCurves, EntityName, LeftOutCount, LeftOutWhy, Shown, read_drawing, write_drawing};
 pub use format::{Choose, ColourHold, ExportWhat, FORMATS, Format, FormatId, Holds, Keeps, Lands, Want, Writes};

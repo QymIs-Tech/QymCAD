@@ -22,6 +22,7 @@ use qymcad_math::{Length, Relative};
 
 use crate::bridge::{self, Context, Element, Precision, Refused, Shape};
 use crate::memo::{MemoKey, SharedMemo};
+use qymcad_threads::ThreadBudget;
 
 /// What one work is done with: the bridge, the held shapes (read, never changed), the source body, the memory of
 /// blends, the stop, and the recipe of the names.
@@ -34,6 +35,8 @@ pub(crate) struct OpCx<'a> {
     pub(crate) source: Option<&'a Shape>,
     /// The factory's memory of blends.
     pub(crate) memo: &'a SharedMemo,
+    /// The threads the program's own part of the work is spread over.
+    pub(crate) threads: &'a ThreadBudget,
     /// The stop the work listens to.
     pub(crate) stop: &'a dyn Stop,
     /// What the faces are named after.

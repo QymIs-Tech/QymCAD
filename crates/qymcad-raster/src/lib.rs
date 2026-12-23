@@ -38,6 +38,7 @@ mod grid;
 mod ink;
 mod laid;
 mod light;
+mod lit;
 mod marks;
 mod numbers;
 mod overlay;
@@ -53,10 +54,11 @@ pub use cpu::CpuRenderer;
 pub use frame::{Canvas, DrawResult, DrawStats, EdgeLook, FaceLook, FloorDrawn, FloorLook, FrameInput, Grid, Renderer};
 pub use grid::PixelGrid;
 pub use laid::{
-    DiscShape, LaidMark, LaidOverlays, LayAsk, MarkDash, MarkDisc, MarkFill, MarkLine, MarkPoint, MarkText,
+    DiscShape, LaidMark, LaidOverlays, LayAsk, MarkDash, MarkDisc, MarkFill, MarkLine, MarkPoint, MarkText, MarksAsked,
     lay_overlays,
 };
 pub use light::{Lights, role_colour};
+pub use lit::{PaintLit, light_whole};
 pub use numbers::{DepthNumbers, FloorNumbers, LineNumbers, ShadeNumbers, VIEW_NUMBERS, ViewNumbers};
 pub use overlay::{
     Anchor, CONSTRUCTION_DASH, Cover, CrossLook, Dash, DrawLayout, GlyphPiece, GlyphShape, LetterAsk, Lettered,

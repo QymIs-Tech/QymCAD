@@ -11,7 +11,7 @@ use std::sync::Arc;
 use qymcad_doc::{AnyId, Id, ItemRef, SketchRec};
 use qymcad_math::Point3;
 use qymcad_pick::{EmptyPlace, Hit, HitLayout, PickScope, PlaceKind as PickPlace, SketchKind, WantKind, Wants};
-use qymcad_raster::{CpuRenderer, EdgeLook, FaceLook, FloorLook, LaidMark, LayAsk, lay_overlays};
+use qymcad_raster::{CpuRenderer, EdgeLook, FaceLook, FloorLook, LaidMark, LayAsk, MarksAsked, lay_overlays};
 use qymcad_scene::{AxisGuides, BoundsOf, Scene, SceneCache, SegmentBudget, scene_bounds};
 use qymcad_select::{Picked, PlaceKind, SelectionChange, SelectionOp, selection_op};
 use qymcad_shell::{Panel, PanelView};
@@ -79,9 +79,10 @@ struct EmptyHand<'c> {
 impl ViewPanel {
     /// The view drawn by `canvas`; the processor's raster runs on `threads`.
     pub(crate) fn new(canvas: Canvas, threads: ThreadBudget) -> ViewPanel {
+        let cache = SceneCache::on(threads.clone());
         let canvas = match canvas {
             Canvas::Card(renderer) => {
-                ViewCanvas::Card(Box::new(PictureCanvas::new(*renderer, OverlaysDrawn::HiddenInPicture)))
+                ViewCanvas::Card(Box::new(PictureCanvas::new(renderer.on(threads), OverlaysDrawn::HiddenInPicture)))
             }
             Canvas::Processor => {
                 ViewCanvas::Processor(Box::new(PictureCanvas::new(CpuRenderer::new(threads), OverlaysDrawn::InPicture)))
@@ -89,7 +90,7 @@ impl ViewPanel {
         };
         ViewPanel {
             canvas,
-            cache: SceneCache::default(),
+            cache,
             gesture: qymcad_view::GestureState::default(),
             memory: ViewportMemory::new(),
             frame: qymcad_ui::ToolFrameState::new(egui::Id::new("tool-frame")),

@@ -58,8 +58,8 @@ The one blob version: a shape as bytes (the exact shape and its labels, no trian
 
 - `pub(crate) fn write(cx: &Context, shape: &Shape) -> Result<Vec<u8>, Refused>` - `shape` as blob bytes.
 - `pub(crate) fn read(cx: &Context, bytes: &[u8]) -> Result<Shape, Refused>` - A shape from blob bytes; bytes of another version or damaged refused with `ShapeBytesUnreadable`.
-- `pub(crate) fn settled<'s>(cx: &Context, shape: &'s Shape) -> Result<&'s [u8], Refused>` - THE BLOB OF `shape` AS IT SETTLES: written, read back and written once more.
-- `pub(crate) fn read_settled(cx: &Context, bytes: &[u8]) -> Result<Shape, Refused>` - A shape from the bytes a save wrote ([`settled`]), the bytes remembered as its settled blob: written again they come out the same, so a body loaded for a trial keys its blends and is saved again with no pass of OCCT's stream.
+- `pub(crate) fn settled<'s>(cx: &Context, shape: &'s Shape) -> Result<&'s ShapeBytes, Refused>` - THE BLOB OF `shape` AS IT SETTLES: written, read back and written once more.
+- `pub(crate) fn read_settled(cx: &Context, saved: &ShapeBytes) -> Result<Shape, Refused>` - A shape from the bytes a save wrote ([`settled`]), the bytes remembered as its settled blob: written again they come out the same, so a body loaded for a trial keys its blends and is saved again with no pass of OCCT's stream.
 - `pub(crate) fn state(cx: &Context, shape: &Shape) -> Result<Vec<u8>, Refused>` - THE STATE OF `shape`, as bytes that do not depend on the order of its elements: the count of its solids and shells, then its faces (label, orientation, the kind of surface, five by five points over its bounds), its edges (label, the label of the face beside, five points along the curve) and its vertices, each list sorted.
 
 ## `qymcad_occt::bridge::boolean`
@@ -112,7 +112,8 @@ The tools built from plane profiles and numbers: prism, revolve, sweep, loft, pr
 
 Exact files as bytes: a file read into its tree and solids, and a tree written as the bytes of a file. Wraps the
 
-- `pub(crate) struct ReadFile` - A file read: its tree as the port holds it and a shape of its own per solid.
+- `pub(crate) struct SolidRead` - One solid of a file read.
+- `pub(crate) struct ReadFile` - A file read: its tree as the port holds it and its solids.
 - `pub(crate) struct ExportRow` - One node of a tree to write, its body held.
 - `struct ImportGuard` - An import the bridge handed out, freed on drop (its solids with it).
 - `impl Drop for ImportGuard`
@@ -147,18 +148,18 @@ The face layer: faces tilted, pushed, removed, split; a body trimmed by a tool; 
 The lifecycle of what the bridge hands out: [`Shape`], a shape the C++ side holds for the Rust side and frees on
 
 - `pub(crate) struct Shape` - A shape the C++ side holds, owned by one Rust value: freed by `qym_shape_free` when dropped, never twice, never one an import owns.
-- `pub(super) struct Settled` - The settled blob of a shape, once known; a debug print tells its length, not its bytes.
+- `pub(super) struct Settled` - The settled blob of a shape, once known, one for a shape held under several keys ([`Shape::again`]): settled by the save of the first of them, it is written for all; a debug print tells its length, not its bytes.
 - `impl Settled`
-  - `pub(super) fn cell(&self) -> &OnceCell<Vec<u8>>` - The cell.
+  - `pub(super) fn cell(&self) -> &OnceLock<ShapeBytes>` - The cell.
 - `impl core::fmt::Debug for Settled`
   - `fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result`
 - `impl Shape`
   - `pub(super) fn from_handed(handed: *mut QymShape, step: &'static str) -> Result<Shape, Refused>` - The shape an entry handed out under `Ok`; a null pointer, which the contract never returns with `Ok`, is a fault.
   - `pub(super) fn ptr(&self) -> *const QymShape` - The shape for a call that only reads it.
   - `pub(super) fn ptr_mut(&mut self) -> *mut QymShape` - The shape for a call that changes it in place (the heal and naming entries); its settled blob let go.
-  - `pub(super) fn settled(&self) -> &OnceCell<Vec<u8>>` - Its settled blob, once known.
+  - `pub(super) fn settled(&self) -> &OnceLock<ShapeBytes>` - Its settled blob, once known.
   - `pub(crate) fn copy(&self, cx: &Context) -> Result<Shape, Refused>` - A copy of its own (`BRepBuilderAPI_Copy`), every label and what is remembered of it (volumes, validity, exact box) carried: what a question, a trial, a parcel and an answer of the memory of blends work on.
-- `pub(super) unsafe fn copy_of(cx: &Context, shape: *const QymShape, step: &'static str) -> Result<Shape, Refused>` - A copy of its own of a shape another result object owns (a solid of an import), which is never freed here.
+  - `pub(crate) fn again(&self) -> Result<Shape, Refused>` - THE VERY SAME SHAPE HELD A SECOND TIME: its geometry, triangles, labels and settled blob shared, not copied.
 - `impl Drop for Shape`
   - `fn drop(&mut self)`
 - `pub(super) struct Rows` - A row list an entry handed out, freed when dropped.
@@ -200,7 +201,11 @@ Triangles in and out: a shape tessellated, the edges of a shape with all the ker
 - `impl Drop for EdgesGuard`
   - `fn drop(&mut self)`
 - `unsafe fn copied<T: Copy>(slice: QymSlice<T>, step: &'static str) -> Result<Vec<T>, Refused>` - The items of a slice of a view, copied out.
-- `pub(crate) fn tessellate(cx: &Context, shape: &Shape, mesh: MeshStep) -> Result<Tessellation, Refused>` - `shape` triangulated at `mesh`: within its deflection of the faces, its angle between neighbouring normals.
+- `pub(crate) enum TrianglesHeld` - What a tessellation does with the triangles a shape holds already.
+- `pub(crate) struct Laying` - The step of a tessellation, and what becomes of the triangles held.
+- `impl Laying`
+  - `pub(crate) fn anew(step: MeshStep) -> Laying` - Every face laid anew at `step`.
+- `pub(crate) fn tessellate(cx: &Context, shape: &Shape, laying: Laying) -> Result<Tessellation, Refused>` - `shape` triangulated as `laying` asks: within its deflection of the faces, its angle between neighbouring normals.
 - `pub(crate) fn strays(cx: &Context, shape: &Shape, within: Length) -> Result<Length, Refused>` - How far the triangles `shape` was given last ([`tessellate`]) stray from its faces, as the points they are measured at see it; a point of a free face within `within` is told by an upper bound.
 - `pub(crate) fn edges(cx: &Context, shape: &Shape) -> Result<EdgeList, Refused>` - The edges of `shape` with all the kernel knows of them.
 - `fn edge_of(row: &QymEdgeRow, points: &[QymPoint3], step: &'static str) -> Result<Option<EdgeRow>, Refused>` - One edge row read; `None` for an edge whose curve gave no direction (a curve that throws when a point of it is asked for, kept by the bridge with no line): it is not drawn and not picked, and the rest of the body is.
@@ -241,6 +246,7 @@ The process: OCCT's handlers chained, its pool sized and the build checked, once
 - `pub(crate) struct OcctVersion` - The version of the OCCT the bridge was built against.
 - `pub(crate) fn init(pool_threads: u32) -> Result<(), Refused>` - Set the process up: the pool of `pool_threads` threads, the handlers, and the check of the build (one known failure of OCCT and one converted fault must come back as typed reasons).
 - `pub(crate) fn heaps() -> Result<(), Refused>` - The heaps of the C library bounded for the whole process (`qym_process_heaps`).
+- `pub(crate) fn leave() -> !` - The process ended at once (`qym_process_leave`).
 - `pub(crate) fn version() -> Result<OcctVersion, Refused>` - The version of OCCT the bridge was built against.
 - `pub(crate) fn fit_pool(threads: u32) -> Result<(), Refused>` - OCCT's pool sized to `threads`: the size the first start set follows the budget a call holds whole.
 - `pub(crate) fn pool_threads() -> Result<u32, Refused>` - How many threads OCCT's pool stands at.
@@ -255,7 +261,6 @@ The questions asked of held shapes, never changing them: what a shape is, its vo
 - `pub(crate) enum BoxMethod` - How a box is measured.
 - `pub(crate) struct SolidRow` - One solid of a shape.
 - `pub(crate) struct FaceRow` - A face of a shape as `qym_ask_faces` lists it: [`qymcad_kernel_port::FaceInfo`] with its label, which the session reads as a name.
-- `pub(crate) enum Sharing` - Whether two shapes share a sub-shape.
 - `pub(crate) struct NamesHeld` - What a names question found: how many elements of the kind the shape holds under a name, and the names asked it does not carry.
 - `pub(crate) enum Element` - Faces or edges.
 - `pub(crate) fn kind(cx: &Context, shape: &Shape) -> Result<Kind, Refused>` - What a shape is.
@@ -264,6 +269,7 @@ The questions asked of held shapes, never changing them: what a shape is, its vo
 - `pub(crate) fn validity(cx: &Context, shape: &Shape) -> Result<Validity, Refused>` - Whether the shape is sound.
 - `pub(crate) fn marks(cx: &Context, shape: &Shape) -> Result<BodyMarks, Refused>` - What the shape holds of what was learnt of it: the check of a sound solid once made, and whether the faces the operation that made it made or trimmed are known.
 - `pub(crate) fn bounds(cx: &Context, shape: &Shape, method: BoxMethod) -> Result<Box3, Refused>` - The box of the shape, by the method asked.
+- `pub(super) fn box_of(out: &QymBoundsOut, step: &'static str) -> Result<Box3, Refused>` - A box as the C++ side hands it out.
 - `pub(crate) fn keep_exact_box(cx: &Context, shape: &Shape, exact: Box3) -> Result<(), Refused>` - The exact box of `shape` told, as [`bounds`] by [`BoxMethod::Exact`] gave it for a body of the same blob: asked again, the shape answers it without the search over its surfaces.
 - `pub(crate) fn solids(cx: &Context, shape: &Shape) -> Result<Vec<SolidRow>, Refused>` - The solids, in the order of the shape.
 - `pub(crate) fn faces(cx: &Context, shape: &Shape) -> Result<Vec<FaceRow>, Refused>` - The faces, in the order of the shape.
@@ -276,10 +282,9 @@ The questions asked of held shapes, never changing them: what a shape is, its vo
 - `pub(crate) fn blend_ribbon(cx: &Context, shape: &Shape, edge: NameId, radius: Length, stations: StationCount) -> Result<Vec<RibbonSection>, Refused>` - The sections of the ball of `radius` rolling along `edge` between its two faces, at `stations` from end to end.
 - `pub(crate) fn interference(cx: &Context, pair: PlacedPair<'_>) -> Result<Option<Volume>, Refused>` - The volume two placed shapes share, or `None` when the kernel could not measure it.
 - `pub(crate) struct PlacedPair` - Two placed shapes asked about together.
-- `pub(crate) struct ShapePair` - Two shapes asked about together.
 - `pub(crate) struct PlacedShape` - A shape and where it stands, for a clash.
 - `pub(crate) fn names_held(cx: &Context, shape: &Shape, element: Element, names: &[NameId]) -> Result<NamesHeld, Refused>` - Which of `names` the faces or edges of `shape` do not carry, and how many it holds under a name.
-- `pub(crate) fn shares(cx: &Context, pair: ShapePair<'_>) -> Result<Sharing, Refused>` - Whether two shapes share a sub-shape, so they must stay on one thread.
+- `pub(crate) fn shares(cx: &Context, shapes: &[&Shape]) -> Result<Vec<usize>, Refused>` - THE SHAPES TIED BY A SUB-SHAPE, which must stay on one thread: for each of `shapes` the place among them of the first of its group.
 
 ## `qymcad_occt::bridge::recognised`
 
@@ -358,6 +363,7 @@ The safe side of the bridge: one wrapper module per family of C++ entries (`docs
 - `pub(crate) struct Context`
 - `impl Context`
   - `pub(crate) fn new(lanes: Lanes) -> Context` - The context of a call running on `lanes`.
+  - `pub(crate) fn on_the_pool(&self) -> bool` - Whether a call of this context runs on OCCT's pool.
   - `pub(crate) fn hearing<'a>(&self, stop: &'a Hearing<'a>) -> Heard<'a>` - This context with `stop` asked at every step OCCT takes inside a boolean of the call: the hook reads `stop` where it stands, so the context is lent out of a [`Heard`] that borrows `stop` - the compiler holds it within the life of the stop.
   - `fn record(&self) -> *const QymContext` - The record, for a call.
 - `pub(crate) enum Label` - What the C++ side calls a face or an edge of a shape it holds, decoded.
@@ -397,7 +403,10 @@ THE CLEANING AND THE CHECK of a result before it lands or answers a trial: pinch
 - `struct Flawed` - The operation a result came of, and the width of the cracks taken out of it.
 - `fn flaws_taken_out(run: Run<'_>, flawed: Flawed, shape: &mut Shape) -> Result<(), Refused>` - The flaws taken out of a result: a face lying in two places under one label (a blend eating a face down to zero width) is not a face; a crack narrower than the sliver width left standing breaks the next blend beside it.
 - `fn repaired(run: Run<'_>, shape: Shape) -> Result<Shape, Refused>` - A broken result repaired; a sound one as it is.
-- `fn judged(run: Run<'_>, made: BodyKindOf, shape: &Shape) -> Result<(), Refused>` - The result judged by what it is after the repair: a solid the repair turned into a sheet refused, an empty one refused, a solid of no volume refused; a sheet stands.
+- `fn judged(run: Run<'_>, judging: Judging, shape: &Shape) -> Result<(), Refused>` - The result judged by what it is after the repair: a solid the repair turned into a sheet refused, an empty one refused, a solid of no volume refused; a sheet stands.
+- `struct Judging` - What a result was before its repair, and the operation it came of.
+- `pub(super) fn weighed_by_mesh(run: Run<'_>, shape: &Shape, drawn: Drawn<'_>) -> Result<(), Refused>` - A BODY READ FROM A FILE JUDGED BY THE MESH IT IS DRAWN WITH, `mesh` laid within `sag` of `shape`: a mesh holding more than its area times that distance bounds a body that holds volume, and only the others are measured by the kernel.
+- `pub(super) struct Drawn` - The mesh a body is drawn with and how far it is laid from the body.
 - `fn empty_solid(run: Run<'_>, shape: &Shape) -> Result<bool, Refused>` - Whether a solid holds no volume.
 - `struct Change` - What a step of the cleaning changed.
 - `fn noted(run: Run<'_>, change: Change)` - `change` noted in the sink; a step that changed nothing is not noted.
@@ -408,7 +417,7 @@ THE DISPLAY MESH of a body, by the one tessellation rule of the port ([`GeomQual
 
 - `pub(crate) struct Display` - A shape triangulated and its edges listed, before the faces are named in the mesh.
 - `pub(crate) fn step(cx: &Context, shape: &Shape, quality: GeomQuality) -> Result<MeshStep, Refused>` - The step a display mesh of `shape` is laid at: a share of its loose box diagonal and the angle of `quality`.
-- `pub(crate) fn display(cx: &Context, shape: &Shape, step: MeshStep) -> Result<Display, Refused>` - `shape` triangulated at `step` and its edges listed.
+- `pub(crate) fn display(cx: &Context, shape: &Shape, laying: Laying) -> Result<Display, Refused>` - `shape` triangulated as `laying` asks and its edges listed.
 - `pub(crate) struct Fine` - A shape drawn, and how far its triangles stray from its faces.
 - `const FINE_TRIES: u32` - The most times a shape is tessellated for one length asked: the second, at a step cut by what was measured, held the length on every ball, torus, blend and free face tried but three small balls, which took a third.
 - `const STRAYS_SEEN: f64` - The share of the greatest distance the points a triangle is measured at see at the least: 0.96 was the least met.
@@ -422,7 +431,6 @@ THE DISPLAY MESH of a body, by the one tessellation rule of the port ([`GeomQual
 - `pub(crate) fn lines(display: &Display) -> Vec<EdgeLine>` - Every named edge of a display as it is drawn: its polyline and how its faces meet, in the order of the edges of [`named`].
 - `pub(crate) fn meetings(list: &EdgeList) -> Vec<Vec<MeetingEdge>>` - The named edges ending at each vertex of a listing, by the vertex's place among [`EdgeList::vertices`]: an edge ending there once is [`EdgeEnds::Start`] or [`EdgeEnds::Finish`] of it; a closed edge, whose two ends are the one vertex of the shape, is listed once with [`EdgeEnds::Both`].
 - `pub(crate) fn vertices(list: &EdgeList, meetings: Vec<Vec<MeetingEdge>>, names: &[Option<NameId>]) -> Vec<BodyVertex>` - Every vertex of a listing that a named edge ends at, with the edges ending there (`meetings`, from [`meetings`]) and under its name in `names` (as [`crate::naming::vertices`] gives them), both by place among the listing's vertices.
-- `pub(crate) fn indexed(display: &Display) -> Result<Built<FaceIndex>, Refused>` - The display mesh of a read solid: every face under its place in the order of the tessellation, the place a file's face colours count by.
 
 ## `qymcad_occt::door::size`
 
@@ -445,7 +453,7 @@ THE STEP BACK OF AN OPERATION WITH A SIZE. OCCT fails exactly at the boundary of
 
 THE BUILD DOOR every operation goes through, once, for all of them: the source checked, the work at its size (the
 
-- `pub(crate) struct Run` - What one run of the door works with: the bridge, the quality of the display meshes, the sink of developer detail, and the stop it listens to between its steps.
+- `pub(crate) struct Run` - What one run of the door works with: the bridge, the quality of the display meshes, the sink of developer detail, the threads the program's own part of the work is spread over, and the stop it listens to between its steps.
 - `pub(crate) struct Bodies` - The bodies the door reads and the memory of blends it keeps.
 - `pub(crate) struct Finished` - What the door gives back: the shape to land and what the landing says.
 - `pub(crate) fn refusal(sink: &DiagnosticSink, op: OpKind, refused: &Refused) -> KernelRefusal` - The refusal of `op`, its developer detail noted in the sink.
@@ -465,6 +473,7 @@ THE BUILD DOOR every operation goes through, once, for all of them: the source c
 - `struct MadeRest` - What the naming and the notes of a landing need of what the work made, once its shape is taken.
 - `fn taken_apart(made: Made) -> TakenApart` - The shape of what a work made, and the rest of it.
 - `struct TakenApart` - A made result taken apart.
+- `fn moves_whole(op: &BodyOperation) -> bool` - WHETHER THE WORK ONLY PLACES A BODY THAT LANDED: a rigid copy is as sound, as clean and as drawn as the body it is of, so it is not cleaned or judged again and carries the triangles of that body.
 - `fn finish(run: Run<'_>, landing: Landing<'_>, op: &BodyOperation, before: VolumeReading) -> Result<Finished, Refused>` - The result cleaned (and kept so, for a blend the memo did not answer), the intent judged, the shape named and tessellated.
 - `fn pieces_taken(op: &BodyOperation) -> qymcad_kernel_port::PiecesTaken` - What a piece of a face alone in what `op` makes is named: the half of a split body taken asks for its whole.
 - `fn named(run: Run<'_>, mut shape: Shape, op: &BodyOperation, rest: &MadeRest) -> Result<Finished, Refused>` - The shape named and tessellated, with no notes yet.
@@ -472,10 +481,10 @@ THE BUILD DOOR every operation goes through, once, for all of them: the source c
 
 ## `qymcad_occt::exchange`
 
-THE EXACT FILES: a STEP or IGES file read from its bytes into its tree, each solid as shape bytes and a display
+THE EXACT FILES: a STEP or IGES file read from its bytes into its tree, each solid as shape bytes with
 
 - `const SCRATCH_TRIES: u32` - How many names a scratch file is tried under before the read gives up: a name is taken by another read of the same process at the same nanosecond only, so a second try finds a free one.
-- `pub(crate) struct Exchanging` - What an exchange works with: the context of the call, the quality of the display meshes of what it reads, the scratch folder, and the sink of developer detail.
+- `pub(crate) struct Exchanging` - What an exchange works with: the context of the call, the scratch folder, and the sink of developer detail.
 - `pub(crate) struct Writing` - What a write is asked.
 - `struct ScratchFile` - A file of the scratch folder holding the bytes of one read, deleted when this drops: on every way out of the read, a refusal and an unwinding included.
 - `impl ScratchFile`
@@ -484,10 +493,10 @@ THE EXACT FILES: a STEP or IGES file read from its bytes into its tree, each sol
   - `fn drop(&mut self)`
 - `fn exchange_error(sink: &DiagnosticSink, op: OpKind, refused: &Refused, failed: ExchangeError) -> ExchangeError` - The exchange error of a refusal of the bridge, its words noted in `sink` under `op`: a file fault as it says, any other refusal (a fault of the kernel while reading or writing) as the failure of the direction asked.
 - `fn format_of(error: &ExchangeError) -> ExactFormat` - The format an exchange error names; the errors decided before a format is put to the bridge name STEP.
-- `pub(crate) fn read(ex: &Exchanging<'_>, file: &ExchangeSource, format: ExactFormat) -> Result<ExactTree, ExchangeError>` - THE IMPORT DOOR: `file` read as `format` into its tree, each solid as shape bytes and a display mesh named by its faces' places.
+- `pub(crate) fn read(ex: &Exchanging<'_>, file: &ExchangeSource, format: ExactFormat) -> Result<ExactTree, ExchangeError>` - THE IMPORT DOOR: `file` read as `format` into its tree, each solid as shape bytes with its box and the count of its faces.
 - `struct SolidsLanded` - The solids of a file read, and the place each shape of the file took among them: none for a shape left out.
 - `enum Kept` - What became of one shape of a file read.
-- `fn solids_of(cx: &Context, shapes: &[Shape], quality: GeomQuality) -> Result<SolidsLanded, Refused>` - THE SOLIDS OF THE SHAPES OF A FILE, each as shape bytes and a display mesh: a shape that gives no face, or none that meshes, is no solid of a model and is left out, the others read.
+- `fn solids_of(shapes: Vec<SolidRead>) -> SolidsLanded` - THE SOLIDS OF THE SHAPES OF A FILE: a shape that gives no face is no solid of a model and is left out, the others read.
 - `struct Renumbered` - The nodes of a tree read with their solids renumbered, and the nodes left with none.
 - `fn renumbered(mut nodes: Vec<ImportNode>, kept: &[Kept]) -> Renumbered` - THE NODES WITH THEIR SOLIDS RENUMBERED after shapes were left out: a node of a shape left out carries none and is named skipped, as is a repeat of it; a place the file does not hold stays as it is, for the landing to refuse.
 - `pub(crate) fn write(ex: &Exchanging<'_>, shapes: &HashMap<BodyKey, Shape>, writing: Writing<'_>) -> Result<Vec<u8>, ExchangeError>` - THE EXACT EXPORT DOOR: the held bodies of a tree written as the bytes of a file.
@@ -508,6 +517,7 @@ The one door into the kernel: [`OcctFactory`] sets the process up once and opens
   - `pub fn edges_built_alone(&self) -> u64` - HOW MANY TIMES A FILLET BUILT AN EDGE ALONE on a body asked, for every session of the factory: the work a fillet whose edges do not take together does to say which edge refuses (`ops::blend`), answers of the memory not counted.
   - `pub fn blends_built(&self) -> u64` - HOW MANY BLENDS WERE WORKED OUT, built or refused, for every session of the factory, answers of the memory and stops not counted: a fillet asked again of a body in the same state, in this session or another (a trial, then the build of the document), is taken as it came and adds none.
   - `pub fn bound_heaps()` - THE HEAPS OF THE C LIBRARY BOUNDED for the whole process, four where the GNU one gives eight a core: the pieces OCCT frees scattered over a heap per thread held the peak of a rebuild of the filter of the examples at 285-305 MB against 158-176 MB, with the same time.
+  - `pub fn leave() -> !` - THE PROCESS LEFT AT ONCE with success, last thing in `main`, after everything of the person is written: a call of the kernel deep in a large file cannot be broken off, and waited for it held a closed window for as long as the call ran; the ordinary way out would take the statics of OCCT down under it.
 - `impl KernelFactory for OcctFactory`
   - `fn session(&self, settings: KernelSettings) -> Box<dyn KernelSession>`
 
@@ -539,12 +549,15 @@ The requests and answers of the entries that tessellate, name and exchange: the 
 - `pub(crate) struct QymReadAsk` - `qym_exchange_read`: a STEP file read from its bytes; an IGES file from the path of a file holding them.
 - `pub(crate) struct QymReadFaceColourRow` - A colour a file gives one face of a solid it reads.
 - `pub(crate) struct QymImportNodeRow` - One node of a tree read: [`qymcad_kernel_port::ImportNode`].
+- `pub(crate) struct QymReadSolidRow` - One solid read: its blob (`qym_blob_write`), the box of its points and how many faces it has.
 - `pub(crate) struct QymImportView` - What a `QymImport` holds, valid until it is freed.
 - `pub(crate) struct QymWriteFaceColourRow` - A colour of one face of a body written out.
 - `pub(crate) struct QymExportNodeRow` - One node of a tree written: [`qymcad_kernel_port::ExportNode`].
 - `pub(crate) struct QymWriteAsk` - `qym_exchange_write`: a tree written as the bytes of a file.
 - `pub(crate) trait QymRow` - A record a [`QymRows`] can hold, by the kind the C++ side tags its rows with.
 - `impl QymRow for u8`
+  - `const KIND: QymRowKind`
+- `impl QymRow for u32`
   - `const KIND: QymRowKind`
 - `impl QymRow for QymPoint3`
   - `const KIND: QymRowKind`
@@ -778,9 +791,8 @@ The requests and answers of the entries that ask: question asks, their fixed ans
 - `pub(crate) struct QymInterferenceOut` - The answer of `qym_ask_interference`: [`qymcad_kernel_port::Overlap`] before its 1e-3 mm^3 floor, which the Rust side applies.
 - `pub(crate) struct QymNamesAsk` - `qym_ask_names_held`: which names a shape carries among its faces or edges.
 - `pub(crate) struct QymNamesHeldOut` - The answer of `qym_ask_names_held` beside the rows of the names missing.
-- `pub(crate) struct QymPairAsk` - Two shapes: `qym_ask_shares`.
+- `pub(crate) struct QymSharesAsk` - The shapes asked which of them share a sub-shape: `qym_ask_shares`.
 - `pub(crate) struct QymBlendKeptAsk` - `qym_blend_kept_in`: a result of a blend and the body it blends.
-- `pub(crate) struct QymShareOut` - The answer of `qym_ask_shares`.
 
 ## `qymcad_occt::ffi::recognised`
 
@@ -884,7 +896,7 @@ THE OUTCOMES OF BLENDS KEPT, for every session of the factory: a fillet or a cha
 - `const BUILT_STATES: usize` - How many states of bodies keep their roundings: a trial and the Enter after it, and a rebuild of the timeline, ask the edges of a few bodies at most.
 - `const GROUPS: usize` - How many groups a state keeps with their bodies: the group asked, its steps back, and the group of the edges that take, of the last two clicks.
 - `pub(crate) struct Group` - A rounding of edges together at a radius on a body.
-- `pub(crate) struct SharedMemo` - THE MEMORY OF BLENDS OF A FACTORY, shared by every session it opens and every parcel of them.
+- `pub(crate) struct SharedMemo` - THE MEMORY OF A FACTORY - its blends and its recognitions of meshes -, shared by every session it opens and every parcel of them.
 - `impl std::fmt::Debug for SharedMemo`
   - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
 - `impl SharedMemo`
@@ -1273,10 +1285,22 @@ A mesh recognised into exact surfaces and built into faces: [`qymcad_meshfit::re
 - `struct Trial` - THE KERNEL'S TRIAL OF THE FACES OF A RECOGNITION, face by face in one call of the bridge (`qym_try_recognised`): every face built on its surface as the build builds it, the area it took of its surface measured exactly; a region left as mesh takes the area of its triangles; then the faces sewn as the build sews them, and the sides no second face met told against the face each stands on.
 - `impl FaceTrial for Trial<'_>`
   - `fn try_faces(&self, recognition: &Recognition, stop: &dyn Stop) -> FaceTrialReport`
-- `struct Found` - The recognition of `ask` in the rounds that ask the kernel what each face came to, and the distance its faces are held to: what the build builds and the count counts, the one way both find it.
-- `fn found(cx: &Context, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<Found, Refused>` - The regions of `ask` found in rounds with the kernel's trial, the stop asked at least once per region.
-- `pub(crate) fn build(cx: &Context, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<Shape, Refused>` - The body `ask` recognises: the regions found and built.
-- `pub(crate) fn kinds(cx: &Context, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<RecognisedKinds, Refused>` - The faces of each kind the body `ask` recognises would hold, found as the build finds them, nothing built.
+- `pub(crate) struct Found` - The recognition of `ask` in the rounds that ask the kernel what each face came to, and the distance its faces are held to: what the build builds and the count counts, the one way both find it.
+- `pub(crate) struct Recognised` - THE RECOGNITIONS OF A FACTORY: what the meshes asked last came to, shared by every session, so the build after Enter takes what the count before it found.
+- `const KEPT: usize` - How many recognitions are kept: the one counted, and the one of the value typed before it.
+- `pub(crate) struct Asking` - What a recognition is worked with: the context of the kernel's calls, the threads its regions are tried for on, and the stop asked at least once per region.
+- `type Outcome` - What a recognition came to.
+- `struct Kept` - A recognition kept, and what it was asked.
+- `struct Asked` - A mesh and the bits of the settings it was recognised with.
+- `impl Asked`
+  - `fn of(ask: &RecogniseAsk) -> Asked`
+  - `fn same(&self, other: &Asked) -> bool`
+- `impl Recognised`
+  - `fn found(&self, asking: Asking<'_>, ask: &RecogniseAsk) -> Outcome` - What `ask` came to: as it was found before, else found now and kept.
+  - `fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Kept>>`
+- `fn found(asking: Asking<'_>, ask: &RecogniseAsk) -> Result<Found, Refused>` - The regions of `ask` found in rounds with the kernel's trial.
+- `pub(crate) fn build(asking: Asking<'_>, kept: &Recognised, ask: &RecogniseAsk) -> Result<Shape, Refused>` - The body `ask` recognises: the regions found and built.
+- `pub(crate) fn kinds(asking: Asking<'_>, kept: &Recognised, ask: &RecogniseAsk) -> Result<RecognisedKinds, Refused>` - The faces of each kind the body `ask` recognises would hold, found as the build finds them, nothing built.
 
 ## `qymcad_occt::session::ask`
 
@@ -1296,8 +1320,7 @@ THE QUESTION DOOR: every [`Question`] answered of the held shapes, which the bri
 
 The division of the held bodies into parcels for a parallel wave: the groups the rebuild asks for, merged where
 
-- `struct KeyPair` - Two bodies asked about together.
-- `fn together(cx: &Context, shapes: &HashMap<BodyKey, Shape>, pair: KeyPair) -> bool` - Whether two bodies must stay on one thread: one body, or two sharing a sub-shape.
+- `fn tied(cx: &Context, shapes: &[&Shape]) -> Vec<usize>` - For every held body asked, in the order of `bodies`, the place of the first body it shares a sub-shape with, over however many bodies between them.
 - `pub(super) fn groups(cx: &Context, shapes: &HashMap<BodyKey, Shape>, plan: &ParcelPlan) -> Vec<Vec<BodyKey>>` - The groups of `plan`, merged where they must stay on one thread, in the order of their first group; a group may hold no held body (its nodes build from nothing).
 
 ## `qymcad_occt::session`
@@ -1310,19 +1333,22 @@ The session of one document: the shapes it holds by [`BodyKey`] behind its one l
   - `fn changed(&mut self)` - One change of the held shapes: a kept trial no longer stands.
   - `fn take_tried(&mut self, op: &BodyOperation) -> Option<door::Finished>` - The kept trial of `op`, taken, if nothing held changed since it was tried.
 - `struct Holding` - What a session is opened with: the settings it works by, the shapes it holds, the factory's memory of blends.
-- `struct Call` - The context of one call and the lease that lets OCCT's pool run for it.
+- `pub(crate) struct Call` - The context of one call and the lease that lets OCCT's pool run for it.
+- `impl Call`
+  - `pub(crate) fn within(budget: &ThreadBudget, patience: Duration) -> Call` - The context of one call: OCCT's pool on only when `budget` is more than one thread and the whole of it is free or lent to the parcels of a wave (`ThreadBudget::map_lending`), the pool sized to that budget; held for the call.
 - `pub(crate) struct OcctSession` - The one implementation of [`KernelSession`].
 - `const BUILD_PATIENCE: Duration` - How long a build waits for the program's permits before it runs on its own thread: one frame of the view at 60 Hz, the time the raster holds them for.
 - `fn lock(held: &Mutex<Held>) -> MutexGuard<'_, Held>` - The holding behind `held`, whatever an earlier call that unwound left in it: the shapes themselves are whole.
 - `impl OcctSession`
   - `pub(crate) fn new(settings: KernelSettings, memo: SharedMemo) -> OcctSession` - A session holding nothing, working by `settings`, keeping its blends in `memo`.
   - `fn holding(holding: Holding) -> OcctSession` - A session of `holding`: what it works by, what it holds, where it keeps its blends.
-  - `fn call(&self) -> Call` - The context of one call: OCCT's pool on only when the budget is more than one thread and the whole of it is free or lent to the parcels of a wave (`ThreadBudget::map_lending`), the pool sized to that budget; held for the call.
-  - `fn call_within(&self, patience: Duration) -> Call` - The context of one call as [`OcctSession::call`] gives it, waiting at most `patience` for the whole budget.
+  - `fn call(&self) -> Call` - The context of one question: it never waits for the budget, as it may be asked on the window's thread.
   - `fn run<'a>(&'a self, cx: &'a Context, stop: &'a dyn Stop) -> Run<'a>` - The door's run for one call, on `cx` - the context of the call hearing its stop.
   - `fn exchanging<'a>(&'a self, call: &'a Call) -> exchange::Exchanging<'a>` - What an exchange of one call works with.
   - `fn refusal(&self, op: OpKind, refused: &Refused) -> KernelRefusal` - The refusal of `op`, its detail noted.
   - `fn built_heard(&self, call: &Call, shapes: &mut HashMap<BodyKey, Shape>, op: &BodyOperation, stop: &dyn Stop) -> Result<door::Finished, KernelRefusal>` - `op` built through the door on a context of its own call hearing `stop`, the copies of bodies it made counted whether it landed or was refused.
+  - `fn recognised(&self, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<RecognisedKinds, Refused>` - What `ask` is recognised as, found or taken from the memory.
+  - `fn recognised_before(&self, op: &BodyOperation, stop: &dyn Stop) -> Result<(), KernelRefusal>` - THE MESH OF A RECOGNITION IS RECOGNISED BEFORE ITS BUILD takes the budget and the shapes: under the lease of the whole of it no thread is free to try the regions on, and the shapes held for so long keep every question of the window waiting.
   - `fn drawn_on(&self, cx: &Context, bytes: &ShapeBytes, fineness: Fineness) -> Result<Drawn, KernelRefusal>` - The drawing of the shape of `bytes`, on `cx`, as finely as `fineness` asks.
   - `fn display(&self, cx: &Context, shape: &Shape) -> Result<Built<NameId>, Refused>` - The display mesh of `shape` at the session's quality.
 - `impl KernelSession for OcctSession`
@@ -1333,6 +1359,7 @@ The session of one document: the shapes it holds by [`BodyKey`] behind its one l
   - `fn recognised_kinds(&self, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<RecognisedKinds, KernelRefusal>`
   - `fn mesh(&self, body: BodyKey) -> Result<Built<NameId>, KernelRefusal>`
   - `fn drawn(&self, shape: &ShapeBytes, fineness: Fineness, stop: &dyn Stop) -> Result<Drawn, KernelRefusal>`
+  - `fn hold_again(&mut self, again: HeldAgain) -> Result<(), KernelRefusal>`
   - `fn drop_body(&mut self, body: BodyKey)`
   - `fn split(&mut self, plan: &ParcelPlan) -> Vec<Parcel>`
   - `fn join(&mut self, done: Vec<Parcel>)`

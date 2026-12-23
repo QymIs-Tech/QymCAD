@@ -8,6 +8,7 @@
 #include <IFSelect_ReturnStatus.hxx>
 #include <TopoDS_Shape.hxx>
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -43,6 +44,9 @@ struct QymTreeNode {
 struct QymTree {
     std::vector<QymTreeNode> nodes;
     std::vector<TopoDS_Shape> solids;
+    /// The reader the tree was laid from, kept only to be let go of beside other work (`qym_read_solids`): taking the
+    /// entities of an engine of 39159 faces apart took one thread 1.5 s with every other thread waiting.
+    std::shared_ptr<void> reader;
 };
 
 /// Whether two colours are one, within `QYM_SAME_COLOUR`. Defined in `exchange.cpp`.
@@ -69,5 +73,17 @@ IFSelect_ReturnStatus qym_iges_tree(const std::string& path, QymTree& tree);
 /// An IGES file read as solids where it can be, with no tree; null where it cannot be read. Defined in
 /// `exchange_iges.cpp`.
 TopoDS_Shape qym_iges_shape(const std::string& path);
+
+/// One solid of a file read: its bytes, how large it is and how many faces it has.
+struct QymReadSolid {
+    std::vector<uint8_t> blob;
+    QymBoundsOut box;
+    uint64_t faces;
+};
+
+/// The solids of a file read, all of them at once on the pool where the call holds it, in their order, `reader`
+/// let go of beside them. Defined in `exchange_solids.cpp`.
+std::vector<QymReadSolid> qym_read_solids(const QymContext& cx, const std::vector<TopoDS_Shape>& read,
+                                          std::shared_ptr<void> reader);
 
 }  // namespace qym_exchange

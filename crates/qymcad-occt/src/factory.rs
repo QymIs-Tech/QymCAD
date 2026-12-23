@@ -112,6 +112,13 @@ impl OcctFactory {
     pub fn bound_heaps() {
         let _bounded = bridge::heaps();
     }
+
+    /// THE PROCESS LEFT AT ONCE with success, last thing in `main`, after everything of the person is written: a call
+    /// of the kernel deep in a large file cannot be broken off, and waited for it held a closed window for as long as
+    /// the call ran; the ordinary way out would take the statics of OCCT down under it. Nothing after this runs.
+    pub fn leave() -> ! {
+        bridge::leave()
+    }
 }
 
 impl KernelFactory for OcctFactory {

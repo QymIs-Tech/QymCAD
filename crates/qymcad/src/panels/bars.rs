@@ -574,10 +574,11 @@ impl Panel<Ask> for BenchBar {
             }
         }
         let mut asks = Vec::new();
+        let held = crate::program::tool::held_records(&program.hand.tools);
+        let buttons = ButtonsOf { size: geometry.button, held: &held };
         for place in &plan.on_bar {
             if let Some(command) = commands.get(place.item)
-                && let Some(ask) =
-                    placed_button(ui, place.rect, |ui| command_button(ui, program, command, geometry.button))
+                && let Some(ask) = placed_button(ui, place.rect, |ui| command_button(ui, program, command, &buttons))
             {
                 asks.push(ask);
             }
@@ -655,16 +656,29 @@ fn placed_button(
     .inner
 }
 
+/// What the buttons of one row share: their size and what the tool in hand holds, read once for them all.
+pub(crate) struct ButtonsOf<'a> {
+    /// The side of a button, points.
+    pub(crate) size: f32,
+    /// What the tool in hand holds.
+    pub(crate) held: &'a crate::program::tool::Holding,
+}
+
 /// A BUTTON OF A COMMAND: its icon, its name as the name the accessibility tree reads; under the pointer its name, what
 /// it does and, while it has nothing to work on, why - faded then, its press saying the same; lit while its tool is in
 /// hand.
-pub(crate) fn command_button(ui: &mut egui::Ui, program: &Program, command: &CommandId, size: f32) -> Option<Ask> {
+pub(crate) fn command_button(
+    ui: &mut egui::Ui,
+    program: &Program,
+    command: &CommandId,
+    bar: &ButtonsOf<'_>,
+) -> Option<Ask> {
     let world = &program.world;
     let row = world.registry.commands().row(command)?;
     let named = Phrase::of_key(row.name.clone());
     let name = world.words.say(&named);
     let hint = Phrase::of_key(row.hint.clone());
-    let lacks = program.lacks(command);
+    let lacks = program.lacks(command, bar.held);
     let palette = &world.looks.palette;
     let tip = ButtonTip::Command(CommandTip { name: &named, hint: &hint, lacks: lacks.as_ref(), palette });
     let icon = world.looks.icon(&row.icon).unwrap_or(ButtonIcon::Glyph(ph::SQUARE));
@@ -675,7 +689,7 @@ pub(crate) fn command_button(ui: &mut egui::Ui, program: &Program, command: &Com
     } else {
         ButtonState::Idle
     };
-    let button = IconButton { icon, tip, state, size: size * ICON_SHARE, words: &world.words };
+    let button = IconButton { icon, tip, state, size: bar.size * ICON_SHARE, words: &world.words };
     let response = icon_button(ui, &button);
     // named, and said pressed while lit, for a reader of the screen
     let pressed = state == ButtonState::Selected;

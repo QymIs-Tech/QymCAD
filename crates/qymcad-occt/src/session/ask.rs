@@ -10,7 +10,7 @@ use qymcad_kernel_port::{
 };
 use qymcad_math::Volume;
 
-use crate::bridge::{self, BodyKindOf, BoxMethod, Context, PlacedPair, PlacedShape, Precision, Refused, Shape};
+use crate::bridge::{self, BodyKindOf, BoxMethod, Context, Laying, PlacedPair, PlacedShape, Precision, Refused, Shape};
 use crate::door::land;
 use crate::naming;
 
@@ -104,7 +104,9 @@ pub(super) fn answer(asking: &Asking<'_>, question: &Question) -> Result<Answer,
             let shape = asked(*body)?;
             // the deflection the export asks for, at the angle of the density the bodies are drawn at
             let step = MeshStep { deflection: *deflection, angle: asking.quality.angle() };
-            Answer::ExportMesh(land::named(&land::display(cx, shape, step)?)?)
+            // on a copy: the triangles the body is drawn by stay on it, for a move of it carries them
+            let own = shape.copy(cx)?;
+            Answer::ExportMesh(land::named(&land::display(cx, &own, Laying::anew(step))?)?)
         }
     })
 }

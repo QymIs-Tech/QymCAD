@@ -8,7 +8,7 @@
 //! the same is taken ready-made wherever the body now stands, and a drag of a whole assembly sends the card no
 //! vertex.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
@@ -18,6 +18,7 @@ use qymcad_math::{Angle, PackedDirection, Placement, Point3, Unit3, Vec3, pack_d
 use qymcad_mesh::Triangle3;
 use qymcad_rebuild::Sheetness;
 use qymcad_settings::FaceShading;
+use qymcad_threads::{ThreadBudget, map_on};
 
 use crate::block::{BodyBlock, Clipped};
 use crate::{Fill, LookRow, Paint, Pass, Scene, SceneItem, SectionPlane, section_caps};
@@ -177,6 +178,16 @@ pub struct BlockCache {
     entries: BTreeMap<ItemRef, Entry>,
     caps: Option<CapsEntry>,
     made: u64,
+    /// The threads the entries made in one call are made on; none makes them on the calling thread.
+    threads: Option<ThreadBudget>,
+}
+
+impl BlockCache {
+    /// An empty cache making the entries of a scene on `threads`, side by side.
+    #[must_use]
+    pub fn on(threads: ThreadBudget) -> BlockCache {
+        BlockCache { threads: Some(threads), ..BlockCache::default() }
+    }
 }
 
 /// The parts of one item's block and what they were made from.
@@ -185,7 +196,8 @@ struct Entry {
     block: Arc<BodyBlock>,
     slots: Arc<[u8]>,
     shading: FaceShading,
-    parts: Vec<Part>,
+    /// Shared by the items of one mesh in one look of its faces: a part standing a hundred times is laid once.
+    parts: Arc<[Part]>,
     made: u64,
 }
 
@@ -222,7 +234,7 @@ pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBl
     let mut looks: Vec<LookRow> = Vec::new();
     let mut pieces: Vec<GpuPiece> = Vec::new();
     let mut digest = DefaultHasher::new();
-    let mut live: BTreeMap<ItemRef, Entry> = BTreeMap::new();
+    let live = entries_of(scene, &mut making, cache);
     for item in scene.items() {
         let first_row = qymcad_value::count32(looks.len());
         let look = item.look();
@@ -231,10 +243,7 @@ pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBl
             looks.push(LookRow { tint: *colour, paint: look.paint, pass: look.pass, fill: Fill::Shaded });
         }
         let rows = item.colours().rows();
-        let entry = match cache.entries.remove(&item.item()) {
-            Some(old) => reuse(old, item, &mut making),
-            None => fresh(item, &mut making),
-        };
+        let Some(entry) = live.get(&item.item()) else { continue };
         entry.made.hash(&mut digest);
         for (at, part) in entry.parts.iter().enumerate() {
             pieces.push(GpuPiece {
@@ -248,7 +257,6 @@ pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBl
                 made: PieceMade { entry: entry.made, part: qymcad_value::count32(at) },
             });
         }
-        live.insert(item.item(), entry);
     }
     cache.entries = live;
     cache.made = making.made;
@@ -317,12 +325,18 @@ impl Room {
 }
 
 /// Lays the pieces into buffers one after another, a buffer closed as soon as the next piece would not fit by its
-/// vertices or by its indices. A piece bigger than an empty buffer is laid in one of its own rather than lost.
+/// vertices or by its indices. A piece bigger than an empty buffer is laid in one of its own rather than lost. Pieces
+/// of one making are the same contents and lie in one place.
 fn pack(pieces: &mut [GpuPiece], room: Room) {
     let mut chunk = 0_u32;
     let mut vertices = 0_u32;
     let mut indices = 0_u32;
+    let mut laid: HashMap<PieceMade, ChunkPlace> = HashMap::new();
     for piece in pieces {
+        if let Some(place) = laid.get(&piece.made) {
+            piece.place = *place;
+            continue;
+        }
         let v = qymcad_value::count32(piece.vertices.len());
         let i = qymcad_value::count32(piece.indices.len());
         let fits = vertices.saturating_add(v) <= room.vertices && indices.saturating_add(i) <= room.indices;
@@ -332,34 +346,72 @@ fn pack(pieces: &mut [GpuPiece], room: Room) {
             indices = 0;
         }
         piece.place = ChunkPlace { chunk, first_vertex: vertices, first_index: indices };
+        laid.insert(piece.made, piece.place);
         vertices = vertices.saturating_add(v);
         indices = indices.saturating_add(i);
     }
 }
 
-/// The entry of an item seen before: taken as it is while its block and the look of its faces are the same, wherever
-/// the body now stands, else made again.
-fn reuse(old: Entry, item: &SceneItem, making: &mut Making) -> Entry {
+/// THE ENTRIES OF THE ITEMS of `scene`: each taken as `cache` holds it, or made again - the ones to make side by side
+/// on its threads, one for all the items of one mesh in one look of its faces.
+fn entries_of(scene: &Scene, making: &mut Making, cache: &mut BlockCache) -> BTreeMap<ItemRef, Entry> {
+    let mut live: BTreeMap<ItemRef, Entry> = BTreeMap::new();
+    let mut missing: Vec<Missing<'_>> = Vec::new();
+    for item in scene.items() {
+        match cache.entries.remove(&item.item()).filter(|old| stands(old, item, making.shading)) {
+            Some(old) => {
+                making.stats.reused = making.stats.reused.saturating_add(1);
+                live.insert(item.item(), old);
+            }
+            None => match missing.iter_mut().find(|one| one.first.same_contents(item)) {
+                Some(one) => one.more.push(item),
+                None => missing.push(Missing { first: item, more: Vec::new() }),
+            },
+        }
+    }
+    let shading = making.shading;
+    let laying = Laying { shading, room: making.room, threads: cache.threads.as_ref() };
+    let items: Vec<&SceneItem> = missing.iter().map(|one| one.first).collect();
+    // a heavy mesh has its normals worked on every thread; beside others it takes the threads left
+    let made: Vec<Vec<Part>> = map_on(cache.threads.as_ref(), &items, 1, |item| parts_of(item, &laying));
+    for (one, parts) in missing.into_iter().zip(made) {
+        let parts: Arc<[Part]> = written(parts).into();
+        let number = making.next();
+        for item in std::iter::once(one.first).chain(one.more) {
+            making.stats.rebuilt = making.stats.rebuilt.saturating_add(1);
+            let entry = Entry {
+                block: Arc::clone(item.shared_block()),
+                slots: Arc::clone(item.colours().shared_slots()),
+                shading,
+                parts: Arc::clone(&parts),
+                made: number,
+            };
+            live.insert(item.item(), entry);
+        }
+    }
+    live
+}
+
+/// What the parts of an item are laid with.
+struct Laying<'a> {
+    shading: FaceShading,
+    room: Room,
+    /// The threads its normals are worked on.
+    threads: Option<&'a ThreadBudget>,
+}
+
+/// An item whose entry is to be made, and the others that take the same.
+struct Missing<'s> {
+    first: &'s SceneItem,
+    more: Vec<&'s SceneItem>,
+}
+
+/// Whether the entry `old` stands for `item`: its block and the look of its faces the same, wherever the body now is.
+fn stands(old: &Entry, item: &SceneItem, shading: FaceShading) -> bool {
     // the table of the colours of faces taken from the memory of the scene is the same table: told by its address
     let slots = item.colours().shared_slots();
     let same_slots = Arc::ptr_eq(&old.slots, slots) || *old.slots == **slots;
-    if Arc::ptr_eq(&old.block, item.shared_block()) && same_slots && old.shading == making.shading {
-        making.stats.reused = making.stats.reused.saturating_add(1);
-        return old;
-    }
-    fresh(item, making)
-}
-
-/// The entry of an item made anew.
-fn fresh(item: &SceneItem, making: &mut Making) -> Entry {
-    making.stats.rebuilt = making.stats.rebuilt.saturating_add(1);
-    Entry {
-        block: Arc::clone(item.shared_block()),
-        slots: Arc::clone(item.colours().shared_slots()),
-        shading: making.shading,
-        parts: written(parts_of(item, making.shading, making.room)),
-        made: making.next(),
-    }
+    Arc::ptr_eq(&old.block, item.shared_block()) && same_slots && old.shading == shading
 }
 
 /// `parts`, their vertices counted as written ([`WorkKind::VertexWritten`]).
@@ -371,11 +423,11 @@ fn written(parts: Vec<Part>) -> Vec<Part> {
 /// The normals of the corners of a body's triangles, in its own frame, for smooth shading: the kernel's surface
 /// normals at the vertices of a body it built (it lays a body face by face, so a sharp edge is never smoothed), the
 /// corners smoothed within the crease for a bare mesh, which shares its vertices across sharp edges too.
-fn corner_normals(item: &SceneItem, shading: FaceShading) -> Vec<Option<Unit3>> {
+fn corner_normals(item: &SceneItem, laying: &Laying<'_>) -> Vec<Option<Unit3>> {
     let mesh = item.built().mesh();
-    match (shading, item.sheet()) {
+    match (laying.shading, item.sheet()) {
         (FaceShading::Flat, Sheetness::Solid | Sheetness::Sheet | Sheetness::Mesh) => Vec::new(),
-        (FaceShading::Smooth, Sheetness::Mesh) => mesh.corner_normals(Angle::degrees(CREASE_DEG)),
+        (FaceShading::Smooth, Sheetness::Mesh) => mesh.corner_normals(Angle::degrees(CREASE_DEG), laying.threads),
         (FaceShading::Smooth, Sheetness::Solid | Sheetness::Sheet) => {
             let at = mesh.vertex_normals();
             mesh.triangles()
@@ -406,8 +458,9 @@ struct Written {
 
 /// The parts of one item: its triangles, a vertex of the mesh written once and shared by every whole triangle of one
 /// row and one normal; the pieces of cut triangles bring vertices of their own.
-fn parts_of(item: &SceneItem, shading: FaceShading, room: Room) -> Vec<Part> {
-    let normals = corner_normals(item, shading);
+fn parts_of(item: &SceneItem, laying: &Laying<'_>) -> Vec<Part> {
+    let normals = corner_normals(item, laying);
+    let room = laying.room;
     let mesh = item.built().mesh();
     let mut parts: Vec<Part> = Vec::new();
     let mut filling = Filling { vertices: Vec::new(), indices: Vec::new(), written: vec![None; mesh.vertices().len()] };

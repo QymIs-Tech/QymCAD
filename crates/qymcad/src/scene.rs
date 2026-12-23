@@ -2,6 +2,7 @@
 //! shown and its derived data, the context, what is being edited, the section a tool asked for, the palette. The
 //! picture of the 3D view a check reads is drawn from the same scene by the raster's one door ([`picture_of_view`]).
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use qymcad_doc::{AnyId, Id, ItemRef, Node, SketchRec};
@@ -59,13 +60,15 @@ pub(crate) fn selection_lit_beside(
     scene: &Scene,
     tool: Option<&qymcad_tool::ToolView<'_>>,
 ) -> qymcad_raster::OverlayList {
-    let held = tool.map(qymcad_viewport::held_picks).unwrap_or_default();
-    let mut lit: Vec<_> = lit_selection(read, scene).into_iter().filter(|picked| !held.contains(picked)).collect();
+    let held: Vec<_> = tool.map(qymcad_viewport::held_picks).unwrap_or_default();
+    let of_tool: HashSet<_> = held.iter().copied().collect();
+    let mut lit: Vec<_> = lit_selection(read, scene).into_iter().filter(|picked| !of_tool.contains(picked)).collect();
+    let mut seen: HashSet<_> = lit.iter().copied().collect();
     for picked in &held {
         let (ItemRef::Record(AnyId::Node(node)), None) = (picked.item, picked.sub) else { continue };
         for face in node_faces(read, scene, node) {
             // a face lit already - selected, or of a node selected and held - is lit once
-            if !held.contains(&face) && !lit.contains(&face) {
+            if !of_tool.contains(&face) && seen.insert(face) {
                 lit.push(face);
             }
         }
@@ -73,7 +76,7 @@ pub(crate) fn selection_lit_beside(
     let sag = qymcad_math::tol::sag_on_screen(read.view().view.px_per_mm());
     let mut overlays = picked_overlays(scene, &lit, sag);
     // the middle of a line a tool holds is lit by the tool, as the line is
-    let places = read.selection().places().filter(|placed| !held.contains(&placed.picked));
+    let places = read.selection().places().filter(|placed| !of_tool.contains(&placed.picked));
     overlays.items.extend(qymcad_viewport::middle_marks(scene, places).items);
     overlays
 }

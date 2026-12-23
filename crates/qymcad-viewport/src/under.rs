@@ -238,16 +238,17 @@ pub fn point_under(scene: &Scene, camera: &Camera, at: ScreenPoint) -> Point3 {
 /// eye.
 fn nearest_body_depth(scene: &Scene, camera: &Camera, at: ScreenPoint) -> Option<Depth> {
     let inv = camera.inv_d_eye();
+    let lens = camera.lens();
     let mut best = Best::least();
     for item in scene.items() {
         let Some(span) = item.bounds() else { continue };
-        let projected: Vec<_> = span.corners().into_iter().map(|c| camera.project(c)).collect();
+        let projected: Vec<_> = span.corners().into_iter().map(|c| lens.project(c)).collect();
         // A box reaching behind the eye, or cut by it, is no body in sight.
         if inv > 0.0 && projected.iter().any(|p| p.depth.mm * inv <= -1.0) {
             continue;
         }
         let gap = gap_to_box(at, projected.iter().map(|p| p.screen));
-        best.offer_with(gap, || camera.project(span.min.lerp(span.max, 0.5)).depth);
+        best.offer_with(gap, || lens.project(span.min.lerp(span.max, 0.5)).depth);
     }
     best.found()
 }

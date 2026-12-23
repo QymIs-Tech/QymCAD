@@ -590,6 +590,12 @@ pub enum RefusalReason {
         /// The step.
         stage: RecogniseStage,
     },
+    /// The mesh is a free form - a relief, a scan - that would come apart into more faces than a body can be worked
+    /// with.
+    MeshIsFreeForm {
+        /// About how many faces it would come apart into.
+        faces: u32,
+    },
     /// Saved shape bytes are not a shape of the one blob version.
     ShapeBytesUnreadable,
     /// The body could not be tessellated.
@@ -751,6 +757,7 @@ impl RefusalReason {
             | RefusalReason::BodyTooLoose { .. }
             | RefusalReason::MeshNotSewn
             | RefusalReason::MeshNotRecognised { .. }
+            | RefusalReason::MeshIsFreeForm { .. }
             | RefusalReason::ShapeBytesUnreadable
             | RefusalReason::NotTessellated
             | RefusalReason::Stopped

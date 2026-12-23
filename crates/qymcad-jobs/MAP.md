@@ -54,8 +54,9 @@ What a job is before it runs: its kind, how it shows, its label, whether it may 
 
 - `pub enum JobKind` - The kinds of work done off the window's thread.
 - `impl JobKind`
-  - `pub const ALL: [JobKind; 11]` - Every kind, in the order of the enum: the one list checks and the catalogue walk over.
+  - `pub const ALL: [JobKind; 12]` - Every kind, in the order of the enum: the one list checks and the catalogue walk over.
   - `pub const fn key(self) -> Key` - The catalogue key of the kind's name.
+  - `pub const fn writes_a_file(self) -> bool` - Whether a job of the kind writes a file the person wants: the end of the program waits for it to its end, and gives up the others.
   - `pub fn name(self) -> Phrase` - The kind's name as a phrase, for a message about a job.
 - `pub enum Presence` - How a running job shows in the window.
 - `pub enum Stoppable` - Whether the person, or the end of the program, may stop the job.

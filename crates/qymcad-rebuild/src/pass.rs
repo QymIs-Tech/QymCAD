@@ -12,14 +12,13 @@ use std::sync::Arc;
 use qymcad_doc::{
     AnyId, DocState, DocView, FeatureKind, Id, ImportFeature, MeshPieceFeature, NameTable, Node, Refusal, SketchRec,
 };
-use qymcad_kernel_port::{
-    BodyKey as KernelKey, BodyOperation, ExchangeSource, Intent, KernelSession, MoveAsk, NameBook, NameLookup,
-    NeverStop, RoleRecipe, RoleSources, ShapeBytes, Work,
-};
-use qymcad_math::{Frame3, Placement};
+use qymcad_kernel_port::{BodyKey as KernelKey, ExchangeSource, KernelSession, ShapeBytes};
+use qymcad_math::Frame3;
+use qymcad_mesh::MeshShelf;
 
+use crate::again::StandsAs;
 use crate::build::NodeJob;
-use crate::chain::{Stand, pass_through};
+use crate::chain::Stand;
 use crate::ctx::{Ctx, ImportOf, WitnessDesk};
 use crate::datum::{DatumAt, place_axis, place_plane, place_point};
 use crate::derived::Witness;
@@ -54,17 +53,24 @@ pub(crate) struct Pass<'a> {
     pub(crate) witnessed: RefCell<Vec<Witness>>,
     /// The threads a sketch is solved on before the nodes reading it are built.
     pub(crate) threads: &'a qymcad_threads::ThreadBudget,
+    /// Whether nobody waits for the pass any more, asked while a node is prepared.
+    pub(crate) stopped: &'a (dyn Fn() -> bool + Sync),
     /// The sketches the settles left standing solved ([`qymcad_ops::SolvedMarks`]).
     pub(crate) marks: &'a qymcad_ops::SolvedMarks,
     /// The pieces gone each node built in this pass reads, and where they stand now ([`Pass::stand_reads`]).
     pub(crate) standing: BTreeMap<Id<Node>, Vec<crate::Standing>>,
+    /// The meshes landed in this pass, each once: a part standing many times keeps one.
+    pub(crate) meshes: MeshShelf,
 }
 
-/// What the sketches of a pass are solved with: the threads, and the sketches the settles left standing solved.
+/// What the nodes of a pass are prepared with: the threads, the stop, and the sketches the settles left standing
+/// solved.
 #[derive(Clone, Copy)]
 pub(crate) struct PassSolve<'a> {
     /// The threads a sketch is solved on before the nodes reading it are built.
     pub(crate) threads: &'a qymcad_threads::ThreadBudget,
+    /// Whether nobody waits for the pass any more.
+    pub(crate) stopped: &'a (dyn Fn() -> bool + Sync),
     /// The sketches the settles left standing solved.
     pub(crate) marks: &'a qymcad_ops::SolvedMarks,
 }
@@ -99,8 +105,10 @@ impl<'a> Pass<'a> {
             report: RebuildReport::default(),
             witnessed: RefCell::new(Vec::new()),
             threads: solve.threads,
+            stopped: solve.stopped,
             marks: solve.marks,
             standing: BTreeMap::new(),
+            meshes: MeshShelf::default(),
         };
         for id in graph.order.iter().filter(|id| !work.contains(id)) {
             pass.keep(*id);
@@ -264,77 +272,36 @@ impl<'a> Pass<'a> {
         }
     }
 
-    /// A switched-off node passes its source body through as a copy of its own, so the nodes below keep building.
+    /// A switched-off node passes its source body through as its own, so the nodes below keep building.
     fn suppressed(&mut self, node: &Node, kernel: &mut dyn KernelSession) {
-        let id = node.id;
-        let Some(SourceCopy { source, copy }) = self.source_copy(id) else {
-            self.settle(id, NodeOutcome::Suppressed, Vec::new());
-            return;
-        };
-        let own = BodyKey::own(id);
-        let recipe = self.recipe(id);
-        match kernel.apply(&copy, &NeverStop) {
-            Ok(landed) => {
-                let live = crate::land::live_names(&landed.built);
-                if Arc::make_mut(&mut self.names).land(&landed.names, &live).is_err() {
-                    self.settle(id, NodeOutcome::Suppressed, Vec::new());
-                    return;
-                }
-                if let Some(body) = self.bodies.get(&source).cloned() {
-                    let built = Arc::new(landed.built);
-                    let lines = Arc::new(landed.lines);
-                    let vertices = Arc::new(landed.vertices);
-                    self.bodies.insert(
-                        own,
-                        BodyDerived {
-                            built,
-                            lines,
-                            vertices,
-                            owner: node.part,
-                            consumed_by: None,
-                            shape: ShapeHeld::InKernel,
-                            // its own mesh: the boxes of the source's are not its own
-                            boxes: crate::derived::BoxMemo::default(),
-                            ..body
-                        },
-                    );
-                }
-                self.nodes.insert(
-                    id,
-                    NodeDerived {
-                        recipe,
-                        outcome: NodeOutcome::Suppressed,
-                        notes: Vec::new(),
-                        outputs: vec![own],
-                        resolved: Vec::new(),
-                        pieces: PieceMemo::default(),
-                        standing: Vec::new(),
-                    },
-                );
-            }
-            Err(_) => self.settle(id, NodeOutcome::Suppressed, Vec::new()),
+        let stood = self.passed_through(node.id).is_some_and(|source| {
+            let stands = StandsAs { source, outcome: NodeOutcome::Suppressed, found: Vec::new() };
+            self.settle_as(node, stands, kernel).is_ok()
+        });
+        if !stood {
+            self.settle(node.id, NodeOutcome::Suppressed, Vec::new());
         }
     }
 
-    /// The copy of the source body node `id` passes through, under the node's own key: its first consumed body, built
-    /// in this pass. `None` for a node that consumes no body or whose source is not built.
-    pub(crate) fn source_copy(&self, id: Id<Node>) -> Option<SourceCopy> {
-        let source = self.graph.chain.link_of(id).and_then(pass_through).filter(|s| self.bodies.contains_key(s))?;
-        let CopyKeys { target, from } =
-            BodyKey::own(id).kernel().and_then(|target| source.kernel().map(|from| CopyKeys { target, from })).ok()?;
-        let lookup: Arc<dyn NameLookup> = self.names.clone();
-        let copy = BodyOperation {
-            body: target,
-            source: Some(from),
-            work: Work::Move(MoveAsk {
-                by: Placement::IDENTITY,
-                names: qymcad_kernel_port::MovedNames::Kept,
-                with: Vec::new(),
-            }),
-            roles: RoleRecipe { node: id.key(), book: NameBook::new(lookup), sources: RoleSources::NodeOnly },
-            intent: Intent::Places,
+    /// A node that repeats ONE body as it is - an instance of a part of one body, a piece made a part - stands with
+    /// that very body ([`Pass::settle_as`]): a body is not parted by standing again, and its faces keep their names.
+    /// `None` for any other node, and for a part of several bodies, set side by side as one by the kernel.
+    fn repeated(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready> {
+        let body = if let FeatureKind::Piece(piece) = &node.kind {
+            BodyKey::from(piece.source)
+        } else if matches!(node.kind, FeatureKind::Instance(_)) {
+            let [body] = self.graph.chain.link_of(node.id)?.other.as_slice() else { return None };
+            *body
+        } else {
+            return None;
         };
-        Some(SourceCopy { source, copy })
+        let source = self.stands_in(node.id, body);
+        let stands = StandsAs { source, outcome: NodeOutcome::Built, found: Vec::new() };
+        match self.settle_as(node, stands, kernel) {
+            Ok(()) => self.report.built = self.report.built.saturating_add(1),
+            Err(refusal) => self.fail(node.id, refusal, Vec::new()),
+        }
+        Some(Ready::Done)
     }
 
     /// Why an active node cannot build: a body it reads was not built, or a node it reads stands put aside by the bar.
@@ -396,6 +363,7 @@ impl<'a> Pass<'a> {
             witnesses: WitnessDesk { before: self.memo.witnesses(), seen: Some(&self.witnessed) },
             read: None,
             standing: self.standing.get(&node).map_or(&[], Vec::as_slice),
+            lighter: qymcad_mesh::Simplifying { threads: Some(self.threads), stopped: self.stopped },
         }
     }
 
@@ -403,7 +371,7 @@ impl<'a> Pass<'a> {
     /// other node translated into a job.
     fn prepare(&mut self, node: &Node, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>) -> Ready {
         let id = node.id;
-        if let Some(ready) = self.held_back(node, kernel) {
+        if let Some(ready) = self.held_back(node, kernel).or_else(|| self.repeated(node, kernel)) {
             return ready;
         }
         match &node.kind {
@@ -421,7 +389,9 @@ impl<'a> Pass<'a> {
                     return Ready::Done;
                 }
             }
-            FeatureKind::Sketch(_)
+            FeatureKind::Instance(_)
+            | FeatureKind::Piece(_)
+            | FeatureKind::Sketch(_)
             | FeatureKind::Plane(_)
             | FeatureKind::Point(_)
             | FeatureKind::Axis(_)
@@ -453,9 +423,7 @@ impl<'a> Pass<'a> {
             | FeatureKind::CircularArray(_)
             | FeatureKind::BodyBoolean(_)
             | FeatureKind::Move(_)
-            | FeatureKind::Piece(_)
             | FeatureKind::MirrorPart(_)
-            | FeatureKind::Instance(_)
             | FeatureKind::MeshSolid(_)
             | FeatureKind::MeshRecognised(_) => {}
         }
@@ -770,16 +738,4 @@ enum Placed {
         found: Vec<Found>,
     },
     Nothing,
-}
-
-/// The source a node passes through and the request that copies it under the node's own key.
-pub(crate) struct SourceCopy {
-    pub(crate) source: BodyKey,
-    pub(crate) copy: BodyOperation,
-}
-
-/// The kernel keys of the copy a node passes through.
-struct CopyKeys {
-    target: KernelKey,
-    from: KernelKey,
 }

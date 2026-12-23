@@ -295,7 +295,7 @@ fn the_free_contours_of_a_file_opened_are_drawn_by_their_curves() {
     bundle.document.free_contours.insert(drawn, FreeContourRec { id: drawn, edges: square.clone() });
     bundle.document.next_id = ids.stored_next();
     bundle.cache = None;
-    let written = qymcad_io::write_bundle(&bundle, None).expect("the bundle writes");
+    let written = qymcad_io::write_bundle(&bundle, qymcad_io::Writing::default()).expect("the bundle writes");
     let path = file(&driver, "free.qcad");
     std::fs::write(&path, written).expect("the file written");
     driver.open(&path).expect("opened");

@@ -48,6 +48,9 @@ pub(crate) struct Ctx<'a> {
     /// Where each piece the node translated reads that is gone stands now ([`crate::Standing`]): found by the pass,
     /// read back from the node's derived data outside it.
     pub(crate) standing: &'a [crate::Standing],
+    /// How a mesh read lighter is made lighter: on the threads of the pass until it is stopped; outside a pass on the
+    /// caller's own, to the end.
+    pub(crate) lighter: qymcad_mesh::Simplifying<'a>,
 }
 
 /// The witnesses a translation reads, and where a pass writes the faces its references find by name

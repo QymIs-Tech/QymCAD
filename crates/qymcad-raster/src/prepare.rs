@@ -20,7 +20,7 @@ use crate::grid::PixelGrid;
 use crate::ink::Ink;
 use crate::light::{Lights, ShadeFrame, shade};
 use crate::marks::{Corner, DashRun, LineMark, LinePoint, ScreenTri};
-use crate::{DrawStats, EdgeLook, FrameInput, OverDepth, VIEW_NUMBERS};
+use crate::{DrawStats, EdgeLook, FrameInput, OverDepth, PaintLit, VIEW_NUMBERS, light_whole};
 
 /// The width of an edge with nothing marked on it, logical points ([`crate::LineNumbers::edge_points`]).
 const EDGE_POINTS: f64 = VIEW_NUMBERS.lines.edge_points;
@@ -240,7 +240,8 @@ pub(crate) fn scene_tris(
     threads: &ThreadBudget,
 ) -> PreparedScene {
     let ask = BlockAsk { limits: BufferLimits { max_buffer_bytes: u64::MAX }, shading: input.faces.shading };
-    let blocks: GpuBlocks = gpu_blocks(input.scene, ask, cache);
+    let mut blocks: GpuBlocks = gpu_blocks(input.scene, ask, cache);
+    light_whole(&mut blocks, &PaintLit { overlays: input.overlays, scene: input.scene, palette: input.palette });
     let work = PieceWork {
         projector,
         looks: &blocks.looks,

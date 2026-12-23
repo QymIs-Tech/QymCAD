@@ -4,7 +4,7 @@
 use core::f64::consts::{PI, TAU};
 
 use qymcad_math::{Box3, Length, Point3, Span3};
-use qymcad_mesh::{Mesh, Triangle, Triangle3};
+use qymcad_mesh::{Mesh, Simplifying, Triangle, Triangle3};
 
 #[path = "common/blocks.rs"]
 mod blocks;
@@ -62,6 +62,11 @@ fn ball(b: &Ball) -> Mesh {
     Mesh::new(verts, tris.into_iter().map(Triangle::from).collect()).unwrap()
 }
 
+/// The mesh made lighter within `mm`, to the end.
+fn lighter(mesh: &Mesh, mm: f64) -> Mesh {
+    mesh.simplified(Length::mm(mm), Simplifying::ALONE).expect("nobody stops it")
+}
+
 fn surface(mesh: &Mesh) -> f64 {
     mesh.placed_triangles().map(Triangle3::facet).map(|f| f.area).sum()
 }
@@ -69,7 +74,7 @@ fn surface(mesh: &Mesh) -> f64 {
 #[test]
 fn a_flat_sided_box_comes_back_as_few_triangles_of_the_same_volume() {
     let fine = cube(10);
-    let light = fine.simplified(Length::mm(0.01));
+    let light = lighter(&fine, 0.01);
     assert!(light.triangles().len() <= 60, "1200 triangles of six flat sides kept {}", light.triangles().len());
     assert!((light.volume() - 1000.0).abs() < 1e-6, "volume {}", light.volume());
     match light.bounds() {
@@ -83,12 +88,12 @@ fn a_flat_sided_box_comes_back_as_few_triangles_of_the_same_volume() {
 #[test]
 fn no_deviation_gives_the_mesh_back_welded_and_whole() {
     let fine = cube(10);
-    let welded = fine.simplified(Length::mm(0.0));
+    let welded = lighter(&fine, 0.0);
     assert_eq!(welded.triangles().len(), fine.triangles().len(), "no triangle is taken away");
     // The grid points of a box's surface: 11^3 points of the solid grid less the 9^3 inside it.
     assert_eq!(welded.vertices().len(), 11 * 11 * 11 - 9 * 9 * 9, "the corners along the edges are welded");
     assert!((welded.volume() - 1000.0).abs() < 1e-9);
-    let nan = fine.simplified(Length::mm(f64::NAN));
+    let nan = lighter(&fine, f64::NAN);
     assert_eq!(nan.triangles().len(), fine.triangles().len(), "a deviation that is not a number simplifies nothing");
 }
 
@@ -96,7 +101,7 @@ fn no_deviation_gives_the_mesh_back_welded_and_whole() {
 fn a_ball_keeps_its_volume_and_surface_within_the_deviation() {
     let within = 0.05;
     let fine = ball(&Ball { radius: 10.0, stacks: 48, slices: 96 });
-    let light = fine.simplified(Length::mm(within));
+    let light = lighter(&fine, within);
     assert!(
         light.triangles().len() < fine.triangles().len() / 2,
         "a ball of {} triangles kept {}",

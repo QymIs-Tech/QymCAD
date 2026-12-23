@@ -477,6 +477,115 @@ fn the_recognition_counts_within_the_simplification_typed() {
     assert!(drawn.contains(&plane) && besides == 0, "the bar says {drawn:?}, not {plane:?} alone");
 }
 
+/// A mesh file to be taken as it is.
+struct AsItIs {
+    name: &'static str,
+    bytes: Vec<u8>,
+}
+
+/// A MESH TAKEN "AS IT IS" BECOMES A BODY OF ITS TRIANGLES, by the reporter's path: the file brought in, the recognition
+/// taken, "As it is" chosen from its list, the mesh clicked, Enter - with no refusal on the way, no surface looked for
+/// and one node of the triangles made. A closed cube, an open rippled sheet and the reporter's grip of 178 032
+/// triangles. Reported behaviour: "The tool gave a result of a kind it does not declare" on every mesh.
+#[test]
+fn a_mesh_taken_as_it_is_becomes_a_body() {
+    let mut files = vec![
+        AsItIs { name: "cube.stl", bytes: cube_stl(20.0).into_bytes() },
+        AsItIs { name: "sheet.stl", bytes: sheet_stl(&SheetOf { side: RIPPLED_SIDE, sheet: Sheet::Rippled }) },
+    ];
+    match crate::private_samples::sample("grip.stl") {
+        Some(path) => files.push(AsItIs { name: "grip.stl", bytes: std::fs::read(path).expect("the sample reads") }),
+        None => eprintln!("PASSED OVER: grip.stl is not among the private samples"),
+    }
+    let mut faults = Vec::new();
+    for AsItIs { name, bytes } in files {
+        let mut driver = start(&format!("as-it-is-{name}"));
+        brought_in(&mut driver, qymcad_harness::NewDoc::Part, name, &bytes);
+        let recognise = driver.tool("part", qymcad_tool::code!("recognise")).expect("the recognition");
+        driver.take(&recognise).expect("taken");
+        driver
+            .set_mode(&qymcad_tool::ModeIs {
+                group: qymcad_tool::ModeKey::of(qymcad_tool::code!("way")),
+                choice: qymcad_tool::ChoiceKey::of(qymcad_tool::code!("as-is")),
+            })
+            .expect("as it is");
+        let middle = driver
+            .harness()
+            .read(|read| read.derived().bodies().values().find_map(|body| body.built.mesh().bounds().centre()))
+            .expect("the session answers")
+            .expect("the mesh stands");
+        let spot = driver.on_screen(middle).expect("the mesh is seen");
+        driver.click(spot).expect("the mesh clicked");
+        driver.settle().expect("settled");
+        let counting = driver.say(key!("recognise-counting"));
+        if crate::sketch::words_drawn(&driver).iter().any(|words| words.contains(&counting)) {
+            faults.push(format!("{name}: surfaces are looked for"));
+        }
+        driver.enter().expect("Enter");
+        driver.settle().expect("made");
+        if driver.tool_in_hand().is_some() {
+            faults.push(format!("{name}: Enter left the tool in hand: {:?}", crate::sketch::words_drawn(&driver)));
+        } else if let Err(error) = driver.last_node(Some(qymcad_doc::FeatureCode::MeshSolid)) {
+            faults.push(format!("{name}: no body of the triangles ({error:?})"));
+        }
+        driver.quit();
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// How many faces the grip is recognised into - 89 measured, and its walls and roundings are over 40 - and the most of
+/// them under a square millimetre: the marks drawn on it, three measured.
+const GRIP_FACES: core::ops::RangeInclusive<usize> = 40..=130;
+const GRIP_CRUMBS: usize = 12;
+
+/// The area of the mesh of the grip, mm^2.
+const GRIP_AREA: f64 = 14_096.0;
+
+/// A SMOOTH HANDLE IS RECOGNISED INTO ITS WALLS, not into crumbs, by the reporter's path: the grip of 178 032 triangles
+/// brought in, clicked with the recognition in hand, Enter at the simplification offered. Reported behaviour: 1 892
+/// faces, 1 776 of them thinner than 0.3 mm - a rounding the kernel made no face on fell into a face a triangle, and
+/// the borders in its grooves ran in teeth along the long triangles.
+#[test]
+fn a_smooth_handle_is_recognised_into_its_walls() {
+    let Some(path) = crate::private_samples::sample("grip.stl") else {
+        eprintln!("PASSED OVER: grip.stl is not among the private samples");
+        return;
+    };
+    let mut driver = start("import-grip-recognised");
+    brought_in(&mut driver, qymcad_harness::NewDoc::Part, "grip.stl", &std::fs::read(path).expect("the sample reads"));
+    let recognise = driver.tool("part", qymcad_tool::code!("recognise")).expect("the recognition");
+    driver.take(&recognise).expect("taken");
+    let middle = driver
+        .harness()
+        .read(|read| read.derived().bodies().values().find_map(|body| body.built.mesh().bounds().centre()))
+        .expect("the session answers")
+        .expect("the mesh stands");
+    let spot = driver.on_screen(middle).expect("the mesh is seen");
+    driver.click(spot).expect("the mesh clicked");
+    driver.settle().expect("settled");
+    driver.enter().expect("Enter");
+    driver.settle().expect("recognised");
+    let made = driver.last_node(Some(qymcad_doc::FeatureCode::MeshRecognised)).expect("the handle recognised");
+    let qymcad_doc::AnyId::Node(node) = made else { panic!("the recognition made {made:?}") };
+    let areas: Vec<f64> = driver
+        .harness()
+        .read(|read| {
+            let derived = read.derived();
+            let outputs = derived.node(node).map(|done| done.outputs.clone()).unwrap_or_default();
+            let bodies = outputs.iter().filter_map(|body| derived.body(*body));
+            bodies.flat_map(|body| body.built.faces().iter().map(|face| face.face.area())).collect()
+        })
+        .unwrap_or_default();
+    driver.quit();
+    let area: f64 = areas.iter().sum();
+    let crumbs = areas.iter().filter(|area| **area < 1.0).count();
+    assert!(
+        GRIP_FACES.contains(&areas.len()) && crumbs <= GRIP_CRUMBS && (area - GRIP_AREA).abs() < 0.01 * GRIP_AREA,
+        "{} faces of {area} mm^2, {crumbs} of them under a square millimetre",
+        areas.len()
+    );
+}
+
 /// A sheet and a simplification it is recognised within, mm.
 struct Within {
     sheet: Sheet,

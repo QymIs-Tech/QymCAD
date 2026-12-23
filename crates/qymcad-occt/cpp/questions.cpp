@@ -40,6 +40,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 #include <NCollection_Map.hxx>
@@ -59,18 +60,6 @@ constexpr double QYM_MEASURED_VOLUME = 1e-6;
 /// a face d off its plane is d times its area over three, so a face of 10^4 mm^2 at 1e-7 mm weighs under 3.4e-4 mm^3,
 /// under the millionth Gauss-Kronrod measures a share to on a body of 340 mm^3 and more.
 constexpr double QYM_SHARE_LEFT_OUT = 1e-7;
-
-/// A box as an answer: `Empty` with zeroed corners, or the corners.
-QymBoundsOut qym_bounds_of(const Bnd_Box& box) {
-    QymBoundsOut out{QymBoxState::Empty, QymPoint3{0.0, 0.0, 0.0}, QymPoint3{0.0, 0.0, 0.0}};
-    if (box.IsVoid()) return out;
-    double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
-    box.Get(x0, y0, z0, x1, y1, z1);
-    out.state = QymBoxState::Spanned;
-    out.min = QymPoint3{x0, y0, z0};
-    out.max = QymPoint3{x1, y1, z1};
-    return out;
-}
 
 /// The face of `s` carrying the name `name`; the refusal naming it lost when none does.
 QymStatus qym_face_named(const QymShape& s, QymName name, const char* where, TopoDS_Face& out) {
@@ -332,6 +321,18 @@ Bnd_Box qym_exact_box_of(const TopoDS_Shape& shape, QymParallel lanes) {
 }
 
 }  // namespace
+
+/// A box as an answer: `Empty` with zeroed corners, or the corners.
+QymBoundsOut qym_bounds_of(const Bnd_Box& box) {
+    QymBoundsOut out{QymBoxState::Empty, QymPoint3{0.0, 0.0, 0.0}, QymPoint3{0.0, 0.0, 0.0}};
+    if (box.IsVoid()) return out;
+    double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    out.state = QymBoxState::Spanned;
+    out.min = QymPoint3{x0, y0, z0};
+    out.max = QymPoint3{x1, y1, z1};
+    return out;
+}
 
 double qym_solid_volume(const TopoDS_Shape& solid, QymParallel lanes) { return qym_solid_props(solid, lanes).Mass(); }
 
@@ -761,28 +762,41 @@ QymStatus qym_ask_names_held(const QymContext* cx, const QymNamesAsk* ask, QymNa
     });
 }
 
-// WHETHER TWO SHAPES SHARE AN ELEMENT - a face, an edge or a vertex that is one kernel sub-shape (`TShape`) in both,
-// wherever each places it. Two bodies that share one cannot be worked on two threads at once: meshing writes the
-// triangulation of a shared face, and an algorithm writes the tolerances of a shared edge or vertex. By the element and
-// not by its place: a sub-shape under two locations (`IsSame` false) is still one sub-shape, and a check by `IsSame`
-// let such bodies go to two threads.
-QymStatus qym_ask_shares(const QymContext* cx, const QymPairAsk* ask, QymShareOut* out) noexcept {
+// WHICH SHAPES SHARE AN ELEMENT - a face, an edge or a vertex that is one kernel sub-shape (`TShape`) in both, wherever
+// each places it - closed over that: for every shape the place of the first of its group. Two bodies that share one
+// cannot be worked on two threads at once: meshing writes the triangulation of a shared face, and an algorithm writes
+// the tolerances of a shared edge or vertex. By the element and not by its place: a sub-shape under two locations
+// (`IsSame` false) is still one sub-shape, and a check by `IsSame` let such bodies go to two threads. Every shape is
+// walked once: asked of every two bodies, an engine of 254 took some 40 s on one thread before its rebuild began.
+QymStatus qym_ask_shares(const QymContext* cx, const QymSharesAsk* ask, QymRows** firsts) noexcept {
     return qym_guarded("ask/shares", [&]() -> QymStatus {
         const QymStatus need =
-            qym_need("ask/shares", {{"null context", cx}, {"null request", ask}, {"null output", out}});
+            qym_need("ask/shares", {{"null context", cx}, {"null request", ask}, {"null rows", firsts}});
         if (!qym_is_ok(need)) return need;
-        if (!qym_alive(ask->first) || !qym_alive(ask->second)) return qym_not_held(QymInput::Asked, "ask/shares");
-        const TopAbs_ShapeEnum kinds[] = {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX};
-        std::unordered_set<const TopoDS_TShape*> own;
-        for (const TopAbs_ShapeEnum type : kinds)
-            for (TopExp_Explorer ex(ask->first->shape, type); ex.More(); ex.Next())
-                own.insert(ex.Current().TShape().get());
-        QymSharing sharing = QymSharing::Apart;
-        for (const TopAbs_ShapeEnum type : kinds)
-            for (TopExp_Explorer ex(ask->second->shape, type); ex.More() && sharing == QymSharing::Apart; ex.Next())
-                if (own.count(ex.Current().TShape().get()) != 0) sharing = QymSharing::Shares;
-        *out = QymShareOut{sharing};
-        return qym_ok();
+        *firsts = nullptr;
+        if (!qym_slice_ok(ask->shapes)) return qym_fault("ask/shares", "null list of shapes");
+        std::vector<uint32_t> first;
+        const auto top = [&first](uint32_t at) {
+            while (first[at] != at) at = first[at] = first[first[at]];
+            return at;
+        };
+        std::unordered_map<const TopoDS_TShape*, uint32_t> holder;
+        for (const QymShape* shape : qym_items(ask->shapes)) {
+            if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "ask/shares");
+            const auto own = static_cast<uint32_t>(first.size());
+            first.push_back(own);
+            for (const TopAbs_ShapeEnum type : {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX}) {
+                for (TopExp_Explorer ex(shape->shape, type); ex.More(); ex.Next()) {
+                    const uint32_t before = holder.emplace(ex.Current().TShape().get(), own).first->second;
+                    if (before == own) continue;
+                    const uint32_t one = top(before);
+                    const uint32_t other = top(own);
+                    first[std::max(one, other)] = std::min(one, other);
+                }
+            }
+        }
+        for (uint32_t at = 0; at < first.size(); ++at) first[at] = top(at);
+        return qym_hand_out(qym_rows_of(std::move(first)), firsts, "ask/shares");
     });
 }
 

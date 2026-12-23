@@ -10,8 +10,9 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use qymcad_home::{Kept, Refusal, write_keeping_previous};
+use qymcad_threads::ThreadBudget;
 
-use crate::bundle::package::{previous_document, write_bundle};
+use crate::bundle::package::{Writing, previous_document, write_bundle};
 use crate::bundle::{Bundle, ContentWeight, content_weight};
 use crate::refusal::FileRefusal;
 
@@ -42,14 +43,19 @@ fn backup_of(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// The bundle written to `path`.
+/// The bundle written to `path`, its entries compressed on `threads` ([`Writing::threads`]).
 ///
 /// # Errors
 ///
 /// [`FileRefusal::EmptyOverFull`] when `guard` refuses an empty document over a file that holds work (the file is
 /// left as it was); [`FileRefusal::Disk`] when the file there cannot be read or the new one written (the file is then
 /// as it was); a refusal of [`write_bundle`].
-pub fn save_bundle(path: &Path, bundle: &Bundle, guard: OverwriteGuard) -> Result<Saved, FileRefusal> {
+pub fn save_bundle(
+    path: &Path,
+    bundle: &Bundle,
+    guard: OverwriteGuard,
+    threads: Option<&ThreadBudget>,
+) -> Result<Saved, FileRefusal> {
     let previous = match std::fs::read(path) {
         Ok(bytes) => Some(bytes),
         Err(error) if error.kind() == ErrorKind::NotFound => None,
@@ -62,7 +68,7 @@ pub fn save_bundle(path: &Path, bundle: &Bundle, guard: OverwriteGuard) -> Resul
             return Err(FileRefusal::EmptyOverFull { existing });
         }
     }
-    let bytes = write_bundle(bundle, previous.as_deref())?;
+    let bytes = write_bundle(bundle, Writing { previous: previous.as_deref(), threads })?;
     let at = backup_of(path);
     let kept = write_keeping_previous(path, &bytes, &at).map_err(|refusal| FileRefusal::Disk { refusal })?;
     let backup = match kept {

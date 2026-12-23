@@ -4185,6 +4185,7 @@ dependencies = [
  "proptest",
  "qymcad-math",
  "qymcad-phrase",
+ "qymcad-threads",
  "qymcad-value",
  "rustc-hash 2.1.3",
  "serde",
@@ -4217,6 +4218,7 @@ dependencies = [
  "qymcad-kernel-port",
  "qymcad-math",
  "qymcad-phrase",
+ "qymcad-threads",
  "qymcad-value",
  "ron",
  "rustc-hash 2.1.3",
@@ -4458,6 +4460,7 @@ dependencies = [
  "proptest",
  "qymcad-math",
  "qymcad-phrase",
+ "qymcad-threads",
  "qymcad-value",
  "rustc-hash 2.1.3",
  "serde",
@@ -4467,10 +4470,12 @@ dependencies = [
 name = "qymcad-meshfit"
 version = "0.2.1"
 dependencies = [
+ "proptest",
  "qymcad-kernel-port",
  "qymcad-math",
  "qymcad-mesh",
  "qymcad-phrase",
+ "qymcad-threads",
  "qymcad-value",
 ]
 

@@ -16,12 +16,12 @@ use qymcad_math::{AxisLine, Box3, Length, Placement, Point3, Span3, Unit3, Volum
 use crate::ffi::{
     Code, QymAxis, QymBlendRibbonAsk, QymBodyKind, QymBoundsAsk, QymBoundsOut, QymBoxMethod, QymBoxState, QymClashAsk,
     QymCurvatureRow, QymEdgeCurvatureAsk, QymElement, QymFaceAsk, QymFaceAxisOut, QymFaceRow, QymInterferenceOut,
-    QymKindOut, QymLabel, QymMark, QymMarksOut, QymMeasure, QymName, QymNamesAsk, QymNamesHeldOut, QymPairAsk,
-    QymPlacedShape, QymPoint3, QymPrecision, QymRibbonRow, QymRoundness, QymShareOut, QymSharing, QymSlice,
-    QymSolidRow, QymSurfaceKind, QymToleranceOut, QymValidity, QymValidityOut, QymVec3, QymVolumeAsk, QymVolumeOut,
-    qym_ask_blend_ribbon, qym_ask_bounds, qym_ask_edge_curvature, qym_ask_face_axis, qym_ask_face_edges, qym_ask_faces,
-    qym_ask_interference, qym_ask_kind, qym_ask_marks, qym_ask_names_held, qym_ask_shares, qym_ask_solids,
-    qym_ask_tolerance, qym_ask_validity, qym_ask_volume, qym_keep_exact_box,
+    QymKindOut, QymLabel, QymMark, QymMarksOut, QymMeasure, QymName, QymNamesAsk, QymNamesHeldOut, QymPlacedShape,
+    QymPoint3, QymPrecision, QymRibbonRow, QymRoundness, QymShape, QymSharesAsk, QymSlice, QymSolidRow, QymSurfaceKind,
+    QymToleranceOut, QymValidity, QymValidityOut, QymVec3, QymVolumeAsk, QymVolumeOut, qym_ask_blend_ribbon,
+    qym_ask_bounds, qym_ask_edge_curvature, qym_ask_face_axis, qym_ask_face_edges, qym_ask_faces, qym_ask_interference,
+    qym_ask_kind, qym_ask_marks, qym_ask_names_held, qym_ask_shares, qym_ask_solids, qym_ask_tolerance,
+    qym_ask_validity, qym_ask_volume, qym_keep_exact_box,
 };
 
 use super::handles::{answer_and_rows, rows_out};
@@ -100,15 +100,6 @@ pub(crate) struct FaceRow {
     pub(crate) surface_normal: Option<Unit3>,
     /// The axis of a round face.
     pub(crate) axis: FaceAxis,
-}
-
-/// Whether two shapes share a sub-shape.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Sharing {
-    /// They share one: they stay on one thread.
-    Shares,
-    /// They share none.
-    Apart,
 }
 
 /// What a names question found: how many elements of the kind the shape holds under a name, and the names asked it
@@ -241,6 +232,11 @@ pub(crate) fn bounds(cx: &Context, shape: &Shape, method: BoxMethod) -> Result<B
     // SAFETY: the context, the request and the shape it points to live for the call; `out` is a local.
     let status = unsafe { qym_ask_bounds(cx.record(), &raw const ask, &raw mut out) };
     check(&status, step)?;
+    box_of(&out, step)
+}
+
+/// A box as the C++ side hands it out.
+pub(super) fn box_of(out: &QymBoundsOut, step: &'static str) -> Result<Box3, Refused> {
     match out.state.get() {
         Some(QymBoxState::Empty) => Ok(Box3::Empty),
         Some(QymBoxState::Spanned) => Ok(Box3::Spanned(Span3 { min: point_of(out.min), max: point_of(out.max) })),
@@ -442,15 +438,6 @@ pub(crate) struct PlacedPair<'a> {
     pub(crate) second: PlacedShape<'a>,
 }
 
-/// Two shapes asked about together.
-#[derive(Clone, Copy)]
-pub(crate) struct ShapePair<'a> {
-    /// One.
-    pub(crate) first: &'a Shape,
-    /// The other.
-    pub(crate) second: &'a Shape,
-}
-
 /// A shape and where it stands, for a clash.
 #[derive(Clone, Copy)]
 pub(crate) struct PlacedShape<'a> {
@@ -485,19 +472,24 @@ pub(crate) fn names_held(
     })
 }
 
-/// Whether two shapes share a sub-shape, so they must stay on one thread.
-pub(crate) fn shares(cx: &Context, pair: ShapePair<'_>) -> Result<Sharing, Refused> {
+/// THE SHAPES TIED BY A SUB-SHAPE, which must stay on one thread: for each of `shapes` the place among them of the
+/// first of its group.
+pub(crate) fn shares(cx: &Context, shapes: &[&Shape]) -> Result<Vec<usize>, Refused> {
     let step = "ask/shares";
-    let ask = QymPairAsk { first: pair.first.ptr(), second: pair.second.ptr() };
-    let mut out = QymShareOut { sharing: Code::of(QymSharing::Shares) };
-    // SAFETY: the context, the request and the shapes it points to live for the call; `out` is a local.
-    let status = unsafe { qym_ask_shares(cx.record(), &raw const ask, &raw mut out) };
-    check(&status, step)?;
-    match out.sharing.get() {
-        Some(QymSharing::Shares) => Ok(Sharing::Shares),
-        Some(QymSharing::Apart) => Ok(Sharing::Apart),
-        None => Err(Refused::fault(step, "a sharing of no code")),
+    let pointers: Vec<*const QymShape> = shapes.iter().map(|shape| shape.ptr()).collect();
+    let ask = QymSharesAsk { shapes: QymSlice::of(&pointers) };
+    let firsts = rows_out::<u32>(step, |out| {
+        // SAFETY: the context, the request, the list and the shapes it points to live for the call; `out` points at a
+        // local the entry writes once.
+        unsafe { qym_ask_shares(cx.record(), &raw const ask, out) }
+    })?;
+    if firsts.len() != shapes.len() {
+        return Err(Refused::fault(step, "a group for another number of shapes than asked"));
     }
+    firsts
+        .into_iter()
+        .map(|first| usize::try_from(first).map_err(|_| Refused::fault(step, "a place past the shapes")))
+        .collect()
 }
 
 #[cfg(test)]

@@ -46,7 +46,15 @@ pub fn run() -> ExitCode {
     // The heaps of the C library are bounded before any thread of the program starts: the limit is fixed when the
     // ninth heap is made (`OcctFactory::bound_heaps`).
     qymcad_occt::OcctFactory::bound_heaps();
-    if std::env::args().any(|argument| argument == CHECK_START) { window::check_start() } else { window::run() }
+    if std::env::args().any(|argument| argument == CHECK_START) {
+        return window::check_start();
+    }
+    let ended = window::run();
+    if ended == ExitCode::SUCCESS {
+        // everything of the person is written; what still runs on the threads is left as it is
+        qymcad_occt::OcctFactory::leave();
+    }
+    ended
 }
 
 /// The argument that starts the program without a window, for a check of the built program.

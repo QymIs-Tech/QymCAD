@@ -1,5 +1,7 @@
 //! The marks lit over the scene: what the pointer is over and what is picked, drawn in the colours of their lighting.
 
+use std::collections::HashSet;
+
 use super::{
     AXIS_REACH_MM, Anchor, AnyId, Arc, AxisRef, CONTOUR_HOVER_LINE, Cover, Dash, DatumShape, EdgeKey, EntityRec,
     EntityUse, GlyphPiece, GlyphShape, HOVERED_SKETCH_LINE, HitShape, Id, ItemRef, LIT_DOT, LIT_LINE, LineLook,
@@ -141,13 +143,20 @@ impl Lit<'_> {
     }
 
     /// THE POINTS A LIT CURVE STANDS ON (its ends, centre, middle), dotted in the meaning of the light: a curve under
-    /// the pointer or selected shows its points whatever hides them at rest.
-    pub(super) fn curve_points(&self, sketch: &SceneSketch, curve: Id<EntityRec>) -> Vec<Overlay> {
-        let Some(shown) = sketch.curves.iter().find(|c| c.entity == curve) else { return Vec::new() };
-        sketch
+    /// the pointer or selected shows its points whatever hides them at rest. A point of `dotted` is dotted already and
+    /// is left out; the ones dotted are put into it.
+    pub(super) fn curve_points(
+        &self,
+        sketch: &SceneSketch,
+        curve: Id<EntityRec>,
+        dotted: &mut HashSet<Id<SketchPointRec>>,
+    ) -> Vec<Overlay> {
+        let Some(shown) = sketch.curve(curve) else { return Vec::new() };
+        shown
             .points
             .iter()
-            .filter(|point| point.role == SketchPointRole::Drawn && shown.points.contains(&point.id))
+            .filter_map(|id| sketch.point(*id))
+            .filter(|point| point.role == SketchPointRole::Drawn && dotted.insert(point.id))
             .map(|point| dot(sketch.lift(point.at), self.role, LIT_DOT))
             .collect()
     }
@@ -156,11 +165,11 @@ impl Lit<'_> {
         let lit_line = Stroke { width: LIT_LINE, dash: Dash::Solid, depth: OverDepth::OnTop };
         match hit {
             SketchHit::Point(id) => {
-                let point = sketch.points.iter().find(|p| p.id == id)?;
+                let point = sketch.point(id)?;
                 Some(dot(sketch.lift(point.at), self.role, LIT_DOT))
             }
             SketchHit::Curve { curve, .. } | SketchHit::SizeCaption(curve) => {
-                let shown = sketch.curves.iter().find(|c| c.entity == curve)?;
+                let shown = sketch.curve(curve)?;
                 Some(on_sheet(sketch, &shown.curve.polyline(self.sag), self.role, lit_line))
             }
             SketchHit::Midpoint { at, .. } => Some(snap::middle_mark(sketch.lift(at))),
@@ -212,26 +221,8 @@ impl Lit<'_> {
     }
 
     pub(super) fn record(&self, id: AnyId) -> Option<Overlay> {
-        let in_sketch = |hit: SketchHit| {
-            self.scene.sketches().iter().find_map(|s| {
-                let has = match hit {
-                    SketchHit::Point(p) => s.points.iter().any(|q| q.id == p),
-                    SketchHit::Curve { curve, .. } => s.curves.iter().any(|c| c.entity == curve),
-                    SketchHit::Text(t) => s.texts.iter().any(|q| q.id == t),
-                    SketchHit::SizeCaption(_)
-                    | SketchHit::Midpoint { .. }
-                    | SketchHit::Quadrant { .. }
-                    | SketchHit::Crossing { .. }
-                    | SketchHit::GridNode { .. }
-                    | SketchHit::Note(_)
-                    | SketchHit::Dimension(_)
-                    | SketchHit::Badge(_)
-                    | SketchHit::Handle { .. }
-                    | SketchHit::Axis(_) => false,
-                };
-                if has { self.sketch(s, hit) } else { None }
-            })
-        };
+        // a point, a curve and a text light in the sketch that shows them alone
+        let in_sketch = |hit: SketchHit| self.scene.sketches().iter().find_map(|s| self.sketch(s, hit));
         match id {
             AnyId::Plane(_) | AnyId::Axis(_) | AnyId::Point(_) => self.datum(ItemRef::Record(id)),
             AnyId::SketchPoint(p) => in_sketch(SketchHit::Point(p)).or_else(|| self.axis_of_guide(p)),

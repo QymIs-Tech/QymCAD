@@ -31,7 +31,8 @@ use crate::autosave::{Dirty, RecoveryOffer, autosave_file, beside, run_folder};
 use crate::export::{ExportAsk, SketchExportAsk};
 use crate::export_files::FilesExportAsk;
 use crate::filejobs::{
-    CacheGot, LoadPurpose, LoadWork, LoadedFile, SaveWork, SavedFile, forget_job, load_job, save_job, scan_job,
+    CacheGot, LoadPurpose, LoadWork, LoadedFile, SaveWork, SavedFile, forget_job, load_job, remove_folders, save_job,
+    scan_job,
 };
 use crate::host::{CacheStands, DocFile, Made, OpenedCache, QueuedSave, SavedMark};
 use crate::import::ImportRequest;
@@ -184,6 +185,15 @@ pub enum CloseOutcome {
     Waiting(Vec<RunningView>),
 }
 
+/// Whether a file the person asked for is still to be written: the end of the program waits for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unwritten {
+    /// Every file asked for is written.
+    Nothing,
+    /// A file is being written, or waits for the work that makes what it holds.
+    Files,
+}
+
 /// How far a leaving has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stage {
@@ -230,13 +240,13 @@ impl Session {
                 Err(trouble) => self.refuse_file(&trouble),
             },
             FileRequest::LookForRecovery => {
-                let spec = quiet_spec(JobKind::Autosave, Phrase::new(key!("session-recovery-looking")));
+                let spec = quiet_spec(JobKind::Upkeep, Phrase::new(key!("session-recovery-looking")));
                 let job = scan_job(self.home.clone(), self.run.clone(), std::sync::Arc::clone(&self.runs));
                 FileOutcome::Started(self.jobs.spawn(spec, job))
             }
             FileRequest::DiscardRecovery(offer) => {
                 self.dialogs.retain(|d| *d != Dialog::Recovery(offer.clone()));
-                let spec = quiet_spec(JobKind::Autosave, Phrase::new(key!("session-recovery-discarding")));
+                let spec = quiet_spec(JobKind::Upkeep, Phrase::new(key!("session-recovery-discarding")));
                 FileOutcome::Started(self.jobs.spawn(spec, forget_job(vec![offer.folder])))
             }
             FileRequest::Import(ask) => self.import(ask),
@@ -330,13 +340,36 @@ impl Session {
                     }
                 }
             }
-            self.forget_autosave();
         }
-        let waited = self.jobs.wait_all(within, Ending::StopWhatMayStop);
+        // an export that waits for the shapes it writes is a file asked for: the work that makes them runs on
+        let ending = if self.host.waiting_export.is_some() { Ending::LetAllFinish } else { Ending::StopWhatMayStop };
+        let waited = self.jobs.wait_all(within, ending);
         for landed in waited.landed {
             self.route(landed);
         }
-        if waited.left.is_empty() { CloseOutcome::Closed } else { CloseOutcome::Waiting(waited.left) }
+        // what landed may have started the save that waited for it: that write is waited for too
+        let mut left = waited.left;
+        let known: Vec<JobId> = left.iter().map(|job| job.id).collect();
+        let begun = self.jobs.running().into_iter().filter(|job| job.kind.writes_a_file() && !known.contains(&job.id));
+        left.extend(begun);
+        // removed here and not by a job: work the end does not wait for may hold every thread, and a removal still
+        // queued when the program ends leaves the autosave to be offered back at the next start
+        if intent == CloseIntent::Quit && self.unwritten() == Unwritten::Nothing {
+            remove_folders(&self.autosaves_forgotten());
+        }
+        if left.is_empty() && self.host.waiting_export.is_none() {
+            CloseOutcome::Closed
+        } else {
+            CloseOutcome::Waiting(left)
+        }
+    }
+
+    /// Whether a file asked for is still to be written: a job writing one runs, or an export waits for the rebuild that
+    /// makes its shapes.
+    pub(crate) fn unwritten(&self) -> Unwritten {
+        let running = self.jobs.running();
+        let waits = self.host.waiting_export.is_some() && running.iter().any(|job| job.kind == JobKind::Rebuild);
+        if waits || running.iter().any(|job| job.kind.writes_a_file()) { Unwritten::Files } else { Unwritten::Nothing }
     }
 
     /// Leaves the open document for `leaving`, asking first when it is dirty. While a save of the document runs the
@@ -451,6 +484,7 @@ impl Session {
             BundleKind::Part | BundleKind::Template => None,
         };
         let work = SaveWork {
+            threads: self.threads.clone(),
             path,
             state: host.history.head().clone(),
             ids: host.history.ids().clone(),
@@ -480,11 +514,17 @@ impl Session {
 
     /// Removes the run's autosave and the autosaves the document was taken back from: the work is saved, or given up.
     pub(crate) fn forget_autosave(&mut self) {
+        let folders = self.autosaves_forgotten();
+        let spec = quiet_spec(JobKind::Upkeep, Phrase::new(key!("session-autosave-removing")));
+        let _id = self.jobs.spawn(spec, forget_job(folders));
+    }
+
+    /// The folders of the run's autosave and of those the document was taken back from, forgotten by the session.
+    fn autosaves_forgotten(&mut self) -> Vec<PathBuf> {
         let mut folders = vec![run_folder(&self.home, &self.run)];
         folders.append(&mut self.host.recovered_from);
         self.host.autosave.forget(self.clock);
-        let spec = quiet_spec(JobKind::Autosave, Phrase::new(key!("session-autosave-removing")));
-        let _id = self.jobs.spawn(spec, forget_job(folders));
+        folders
     }
 
     /// A bundle read: the host is replaced, and an autosave newer than the file is offered as a dialog.

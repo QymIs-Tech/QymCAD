@@ -462,6 +462,16 @@ codes! {
 }
 
 codes! {
+    /// [`crate::bridge::TrianglesHeld`].
+    QymTrianglesHeld {
+        /// Let go and laid anew at the step asked.
+        Dropped = 1,
+        /// Kept where they were laid for a body of this size.
+        Carried = 2,
+    }
+}
+
+codes! {
     /// [`qymcad_kernel_port::ImageNames`]: how the faces of a mirror image are labelled.
     QymImageNames {
         /// The labels of the faces it reflects, as they are.
@@ -729,16 +739,6 @@ codes! {
 }
 
 codes! {
-    /// Whether two shapes share a sub-shape (a face, an edge or a vertex of one `TShape`).
-    QymSharing {
-        /// They share one: they must stay on one thread.
-        Shares = 1,
-        /// They share none.
-        Apart = 2,
-    }
-}
-
-codes! {
     /// The record a [`super::QymRows`] holds, checked with its size before the rows are read.
     QymRowKind {
         /// `u8`: the bytes of a blob or a file.
@@ -763,6 +763,8 @@ codes! {
         LegFace = 10,
         /// [`super::QymRibbonRow`].
         Ribbon = 11,
+        /// `u32`: a place in a list of the request.
+        Place = 12,
     }
 }
 

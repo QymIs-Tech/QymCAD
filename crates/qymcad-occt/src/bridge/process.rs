@@ -5,7 +5,7 @@
 
 use crate::ffi::{
     QymProcessInit, QymVersionOut, qym_occt_version, qym_pool_fit, qym_pool_threads, qym_process_heaps,
-    qym_process_init,
+    qym_process_init, qym_process_leave,
 };
 
 use super::status::{Refused, check};
@@ -36,6 +36,12 @@ pub(crate) fn heaps() -> Result<(), Refused> {
     // SAFETY: the entry takes nothing and only sets an option of the C library.
     let status = unsafe { qym_process_heaps() };
     check(&status, "process/heaps")
+}
+
+/// The process ended at once (`qym_process_leave`).
+pub(crate) fn leave() -> ! {
+    // SAFETY: the entry takes nothing, writes the streams out and ends the process; it never comes back.
+    unsafe { qym_process_leave() }
 }
 
 /// The version of OCCT the bridge was built against.

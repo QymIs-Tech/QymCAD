@@ -279,7 +279,6 @@ struct QymNamesHeldOut {
 };
 QYM_LAYOUT(QymNamesHeldOut, 4, 4);
 
-/// `qym_ask_shares`: both (Asked).
 /// `qym_blend_kept_in`: `source` (Source), `made` (Asked), `reach` mm.
 struct QymBlendKeptAsk {
     const QymShape* source;
@@ -289,17 +288,11 @@ struct QymBlendKeptAsk {
 QYM_LAYOUT(QymBlendKeptAsk, 24, 8);
 QYM_AT(QymBlendKeptAsk, reach, 16);
 
-struct QymPairAsk {
-    const QymShape* first;
-    const QymShape* second;
+/// `qym_ask_shares`: every one (Asked).
+struct QymSharesAsk {
+    QymSlice<const QymShape*> shapes;
 };
-QYM_LAYOUT(QymPairAsk, 16, 8);
-
-/// Whether two shapes share a sub-shape.
-struct QymShareOut {
-    QymSharing sharing;
-};
-QYM_LAYOUT(QymShareOut, 4, 4);
+QYM_LAYOUT(QymSharesAsk, 16, 8);
 
 // --- tessellation and edges (mesh.cpp) -------------------------------------------------------------------------------
 
@@ -545,11 +538,22 @@ QYM_AT(QymImportNodeRow, repeat_of, 144);
 QYM_AT(QymImportNodeRow, face_colours_first, 152);
 QYM_AT(QymImportNodeRow, face_colours_count, 156);
 
-/// What a `QymImport` holds: its solids are shapes the import owns, labelled Positional.
+/// One solid read: its blob (`qym_blob_write`), the box of its points and how many faces it has; the bytes are the
+/// import's.
+struct QymReadSolidRow {
+    QymSlice<uint8_t> blob;
+    QymBoundsOut box;
+    uint64_t faces;
+};
+QYM_LAYOUT(QymReadSolidRow, 80, 8);
+QYM_AT(QymReadSolidRow, box, 16);
+QYM_AT(QymReadSolidRow, faces, 72);
+
+/// What a `QymImport` holds.
 struct QymImportView {
     QymSlice<QymImportNodeRow> nodes;
     QymSlice<QymReadFaceColourRow> face_colours;
-    QymSlice<const QymShape*> solids;
+    QymSlice<QymReadSolidRow> solids;
 };
 QYM_LAYOUT(QymImportView, 48, 8);
 

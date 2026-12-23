@@ -127,8 +127,8 @@ pub(crate) use codes::{
     QymHelixKind, QymHelixStage, QymImageNames, QymInput, QymJoining, QymJunction, QymLabelKind, QymLabelSource,
     QymLengthUnit, QymLoftResult, QymLoftWalls, QymMark, QymMeasure, QymMirrorKeeps, QymNamed, QymOffsetCause,
     QymOnFace, QymOverflow, QymParallel, QymPartial, QymPathFault, QymPatternJoins, QymPrecision, QymPushStage,
-    QymRadiusTransition, QymReason, QymRecogniseStage, QymRoomTag, QymRoundness, QymRowKind, QymSharing, QymShellSide,
-    QymShellStage, QymSide, QymSizeName, QymSurfaceKind, QymUpToWay, QymValidity, QymWay,
+    QymRadiusTransition, QymReason, QymRecogniseStage, QymRoomTag, QymRoundness, QymRowKind, QymShellSide,
+    QymShellStage, QymSide, QymSizeName, QymSurfaceKind, QymTrianglesHeld, QymUpToWay, QymValidity, QymWay,
 };
 pub(crate) use facts::{
     QymAngleFacts, QymAngleOpenFacts, QymBeyondFacts, QymBoundaryFacts, QymCeilingFacts, QymFaceFacts,
@@ -147,8 +147,8 @@ pub(crate) use profile::{
 pub(crate) use questions::{
     QymBlendChainAsk, QymBlendKeptAsk, QymBlendRibbonAsk, QymBoundsAsk, QymBoundsOut, QymClashAsk, QymCurvatureRow,
     QymEdgeCurvatureAsk, QymFaceAsk, QymFaceAxisOut, QymFaceRow, QymFullRoundAsk, QymFullRoundOut, QymInterferenceOut,
-    QymKindOut, QymLegRow, QymMarksOut, QymNamesAsk, QymNamesHeldOut, QymPairAsk, QymPlacedShape, QymRibbonRow,
-    QymRoomOut, QymShareOut, QymSolidRow, QymToleranceOut, QymValidityOut, QymVolumeAsk, QymVolumeOut,
+    QymKindOut, QymLegRow, QymMarksOut, QymNamesAsk, QymNamesHeldOut, QymPlacedShape, QymRibbonRow, QymRoomOut,
+    QymSharesAsk, QymSolidRow, QymToleranceOut, QymValidityOut, QymVolumeAsk, QymVolumeOut,
 };
 pub(crate) use recognised::{
     QymAngleSpan, QymCircle, QymCoilFace, QymCone, QymCylinder, QymEdgeUse, QymEllipse, QymFaceBuilt, QymFaceTriedRow,
@@ -311,6 +311,8 @@ unsafe extern "C" {
 
     /// The heaps of the C library bounded for the whole process; to be called before any thread of the program starts.
     pub(crate) fn qym_process_heaps() -> QymStatus;
+    /// The process ended at once, its streams written out, nothing taken down.
+    pub(crate) fn qym_process_leave() -> !;
 
     /// The version of OCCT the bridge was built against.
     pub(crate) fn qym_occt_version(out: *mut QymVersionOut) -> QymStatus;
@@ -331,6 +333,10 @@ unsafe extern "C" {
     /// A shape of its own: a copy with its surfaces and curves (`BRepBuilderAPI_Copy`) and every label carried, for
     /// work that may write into what it is given.
     pub(crate) fn qym_shape_copy(cx: *const QymContext, shape: *const QymShape, out: *mut *mut QymShape) -> QymStatus;
+
+    /// The very shape under a second record: its geometry, its triangles, its labels and what is remembered of it
+    /// shared, nothing copied but the record.
+    pub(crate) fn qym_shape_again(shape: *const QymShape, out: *mut *mut QymShape) -> QymStatus;
 
     /// What a row list holds.
     pub(crate) fn qym_rows_view(rows: *const QymRows, view: *mut QymRowsView) -> QymStatus;

@@ -10,7 +10,8 @@
 use super::{
     Code, QymAxis, QymBlendCorners, QymChainReach, QymContinuity, QymFilletSection, QymHand, QymHelixKind,
     QymImageNames, QymJoining, QymMirrorKeeps, QymName, QymOverflow, QymPartial, QymPatternJoins, QymPlacement,
-    QymPlane, QymPoint3, QymRadiusTransition, QymShape, QymShellSide, QymSlice, QymTriangle, QymVec3, QymWire,
+    QymPlane, QymPoint3, QymRadiusTransition, QymShape, QymShellSide, QymSlice, QymTriangle, QymTrianglesHeld, QymVec3,
+    QymWire,
 };
 
 /// `qym_build_boolean`: a boolean of two shapes, faces that a union leaves split along its seam merged. The base
@@ -740,8 +741,10 @@ pub(crate) struct QymTessellateAsk {
     pub(crate) angle: f64,
     /// The turn a face left without triangles at a finer `angle` is tried at once more, rad, above zero.
     pub(crate) fallback: f64,
+    /// What becomes of the triangles the shape holds already.
+    pub(crate) held: Code<QymTrianglesHeld>,
 }
-layout!(QymTessellateAsk, size 32, align 8, shape @ 0, deflection @ 8, angle @ 16, fallback @ 24);
+layout!(QymTessellateAsk, size 40, align 8, shape @ 0, deflection @ 8, angle @ 16, fallback @ 24, held @ 32);
 
 /// `qym_mesh_strays`: how far the triangles a shape was given last stray from its faces.
 #[repr(C)]

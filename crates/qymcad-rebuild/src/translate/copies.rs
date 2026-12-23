@@ -2,17 +2,20 @@
 //! or a mesh: mirror, the arrays, the boolean of two bodies, a move, a piece made a part, a mirrored part, an instance,
 //! an import, a mesh made solid and a mesh recognised.
 
+use std::sync::Arc;
+
 use qymcad_doc::{
     ArrayAxis, ArrayDirection, ArrayKeeps, ArrayRow, ArrayStep, Axis3, BodyBooleanFeature, BodyOp, BodyRef,
     CircularArrayFeature, FeatureField, Id, ImportFeature, InstanceFeature, LinearArrayFeature, MeshRecognisedFeature,
     MeshSolidFeature, MirrorFeature, MirrorKeeps as DocKeeps, MirrorPartFeature, MoveFeature, MoveKeeps, Node,
-    PieceFeature, Refusal, RowStep,
+    PieceFeature, Refusal, RefusalCode, RefusalPlace, RowStep,
 };
 use qymcad_kernel_port::{
-    BooleanAsk, FeatureCopy, FeaturePatternAsk, ImageNames, ImportAsk, Joining, MeshAsk, MirrorAsk, MirrorKeeps,
-    MirrorOf, MoveAsk, PatternAsk, PatternJoins, RecogniseAsk, RoleSources, Work,
+    BooleanAsk, FeatureCopy, FeaturePatternAsk, ImageNames, ImportAsk, Joining, KernelRefusal, MeshAsk, MirrorAsk,
+    MirrorKeeps, MirrorOf, MoveAsk, OpKind, PatternAsk, PatternJoins, RecogniseAsk, RefusalReason, RoleSources, Work,
 };
 use qymcad_math::{Angle, AxisLine, Length, Placement, Plane, Point3, Vec3, XyzTurns};
+use qymcad_mesh::Mesh;
 use qymcad_value::Limits;
 
 use super::surface::feature_plane;
@@ -315,16 +318,24 @@ pub(super) fn import(ctx: &Ctx<'_>, node: Id<Node>, f: &ImportFeature) -> Result
     Ok(Asked::on(None, Work::LandImport(ImportAsk { shape, scale })))
 }
 
+/// The mesh of the body `source` made lighter within `within`, as the pass makes one ([`Ctx::lighter`]).
+fn lighter_mesh(ctx: &Ctx<'_>, source: BodyRef, within: Length) -> Result<Arc<Mesh>, Refusal> {
+    ctx.body(BodyKey::from(source))?.lighter(within, ctx.lighter).ok_or(Refusal {
+        cause: RefusalCode::Kernel(KernelRefusal { op: OpKind::Recognise, reason: RefusalReason::Stopped }),
+        at: RefusalPlace::Whole,
+    })
+}
+
 /// A mesh body made a solid of flat faces.
 pub(super) fn mesh_solid(ctx: &Ctx<'_>, node: Id<Node>, f: &MeshSolidFeature) -> Result<Asked, Refusal> {
-    let mesh = ctx.body(BodyKey::from(f.source))?.lighter(ctx.length(node, FeatureField::Simplify)?);
+    let mesh = lighter_mesh(ctx, f.source, ctx.length(node, FeatureField::Simplify)?)?;
     Ok(Asked::on(None, Work::FromMesh(MeshAsk { mesh })))
 }
 
 /// A mesh body recognised into exact surfaces.
 pub(super) fn mesh_recognised(ctx: &Ctx<'_>, node: Id<Node>, f: &MeshRecognisedFeature) -> Result<Asked, Refusal> {
     let within = ctx.length(node, FeatureField::Simplify)?;
-    let mesh = ctx.body(BodyKey::from(f.source))?.lighter(within);
+    let mesh = lighter_mesh(ctx, f.source, within)?;
     let work = Work::Recognise(RecogniseAsk {
         mesh,
         tolerance: ctx.share(node, FeatureField::RecogniseTolerance)?,

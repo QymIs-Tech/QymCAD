@@ -47,6 +47,7 @@ mod left_out;
 mod levels;
 mod library;
 mod loan;
+mod mesh_copy;
 mod outcome;
 mod output;
 mod pieces;
@@ -74,7 +75,7 @@ pub use export_files::{FilesExportAsk, NamedBytes};
 pub use facts::Facts;
 pub use files::{
     Choice, ChosenFile, CloseIntent, CloseOutcome, Dialog, FileOutcome, FileRequest, Leaving, UnsavedAnswer,
-    UnsavedQuestion,
+    UnsavedQuestion, Unwritten,
 };
 pub use host::{DocFile, SavedMark};
 pub use import::{

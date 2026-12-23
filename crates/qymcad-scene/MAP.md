@@ -9,9 +9,14 @@ The block of one shown item, in the frame of its body: its triangles as the sect
 - `pub enum Clipped` - What the section did to a triangle of a block.
 - `pub struct BlockTriangle` - One triangle of a block, in the frame of its body; read through [`crate::SceneItem::triangles`], in the world.
 - `pub(crate) struct EdgeSegment` - One segment of an edge of a block.
-- `pub(crate) struct BodyBlock` - The block of one item.
+- `pub(crate) struct BodyBlock` - The block of one shape, shared by every item of it.
 - `pub(crate) struct BlockSource` - What a block is built from.
-- `pub(crate) fn build_block(source: &BlockSource<'_>) -> BodyBlock` - THE BLOCK of one item: placed, cut, and indexed for rays and reaches.
+- `pub(crate) struct ShapeKey` - The shape a block is laid from, told by what the bodies of it share: two bodies that are one body share all three.
+- `impl BlockSource<'_>`
+  - `pub(crate) fn shape(&self) -> ShapeKey` - The shape this source lays.
+- `pub(crate) fn tree_of(mesh: &Mesh, threads: Option<&ThreadBudget>) -> Bvh` - The hierarchy of the triangles of `mesh` whole, in its own frame, grown on `threads` where there are any.
+- `fn box_of(triangle: &Triangle3) -> Span3` - The box of a triangle.
+- `pub(crate) fn build_block(source: &BlockSource<'_>, tree: Option<Arc<Bvh>>) -> BodyBlock` - THE BLOCK of one item: placed, cut, and indexed for rays and reaches; `tree` is the hierarchy of the triangles of its mesh ([`tree_of`]) where no section cuts it, none to build it here.
 
 ## `qymcad_scene::cache`
 
@@ -27,8 +32,22 @@ The cache of the scene: the last scene made and the block of every item shown. O
 - `pub struct SceneCache` - The cache of the scene.
 - `struct CachedFaces` - The colours of the faces of an item and what they were laid from: the body's mesh, the colours the rebuild carried onto its faces and the palette that lifted them.
 - `pub(crate) struct FacesSource` - What the colours of the faces of an item are laid from.
+- `fn section_in_body(source: &BlockSource<'_>) -> Option<SectionPlane>` - The section of `source` read in the frame of its body.
+- `fn build_in_body(source: &BlockSource<'_>, tree: Option<Arc<Bvh>>) -> BodyBlock` - The block of `source` in the frame of its body, over the hierarchy `tree` of its mesh where it is known.
+- `const HEAVY_MESH: usize` - A mesh of so many triangles has its hierarchy grown on every thread, before those of the lighter ones are grown one a thread: beside them it would hold the frame for as long as it takes one thread.
+- `struct KeptTree` - The hierarchy of the triangles of a mesh, whole.
+- `struct Firsts` - The first source of each shape and cut, found by the shape.
+- `impl<'a> Firsts<'a>`
+  - `fn place_of(&mut self, source: &BlockSource<'a>) -> usize` - The place of the source of the shape and the cut of `source`, which is taken in where there is none.
 - `struct CachedBlock` - A block and what it was built from.
 - `impl SceneCache`
+  - `pub fn on(threads: ThreadBudget) -> SceneCache` - An empty cache building the blocks missing from a scene on `threads`, side by side.
+  - `fn held(&self, source: &BlockSource<'_>) -> Option<&Arc<BodyBlock>>` - The block cached for `source` standing as the scene reads it, or `None`: what it was built from has changed.
+  - `pub(crate) fn prepare(&mut self, sources: Vec<BlockSource<'_>>)` - THE BLOCKS OF `sources` THE CACHE DOES NOT HOLD, so the scene takes them ready-made: each shape laid once, however many items stand of it - the items of one shape and one cut take one block, the one a held item has already where there is one - and the shapes side by side on the threads there are.
+  - `fn laid(&mut self, sources: &[BlockSource<'_>]) -> Vec<Arc<BodyBlock>>` - The blocks of `sources`, no two of one shape and cut, in their order.
+  - `fn grow_trees(&mut self, missing: &[BlockSource<'_>], threads: &ThreadBudget)` - THE HIERARCHIES OF THE MESHES OF `missing` the cache does not hold: one a mesh, a heavy one on every thread, the light ones side by side.
+  - `fn tree(&self, source: &BlockSource<'_>) -> Option<Arc<Bvh>>` - The hierarchy of the mesh of `source` held, where no section cuts it.
+  - `fn keep(&mut self, source: &BlockSource<'_>, block: &Arc<BodyBlock>)` - `block` kept as the one of `source`.
   - `pub fn stats(&self) -> SceneStats` - What the last call of [`crate::scene_of`] did.
   - `pub(crate) fn block(&mut self, source: &BlockSource<'_>) -> Arc<BodyBlock>` - THE BLOCK of `source.item` for this body and section, in the frame of the body: the one built before when the mesh and the section, read in the frame of the body, are the same.
   - `pub(crate) fn face_colours(&mut self, source: &FacesSource<'_>) -> FaceColours` - THE COLOURS OF THE FACES of `source.item`: the table laid before while the mesh, the colours of its faces and the palette are the same, else laid now.
@@ -81,11 +100,15 @@ The edges of the bodies shown, as polylines in the world, and the budget of edge
 
 - `pub struct EdgeKey` - An edge of an item of the scene: the item it is drawn on (a body, the body of a copy of a pattern among them) and the edge's topological name.
 - `pub enum EdgeClosure` - Whether an edge closes on itself: read off the kernel's vertices, where a closed edge has both its ends at its seam ([`EdgeEnds::Both`]), never off the distance between its drawn ends.
-- `pub struct SceneEdge` - One edge of an item, laid out in the frame of its body in the block and in the world as [`crate::SceneItem::edges`] reads it; cut by the section into the pieces it leaves, each its own [`SceneEdge`] under the same key.
+- `pub(crate) struct BlockEdge` - One edge of a block, laid out in the frame of its body; cut by the section into the pieces it leaves, each its own edge under the same name.
+- `impl BlockEdge`
+  - `pub(crate) fn on(&self, item: ItemRef, world: Placement) -> SceneEdge` - The edge as it is drawn on `item`, carried by `world`.
+  - `fn in_body(&self, item: ItemRef) -> SceneEdge` - The edge as it is drawn on `item`, in the frame of its body.
+  - `fn with(&self, item: ItemRef, points: Vec<Point3>) -> SceneEdge` - The edge of `item` through `points`.
+- `pub struct SceneEdge` - One edge of an item, in the world as [`crate::SceneItem::edges`] reads it or in the frame of its body as a frame draws it ([`DrawnEdge`]).
 - `impl SceneEdge`
   - `pub fn key(&self) -> EdgeKey` - The edge's key.
   - `pub fn points(&self) -> &[Point3]` - Its points, in order along it.
-  - `pub fn placed(&self, world: Placement) -> SceneEdge` - The edge carried by `world`: of a block, in the frame of its body, the edge as it stands in the world.
   - `pub fn closure(&self) -> EdgeClosure` - Whether it closes.
   - `pub fn is_straight(&self) -> bool` - Whether it is a line, by the kind of its curve, not by how many points draw it: a straight edge is an axis a pick takes too.
   - `pub fn junction(&self) -> Junction` - How the faces beside it meet: a smooth junction is the tangent line of a blend, no corner of the body.
@@ -93,7 +116,7 @@ The edges of the bodies shown, as polylines in the world, and the budget of edge
 - `const SEGMENTS_PER_TURN: u32` - A full circle is laid with this many segments, an arc with its share of them (at least two): the chord then stands within 0.2% of the radius off the circle, `1 - cos(pi / 48)`.
 - `pub(crate) fn edge_points(edge: &MeshEdge<NameId>, closure: EdgeClosure) -> Vec<Point3>` - The points of an edge of a body, in the body's own frame, where the kernel laid no curve for it: a circle the whole turn round when it closes (`closure`), an arc of one through its start, middle and end, any other edge through its start, middle and end (a straight one through its ends alone).
 - `fn closed_edges(vertices: &[BodyVertex]) -> BTreeSet<NameId>` - The edges that close on themselves: those a vertex of the kernel's listing holds both ends of.
-- `pub(crate) fn place_edges(source: &BlockSource<'_>) -> Vec<SceneEdge>` - The edges of the body of `source` placed where it stands, cut by the section: each along the curve the kernel laid it as, or through its ends and middle where it laid none.
+- `pub(crate) fn place_edges(source: &BlockSource<'_>) -> Vec<BlockEdge>` - The edges of the body of `source` placed where it stands, cut by the section: each along the curve the kernel laid it as, or through its ends and middle where it laid none.
 - `pub struct SegmentBudget` - How many edge segments a frame may draw.
 - `impl SegmentBudget`
   - `pub const FRAME: SegmentBudget` - The budget of a frame.
@@ -101,7 +124,7 @@ The edges of the bodies shown, as polylines in the world, and the budget of edge
 - `pub struct DrawnEdge` - One edge a frame draws.
 - `pub struct EdgeDraw` - The edges a frame draws.
 - `pub fn edge_budget(scene: &Scene, picked: &[EdgeKey], budget: SegmentBudget) -> EdgeDraw` - THE EDGE BUDGET: every picked edge, then the others in the order of the scene while the segments drawn stay within `budget`.
-- `struct KeptEdge` - An edge of a block, in the frame of its body, and where its body stands.
+- `struct KeptEdge` - An edge of a block, in the frame of its body, the item it is drawn on and where its body stands.
 - `fn kept_where<'s>(scene: &'s Scene, keep: &'s dyn Fn(EdgeKey) -> bool) -> impl Iterator<Item = KeptEdge<'s>> + 's` - The edges of `scene` whose key `keep` takes, in the frames of their bodies.
 
 ## `qymcad_scene::free`
@@ -132,6 +155,8 @@ The blocks the graphics card takes, as plain data: indexed vertices per item, th
 - `pub struct GeometryKey` - The identity of the geometry the pieces hold: the card uploads again exactly when it changes.
 - `pub struct GpuBlocks` - The scene as the card takes it.
 - `pub struct BlockCache` - The blocks made before, by item.
+- `impl BlockCache`
+  - `pub fn on(threads: ThreadBudget) -> BlockCache` - An empty cache making the entries of a scene on `threads`, side by side.
 - `struct Entry` - The parts of one item's block and what they were made from.
 - `struct CapsEntry` - The caps made before and what they were made from.
 - `struct Part` - One part of a block.
@@ -144,13 +169,15 @@ The blocks the graphics card takes, as plain data: indexed vertices per item, th
 - `impl Room`
   - `fn of(limits: BufferLimits) -> Room` - The room of a buffer of the card's limit: vertices and indices apart, since a closed mesh carries about six indices per vertex and the indices fill their buffer first.
 - `fn pack(pieces: &mut [GpuPiece], room: Room)` - Lays the pieces into buffers one after another, a buffer closed as soon as the next piece would not fit by its vertices or by its indices.
-- `fn reuse(old: Entry, item: &SceneItem, making: &mut Making) -> Entry` - The entry of an item seen before: taken as it is while its block and the look of its faces are the same, wherever the body now stands, else made again.
-- `fn fresh(item: &SceneItem, making: &mut Making) -> Entry` - The entry of an item made anew.
+- `fn entries_of(scene: &Scene, making: &mut Making, cache: &mut BlockCache) -> BTreeMap<ItemRef, Entry>` - THE ENTRIES OF THE ITEMS of `scene`: each taken as `cache` holds it, or made again - the ones to make side by side on its threads, one for all the items of one mesh in one look of its faces.
+- `struct Laying` - What the parts of an item are laid with.
+- `struct Missing` - An item whose entry is to be made, and the others that take the same.
+- `fn stands(old: &Entry, item: &SceneItem, shading: FaceShading) -> bool` - Whether the entry `old` stands for `item`: its block and the look of its faces the same, wherever the body now is.
 - `fn written(parts: Vec<Part>) -> Vec<Part>` - `parts`, their vertices counted as written ([`WorkKind::VertexWritten`]).
-- `fn corner_normals(item: &SceneItem, shading: FaceShading) -> Vec<Option<Unit3>>` - The normals of the corners of a body's triangles, in its own frame, for smooth shading: the kernel's surface normals at the vertices of a body it built (it lays a body face by face, so a sharp edge is never smoothed), the corners smoothed within the crease for a bare mesh, which shares its vertices across sharp edges too.
+- `fn corner_normals(item: &SceneItem, laying: &Laying<'_>) -> Vec<Option<Unit3>>` - The normals of the corners of a body's triangles, in its own frame, for smooth shading: the kernel's surface normals at the vertices of a body it built (it lays a body face by face, so a sharp edge is never smoothed), the corners smoothed within the crease for a bare mesh, which shares its vertices across sharp edges too.
 - `struct Filling` - A part being filled.
 - `struct Written` - A vertex of the mesh written into a part.
-- `fn parts_of(item: &SceneItem, shading: FaceShading, room: Room) -> Vec<Part>` - The parts of one item: its triangles, a vertex of the mesh written once and shared by every whole triangle of one row and one normal; the pieces of cut triangles bring vertices of their own.
+- `fn parts_of(item: &SceneItem, laying: &Laying<'_>) -> Vec<Part>` - The parts of one item: its triangles, a vertex of the mesh written once and shared by every whole triangle of one row and one normal; the pieces of cut triangles bring vertices of their own.
 - `fn blended(triangle: &Triangle3, p: Point3, normal_at: &dyn Fn(usize) -> Option<Unit3>) -> Option<Unit3>` - The normal at a point of a triangle from the normals of its corners, weighed by the point's barycentric weights.
 - `fn close(filling: &mut Filling) -> Part` - The part filled so far, and a new one begun: its vertices are its own.
 - `fn caps_part(scene: &Scene, section: SectionPlane, cache: &mut BlockCache) -> MadePart` - The caps of the section as one part: every triangle of a cap wound both ways, so the cut is seen from either side, not indexed (a cap shares nothing).
@@ -273,6 +300,7 @@ THE SCENE: what is shown, as one value every reader takes (the renderers, the pi
   - `pub fn bounds(&self) -> Option<Span3>` - The world box of what the section leaves of it.
   - `pub fn full_bounds(&self) -> Option<Span3>` - The world box of the whole of it, the section aside.
   - `pub(crate) fn block(&self) -> &BodyBlock` - The block.
+  - `pub(crate) fn same_contents(&self, other: &SceneItem) -> bool` - Whether the vertices laid for this item stand for `other`: one mesh whole - the hierarchy of its triangles is one for all the blocks of a mesh no section cuts - in one look of its faces.
   - `pub(crate) fn shared_block(&self) -> &Arc<BodyBlock>` - The shared block, for the graphics blocks to key on.
   - `pub fn named_by(&self, item: ItemRef) -> bool` - Whether a looked-at or selected item names this one: itself, its body, its node, or a component it stands in.
 - `pub struct EdgeSource` - What the edges of a scene are laid from ([`Scene::edge_source`]): two are the same when they hold the very blocks in the same order, the same sheet, and the same places of the bodies under a sheet.
@@ -296,6 +324,8 @@ THE SCENE: what is shown, as one value every reader takes (the renderers, the pi
   - `pub fn edge(&self, key: EdgeKey) -> Option<SceneEdge>` - The edge `key`, when shown: looked for among the edges of its own item, not of every item, as the lights of a tool ask it for every edge it holds at every frame.
 - `pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene>` - THE SCENE of `input`: the last one when every input is the same, otherwise made again, every block of an item whose body, place and section are the same taken from `cache`.
 - `pub fn part_scene(scene: &Scene, component: Id<ComponentRec>) -> Scene` - THE SCENE OF ONE COMPONENT of `scene`: the bodies of `component` and of everything inside it, as they stand in the world and as `scene` cut them, with no sketch, datum or base plane: what the picture of a part saved into the library shows, as the released thumbnail drew the body in its own frame (made from a scene with no section).
+- `struct ShownItem` - An item shown and how it stands.
+- `fn block_source<'a>(rules: &Rules<'a>, item: ItemRef, drawn: &DrawnMesh<'a>) -> BlockSource<'a>` - What the block of `item`, drawing `drawn`, is built from.
 - `fn scene_item(rules: &Rules<'_>, item: ItemRef, standing: Standing, cache: &mut SceneCache) -> Option<SceneItem>` - One item with a mesh, its block taken from the cache or built; `None` when it has no world placement or the section leaves nothing of it.
 - `fn datums_of(rules: &Rules<'_>) -> Vec<SceneDatum>` - The datums shown, each placed in the world, every plane drawn as a square of [`DATUM_PLANE_HALF`].
 - `fn base_planes_of(rules: &Rules<'_>, half: Length) -> Vec<SceneBasePlane>` - The three base planes of the component worked in, where it stands in the world, each drawn as a square of half side `half`; none when the component has no world placement.
@@ -397,6 +427,8 @@ The sketches shown in the 3D view, each on its plane in the world, with what of 
 - `impl AxisGuides`
   - `pub fn of(sketch: &SketchRec) -> AxisGuides` - The guides of `sketch`'s frame.
 - `impl SceneSketch`
+  - `pub fn curve(&self, entity: Id<EntityRec>) -> Option<&SceneCurve>` - The curve shown of the stored curve `entity`; `None` where it shows none.
+  - `pub fn point(&self, id: Id<SketchPointRec>) -> Option<&ScenePoint>` - The point shown of the stored point `id`; `None` where it shows none.
   - `pub fn lift(&self, p: Point2) -> Point3` - A point of the sketch in the world.
   - `pub fn meet(&self, line: AxisLine) -> Option<PlaneMet>` - Where `line` meets the plane of the sketch; `None` when it runs along it.
 - `pub struct SceneCurve` - One curve of a sketch shown.

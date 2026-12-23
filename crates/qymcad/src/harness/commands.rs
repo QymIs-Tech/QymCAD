@@ -35,7 +35,8 @@ impl Harness {
     #[must_use]
     pub fn lacks(&self, command: &CommandId) -> Option<String> {
         let program = self.frontend.program()?;
-        program.lacks(command).map(|why| program.world.words.say(&why.phrase))
+        let held = crate::program::tool::held_records(&program.hand.tools);
+        program.lacks(command, &held).map(|why| program.world.words.say(&why.phrase))
     }
 
     /// THE COMMANDS OF THE REGISTRY, with their words in the language of the program.

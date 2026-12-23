@@ -92,6 +92,7 @@ impl RefusalReason {
             RefusalReason::BrokenSolid => key!("kernel-broken-solid"),
             RefusalReason::MeshNotSewn => key!("kernel-mesh-not-sewn"),
             RefusalReason::MeshNotRecognised { .. } => key!("kernel-mesh-not-recognised"),
+            RefusalReason::MeshIsFreeForm { .. } => key!("kernel-mesh-free-form"),
             RefusalReason::ShapeBytesUnreadable => key!("kernel-shape-bytes-unreadable"),
             RefusalReason::NotTessellated => key!("kernel-not-tessellated"),
             RefusalReason::Stopped => key!("kernel-stopped"),
@@ -231,6 +232,7 @@ impl Said for RefusalReason {
                 phrase.with("section", Arg::count(*section)).with("of", Arg::count(*of))
             }
             RefusalReason::PathBroken { fault } => phrase.with("fault", nested(path_fault_name(*fault))),
+            RefusalReason::MeshIsFreeForm { faces } => phrase.with("faces", Arg::count(*faces)),
             RefusalReason::MeshNotRecognised { stage } => phrase.with("stage", nested(recognise_stage_name(*stage))),
             RefusalReason::NeedsSourceBody
             | RefusalReason::SourceUnused
@@ -348,6 +350,7 @@ impl Said for RefusalReason {
             | RefusalReason::EmptyResult
             | RefusalReason::MeshNotSewn
             | RefusalReason::MeshNotRecognised { .. }
+            | RefusalReason::MeshIsFreeForm { .. }
             | RefusalReason::CornerSetbackNotBuilt { .. }
             | RefusalReason::ChamferReferenceApart { .. }
             | RefusalReason::ChamferAngleOpen { .. }

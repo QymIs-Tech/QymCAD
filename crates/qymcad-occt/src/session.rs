@@ -15,15 +15,15 @@ use std::time::Duration;
 
 use qymcad_kernel_port::{
     Answer, BodyBlob, BodyBlobs, BodyKey, BodyOperation, DiagnosticSink, Drawn, ExactFormat, ExactTree, ExchangeError,
-    ExchangeSource, ExportTree, FaceKinds, Fineness, GeomQuality, InputBody, KernelRefusal, KernelSession,
+    ExchangeSource, ExportTree, FaceKinds, Fineness, GeomQuality, HeldAgain, InputBody, KernelRefusal, KernelSession,
     KernelSettings, Landed, LengthUnit, NameId, OpKind, Parcel, ParcelPlan, Question, RecogniseAsk, RecognisedKinds,
-    RefusalReason, ShapeBytes, Stop, SurfaceKind, TrialOutcome,
+    RefusalReason, ShapeBytes, Stop, SurfaceKind, TrialOutcome, Work,
 };
 use qymcad_math::Length;
 use qymcad_mesh::Built;
 use qymcad_threads::{ThreadBudget, ThreadCount, Whole};
 
-use crate::bridge::{self, Context, Lanes, Refused, Shape};
+use crate::bridge::{self, Context, Lanes, Laying, Refused, Shape};
 use crate::door::{self, Bodies, Run, land};
 use crate::exchange;
 use crate::memo::SharedMemo;
@@ -75,11 +75,30 @@ struct Holding {
 }
 
 /// The context of one call and the lease that lets OCCT's pool run for it.
-struct Call {
+pub(crate) struct Call {
     /// The context.
-    cx: Context,
+    pub(crate) cx: Context,
     /// The lease of the whole budget, or none; held until the call ends.
     _lease: Whole,
+}
+
+impl Call {
+    /// The context of one call: OCCT's pool on only when `budget` is more than one thread and the whole of it is free
+    /// or lent to the parcels of a wave (`ThreadBudget::map_lending`), the pool sized to that budget; held for the call.
+    /// Waits at most `patience` for the whole budget.
+    pub(crate) fn within(budget: &ThreadBudget, patience: Duration) -> Call {
+        if budget.occt_share() == ThreadCount::ONE {
+            return Call { cx: Context::new(Lanes::OneThread), _lease: Whole::Busy };
+        }
+        match budget.whole_within(patience) {
+            Whole::Granted(lease) => {
+                // a pool that cannot be sized now computes at the size it has: the call is the same on any number
+                let _sized = bridge::fit_pool(qymcad_value::count32(budget.occt_share().get()));
+                Call { cx: Context::new(Lanes::Pool), _lease: Whole::Granted(lease) }
+            }
+            Whole::Busy => Call { cx: Context::new(Lanes::OneThread), _lease: Whole::Busy },
+        }
+    }
 }
 
 /// The one implementation of [`KernelSession`].
@@ -133,36 +152,19 @@ impl OcctSession {
         }
     }
 
-    /// The context of one call: OCCT's pool on only when the budget is more than one thread and the whole of it is
-    /// free or lent to the parcels of a wave (`ThreadBudget::map_lending`), the pool sized to that budget; held for the
-    /// call. A question never waits for the budget: it may be asked on the window's thread.
+    /// The context of one question: it never waits for the budget, as it may be asked on the window's thread.
     fn call(&self) -> Call {
-        self.call_within(Duration::ZERO)
-    }
-
-    /// The context of one call as [`OcctSession::call`] gives it, waiting at most `patience` for the whole budget.
-    fn call_within(&self, patience: Duration) -> Call {
-        if self.budget.occt_share() == ThreadCount::ONE {
-            return Call { cx: Context::new(Lanes::OneThread), _lease: Whole::Busy };
-        }
-        match self.budget.whole_within(patience) {
-            Whole::Granted(lease) => {
-                // a pool that cannot be sized now computes at the size it has: the call is the same on any number
-                let _sized = bridge::fit_pool(qymcad_value::count32(self.budget.occt_share().get()));
-                Call { cx: Context::new(Lanes::Pool), _lease: Whole::Granted(lease) }
-            }
-            Whole::Busy => Call { cx: Context::new(Lanes::OneThread), _lease: Whole::Busy },
-        }
+        Call::within(&self.budget, Duration::ZERO)
     }
 
     /// The door's run for one call, on `cx` - the context of the call hearing its stop.
     fn run<'a>(&'a self, cx: &'a Context, stop: &'a dyn Stop) -> Run<'a> {
-        Run { cx, quality: self.quality, sink: &self.sink, stop }
+        Run { cx, quality: self.quality, sink: &self.sink, threads: &self.budget, stop }
     }
 
     /// What an exchange of one call works with.
     fn exchanging<'a>(&'a self, call: &'a Call) -> exchange::Exchanging<'a> {
-        exchange::Exchanging { cx: &call.cx, quality: self.quality, scratch: &self.settings.scratch, sink: &self.sink }
+        exchange::Exchanging { cx: &call.cx, scratch: &self.settings.scratch, sink: &self.sink }
     }
 
     /// The refusal of `op`, its detail noted.
@@ -186,10 +188,27 @@ impl OcctSession {
         built
     }
 
+    /// What `ask` is recognised as, found or taken from the memory. No lease of the whole budget is held for its length,
+    /// which a rebuild after Enter waits for: the regions are tried for on the threads free at the moment, and the pool
+    /// is taken for one trial of the faces at a time.
+    fn recognised(&self, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<RecognisedKinds, Refused> {
+        let cx = Context::new(Lanes::OneThread);
+        let asking = crate::recognise::Asking { cx: &cx, threads: &self.budget, stop };
+        crate::recognise::kinds(asking, &self.memo.recognised, ask)
+    }
+
+    /// THE MESH OF A RECOGNITION IS RECOGNISED BEFORE ITS BUILD takes the budget and the shapes: under the lease of the
+    /// whole of it no thread is free to try the regions on, and the shapes held for so long keep every question of the
+    /// window waiting. The build takes what was found from the memory.
+    fn recognised_before(&self, op: &BodyOperation, stop: &dyn Stop) -> Result<(), KernelRefusal> {
+        let Work::Recognise(ask) = &op.work else { return Ok(()) };
+        self.recognised(ask, stop).map(drop).map_err(|refused| self.refusal(OpKind::Recognise, &refused))
+    }
+
     /// The drawing of the shape of `bytes`, on `cx`, as finely as `fineness` asks.
     fn drawn_on(&self, cx: &Context, bytes: &ShapeBytes, fineness: Fineness) -> Result<Drawn, KernelRefusal> {
-        let read = bridge::read_settled_blob(cx, bytes.bytes())
-            .map_err(|refused| self.refusal(OpKind::LoadBodies, &refused))?;
+        let read =
+            bridge::read_settled_blob(cx, bytes).map_err(|refused| self.refusal(OpKind::LoadBodies, &refused))?;
         let laid = || -> Result<Drawn, Refused> {
             let faces = FaceKinds::of(&ask::face_infos(bridge::faces(cx, &read)?));
             let land::Fine { display, strays } = match fineness {
@@ -198,7 +217,7 @@ impl OcctSession {
                     // the triangles of a flat face lie on it
                     let flat = faces.surfaces().values().all(|kind| *kind == SurfaceKind::Plane);
                     let strays = if flat { Length::mm(0.0) } else { step.deflection };
-                    land::Fine { display: land::display(cx, &read, step)?, strays }
+                    land::Fine { display: land::display(cx, &read, Laying::anew(step))?, strays }
                 }
                 Fineness::Within(within) => land::display_within(cx, &read, within)?,
             };
@@ -219,7 +238,7 @@ impl OcctSession {
     /// The display mesh of `shape` at the session's quality.
     fn display(&self, cx: &Context, shape: &Shape) -> Result<Built<NameId>, Refused> {
         let step = land::step(cx, shape, self.quality)?;
-        land::named(&land::display(cx, shape, step)?)
+        land::named(&land::display(cx, shape, Laying::anew(step))?)
     }
 }
 
@@ -233,9 +252,10 @@ impl KernelSession for OcctSession {
         let finished = if let Some(finished) = kept {
             finished
         } else {
+            self.recognised_before(op, stop)?;
             // a build waits for the permits a frame of the view holds before it takes the shapes, so no question of
             // the window waits on the shapes meanwhile
-            let call = self.call_within(self.patience);
+            let call = Call::within(&self.budget, self.patience);
             let mut held = lock(&self.held);
             self.built_heard(&call, &mut held.shapes, op, stop)?
         };
@@ -254,7 +274,8 @@ impl KernelSession for OcctSession {
     }
 
     fn trial(&self, op: &BodyOperation, stop: &dyn Stop) -> Result<TrialOutcome, KernelRefusal> {
-        let call = self.call_within(self.patience);
+        self.recognised_before(op, stop)?;
+        let call = Call::within(&self.budget, self.patience);
         let mut held = lock(&self.held);
         let finished = self.built_heard(&call, &mut held.shapes, op, stop)?;
         let outcome = TrialOutcome { built: finished.built.clone(), notes: finished.notes.clone() };
@@ -271,9 +292,7 @@ impl KernelSession for OcctSession {
     }
 
     fn recognised_kinds(&self, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<RecognisedKinds, KernelRefusal> {
-        // on one thread: a count in the background takes no lease of the whole budget a rebuild after Enter waits for
-        let cx = Context::new(Lanes::OneThread);
-        crate::recognise::kinds(&cx, ask, stop).map_err(|refused| self.refusal(OpKind::Ask, &refused))
+        self.recognised(ask, stop).map_err(|refused| self.refusal(OpKind::Ask, &refused))
     }
 
     fn mesh(&self, body: BodyKey) -> Result<Built<NameId>, KernelRefusal> {
@@ -295,6 +314,18 @@ impl KernelSession for OcctSession {
         let drawn = self.drawn_on(heard.cx(), shape, fineness);
         hearing.count_here();
         drawn
+    }
+
+    fn hold_again(&mut self, again: HeldAgain) -> Result<(), KernelRefusal> {
+        let mut held = lock(&self.held);
+        let refuse = |refused: Refused| self.refusal(OpKind::Move, &refused);
+        let shape = held.shapes.get(&again.of).ok_or_else(|| {
+            refuse(Refused::of(RefusalReason::BodyNotHeld { input: InputBody::Source }, "again/held"))
+        })?;
+        let shape = shape.again().map_err(refuse)?;
+        held.shapes.insert(again.body, shape);
+        held.changed();
+        Ok(())
     }
 
     fn drop_body(&mut self, body: BodyKey) {
@@ -360,7 +391,7 @@ impl KernelSession for OcctSession {
                     refuse(Refused::of(RefusalReason::BodyNotHeld { input: InputBody::Asked }, "save/held"))
                 })?;
                 let bytes = bridge::settled_blob(&call.cx, shape).map_err(refuse)?;
-                Ok(BodyBlob { body: *body, shape: ShapeBytes::new(bytes.to_vec()) })
+                Ok(BodyBlob { body: *body, shape: bytes.clone() })
             })
             .collect::<Result<Vec<_>, KernelRefusal>>()?;
         Ok(BodyBlobs { blobs })
@@ -372,7 +403,7 @@ impl KernelSession for OcctSession {
         let read = blobs
             .blobs
             .iter()
-            .map(|blob| bridge::read_settled_blob(&call.cx, blob.shape.bytes()))
+            .map(|blob| bridge::read_settled_blob(&call.cx, &blob.shape))
             .collect::<Result<Vec<_>, Refused>>()
             .map_err(|refused| self.refusal(OpKind::LoadBodies, &refused))?;
         let mut held = lock(&self.held);

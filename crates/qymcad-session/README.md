@@ -61,7 +61,7 @@ read.
 - `SketchExportAsk`, `SessionView::drawing_curves` - an export of a sketch's curves to a drawing file; the curves it writes
 - `SavePartAsk`, `InsertPartAsk` - a component saved into the person's library as a part; a library part put into an assembly
 - `Session::clip`, `ClipOutcome`, `SessionView::clipboard` - copy or cut into the clipboard, which survives the document; what it holds
-- `SessionView::copy_shapes`, `CopyRefused` - the exact shapes asked as the kernel saves them: of bodies of the latest derived data installed, without waiting on the kernel, or from the shapes the bundle saved; of the plate a sketch bounds, built by a kernel session of its own: what an add-on keeps of a shape it works on
+- `SessionView::copy_shapes`, `CopyRefused` - the exact shapes asked as the kernel saves them: of bodies of the latest derived data installed, a body that is a mesh as its mesh, without waiting on the kernel, or from the shapes the bundle saved; of the plate a sketch bounds, built by a kernel session of its own: what an add-on keeps of a shape it works on
 - `Clip::paste_components`, `Clip::paste_geometry`, `Clip::paste_sketch` - the paste request of what the clipboard holds, for the edit door (a sketch where a `SketchLanding` says)
 - `Clip::node` - the node the clipboard holds, its command opened with its values as a new operation by the paste
 - `beside`, `SessionView::autosave_file` - where the autosave of a document is written

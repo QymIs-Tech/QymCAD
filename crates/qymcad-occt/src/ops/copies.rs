@@ -229,7 +229,8 @@ pub(super) fn from_mesh(ocx: &mut OpCx<'_>, ask: &MeshAsk) -> Result<Made, Refus
 
 /// A mesh recognised into exact surfaces, the stop asked at least once per region.
 pub(super) fn recognise(ocx: &mut OpCx<'_>, ask: &RecogniseAsk) -> Result<Made, Refused> {
-    Ok(Made::plain(recognise::build(ocx.cx, ask, ocx.stop)?))
+    let asking = recognise::Asking { cx: ocx.cx, threads: ocx.threads, stop: ocx.stop };
+    Ok(Made::plain(recognise::build(asking, &ocx.memo.recognised, ask)?))
 }
 
 /// An imported solid raised from its bytes and brought in at its factor; the door lands it, cleaned or as it came.

@@ -8,8 +8,10 @@
 //! [`RebuildRefusal::ParcelLost`] and the bodies it held are reported lost, so the next run builds them again instead
 //! of reading shapes the session no longer has.
 
+use std::collections::BTreeMap;
+
 use qymcad_doc::{Id, Node};
-use qymcad_kernel_port::{BodyKey as KernelKey, KernelSession, Parcel, ParcelAsk, ParcelPlan, Stop};
+use qymcad_kernel_port::{BodyKey as KernelKey, KernelSession, Parcel, ParcelAsk, ParcelPlan, Stop, Work};
 use qymcad_threads::ThreadBudget;
 
 use crate::RebuildRefusal;
@@ -42,9 +44,59 @@ struct Assigned {
     jobs: Vec<NodeJob>,
 }
 
-/// Runs the jobs of one wave. A wave of one node, and every wave on a budget of one thread, runs on the document's
-/// session itself: split into parcels its nodes would only run one after another on copies of the bodies they read.
+/// How much a job weighs beside the others of its wave: the bytes of the body it brings in from a file. The other jobs
+/// tell nothing of what they cost before they run.
+fn weight(job: &NodeJob) -> usize {
+    if let Work::LandImport(ask) = &job.op.work { ask.shape.bytes().len() } else { 0 }
+}
+
+/// The least a body brought in weighs to be made alone, bytes: a lighter one is made in well under a second on one
+/// thread, and a few such side by side end sooner than one after another.
+const HEAVY_BODY: usize = 4 << 20;
+
+/// THE JOBS OF A WAVE PARTED INTO those heavier than [`HEAVY_BODY`] and than a thread's fair share of the whole, which
+/// run one after another with the kernel's pool working on the faces of each, and the rest, the heaviest first. Each on
+/// one thread, the heaviest body of a file was still being made long after every other thread had nothing left to do.
+fn parted_by_weight(jobs: Vec<NodeJob>, threads: usize) -> Parted {
+    let whole: usize = jobs.iter().map(weight).sum();
+    let mut heavy = Vec::new();
+    let mut rest = Vec::new();
+    for job in jobs {
+        let own = weight(&job);
+        let alone = own >= HEAVY_BODY && own.saturating_mul(threads) > whole;
+        if alone { &mut heavy } else { &mut rest }.push(job);
+    }
+    rest.sort_by_key(|job| std::cmp::Reverse(weight(job)));
+    Parted { heavy, rest }
+}
+
+/// The jobs of a wave parted by [`parted_by_weight`].
+struct Parted {
+    heavy: Vec<NodeJob>,
+    rest: Vec<NodeJob>,
+}
+
+/// Runs the jobs of one wave, their answers in the order of the jobs: the ones heavier than a thread's share alone on
+/// the document's session, the rest side by side ([`side_by_side`]).
 pub(crate) fn run_wave(
+    kernel: &mut dyn KernelSession,
+    jobs: Vec<NodeJob>,
+    threads: &ThreadBudget,
+    stop: &dyn Stop,
+) -> WaveDone {
+    let order: BTreeMap<Id<Node>, usize> = jobs.iter().enumerate().map(|(place, job)| (job.node, place)).collect();
+    let Parted { heavy, rest } = parted_by_weight(jobs, threads.threads().get());
+    let mut built: Vec<NodeBuilt> = heavy.iter().map(|job| build(kernel, job, stop)).collect();
+    let mut done = side_by_side(kernel, rest, threads, stop);
+    built.append(&mut done.built);
+    built.sort_by_key(|b| order.get(&b.node).copied());
+    WaveDone { built, ..done }
+}
+
+/// Runs jobs that read nothing of each other side by side. A wave of one node, and every wave on a budget of one
+/// thread, runs on the document's session itself: split into parcels its nodes would only run one after another on
+/// copies of the bodies they read.
+fn side_by_side(
     kernel: &mut dyn KernelSession,
     jobs: Vec<NodeJob>,
     threads: &ThreadBudget,
@@ -60,7 +112,7 @@ pub(crate) fn run_wave(
         let built = jobs.iter().map(|job| build(kernel, job, stop)).collect();
         return WaveDone { built, parcels: None, lost: Vec::new(), lost_nodes: Vec::new() };
     }
-    let side_by_side = u32::try_from(parcels.len()).unwrap_or(u32::MAX);
+    let parcels_run = u32::try_from(parcels.len()).unwrap_or(u32::MAX);
     let mut assigned: Vec<Assigned> =
         parcels.iter().map(|p| Assigned { held: p.bodies().to_vec(), jobs: Vec::new() }).collect();
     let mut on_main: Vec<NodeJob> = Vec::new();
@@ -104,5 +156,5 @@ pub(crate) fn run_wave(
     }
     kernel.join(back);
     built.extend(on_main.iter().map(|job| build(kernel, job, stop)));
-    WaveDone { built, parcels: Some(side_by_side), lost, lost_nodes }
+    WaveDone { built, parcels: Some(parcels_run), lost, lost_nodes }
 }

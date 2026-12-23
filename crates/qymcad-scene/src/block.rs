@@ -13,10 +13,11 @@ use qymcad_doc::{ItemRef, NameId};
 use qymcad_kernel_port::{BodyVertex, EdgeLine};
 use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Placement, Point3, Span3};
-use qymcad_mesh::{Built, Bvh, Triangle3, TriangleIndex, span_of};
+use qymcad_mesh::{Built, Bvh, Mesh, Triangle3, TriangleIndex, span_of};
+use qymcad_threads::ThreadBudget;
 
 use crate::SectionPlane;
-use crate::edges::{SceneEdge, place_edges};
+use crate::edges::{BlockEdge, place_edges};
 use crate::section::{Clip, clip_triangle};
 use crate::vertex::{SceneVertex, vertices_of};
 
@@ -53,12 +54,13 @@ pub(crate) struct EdgeSegment {
     pub(crate) to: Point3,
 }
 
-/// The block of one item.
+/// The block of one shape, shared by every item of it.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct BodyBlock {
     pub(crate) triangles: Vec<BlockTriangle>,
-    pub(crate) tree: Bvh,
-    pub(crate) edges: Vec<SceneEdge>,
+    /// The hierarchy of its triangles, shared by the blocks of one mesh no section cuts.
+    pub(crate) tree: Arc<Bvh>,
+    pub(crate) edges: Vec<BlockEdge>,
     /// The place of the first edge of each name among `edges`: a tool holding the thousands of edges of a rounded
     /// grid lights each of them every frame, and a walk over every edge of the body for each would be thousands of
     /// walks a frame.
@@ -90,8 +92,40 @@ pub(crate) struct BlockSource<'a> {
     pub(crate) section: Option<SectionPlane>,
 }
 
-/// THE BLOCK of one item: placed, cut, and indexed for rays and reaches.
-pub(crate) fn build_block(source: &BlockSource<'_>) -> BodyBlock {
+/// The shape a block is laid from, told by what the bodies of it share: two bodies that are one body share all three.
+/// Compared only among sources standing at once.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct ShapeKey {
+    built: *const Built<NameId>,
+    lines: *const EdgeLine,
+    vertices: *const BodyVertex,
+}
+
+impl BlockSource<'_> {
+    /// The shape this source lays.
+    pub(crate) fn shape(&self) -> ShapeKey {
+        ShapeKey { built: Arc::as_ptr(self.built), lines: self.lines.as_ptr(), vertices: self.vertices.as_ptr() }
+    }
+}
+
+/// The hierarchy of the triangles of `mesh` whole, in its own frame, grown on `threads` where there are any.
+pub(crate) fn tree_of(mesh: &Mesh, threads: Option<&ThreadBudget>) -> Bvh {
+    let boxes: Vec<Span3> = mesh.placed_triangles().map(|triangle| box_of(&triangle)).collect();
+    match threads {
+        Some(threads) => Bvh::build_on(&boxes, threads),
+        None => Bvh::build(&boxes),
+    }
+}
+
+/// The box of a triangle.
+fn box_of(triangle: &Triangle3) -> Span3 {
+    let [first, _, _] = triangle.corners;
+    span_of(triangle.corners).unwrap_or(Span3 { min: first, max: first })
+}
+
+/// THE BLOCK of one item: placed, cut, and indexed for rays and reaches; `tree` is the hierarchy of the triangles of
+/// its mesh ([`tree_of`]) where no section cuts it, none to build it here.
+pub(crate) fn build_block(source: &BlockSource<'_>, tree: Option<Arc<Bvh>>) -> BodyBlock {
     let mesh = source.built.mesh();
     let mut face_of: Vec<Option<NameId>> = vec![None; mesh.triangles().len()];
     for face in source.built.faces() {
@@ -123,15 +157,14 @@ pub(crate) fn build_block(source: &BlockSource<'_>) -> BodyBlock {
             Clip::Gone => {}
         }
     }
-    let boxes: Vec<Span3> = triangles
-        .iter()
-        .map(|t| span_of(t.corners.corners).unwrap_or(Span3 { min: t.corners.corners[0], max: t.corners.corners[0] }))
-        .collect();
-    let tree = Bvh::build(&boxes);
+    let tree = tree.unwrap_or_else(|| {
+        let boxes: Vec<Span3> = triangles.iter().map(|t| box_of(&t.corners)).collect();
+        Arc::new(Bvh::build(&boxes))
+    });
     let edges = place_edges(source);
     let mut segments: Vec<EdgeSegment> = Vec::new();
     for (at, edge) in edges.iter().enumerate() {
-        for pair in edge.points().windows(2) {
+        for pair in edge.points.windows(2) {
             segments.push(EdgeSegment { edge: qymcad_value::count32(at), from: pair[0], to: pair[1] });
         }
     }
@@ -146,7 +179,7 @@ pub(crate) fn build_block(source: &BlockSource<'_>) -> BodyBlock {
     let vertices = vertices_of(source);
     let mut edge_at = std::collections::BTreeMap::new();
     for (at, edge) in edges.iter().enumerate() {
-        let _first = edge_at.entry(edge.key().name).or_insert(at);
+        let _first = edge_at.entry(edge.name).or_insert(at);
     }
     BodyBlock { triangles, tree, edges, edge_at, segments, edge_tree, vertices, kept, whole }
 }

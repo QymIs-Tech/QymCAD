@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use qymcad_curve2::Curve;
 use qymcad_curve2::arrange::Pieces;
-use qymcad_doc::{AnyId, ComponentRec, DocView, FeatureKind, Id, LaidCurves, SketchRec, display_name};
+use qymcad_doc::{AnyId, ComponentRec, ContourRec, DocView, FeatureKind, Id, LaidCurves, SketchRec, display_name};
 use qymcad_home::write_atomically;
 use qymcad_io::{
     FORMATS, FileUnit, FileUnitSeen, Format, FormatId, Holds, MeshNode, MeshPiece, MeshTree, NodeContent, TreeIndex,
@@ -194,10 +194,11 @@ pub(crate) enum WrittenWhat {
 pub(crate) fn drawing_curves(view: DocView<'_>, derived: &Derived, sketch: Id<SketchRec>) -> Vec<Curve> {
     let Some(record) = view.sketch(sketch) else { return Vec::new() };
     let laid = LaidCurves::from(derived.sketch(sketch).map(|d| &d.projected));
+    let contours: Vec<&ContourRec> = record.contours.iter().collect();
     record
-        .contours
-        .iter()
-        .filter_map(|contour| record.contour_outline_cut(contour, laid, Pieces::AtMeetings))
+        .contour_outlines(&contours, laid, Pieces::AtMeetings)
+        .into_iter()
+        .flatten()
         .flat_map(|outline| outline.edges().iter().map(|edge| edge.curve.clone()).collect::<Vec<_>>())
         .collect()
 }

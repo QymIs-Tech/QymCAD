@@ -788,6 +788,8 @@ template <>
 struct QymRowKindOf<QymLegRow> { static constexpr QymRowKind kind = QymRowKind::LegFace; };
 template <>
 struct QymRowKindOf<QymRibbonRow> { static constexpr QymRowKind kind = QymRowKind::Ribbon; };
+template <>
+struct QymRowKindOf<uint32_t> { static constexpr QymRowKind kind = QymRowKind::Place; };
 
 /// The rows of `rows` as a list to hand out with `qym_hand_out`.
 template <class Row>
@@ -1263,6 +1265,14 @@ bool qym_crack_face(const TopoDS_Shape& f, double width);
 /// A closed solid turned to face out (`BRepLib::OrientClosedSolid`): a shell built inside out holds a negative volume.
 /// Defined in `heal.cpp`; run by every operation that makes a solid of a shell with no repair of its own.
 void qym_face_out(TopoDS_Solid& solid);
+
+/// THE BLOB OF A BODY: its bytes with the labels of its faces and edges, as a document keeps it (`qym_blob_write`).
+/// Defined in `blob.cpp`; written for each solid of a file read as well.
+std::vector<uint8_t> qym_blob_of(const QymShape& body);
+
+/// A box as it is handed out; empty for a void one. Defined in `questions.cpp`; told of each solid of a file read as
+/// well.
+QymBoundsOut qym_bounds_of(const Bnd_Box& box);
 
 /// What a mesh is made into.
 enum class QymMeshUse {

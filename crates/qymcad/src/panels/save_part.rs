@@ -46,7 +46,7 @@ pub(crate) struct SavePartAsked {
 /// THE ASKING TO SAVE `component`, its picture drawn now from what the view shows of it, the how-many-th after
 /// `before`.
 pub(crate) fn asked(world: &World, component: Id<ComponentRec>, before: Option<&SavePartAsked>) -> SavePartAsked {
-    let mut cache = qymcad_scene::SceneCache::default();
+    let mut cache = qymcad_scene::SceneCache::on(world.pool.budget());
     let scene = crate::scene::scene_cut(world, &crate::scene::HeldAsk::default(), &mut cache, None);
     let part = qymcad_scene::part_scene(&scene, component);
     let mut renderer = CpuRenderer::new(world.pool.budget());

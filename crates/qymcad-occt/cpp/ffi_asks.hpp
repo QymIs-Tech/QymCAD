@@ -759,17 +759,20 @@ QYM_LAYOUT(QymFromMeshAsk, 32, 8);
 QYM_AT(QymFromMeshAsk, triangles, 16);
 
 /// `qym_mesh_tessellate`: `shape` (Asked); `deflection`, `angle` and `fallback` (rad) above zero. A face left without
-/// triangles at an angle finer than `fallback` is tried at `fallback` as well.
+/// triangles at an angle finer than `fallback` is tried at `fallback` as well. `held` says what becomes of the triangles
+/// the shape holds already.
 struct QymTessellateAsk {
     const QymShape* shape;
     double deflection;
     double angle;
     double fallback;
+    QymTrianglesHeld held;
 };
-QYM_LAYOUT(QymTessellateAsk, 32, 8);
+QYM_LAYOUT(QymTessellateAsk, 40, 8);
 QYM_AT(QymTessellateAsk, deflection, 8);
 QYM_AT(QymTessellateAsk, angle, 16);
 QYM_AT(QymTessellateAsk, fallback, 24);
+QYM_AT(QymTessellateAsk, held, 32);
 
 /// `qym_mesh_strays`: `shape` (Asked), tessellated before; `within` above zero: a point farther from the surface point
 /// at its own parameters than this is measured to the nearest one.

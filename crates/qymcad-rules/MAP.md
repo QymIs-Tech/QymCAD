@@ -186,7 +186,7 @@ The length of a source file: past 800 lines a file holds more than one thing, an
 A name of a face, an edge or a vertex enters the table of names only in the functions that name by recipe. A name
 
 - `struct MintPlace` - A function allowed to file names into the table: its file, its name (`*` - every function of the file), and why.
-- `const PLACES: [MintPlace; 10]` - The places that file names, each with why it may.
+- `const PLACES: [MintPlace; 8]` - The places that file names, each with why it may.
 - `struct Mint` - A call that files a name, met in a source.
 - `struct MintFinder` - Finds the calls that file names in one file, each with the function it stands in.
 - `impl MintFinder`
@@ -202,7 +202,7 @@ A name of a face, an edge or a vertex enters the table of names only in the func
 - `fn mints_of(tree: &SourceTree) -> Vec<FileMint>` - Every call that files a name in the product code of a tree, listed or not.
 - `pub struct MintSites` - Names are filed into the table only in the places that name by recipe.
 - `impl MintSites`
-  - `pub fn calls_met(tree: &SourceTree) -> usize` - How many calls that file names the rule meets in the product code of the tree: 15 (`record/topo.rs` 4, `land.rs` 4, `opened.rs` 2, `table.rs` 2, `pass.rs` 1, `pattern.rs` 1, `kept.rs` 1).
+  - `pub fn calls_met(tree: &SourceTree) -> usize` - How many calls that file names the rule meets in the product code of the tree: 12 (`record/topo.rs` 4, `land.rs` 2, `opened.rs` 2, `table.rs` 2, `again.rs` 1, `kept.rs` 1).
 - `impl Rule for MintSites`
   - `fn name(&self) -> &'static str`
   - `fn reads(&self) -> Reads`

@@ -3,9 +3,10 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::ValueInput;
 use qymcad_io::{FileUnit, FormatId};
-use qymcad_math::{Point3, Rgb, Vec3};
+use qymcad_math::{Point2, Point3, Rgb, Vec2, Vec3};
 use qymcad_mesh::Triangle3;
 use qymcad_ops::ImportScale;
 use qymcad_session::{
@@ -600,4 +601,43 @@ fn an_ellipse_and_a_spline_of_a_dxf_land_as_themselves() {
         "the DXF landed {} curves: {ovals} ellipses ({arcs} arcs), splines of {splines:?} nodes",
         sketch.entities.len()
     );
+}
+
+/// The box of the points of `sketch` its curves stand on, but for the points of its frame.
+fn drawn_box(sketch: &qymcad_doc::SketchRec) -> qymcad_math::Box2 {
+    let frame = &sketch.frame;
+    let of_frame = [frame.anchor, frame.origin, frame.x_guide, frame.y_guide];
+    let drawn = sketch.points.iter().filter(|p| !of_frame.contains(&p.id));
+    qymcad_math::Box2::of_points(drawn.map(|p| p.at))
+}
+
+/// A DRAWING STANDING FAR FROM ITS OWN ZERO LANDS WITH ITS MIDDLE ON THE ZERO OF THE SKETCH, one whose zero lies in it
+/// or on its edge as it was drawn. Reported behaviour: a drawing whose curves stood 1.3 m from the zero of its file
+/// came in 1.3 m from the zero of the sketch.
+#[test]
+fn a_drawing_far_from_its_zero_lands_on_the_zero_of_the_sketch() {
+    let rows = [
+        ("far.dxf", Point2 { x: 1330.0, y: -180.0 }, Point2 { x: -10.0, y: -5.0 }),
+        ("beside.dxf", Point2 { x: 1.0, y: 0.0 }, Point2 { x: -10.0, y: -5.0 }),
+        ("on-its-corner.dxf", Point2 { x: 0.0, y: 0.0 }, Point2 { x: 0.0, y: 0.0 }),
+        ("round-its-zero.dxf", Point2 { x: -3.0, y: -4.0 }, Point2 { x: -3.0, y: -4.0 }),
+    ];
+    let mut faults = Vec::new();
+    for (name, corner, lands) in rows {
+        let size = Vec2 { x: 20.0, y: 10.0 };
+        let far = corner + size;
+        let round = [corner, Point2 { x: far.x, y: corner.y }, far, Point2 { x: corner.x, y: far.y }];
+        let sides: Vec<Curve> =
+            (0..4).map(|k| Curve::Line(Segment2 { from: round[k], to: round[(k + 1) % 4] })).collect();
+        let bytes = qymcad_io::write_drawing(&sides, FormatId::Dxf).expect("the DXF is written");
+        let sketches = landed_from(name, &bytes);
+        let [sketch] = sketches.as_slice() else { panic!("{name} landed {} sketches", sketches.len()) };
+        let want = qymcad_math::Box2::of_points([lands, lands + size]);
+        let qymcad_math::Box2::Spanned(got) = drawn_box(sketch) else { panic!("{name} landed no point") };
+        let qymcad_math::Box2::Spanned(want) = want else { panic!("two corners") };
+        if got.min.distance(want.min) > 1e-6 || got.max.distance(want.max) > 1e-6 {
+            faults.push(format!("{name}: lands on {got:?}, not {want:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

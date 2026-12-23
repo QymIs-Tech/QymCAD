@@ -77,9 +77,15 @@ impl Pair {
     }
 }
 
+/// The most faces a mesh is cut into. A mesh that turns between its triangles everywhere - a relief, a scan, a figure -
+/// has no faces to pick: a relief of 1 101 709 triangles fell into 95 000 faces of a dozen triangles and 176 000 edges,
+/// each named, drawn and searched on every pick. Past this many the mesh is one face, its edges only where it ends.
+const MOST_FACES: usize = 10_000;
+
 /// A BARE MESH LAID OUT AS A BODY: its faces where the mesh turns by more than [`crate::land::MESH_FACE_ANGLE`], each
-/// named by its place under `names`, its feature edges, their lines and their vertices, and every name it gives - the
-/// one laying out of a mesh body, landed by the rebuild ([`crate::land`]) or drawn alone ([`drawn_mesh`]).
+/// named by its place under `names` (one face past [`MOST_FACES`] of them), its feature edges, their lines and their
+/// vertices, and every name it gives - the one laying out of a mesh body, landed by the rebuild ([`crate::land`]) or
+/// drawn alone ([`drawn_mesh`]).
 pub(crate) struct LaidMesh {
     /// The mesh with its faces and edges.
     pub(crate) built: Built<NameId>,
@@ -100,7 +106,11 @@ pub(crate) fn laid_mesh(mesh: Mesh, names: NodeKey) -> Result<LaidMesh, MeshRefu
     let angle = Angle::degrees(crate::land::MESH_FACE_ANGLE);
     let mut given: Vec<NewName> = Vec::new();
     let mut faces: Vec<FaceTriangles<NameId>> = Vec::new();
-    for (index, face) in mesh.faces_by_angle(angle).into_iter().enumerate() {
+    let mut cut = mesh.faces_by_angle(angle);
+    if cut.len() > MOST_FACES {
+        cut = vec![mesh.face_of(mesh.triangle_indices().collect())?];
+    }
+    for (index, face) in cut.into_iter().enumerate() {
         let source = NameSource::Index { index: qymcad_value::count32(index) };
         let name = FaceName::whole(names, FaceRole::Placed, source);
         let id = NameId::of_face(&name);
@@ -156,10 +166,18 @@ fn face_of_triangles(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> Vec<Option
     face_of
 }
 
-/// The faces each side of a triangle (between two welded corners) lies on.
-fn sides_of(mesh: &Mesh, face_of: &[Option<NameId>], nodes: &[usize]) -> BTreeMap<Side, Vec<NameId>> {
-    let mut sides: BTreeMap<Side, Vec<NameId>> = BTreeMap::new();
-    for (triangle, face) in mesh.triangles().iter().zip(face_of) {
+/// A side of a triangle (between two welded corners) and the face the triangle lies in.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct OnFace {
+    side: Side,
+    triangle: usize,
+    face: NameId,
+}
+
+/// The sides of the triangles, the ones between the same two corners together, in the order of the triangles.
+fn sides_of(mesh: &Mesh, face_of: &[Option<NameId>], nodes: &[usize]) -> Vec<OnFace> {
+    let mut sides: Vec<OnFace> = Vec::with_capacity(mesh.triangles().len().saturating_mul(3));
+    for (place, (triangle, face)) in mesh.triangles().iter().zip(face_of).enumerate() {
         let Some(face) = face else { continue };
         let corner = |k: usize| {
             triangle.corners.get(k).and_then(|c| usize::try_from(c.get()).ok()).and_then(|i| nodes.get(i)).copied()
@@ -168,26 +186,27 @@ fn sides_of(mesh: &Mesh, face_of: &[Option<NameId>], nodes: &[usize]) -> BTreeMa
         let side = |one: usize, other: usize| Side::of(Two { one, other });
         for side in [side(a, b), side(b, c), side(c, a)] {
             if side.low != side.high {
-                sides.entry(side).or_default().push(*face);
+                sides.push(OnFace { side, triangle: place, face: *face });
             }
         }
     }
+    sides.sort_unstable();
     sides
 }
 
 /// The sides of each pair of faces a side lies between (a face and itself at the rim of an open mesh); a side inside
 /// one face, between two triangles of it, is no edge.
-fn by_pairs(sides: &BTreeMap<Side, Vec<NameId>>) -> BTreeMap<Pair, BTreeSet<Side>> {
+fn by_pairs(sides: &[OnFace]) -> BTreeMap<Pair, BTreeSet<Side>> {
     let mut by_pair: BTreeMap<Pair, BTreeSet<Side>> = BTreeMap::new();
-    for (side, on) in sides {
-        let pair = match on.as_slice() {
-            [one] => Some(Pair::of(Two { one: *one, other: *one })),
-            [one, other] if one != other => Some(Pair::of(Two { one: *one, other: *other })),
-            [_, _] => None,
-            _ => on.first().zip(on.get(1)).map(|(one, other)| Pair::of(Two { one: *one, other: *other })),
+    for on in sides.chunk_by(|a, b| a.side == b.side) {
+        let pair = match on {
+            [one] => Some(Pair::of(Two { one: one.face, other: one.face })),
+            [one, other] if one.face == other.face => None,
+            [one, other, ..] => Some(Pair::of(Two { one: one.face, other: other.face })),
+            [] => None,
         };
-        if let Some(pair) = pair {
-            by_pair.entry(pair).or_default().insert(*side);
+        if let (Some(pair), Some(first)) = (pair, on.first()) {
+            by_pair.entry(pair).or_default().insert(first.side);
         }
     }
     by_pair

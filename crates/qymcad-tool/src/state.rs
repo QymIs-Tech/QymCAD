@@ -13,7 +13,7 @@ mod sets;
 pub use field::{FieldEntry, FieldInput, FieldOrigin, NameEntry};
 pub use fill::{SetDescription, SlotFill};
 pub use sets::SlotSets;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use qymcad_doc::{
     AnyId, BodyRef, CompPatternRec, ConnectorRec, DocView, Id, ItemRef, JointRec, MateRec, Node, ParamRec, RelationRec,
@@ -259,9 +259,11 @@ impl ToolState {
     pub fn records_held(&self, spec: &crate::ToolSpec) -> Vec<AnyId> {
         let shown = |key: &SlotKey| spec.slot(key).is_some_and(|slot| slot.shown.holds(self));
         let mut held = Vec::new();
+        // every curve of a drawing of 3236 is held by the tool moving it, asked by every button of the bars each frame
+        let mut seen = HashSet::new();
         for value in self.slots.keys().filter(|key| shown(key)).flat_map(|key| self.values(key)) {
             if let Some(Picked { item: ItemRef::Record(record), sub: _ }) = value.stands_on()
-                && !held.contains(&record)
+                && seen.insert(record)
             {
                 held.push(record);
             }

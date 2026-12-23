@@ -39,3 +39,5 @@ face. Click the mesh, choose what to get, **Enter**.
 - **Only a shell came out, not a body** - "Recognised shell - it did not close", the borders of the holes marked red:
   the mesh has holes or flipped triangles. Try a larger
   tolerance; if that does not help, **As it is** gives a polyhedron.
+- **"A free form was found"** - a relief, a scan or a carving: it has no planes and cylinders, only thousands of pieces
+  would come out. It needs no recognition: bring the mesh into the Machining as it is with **Bring part in**.

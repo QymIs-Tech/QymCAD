@@ -8,6 +8,7 @@
 
 #include "recognised.hpp"
 
+#include <OSD_Parallel.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
@@ -67,10 +68,6 @@ constexpr double QYM_NO_RANGE = 1.0e-12;
 /// How many tolerances a curve through an edge's points keeps to: loosely four, closely one.
 constexpr double QYM_HOLD_LOOSE = 4.0;
 constexpr double QYM_HOLD_CLOSE = 1.0;
-/// A corner's tolerance is half again over the most an end of a curve that ends there stands off it: a corner is placed
-/// on its faces' surfaces as nearly as they allow, not on the curve two of them meet in, and its tolerance has to span
-/// the gap.
-constexpr double QYM_HALF_AGAIN = 1.5;
 
 /// How far the angle `b` lies past `a` turning forwards, in [0, 2 pi).
 double qym_ahead(double a, double b) {
@@ -690,6 +687,7 @@ QymStatus qym_build_recognised(const QymContext* cx, const QymRecognisedAsk* ask
             return qym_not_recognised(QymRecogniseStage::Faces, "there is no face to build");
         QymRecognisedFaces built;
         built.step = std::max(ask->tolerance, QYM_LEAST_STEP);
+        built.lanes = cx->parallel;
         qym_edges_and_corners(*ask, built);
         qym_recognised_faces(*ask, built);
         QymRecognisedOut said{static_cast<uint32_t>(built.faces.size()), built.refused, 0, 0};
@@ -744,10 +742,20 @@ QymStatus qym_try_recognised(const QymContext* cx, const QymRecognisedAsk* ask, 
         }
         QymRecognisedFaces built;
         built.step = std::max(ask->tolerance, QYM_LEAST_STEP);
+        built.lanes = cx->parallel;
         qym_edges_and_corners(*ask, built);
         qym_recognised_faces(*ask, built);
-        for (size_t k = 0; k < built.faces.size(); ++k)
-            tried[built.places[k]] = QymFaceTriedRow{QymFaceBuilt::Built, 0, qym_face_area(built.faces[k])};
+        // a face whose area cannot be measured took none of its surface
+        const auto measured = [&](int i) {
+            const auto k = static_cast<size_t>(i);
+            double area = 0.0;
+            (void)qym_guarded("recognised/area", [&]() -> QymStatus {
+                area = qym_face_area(built.faces[k]);
+                return qym_ok();
+            });
+            tried[built.places[k]] = QymFaceTriedRow{QymFaceBuilt::Built, 0, area};
+        };
+        OSD_Parallel::For(0, static_cast<int>(built.faces.size()), measured, cx->parallel != QymParallel::Pool);
         qym_trial_sewn(*ask, built, loose, loose_place, tried);
         return qym_hand_out(qym_rows_of(std::move(tried)), rows, "recognised/trial");
     });

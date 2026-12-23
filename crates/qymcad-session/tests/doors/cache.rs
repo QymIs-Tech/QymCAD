@@ -73,6 +73,41 @@ fn every_saved_example_opens_from_its_cache_with_the_same_bodies_in_a_time_of_it
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// A PART STANDING MANY TIMES IS KEPT ONCE: a block and its five clones saved and opened again show the same bodies
+/// with no rebuild; the six draw one mesh, the file holds one run of bytes for the shape of all six, and each has its
+/// exact shape in the kernel after the opening. Reported behaviour: an engine of 1295 bodies saved into 479 MB in over
+/// a minute, every place of a part written whole.
+#[test]
+fn a_part_and_its_clones_are_kept_once_and_open_as_they_were() {
+    use qymcad_ops::{AssemblyOp, CloneComponent, OpRequest};
+    let mut bench = Bench::new("cache-clones");
+    let source = bench.part();
+    let _block = bench.block(qymcad_math::Vec3 { x: 20.0, y: 10.0, z: 5.0 });
+    let root = bench.root();
+    bench.in_root();
+    for _ in 0..5 {
+        let _clone = bench.run(&OpRequest::Assembly(AssemblyOp::Clone(CloneComponent { source, into: root })));
+    }
+    bench.settle();
+    let built = bodies(&bench);
+    let mut opened = bench.reopened("clones.qcad");
+    let bytes = fs::read(bench.folder().join("clones.qcad")).expect("the file saved");
+    let read = qymcad_io::read_bundle(&bytes, &qymcad_io::ReadLimits::STANDARD).expect("the file reads");
+    let blobs = read.cache.expect("the file carries its cache").blobs.blobs;
+    let apart: std::collections::HashSet<*const u8> = blobs.iter().map(|b| b.shape.bytes().as_ptr()).collect();
+    assert_eq!((blobs.len(), apart.len()), (6, 1), "the bodies kept and the runs of bytes they stand in");
+    assert_eq!(opened.session.read().derived().report().spent, Duration::ZERO, "a rebuild ran on opening");
+    assert_eq!(bodies(&opened), built, "the bodies differ from those saved");
+    let keys: Vec<_> = opened.derived().bodies().keys().copied().collect();
+    let drawn: std::collections::HashSet<_> =
+        opened.derived().bodies().values().map(|body| body.built.mesh().triangles().as_ptr()).collect();
+    assert_eq!(drawn.len(), 1, "the meshes the six are drawn by");
+    for key in keys {
+        let volume = opened.exact_volume(key);
+        assert!((volume - 1000.0).abs() < 1e-6, "{key:?} holds {volume} mm^3 in the kernel");
+    }
+}
+
 /// A BODY BROUGHT IN AS IT CAME OPENS FROM ITS CACHE WITHOUT A RUN: a block written to STEP with a face taken out of
 /// its shell (`tests/data/open-block.step`) brought in - its node notes it kept as it came; saved, a new document,
 /// the file opened again - no rebuild runs, and the node still notes the body kept as it came. Reported behaviour: the

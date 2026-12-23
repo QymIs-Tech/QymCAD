@@ -13,7 +13,7 @@ use core::ptr::{self, NonNull};
 use qymcad_kernel_port::{
     ExactFormat, FaceIndex, ImportNode, LengthUnit, NodeIndex, ReadFaceColour, SolidOfFile, WriteFaceColour,
 };
-use qymcad_math::{Placement, Rgb};
+use qymcad_math::{Box3, Placement, Rgb};
 
 use crate::ffi::{
     Code, QymExportNodeRow, QymFormat, QymHas, QymImport, QymImportNodeRow, QymImportView, QymLengthUnit, QymOptIndex,
@@ -21,16 +21,27 @@ use crate::ffi::{
     QymWriteAsk, QymWriteFaceColourRow, qym_exchange_read, qym_exchange_write, qym_import_free, qym_import_view,
 };
 
-use super::handles::{copy_of, rows_out};
+use super::handles::rows_out;
+use super::questions::box_of;
 use super::status::{Refused, check};
 use super::{Context, Shape, name_record, placement_of, placement_record};
 
-/// A file read: its tree as the port holds it and a shape of its own per solid.
+/// One solid of a file read.
+pub(crate) struct SolidRead {
+    /// Its blob.
+    pub(crate) blob: Vec<u8>,
+    /// The box of its points.
+    pub(crate) bounds: Box3,
+    /// How many faces it has.
+    pub(crate) faces: u32,
+}
+
+/// A file read: its tree as the port holds it and its solids.
 pub(crate) struct ReadFile {
     /// The nodes, each naming its parent by place.
     pub(crate) nodes: Vec<ImportNode>,
     /// The solids, in the order the nodes count them.
-    pub(crate) solids: Vec<Shape>,
+    pub(crate) solids: Vec<SolidRead>,
 }
 
 /// One node of a tree to write, its body held.
@@ -133,9 +144,14 @@ pub(crate) fn read(cx: &Context, format: ExactFormat, file: FileBytes<'_>) -> Re
         .collect::<Result<Vec<_>, Refused>>()?;
     let solids = solids
         .iter()
-        .map(|solid| {
-            // SAFETY: the solid is a live shape the import owns, alive while `guard` lives; only a copy is kept.
-            unsafe { copy_of(cx, *solid, step) }
+        .map(|row| {
+            // SAFETY: the bytes belong to the import `guard` keeps alive; only a copy of them is kept.
+            let blob = unsafe { row.blob.read() }.ok_or_else(broken)?;
+            Ok(SolidRead {
+                blob: blob.to_vec(),
+                bounds: box_of(&row.bounds, step)?,
+                faces: u32::try_from(row.faces).map_err(|_| Refused::fault(step, "too many faces"))?,
+            })
         })
         .collect::<Result<Vec<_>, Refused>>()?;
     drop(guard);

@@ -18,6 +18,7 @@
 //! - [`Mesh::turned`]: a body turned about Z from its outline as a closed mesh, a cutter drawn with no kernel.
 //! - [`cylinders::analyse`]: what a cylindrical face or a rim says: radius, hole or shaft, which way it runs.
 //! - [`Bvh`]: the one hierarchy of boxes, walked by a ray, by a reach and for the highest.
+//! - [`MeshShelf`]: one copy of equal meshes, shared by every place a part stands at.
 //! - [`Weld`], [`weld_distance`]: the one weld of points in space within a distance.
 //! - [`subdiv`]: the subdivision cage and its Bezier patches, which the kernel builds smooth shells from.
 
@@ -30,6 +31,7 @@ mod lit;
 mod mesh;
 mod section;
 mod shading;
+mod shelf;
 mod simplify;
 mod stitch;
 mod topology;
@@ -49,5 +51,7 @@ pub use heights::{Floors, HeightField};
 pub use lit::HeightsAbout;
 pub use mesh::{Facet, Mesh, MeshRefusal, Triangle, Triangle3, TriangleIndex, VertexIndex};
 pub use section::{CapRegion, SectionCap};
+pub use shelf::MeshShelf;
+pub use simplify::Simplifying;
 pub use triangulate::{Corner2, Ring, RingCorner, Triangle2, TriangulateRefusal, flatten, triangulate};
 pub use weld::{Weld, weld_distance};

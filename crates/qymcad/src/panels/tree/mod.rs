@@ -20,7 +20,7 @@ use qymcad_ui::glyph_words;
 use std::collections::BTreeSet;
 
 use egui_phosphor::regular as ph;
-use qymcad_doc::{AnyId, ComponentKind, ComponentRec, DocView, FeatureKind, Id, ItemRef, Node, Visibility};
+use qymcad_doc::{AnyId, ComponentKind, DocView, FeatureKind, Id, ItemRef, Node, Visibility};
 use qymcad_ops::{LandOp, OpRequest, VisibilityTarget};
 use qymcad_phrase::{Arg, Phrase, Tone, key};
 use qymcad_scene::{HandShown, SketchTicks};
@@ -223,7 +223,9 @@ impl Panel<Ask> for TreePanel {
             }
             ui.separator();
             self.drag.follow(ui, &laid, read.selection(), &mut drawing.asks);
-            sources(ui, &mut drawing, qymcad_ops::component_worked_in(doc, read.context()));
+            if let Some(kept) = &seen.sources {
+                sources(ui, &mut drawing, kept);
+            }
         });
         let mut asks = drawing.asks;
         if let Some(request) = self.drag.dropped(doc, &world.words) {
@@ -474,11 +476,10 @@ fn clone_mark(ui: &mut egui::Ui, program: &Program, row: &SeenRow) {
     let _mark = ui.weak(words.say(&mark.words)).on_hover_text(words.say(&mark.hint));
 }
 
-/// THE KEPT FILES OF THE IMPORTS the level `worked` shows, under the tree ([`qymcad_tree::source_rows`]): each brought
+/// THE KEPT FILES OF THE IMPORTS the level worked in shows, under the tree ([`qymcad_tree::source_rows`]): each brought
 /// in again by its button or by the menu of its row, the session reading it from the document as a file chosen on the
 /// disk; each let go by its bin or the menu's Delete.
-fn sources(ui: &mut egui::Ui, drawing: &mut Drawing<'_>, worked: Id<ComponentRec>) {
-    let Some(kept) = qymcad_tree::source_rows(drawing.doc, worked) else { return };
+fn sources(ui: &mut egui::Ui, drawing: &mut Drawing<'_>, kept: &qymcad_tree::SourceRows) {
     let words = &drawing.program.world.words;
     let again = words.say_key(key!("tree-source-again"));
     let delete = words.say_key(key!("tree-source-delete"));

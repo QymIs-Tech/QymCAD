@@ -14,6 +14,8 @@
 #include <Standard_Version.hxx>
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <thread>
 
@@ -202,6 +204,13 @@ QymStatus qym_process_heaps() noexcept {
 #endif
         return qym_ok();
     });
+}
+
+// THE PROCESS LEFT AT ONCE, its streams written out: a call of the kernel may still run on a thread, and the way out of
+// `main` takes the statics of OCCT and of the graphics driver down under it.
+void qym_process_leave() noexcept {
+    (void)std::fflush(nullptr);
+    std::_Exit(EXIT_SUCCESS);
 }
 
 QymStatus qym_occt_version(QymVersionOut* out) noexcept {

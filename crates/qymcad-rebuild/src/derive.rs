@@ -15,13 +15,14 @@ use std::time::Instant;
 
 use qymcad_doc::{AnyId, ComponentRec, DocState, Id, Node, SketchRec, SourceItem, SourceRec};
 use qymcad_jobs::{Advance, Progress};
-use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey as KernelKey, ExactFormat, KernelSession, Stop};
+use qymcad_kernel_port::{BodyBlob, BodyKey as KernelKey, ExactFormat, KernelSession, Stop};
 use qymcad_mesh::Mesh;
 use qymcad_threads::ThreadBudget;
 
+use crate::again::Load;
 use crate::anchors::{AnchorCtx, OnBodies, place_anchors};
 use crate::assembly::{LaidOn, solve_assembly};
-use crate::derived::{DerivedParts, Settle, ShapesNow};
+use crate::derived::{DerivedParts, Settle};
 use crate::graph::Graph;
 use crate::imports::ImportReads;
 use crate::pass::Pass;
@@ -94,7 +95,7 @@ pub(crate) fn derive_from(
     let memo = if wanted.is_empty() {
         memo
     } else {
-        loaded = memo.with_shapes(&load_blobs(kernel, &wanted, blobs));
+        loaded = memo.with_shapes(&crate::again::load(kernel, wanted.iter().map(|body| Load::of(*body, blobs))));
         &loaded
     };
     let plan = plan_of(&graph, memo, state.view());
@@ -102,7 +103,8 @@ pub(crate) fn derive_from(
     // a sketch open builds only what it stands on; the rest of the work waits for it to close at its memo
     let reach = given.hold.map(|sketch| reach_of(&graph, state, sketch));
     let mut held = Held::Nothing;
-    let solve = crate::pass::PassSolve { threads: watch.threads, marks: watch.marks };
+    let asked = || watch.stop.asked();
+    let solve = crate::pass::PassSolve { threads: watch.threads, stopped: &asked, marks: watch.marks };
     let mut pass = Pass::start(state, memo, &graph, &work, solve);
     let total = qymcad_value::count32(plan.nodes.len());
     let mut done = 0_u32;
@@ -167,22 +169,6 @@ enum Held {
     Nothing,
     /// Some held.
     Some,
-}
-
-/// Loads the blob of every body of `wanted` into the session, each on its own so one damaged blob does not keep the
-/// others out; a body with no blob, or whose blob does not load, holds no shape.
-fn load_blobs(kernel: &mut dyn KernelSession, wanted: &[BodyKey], blobs: &BTreeMap<KernelKey, BodyBlob>) -> ShapesNow {
-    let mut shapes = ShapesNow::default();
-    for body in wanted {
-        let blob = body.kernel().ok().and_then(|key| blobs.get(&key));
-        let held = blob.is_some_and(|blob| kernel.load_bodies(&BodyBlobs { blobs: vec![blob.clone()] }).is_ok());
-        if held {
-            shapes.held.push(*body);
-        } else {
-            shapes.lost.push(*body);
-        }
-    }
-    shapes
 }
 
 /// How a run ended.

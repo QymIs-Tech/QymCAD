@@ -7,12 +7,14 @@
               of `crate::ffi` with records that live for the call"
 )]
 
-use core::cell::OnceCell;
 use core::ptr::{self, NonNull};
+use std::sync::{Arc, OnceLock};
+
+use qymcad_kernel_port::ShapeBytes;
 
 use crate::ffi::{
-    Code, QymRow, QymRows, QymRowsView, QymShape, QymStatus, qym_rows_free, qym_rows_view, qym_shape_copy,
-    qym_shape_free,
+    Code, QymRow, QymRows, QymRowsView, QymShape, QymStatus, qym_rows_free, qym_rows_view, qym_shape_again,
+    qym_shape_copy, qym_shape_free,
 };
 
 use super::Context;
@@ -33,13 +35,14 @@ pub(crate) struct Shape {
     settled: Settled,
 }
 
-/// The settled blob of a shape, once known; a debug print tells its length, not its bytes.
+/// The settled blob of a shape, once known, one for a shape held under several keys ([`Shape::again`]): settled by the
+/// save of the first of them, it is written for all; a debug print tells its length, not its bytes.
 #[derive(Default)]
-pub(super) struct Settled(OnceCell<Vec<u8>>);
+pub(super) struct Settled(Arc<OnceLock<ShapeBytes>>);
 
 impl Settled {
     /// The cell.
-    pub(super) fn cell(&self) -> &OnceCell<Vec<u8>> {
+    pub(super) fn cell(&self) -> &OnceLock<ShapeBytes> {
         &self.0
     }
 }
@@ -47,7 +50,7 @@ impl Settled {
 impl core::fmt::Debug for Settled {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self.0.get() {
-            Some(bytes) => write!(f, "settled blob of {} bytes", bytes.len()),
+            Some(bytes) => write!(f, "settled blob of {} bytes", bytes.bytes().len()),
             None => f.write_str("blob not settled"),
         }
     }
@@ -79,7 +82,7 @@ impl Shape {
     }
 
     /// Its settled blob, once known.
-    pub(super) fn settled(&self) -> &OnceCell<Vec<u8>> {
+    pub(super) fn settled(&self) -> &OnceLock<ShapeBytes> {
         self.settled.cell()
     }
 
@@ -92,18 +95,17 @@ impl Shape {
             unsafe { qym_shape_copy(cx.record(), self.ptr(), out) }
         })
     }
-}
 
-/// A copy of its own of a shape another result object owns (a solid of an import), which is never freed here.
-///
-/// # Safety
-///
-/// `shape` is a live shape of the bridge, owned by a result object that stays alive until this returns.
-pub(super) unsafe fn copy_of(cx: &Context, shape: *const QymShape, step: &'static str) -> Result<Shape, Refused> {
-    shape_out(step, |out| {
-        // SAFETY: the caller's promise keeps the shape alive for the call; `out` points at a local.
-        unsafe { qym_shape_copy(cx.record(), shape, out) }
-    })
+    /// THE VERY SAME SHAPE HELD A SECOND TIME: its geometry, triangles, labels and settled blob shared, not copied.
+    /// The two share every sub-shape, so a wave keeps them in one parcel (`session::parcels`).
+    pub(crate) fn again(&self) -> Result<Shape, Refused> {
+        let mut again = shape_out("shape/again", |out| {
+            // SAFETY: the shape lives for the call; `out` points at a local the entry writes once.
+            unsafe { qym_shape_again(self.ptr(), out) }
+        })?;
+        again.settled = Settled(Arc::clone(&self.settled.0));
+        Ok(again)
+    }
 }
 
 impl Drop for Shape {

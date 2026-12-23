@@ -31,7 +31,6 @@ pub(crate) use blend::{
 };
 pub(crate) use blob::{
     read as read_blob, read_settled as read_settled_blob, settled as settled_blob, state as shape_state,
-    write as write_blob,
 };
 pub(crate) use boolean::{
     Combined, Mirrored, MovedLabels, boolean, gather, mirror, moved, pattern, scaled, split_body, take_solid,
@@ -40,7 +39,7 @@ pub(crate) use build::{
     HoleTool, LoftMakes, PrismReach, PrismTool, ProfileSet, SweepLine, SweepTool, hole_tool, loft, primitive, prism,
     revolve, sweep,
 };
-pub(crate) use exchange::{ExportRow, FileBytes, read as read_file, write as write_file};
+pub(crate) use exchange::{ExportRow, FileBytes, SolidRead, read as read_file, write as write_file};
 pub(crate) use faces::{
     DraftTool, ReplaceTool, Trimmed, copy_faces, draft, patch, push_face, remove_faces, replace_faces, split_faces,
     stitch, trim,
@@ -48,15 +47,15 @@ pub(crate) use faces::{
 pub(crate) use handles::Shape;
 pub(crate) use heal::{drop_slivers, fix, pinched};
 pub(crate) use helical::helical;
-pub(crate) use mesh::{EdgeList, EdgeRow, Tessellation, edges, from_mesh, strays, tessellate};
+pub(crate) use mesh::{EdgeList, EdgeRow, Laying, Tessellation, TrianglesHeld, edges, from_mesh, strays, tessellate};
 pub(crate) use naming::{
     EdgeOnFace, NamingFacts, OnFace, PieceSide, Relabel, Relabels, facts, piece_sides, relabel, unshare_edges,
 };
-pub(crate) use process::{fit_pool, heaps, init, pool_threads, version};
+pub(crate) use process::{fit_pool, heaps, init, leave, pool_threads, version};
 pub(crate) use questions::{
     BodyKindOf, BoxMethod, CurvatureRow, Element, FaceCurvatureRow, FaceRow, PlacedPair, PlacedShape, Precision,
-    ShapePair, Sharing, blend_ribbon, bounds, edge_curvature, face_axis, face_edges, faces, interference,
-    keep_exact_box, kind, marks, names_held, shares, solids, tolerance, validity, volume,
+    blend_ribbon, bounds, edge_curvature, face_axis, face_edges, faces, interference, keep_exact_box, kind, marks,
+    names_held, shares, solids, tolerance, validity, volume,
 };
 pub(crate) use recognised::{build as build_recognised, try_faces as try_recognised};
 pub(crate) use shell::{Plate, ShellWalls, Walled, offset_faces, shell, thicken};
@@ -131,6 +130,11 @@ impl Context {
                 tally: core::ptr::null(),
             },
         }
+    }
+
+    /// Whether a call of this context runs on OCCT's pool.
+    pub(crate) fn on_the_pool(&self) -> bool {
+        matches!(self.record.parallel.get(), Some(QymParallel::Pool))
     }
 
     /// This context with `stop` asked at every step OCCT takes inside a boolean of the call: the hook reads `stop`

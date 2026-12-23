@@ -271,7 +271,8 @@ pub(crate) fn window_held(
 /// THE CARD OF WORK THE PERSON WAITS FOR, drawn on the shell's hold of the window (`ModalWait::Work`), as the released
 /// splash of a load or an import (`draw_import_card`): the cover of the window, then the card in its middle - the
 /// logo, the name, a spinner, the words of each job held, how long a file read has gone, and the way out of an import;
-/// with no job held, the words of the start or of the save a leaving waits for.
+/// with no job held, the words of the start or of the save a leaving waits for. While the window closes: that it does,
+/// for how long, and every job still running.
 pub(crate) fn splash(ui: &mut egui::Ui, program: &Program) -> Vec<Ask> {
     let world = &program.world;
     let words = &world.words;
@@ -279,8 +280,13 @@ pub(crate) fn splash(ui: &mut egui::Ui, program: &Program) -> Vec<Ask> {
     let screen = ui.ctx().content_rect();
     // on the layer of the card and before it, so the card stands over its cover
     ui.painter().with_clip_rect(screen).rect_filled(screen, 0.0, cover);
-    let running = world.session.read().running();
-    let held: Vec<&RunningView> = running.iter().filter(|job| job.presence == Presence::Barrier).collect();
+    let closing = program.closing_since();
+    let running = match closing {
+        Some(_) => world.session.read().running_all(),
+        None => world.session.read().running(),
+    };
+    let held: Vec<&RunningView> =
+        running.iter().filter(|job| closing.is_some() || job.presence == Presence::Barrier).collect();
     let logo = super::picture::png_texture(ui.ctx(), "app-logo", LOGO, egui::TextureOptions::LINEAR);
     let dim_colour = qymcad_ui::colour(world.looks.palette.colour(qymcad_scheme::Role::TextDim));
     let dim = |text: String| egui::RichText::new(text).size(WORDS_SIZE).color(dim_colour);
@@ -299,14 +305,24 @@ pub(crate) fn splash(ui: &mut egui::Ui, program: &Program) -> Vec<Ask> {
             ui.add_space(10.0);
             let _spinner = ui.add(egui::Spinner::new().size(SPINNER_SIDE));
             ui.add_space(8.0);
+            if let Some(since) = closing {
+                let _words =
+                    ui.label(egui::RichText::new(words.say_key(key!("io-closing"))).size(WORDS_SIZE).color(strong));
+                let runs = Instant::now().saturating_duration_since(since);
+                let _time = ui.label(dim(qymcad_value::clock_digits(runs)).monospace());
+            }
             // with no job held: the words of the start while it stands, else of the save a leaving waits for
-            if held.is_empty() {
+            if held.is_empty() && closing.is_none() {
                 let starting = qymcad_ui::start_splash_up(ui.ctx());
                 let key = if starting { key!("io-starting") } else { key!("io-saving") };
                 let _words = ui.label(dim(words.say_key(key)));
             }
             for job in &held {
                 let _words = ui.label(dim(words.say(&job.label)));
+                // the window closes: what runs is only named
+                if closing.is_some() {
+                    continue;
+                }
                 if matches!(job.kind, JobKind::Load | JobKind::Import) {
                     // minutes and seconds, as the released card counted a long import
                     let runs = Instant::now().saturating_duration_since(job.started);

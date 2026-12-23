@@ -353,7 +353,7 @@ fn size_of(points: impl IntoIterator<Item = Point3>) -> Option<Vec3> {
     }
 }
 
-/// The size of an exact tree: the display meshes of its solids where the tree places them.
+/// The size of an exact tree: the boxes of its solids where the tree places them.
 fn exact_size(tree: &ExactTree) -> Option<Vec3> {
     let mut world = Vec::with_capacity(tree.nodes.len());
     let mut points = Vec::new();
@@ -366,8 +366,8 @@ fn exact_size(tree: &ExactTree) -> Option<Vec3> {
         let at = node.place.then(above);
         world.push(at);
         let solid = node.solid.and_then(|s| usize::try_from(s.index).ok()).and_then(|s| tree.solids.get(s));
-        if let Some(solid) = solid {
-            points.extend(solid.built.mesh().vertices().iter().map(|p| at.point(*p)));
+        if let Some(Box3::Spanned(span)) = solid.map(|solid| solid.bounds) {
+            points.extend(span.corners().into_iter().map(|corner| at.point(corner)));
         }
     }
     size_of(points)
@@ -421,6 +421,7 @@ pub fn lets_go(kind: JobKind) -> bool {
         JobKind::Rebuild
         | JobKind::Save
         | JobKind::Autosave
+        | JobKind::Upkeep
         | JobKind::Export
         | JobKind::Trial
         | JobKind::Recognise
@@ -681,10 +682,17 @@ impl Session {
 
     /// Lands what was read with the answer given, through the edit door.
     fn land(&mut self, read: ImportRead, answer: PendingAnswer) -> OpOutcome {
+        let format = ExactFormat::try_from(read.format);
         let Some(request) = self.landing_request(read, answer) else { return OpOutcome::Unchanged };
         let model = matches!(request, OpRequest::Land(LandOp::Import(_)));
         let into = self.landing_assembly();
         let outcome = self.run(&request);
+        if let (OpOutcome::Done { .. }, OpRequest::Land(LandOp::Import(land)), Ok(format)) =
+            (&outcome, &request, format)
+            && let Imported::Exact(tree) = &land.imported
+        {
+            self.host.rebuilder.read_already(&land.source.bytes, format, tree);
+        }
         if model && let OpOutcome::Done { made, .. } = &outcome {
             self.see_landing(into, made);
         }

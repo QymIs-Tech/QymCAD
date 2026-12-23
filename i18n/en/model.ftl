@@ -1017,6 +1017,7 @@ meshfit-nothing-left = No surface is left to recognise: { $dropped ->
     [one] the only triangle of the mesh has no area.
    *[other] all { $dropped } triangles of the mesh have no area or repeat one another.
 }
+meshfit-free-form = A free form was found, not a part made of surfaces: a relief, a scan or a carving. It would come apart into about { $regions } faces, and such a body cannot be worked with. Bring the mesh into the Machining as it is. If it is a part after all, raise "Simplify" or "Tolerance".
 
 ## qymcad-kernel-port - what the geometry kernel answers
 
@@ -1180,6 +1181,8 @@ kernel-loft-needs-two-sections = { $given ->
 kernel-loft-not-built = No surface could be run through these sections. Check that the sections are closed, follow one another and are not twisted against each other.
 # A mesh recognition refusal; $stage is one of kernel-recognise-stage-*.
 kernel-mesh-not-recognised = The mesh could not be turned into exact surfaces: { $stage }. Import it as it is, as a body of flat faces.
+# A mesh that is no part; $faces is a count.
+kernel-mesh-free-form = A free form was found, not a part made of surfaces: a relief, a scan or a carving. It would come apart into about { $faces } faces, and such a body cannot be worked with. Bring the mesh into the Machining as it is. If it is a part after all, raise "Simplify" or "Tolerance".
 # A mesh refusal: the triangles do not sew into a closed body.
 kernel-mesh-not-sewn = The mesh could not be sewn into a closed body: most often it has holes or loose triangles. Repair the mesh, or import it as a mesh.
 # A mirror refusal: a hollow body mirrored about its own face and kept with its image.

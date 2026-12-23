@@ -7,7 +7,7 @@ use qymcad_math::{Angle, Frame3, Point2, Point3, Unit3, Vec3};
 
 use crate::mesh::{Mesh, MeshRefusal, Triangle3, TriangleIndex};
 use crate::stitch::{Link, NodePair, chains};
-use crate::topology::side_triangles;
+use crate::topology::SideTriangles;
 use crate::weld::{Weld, weld_distance};
 use qymcad_value::real;
 
@@ -84,7 +84,7 @@ impl Mesh {
     /// sliver of a mesh file is neither a face of its own nor a hole in its neighbour's.
     #[must_use]
     pub fn faces_by_angle(&self, within: Angle) -> Vec<MeshFace> {
-        let sides = side_triangles(self);
+        let sides = SideTriangles::of(self);
         let normals: Vec<Option<Unit3>> = self.placed_triangles().map(|t| t.facet().normal).collect();
         let cos = within.cos();
         let mut taken = vec![false; normals.len()];
@@ -99,13 +99,11 @@ impl Mesh {
             let mut members = Vec::new();
             while let Some(at) = stack.pop() {
                 members.push(at);
-                for side in self.triangle_at(at).sides() {
-                    for &next in sides.get(&side.key()).map_or(&[][..], Vec::as_slice) {
-                        let joins = normals[next.slot()].is_none_or(|n| n.get().dot(first.get()) >= cos);
-                        if !taken[next.slot()] && joins {
-                            taken[next.slot()] = true;
-                            stack.push(next);
-                        }
+                for next in sides.beside(at) {
+                    let joins = normals[next.slot()].is_none_or(|n| n.get().dot(first.get()) >= cos);
+                    if !taken[next.slot()] && joins {
+                        taken[next.slot()] = true;
+                        stack.push(next);
                     }
                 }
             }

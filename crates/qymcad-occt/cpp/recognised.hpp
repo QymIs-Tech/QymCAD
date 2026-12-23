@@ -11,6 +11,12 @@
 
 #include <vector>
 
+/// A corner's tolerance is half again over the most an end of a curve that ends there stands off it: a corner is placed
+/// on its faces' surfaces as nearly as they allow, not on the curve two of them meet in. An edge's
+/// tolerance half again over the most it parts from its surface: the kernel's own check samples the edge elsewhere, and
+/// at a tenth over it found edges of a smooth handle off by their tolerance to the last digit.
+inline constexpr double QYM_HALF_AGAIN = 1.5;
+
 /// What the faces of a recognition came to: one vertex per corner and one edge per edge of the ask (null where its
 /// curve could not be made), made in `recognised.cpp`; the faces built on them and the place in the ask of each, made
 /// in `recognised_faces.cpp`; how many surface faces were refused and edges lost, and the step of tolerance everything
@@ -24,6 +30,8 @@ struct QymRecognisedFaces {
     uint32_t refused = 0;
     uint32_t lost_edges = 0;
     double step = 0.0;
+    /// Whether the faces are looked at on the pool.
+    QymParallel lanes = QymParallel::OneThread;
 };
 
 /// The faces of a recognition built on their surfaces and on the edges of `built`, each by the rule its surface asks,

@@ -325,6 +325,7 @@ impl Session {
         };
         host.autosave.started(head.key, now);
         let work = AutosaveWork {
+            threads: self.threads.clone(),
             folder,
             file: file.clone(),
             ids: host.history.ids().clone(),

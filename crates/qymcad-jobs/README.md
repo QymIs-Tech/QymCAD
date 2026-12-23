@@ -5,7 +5,7 @@ Layer: 4 behaviour
 ## Owns
 The one job runner of the program: whatever runs off the window's thread runs here. That is a rebuild, a load, a save,
 an autosave, an import, an export, a trial of the command in hand, a recognition preview, the raising of imported
-solids into the kernel, an interference check, and a long question to the kernel (the eleven `JobKind`s). A job is a
+solids into the kernel, an interference check, a long question to the kernel, and the upkeep of the program's folders (the twelve `JobKind`s). A job is a
 closure or a `Job` started by `JobRunner::spawn` with a `JobSpec` (its kind, whether it holds the window as a barrier,
 the label its card or sign shows, whether it may be stopped). It runs with a `JobWatch`, which carries the stop it
 listens to between steps (the kernel port's `Stop`, so it is handed to the kernel unchanged) and the `Progress` it
@@ -22,7 +22,7 @@ carry their own words and tone.
 - `JobRunner`, `JobRunner::new`, `RunMode` - a runner with nothing running; jobs run on the workers of the one thread budget (`RunMode::Threads`) or in place when started, for a headless check (`RunMode::Inline`)
 - `JobRunner::run_on`, `JobRunner::mode` - change where the jobs started from now on run, after the budget was started or resized, and read where they run
 - `JobRunner::spawn`, `JobSpec`, `JobId` - start a job with its kind, presence, label and stoppability; the id it is known by afterwards
-- `JobKind`, `JobKind::ALL`, `JobKind::key`, `JobKind::name` - the eleven kinds of work done off the window's thread, the list of all of them, and each kind's catalogue key and name as a phrase
+- `JobKind`, `JobKind::ALL`, `JobKind::key`, `JobKind::name`, `JobKind::writes_a_file` - the twelve kinds of work done off the window's thread, the list of all of them, each kind's catalogue key and name as a phrase, and whether the closing of the program waits for it: it writes a file of the person
 - `Presence`, `Stoppable` - whether a running job holds the window as a modal barrier, holds the panels round a view left live (a loud rebuild), stays quiet or is not shown at all (a rebuild with nothing to build), and whether it may be stopped or is all or nothing
 - `Job`, `JobEnd` - the work itself (any `FnOnce(&JobWatch) -> JobEnd<T> + Send` closure is a job) and how it ended by itself: finished with an output, or stopped
 - `JobWatch`, `Progress`, `Advance` - what a running job reads and writes: the stop to listen to between steps, and how many of its steps are done out of how many

@@ -205,6 +205,7 @@ THE RENDERER OF THE CARD: a [`FrameInput`] drawn into an offscreen picture by th
 - `fn popped(scope: wgpu::ErrorScopeGuard) -> Option<GpuFault>` - The fault an error scope caught, if any.
 - `impl GpuRenderer`
   - `pub fn new(gpu: GpuDevice, plan: GraphicsPlan) -> Result<GpuRenderer, GpuRefused>` - A renderer drawing on `gpu` as `plan` says: its samples a pixel, baked into every pipeline.
+  - `pub fn on(self, threads: ThreadBudget) -> GpuRenderer` - The renderer making the blocks of the scene on `threads`.
   - `pub fn plan(&self) -> &GraphicsPlan` - The plan the renderer draws by.
   - `pub fn health(&self) -> Health` - Whether the device still draws.
   - `pub fn report_to(&mut self, lifecycle: &Lifecycle) -> Health` - THE LOST DEVICE TOLD TO THE JOURNAL, once: the graphics ladder of the next start reads it and steps down.

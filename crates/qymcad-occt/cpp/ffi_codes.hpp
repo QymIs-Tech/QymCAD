@@ -382,6 +382,12 @@ enum class QymMirrorKeeps : uint32_t {
     Both = 2,  ///< The image united with the body it reflects.
 };
 
+/// `TrianglesHeld`: what a tessellation does with the triangles a shape holds already.
+enum class QymTrianglesHeld : uint32_t {
+    Dropped = 1,  ///< Let go and laid anew at the step asked.
+    Carried = 2,  ///< Kept where they were laid for a body of this size.
+};
+
 /// `ImageNames`: how the faces of a mirror image are labelled.
 enum class QymImageNames : uint32_t {
     Source = 1,  ///< The labels of the faces it reflects, as they are.
@@ -537,12 +543,6 @@ enum class QymElement : uint32_t {
     Edge = 2,  ///< Edges.
 };
 
-/// Whether two shapes share a sub-shape (a face, an edge or a vertex of one `TShape`).
-enum class QymSharing : uint32_t {
-    Shares = 1,  ///< They share one: they must stay on one thread.
-    Apart = 2,  ///< They share none.
-};
-
 /// The record a `QymRows` holds, checked with its size before the rows are read.
 enum class QymRowKind : uint32_t {
     Byte = 1,  ///< `u8`: the bytes of a blob or a file.
@@ -556,6 +556,7 @@ enum class QymRowKind : uint32_t {
     Curvature = 9,  ///< `QymCurvatureRow`.
     LegFace = 10,  ///< `QymLegRow`.
     Ribbon = 11,  ///< `QymRibbonRow`.
+    Place = 12,  ///< `uint32_t`: a place in a list of the request.
 };
 
 /// `ExactFormat`.

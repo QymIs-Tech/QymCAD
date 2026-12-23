@@ -19,13 +19,14 @@ use qymcad_kernel_port::{
 };
 use qymcad_mesh::Built;
 
-use crate::bridge::{self, BodyKindOf, Context, Precision, Refused, Shape};
+use crate::bridge::{self, BodyKindOf, Context, Laying, Precision, Refused, Shape, TrianglesHeld};
 use crate::memo::{MemoKey, SharedMemo};
 use crate::naming::{self, NamingAsk, Recipe};
 use crate::ops::{self, Made, OpCx, SizeTaken};
+use qymcad_threads::ThreadBudget;
 
-/// What one run of the door works with: the bridge, the quality of the display meshes, the sink of developer detail,
-/// and the stop it listens to between its steps.
+/// What one run of the door works with: the bridge, the quality of the display meshes, the sink of developer detail, the
+/// threads the program's own part of the work is spread over, and the stop it listens to between its steps.
 #[derive(Clone, Copy)]
 pub(crate) struct Run<'a> {
     /// The context of the session's calls.
@@ -34,6 +35,8 @@ pub(crate) struct Run<'a> {
     pub(crate) quality: GeomQuality,
     /// Where developer detail goes.
     pub(crate) sink: &'a DiagnosticSink,
+    /// The threads of the session.
+    pub(crate) threads: &'a ThreadBudget,
     /// The stop.
     pub(crate) stop: &'a dyn Stop,
 }
@@ -53,6 +56,8 @@ pub(crate) struct Finished {
     pub(crate) shape: Shape,
     /// Its display mesh.
     pub(crate) built: Built<NameId>,
+    /// How far the mesh is laid from the shape.
+    pub(crate) sag: qymcad_math::Length,
     /// Its naming facts.
     pub(crate) names: NamedAfter,
     /// What the person is told in yellow.
@@ -153,7 +158,16 @@ pub(crate) fn build(run: Run<'_>, held: Bodies<'_>, op: &BodyOperation) -> Resul
     heard(run.stop).map_err(refuse)?;
     // read to a percent first: the exact volume is asked only where a percent leaves a doubt
     let before = Reads::of(op.intent).before(run.cx, source, Precision::Rough).map_err(refuse)?;
-    let mut ocx = OpCx { cx: run.cx, shapes, source, memo, stop: run.stop, roles: &op.roles, keep_cleaned: None };
+    let mut ocx = OpCx {
+        cx: run.cx,
+        shapes,
+        source,
+        memo,
+        threads: run.threads,
+        stop: run.stop,
+        roles: &op.roles,
+        keep_cleaned: None,
+    };
     let made = ops::run(&mut ocx, &op.work).map_err(refuse)?;
     let kept = ocx.keep_cleaned.take().map(|key| KeepCleaned { memo, key });
     heard(run.stop).map_err(refuse)?;
@@ -276,12 +290,19 @@ struct TakenApart {
     rest: MadeRest,
 }
 
+/// WHETHER THE WORK ONLY PLACES A BODY THAT LANDED: a rigid copy is as sound, as clean and as drawn as the body it is
+/// of, so it is not cleaned or judged again and carries the triangles of that body. An assembly read from a file of 248
+/// bodies places them 726 times, and each copy went through the whole door and the whole mesher.
+fn moves_whole(op: &BodyOperation) -> bool {
+    matches!(op.work, Work::Move(_))
+}
+
 /// The result cleaned (and kept so, for a blend the memo did not answer), the intent judged, the shape named and
 /// tessellated.
 fn finish(run: Run<'_>, landing: Landing<'_>, op: &BodyOperation, before: VolumeReading) -> Result<Finished, Refused> {
     let Landing { made, kept, source } = landing;
     let TakenApart { shape, tool, sliver, rest } = taken_apart(made);
-    let cleaned = clean::clean(run, op.work.kind(), shape, sliver);
+    let cleaned = if moves_whole(op) { Ok(shape) } else { clean::clean(run, op.work.kind(), shape, sliver) };
     let cleaned = match kept {
         Some(kept) => kept.keep(run.cx, cleaned, &Parts { tool, sliver, rest: &rest }),
         None => cleaned,
@@ -330,7 +351,8 @@ fn named(run: Run<'_>, mut shape: Shape, op: &BodyOperation, rest: &MadeRest) ->
     )?;
     heard(run.stop)?;
     let step = land::step(run.cx, &shape, run.quality)?;
-    let display = land::display(run.cx, &shape, step)?;
+    let held = if moves_whole(op) { TrianglesHeld::Carried } else { TrianglesHeld::Dropped };
+    let display = land::display(run.cx, &shape, Laying { step, held })?;
     let meetings = land::meetings(&display.list);
     let vertex_names = naming::vertices(&meetings, lookup, &mut names);
     let built = land::named(&display)?;
@@ -369,7 +391,7 @@ fn named(run: Run<'_>, mut shape: Shape, op: &BodyOperation, rest: &MadeRest) ->
         | Work::FromMesh(_)
         | Work::Recognise(_) => Vec::new(),
     };
-    Ok(Finished { shape, built, names, notes: Vec::new(), read_faces, lines, vertices })
+    Ok(Finished { shape, built, sag: step.deflection, names, notes: Vec::new(), read_faces, lines, vertices })
 }
 
 /// A BODY BROUGHT IN FROM A FILE through the door without losing it: a copy is cleaned and checked as every result is
@@ -379,7 +401,12 @@ fn named(run: Run<'_>, mut shape: Shape, op: &BodyOperation, rest: &MadeRest) ->
 fn land_import(run: Run<'_>, made: Made, op: &BodyOperation) -> Result<Finished, Refused> {
     let TakenApart { shape, sliver, rest, .. } = taken_apart(made);
     let copy = shape.copy(run.cx)?;
-    let tried = clean::clean(run, OpKind::LandImport, copy, sliver).and_then(|clean| named(run, clean, op, &rest));
+    let tried = clean::clean(run, OpKind::LandImport, copy, sliver).and_then(|clean| {
+        let landed = named(run, clean, op, &rest)?;
+        let drawn = clean::Drawn { mesh: landed.built.mesh(), sag: landed.sag };
+        clean::weighed_by_mesh(run, &landed.shape, drawn)?;
+        Ok(landed)
+    });
     match tried {
         Ok(landed) => Ok(landed),
         Err(refused) if matches!(refused.reason(), RefusalReason::Stopped) => Err(refused),

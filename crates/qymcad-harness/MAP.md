@@ -583,6 +583,7 @@ THE DRIVER: the program under a check, driven only through its door for checks, 
   - `pub fn quit(self)` - END THE PROGRAM as a closed window ends it; the home of the check is removed with the driver.
   - `pub fn quit_keeping_home(self) -> CheckHome` - END THE PROGRAM as a closed window ends it and keep its home, for a check that starts the program on it again: what the run wrote there (the settings, the recent files, the files saved) stays for the next start.
   - `pub(crate) fn forget_kept(&mut self)` - Every choice the tools kept forgotten, as on a fresh home ([`Harness::forget_kept`]).
+  - `pub fn ask_close(&mut self)` - The window asked to close, as by its cross; the frame after reads it ([`Harness::ask_close`]).
   - `fn harness_mut(&mut self) -> &mut Harness` - The door, to drive.
 
 ## `qymcad_harness::driver::pointer`

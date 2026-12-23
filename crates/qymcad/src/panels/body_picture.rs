@@ -249,7 +249,7 @@ impl Derive for Draw {
                 laid: &self.shapes,
                 plate: self.plate,
             },
-            &mut SceneCache::default(),
+            &mut SceneCache::on(self.budget.clone()),
         );
         let edges = match self.edges {
             Edges::Off => EdgeLook::Off,

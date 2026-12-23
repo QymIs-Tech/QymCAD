@@ -1830,7 +1830,7 @@ replace-keep-changed = Оларды қалдыру, қалғанын жазу
 msg-comp-array-cancelled = Компоненттер массиві болдырылмады
 
 io-open-error = Жобаны ашу мүмкін болмады: { $error }
-io-not-waited = { $what } күту тоқтатылды (ол фонда жұмысын жалғастырады)
+io-not-waited = { $what } күту тоқтатылды (бағдарламамен бірге тоқтады)
 io-saving-path = Сақталуда: { $path }…
 io-exact-no-brep = { $format }: көрінетін денелердің ешқайсысында B-rep жоқ — экспорттайтын ештеңе жоқ
 io-ready = Дайын
@@ -1965,7 +1965,6 @@ cam-import-how = Өңделетін бөлшектерді белгілеңіз 
 cam-import-ticked = Белгіленгені: { $number }
 cam-import-here = енгізілген
 cam-import-changed = CAD-та өзгерген
-cam-import-mesh = тор, дәл пішіні жоқ
 cam-import-sheet = ашық бет, көлемі жоқ
 cam-import-cannot = { $name }: { $why }
 cam-import-unbuilt = құрылмаған
@@ -2877,6 +2876,7 @@ file-doc-props = Құжат қасиеттері…
 tree-search = Ағаштан іздеу
 tree-search-clear = Іздеуді тазарту
 io-starting = Іске қосылуда…
+io-closing = Жабылуда…
 
 # Э2: копия грани — мост из параметрики в дизайн-слой
 tb-face-copy-hint = Бет көшірмесі — бетті бөлек бет-қабат ретінде алу

@@ -6,9 +6,9 @@
 use core::marker::PhantomData;
 
 use super::{
-    Code, QymCurvatureRow, QymCurveShape, QymFaceRow, QymFormat, QymJunction, QymLabel, QymLengthUnit, QymName,
-    QymOnFace, QymOptIndex, QymOptRgb, QymOptShape, QymOptStr, QymOptVec3, QymPlacement, QymPoint3, QymRgb, QymRowKind,
-    QymShape, QymSide, QymSlice, QymSolidRow, QymStr, QymTriangle, QymVec3,
+    Code, QymBoundsOut, QymCurvatureRow, QymCurveShape, QymFaceRow, QymFormat, QymJunction, QymLabel, QymLengthUnit,
+    QymName, QymOnFace, QymOptIndex, QymOptRgb, QymOptShape, QymOptStr, QymOptVec3, QymPlacement, QymPoint3, QymRgb,
+    QymRowKind, QymShape, QymSide, QymSlice, QymSolidRow, QymStr, QymTriangle, QymVec3,
 };
 
 /// The faces of a tessellation: a run of triangles per face, in the order of the shape's unique faces (the place a
@@ -368,8 +368,21 @@ layout!(
     face_colours_first @ 152, face_colours_count @ 156,
 );
 
-/// What a `QymImport` holds, valid until it is freed. The solids are shapes the import owns, labelled Positional;
-/// the caller reads them (blob, tessellation) and never frees them.
+/// One solid read: its blob (`qym_blob_write`), the box of its points and how many faces it has. The bytes are the
+/// import's, valid until it is freed.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct QymReadSolidRow {
+    /// The blob.
+    pub(crate) blob: QymSlice<u8>,
+    /// The box.
+    pub(crate) bounds: QymBoundsOut,
+    /// The faces.
+    pub(crate) faces: u64,
+}
+layout!(QymReadSolidRow, size 80, align 8, blob @ 0, bounds @ 16, faces @ 72);
+
+/// What a `QymImport` holds, valid until it is freed.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub(crate) struct QymImportView {
@@ -378,7 +391,7 @@ pub(crate) struct QymImportView {
     /// The face colours of every node, node after node.
     pub(crate) face_colours: QymSlice<QymReadFaceColourRow>,
     /// The solids.
-    pub(crate) solids: QymSlice<*const QymShape>,
+    pub(crate) solids: QymSlice<QymReadSolidRow>,
 }
 layout!(QymImportView, size 48, align 8, nodes @ 0, face_colours @ 16, solids @ 32);
 
@@ -443,6 +456,10 @@ pub(crate) trait QymRow: Copy {
 
 impl QymRow for u8 {
     const KIND: QymRowKind = QymRowKind::Byte;
+}
+
+impl QymRow for u32 {
+    const KIND: QymRowKind = QymRowKind::Place;
 }
 
 impl QymRow for QymPoint3 {

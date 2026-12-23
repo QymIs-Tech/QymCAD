@@ -603,7 +603,7 @@ impl Session {
             // A DRAG OF SKETCH POINTS IS HELD BY ITS GESTURE, its frames following the frame before: its
             // frames keep the split of their solves and their values, and no frame is settled whole or keyed
             // (`qymcad_ops::DragHold`); they write what the request run on the frame before and settled whole wrote
-            // (`tests/doors/held.rs`). Reported behaviour: a frame of a drag of a sketch of 95 curves took 0.6 ms.
+            // (`tests/doors/held.rs`), but for a first point that lags behind the pointer (`qymcad_ops::DragHold`). Reported behaviour: a frame of a drag of a sketch of 95 curves took 0.6 ms.
             let hold = open.hold.get_or_insert_with(|| DragHold::begin(drag));
             let frame = FrameCtx { apply: &ctx, settle: &self.settle };
             host.history.gesture_hold(id, &mut |edit| hold.frame(edit, drag, frame))

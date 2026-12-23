@@ -7,7 +7,7 @@ use qymcad_doc::{
     Visibility, to_file,
 };
 use qymcad_io::{
-    Bundle, BundleCache, BundleKind, CacheBytes, FileRefusal, FormatId, PartManifest, PngBytes, ReadLimits,
+    Bundle, BundleCache, BundleKind, CacheBytes, FileRefusal, FormatId, PartManifest, PngBytes, ReadLimits, Writing,
     read_bundle, read_part_manifest, read_thumbnail, write_bundle,
 };
 use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey, ShapeBytes};
@@ -67,7 +67,7 @@ fn bundle(kind: BundleKind) -> Bundle {
 pub(crate) fn round_trip(id: FormatId) -> Vec<String> {
     let kind = if id == FormatId::Qpart { BundleKind::Part } else { BundleKind::Project };
     let written = bundle(kind);
-    let bytes = match write_bundle(&written, None) {
+    let bytes = match write_bundle(&written, Writing::default()) {
         Ok(bytes) => bytes,
         Err(refusal) => return vec![format!("{id:?}: the bundle was not written: {refusal:?}")],
     };

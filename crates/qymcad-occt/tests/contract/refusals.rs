@@ -19,6 +19,7 @@ use qymcad_kernel_port::{
 use qymcad_math::{Angle, AxisLine, Frame3, Length, Placement, Point2, Point3, Relative, Span2, Unit3, Vec3};
 use qymcad_mesh::Mesh;
 
+use super::bodies::{recognised, rough_relief};
 use super::cross_shapes::fillet;
 use super::fixture::{Ask, Asked, Kernel, Lands, block_work, level, on_table, rectangle};
 use super::reasons::{ALL, tag};
@@ -576,6 +577,13 @@ fn rows() -> Vec<Row> {
                     sharp: Angle::degrees(30.0),
                     within: Length::mm(0.0),
                 });
+                k.apply(Ask { intent: Intent::ChangesFaces, ..Ask::new_body(OUT, work) })
+            },
+        },
+        Row {
+            reason: "MeshIsFreeForm",
+            run: |k| {
+                let work = recognised(rough_relief(120));
                 k.apply(Ask { intent: Intent::ChangesFaces, ..Ask::new_body(OUT, work) })
             },
         },

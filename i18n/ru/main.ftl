@@ -1836,7 +1836,7 @@ replace-keep-changed = Оставить их, записать остальны�
 msg-comp-array-cancelled = Массив компонентов отменён
 
 io-open-error = Ошибка открытия проекта: { $error }
-io-not-waited = Не дождались: { $what } (продолжает работать в фоне)
+io-not-waited = Не дождались: { $what } (остановлено вместе с программой)
 io-saving-path = Сохранение: { $path }…
 io-exact-no-brep = { $format }: ни у одного видимого тела нет B-rep — экспортировать нечего
 io-ready = Готово
@@ -1971,7 +1971,6 @@ cam-import-how = Отметьте детали для обработки или 
 cam-import-ticked = Отмечено: { $number }
 cam-import-here = уже ввезена
 cam-import-changed = изменена в CAD
-cam-import-mesh = сетка, точной формы нет
 cam-import-sheet = открытая поверхность, без объёма
 cam-import-cannot = { $name }: { $why }
 cam-import-unbuilt = не построена
@@ -2952,6 +2951,7 @@ file-doc-props = Свойства документа…
 tree-search = Поиск по дереву
 tree-search-clear = Очистить поиск
 io-starting = Запуск…
+io-closing = Закрывается…
 
 # Э2: копия грани — мост из параметрики в дизайн-слой
 tb-face-copy-hint = Копия грани — снять грань отдельной поверхностью

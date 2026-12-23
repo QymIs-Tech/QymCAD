@@ -179,7 +179,12 @@ fn unit_word(unit: FileUnit) -> Option<qymcad_phrase::Key> {
         FileUnit::Metre => key!("import-unit-m"),
         FileUnit::Inch => key!("import-unit-inch"),
         FileUnit::Foot => key!("import-unit-foot"),
-        FileUnit::Kilometre | FileUnit::Mile | FileUnit::Mil | FileUnit::Microinch => return None,
+        FileUnit::Decimetre
+        | FileUnit::Yard
+        | FileUnit::Kilometre
+        | FileUnit::Mile
+        | FileUnit::Mil
+        | FileUnit::Microinch => return None,
     })
 }
 

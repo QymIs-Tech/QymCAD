@@ -36,7 +36,7 @@ What crosses the port in and out of files: the shape bytes of a body (one blob v
 - `pub struct ReadFaceName` - The name a face of a read solid landed as: what turns a colour the file gives a face by its place ([`ReadFaceColour`]) into a colour of a named face once the solid lands by [`crate::Work::LandImport`].
 - `pub struct ImportNode` - One node of a tree read from a file: a product, an occurrence, a group.
 - `pub struct SolidOfFile` - The place of a solid among the solids of a read file.
-- `pub struct ReadSolid` - One solid read from a file: its exact shape, landed later by [`crate::Work::LandImport`], and its display mesh.
+- `pub struct ReadSolid` - One solid read from a file: its exact shape, landed later by [`crate::Work::LandImport`], how large it is and how many faces it has.
 - `pub struct ExactTree` - An exact file read with its structure.
 - `pub struct WriteFaceColour` - A colour of one face of a body written out, by the face's name.
 - `pub struct ExportNode` - One node of a tree written out: an assembly, a part, an occurrence of a part met before.
@@ -306,6 +306,7 @@ The doors of the kernel: the factory that opens a session per document, the sess
 
 - `pub trait KernelFactory` - Opens kernel sessions.
 - `pub trait KernelSession` - The kernel as one document sees it: the bodies it holds and one door per job.
+- `pub struct HeldAgain` - A body to hold a second time ([`KernelSession::hold_again`]).
 - `pub struct KernelSettings` - What a session is opened with.
 - `pub enum GeomQuality` - How fine display meshes are: the drawing setting of the program a kernel session is opened with.
 - `const DEFLECTION_MIN: Length` - The finest deflection: a tiny part does not become millions of triangles.

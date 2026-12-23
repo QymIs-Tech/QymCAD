@@ -120,7 +120,5 @@ impl Recipe {
 
 /// The digest of a run of bytes, as [`Recipe::digest`] feeds it.
 pub(crate) fn digest_of(bytes: &[u8]) -> RecipeKey {
-    let mut recipe = Recipe::start();
-    recipe.bytes(bytes);
-    recipe.finish()
+    RecipeKey { bits: qymcad_math::digest_of_file(bytes) }
 }

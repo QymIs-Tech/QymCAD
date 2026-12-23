@@ -28,6 +28,7 @@ What the kernel hands back for a body: its mesh, its faces as groups of triangle
 - `fn moved_circle(circle: EdgeCircle, by: Affine3, map: &NormalMap) -> EdgeShape`
 - `pub struct Built` - A body's mesh with its faces and edges.
 - `impl<T> Built<T>`
+  - `pub(crate) fn with_mesh_of(self, meshes: &mut MeshShelf) -> Built<T>` - The body with the mesh `meshes` holds in place of its own equal one.
   - `pub fn new(mesh: Mesh, faces: Vec<FaceTriangles<T>>, edges: Vec<MeshEdge<T>>) -> Result<Built<T>, MeshRefusal>` - The body of `mesh`, its faces made from the kernel's triangle groups.
   - `pub fn mesh(&self) -> &Mesh` - The mesh.
   - `pub fn faces(&self) -> &[NamedFace<T>]` - The faces.
@@ -57,11 +58,31 @@ The bounding volume hierarchy of the program: over the items of a scene, over th
 - `struct Waiting` - A node waiting to be walked, and the most anything in it may come to.
 - `struct Slab` - One axis of a box against a line.
 - `struct Range` - A range of a list, being split.
+- `struct Placed` - An entry being placed: where the centre of its box stands, and its place in the list of the boxes.
+- `struct Growing` - Entries a hierarchy is grown over, and where the first of them stands among all.
+- `struct Halves` - The two halves of [`Growing::halved`].
+- `struct Part` - A part of the entries and the node it is grown under.
+- `struct Halved` - The halves of a part and the node it is grown under.
+- `struct GrownPart` - The nodes grown over a part, the first its root, and the node it is grown under.
+- `struct PartsOn` - What the parts of a hierarchy are grown on, and how many they are at least.
+- `const PARTS_A_THREAD: usize` - How many parts a thread is given by [`Bvh::build_on`]: parts of one length take unlike times, and a thread done with its own takes another.
+- `const PART_LEAST: usize` - The fewest entries a part of [`Bvh::build_on`] is worth a thread for: a thousand entries grow in half a millisecond.
+- `const NOWHERE: Span3` - The box of a node before what it holds is known.
+- `fn placed(boxes: &[Span3]) -> Vec<Placed>` - The entries of `boxes`, in their order.
+- `fn split_at(left: usize) -> Content` - The content of a node split into the nodes at `left` and after it.
+- `fn part_at_median(entries: &mut [Placed]) -> usize` - Parts `entries` at the median of their centres along the longest side of the box of the centres; how many stand in the lower half.
+- `impl<'e> Growing<'e>`
+  - `fn halved(self) -> Halves<'e>` - The entries parted at their median ([`part_at_median`]).
+- `impl BvhNode`
+  - `fn further(self, by: u32) -> BvhNode` - The node with the nodes it names standing `by` further.
+- `fn grown(growing: Growing<'_>, boxes: &[Span3]) -> Vec<BvhNode>` - THE NODES OVER `growing`, the first the root, each split at the median of its entries and every child after its parent, so one pass from the end gives every node the box of its children.
 - `pub fn span_of(points: impl IntoIterator<Item = Point3>) -> Option<Span3>` - The box of some points ([`Box3::of_points`], a point not finite left out); `None` for none.
 - `fn centre(span: &Span3) -> Point3` - The centre of a box.
 - `fn place(n: u32) -> usize` - A `u32` place as an index.
 - `impl Bvh`
   - `pub fn build(boxes: &[Span3]) -> Bvh` - The hierarchy of `boxes`.
+  - `pub fn build_on(boxes: &[Span3], threads: &ThreadBudget) -> Bvh` - [`Bvh::build`] ON `threads`: the first splits one level after another, the halves of a level side by side, and every part they leave grown on a thread of its own.
+  - `fn grown_on(boxes: &[Span3], on: PartsOn<'_>) -> Option<Bvh>` - The hierarchy of `boxes` grown in the parts of `on`; `None` where the work of a part unwound.
   - `pub fn bounds(&self) -> Option<Span3>` - The box of everything in it; `None` when it holds nothing.
   - `pub fn walk_ray(&self, line: &Line, visited: &mut Visited, visit: &mut dyn FnMut(u32, f64, &mut Visited) -> Option<f64>) -> Option<f64>` - Walks the boxes `line` meets, nearer first, and asks `visit` of each entry met; `visit` answers the `t` of a hit it took, and no box starting past the nearest hit taken is walked.
   - `pub fn walk_near(&self, near: &dyn Fn(&Span3) -> bool, visited: &mut Visited, visit: &mut dyn FnMut(u32))` - Walks every box `near` accepts and hands `visit` every entry of the leaves reached.
@@ -217,6 +238,7 @@ The triangle mesh and its one job: hold vertices and triangles whose every index
   - `pub fn vertices(&self) -> &[Point3]` - The vertices.
   - `pub fn triangles(&self) -> &[Triangle]` - The triangles; every corner is a place of [`Mesh::vertices`].
   - `pub fn normals(&self) -> &[PackedDirection]` - The surface's own normals, one per vertex, or none (see [`Mesh::with_normals`]).
+  - `pub fn shares(&self, other: &Mesh) -> bool` - Whether the two meshes hold the very same lists, told by their place in memory: what was made of one stands for the other.
   - `pub fn is_empty(&self) -> bool` - True when the mesh has no triangle.
   - `pub fn triangle_indices(&self) -> impl Iterator<Item = TriangleIndex> + '_` - The places of every triangle, in order.
   - `pub fn placed(&self, at: TriangleIndex) -> Option<Triangle3>` - The triangle at `at` placed in space, or `None` when the mesh has no such triangle.
@@ -249,30 +271,35 @@ The cap of a plane section, computed from the mesh alone: the closed slice a pla
 
 The normals a mesh is shaded by: at the corners of triangles with a crease angle, and at the vertices.
 
+- `const LIGHT_RUN: usize` - The fewest triangles worked as one run on a thread: a tenth of a microsecond each, a run is worth the start of its thread many times over.
 - `impl Mesh`
-  - `pub fn corner_normals(&self, crease: Angle) -> Vec<Option<Unit3>>` - The smoothed normal at every corner of every triangle, `3 * t + k` for corner `k` of triangle `t`, smoothed only where the surface turns by less than `crease` between two triangles.
+  - `pub fn corner_normals(&self, crease: Angle, threads: Option<&ThreadBudget>) -> Vec<Option<Unit3>>` - The smoothed normal at every corner of every triangle, `3 * t + k` for corner `k` of triangle `t`, smoothed only where the surface turns by less than `crease` between two triangles.
   - `pub fn vertex_normals(&self) -> Vec<Option<Unit3>>` - The normal at every vertex for smooth shading: the surface's own normal where the kernel gave one, otherwise the area-weighted mean of the normals of the triangles around the vertex.
 
-## `qymcad_mesh::simplify`
+## `qymcad_mesh::shelf`
 
-A mesh made lighter within a deviation: corners welded where they coincide, then sides collapsed one by one,
+One copy of equal meshes. The one job owned here: a part standing many times in an assembly gives the same mesh at
+
+- `const KEY_VERTICES: usize` - How many vertices spread over a mesh its key reads: meshes alike in number and in these are compared whole.
+- `pub struct MeshShelf` - The meshes seen, each kept once.
+- `struct Key` - What tells most meshes apart without reading them whole: how long their lists are and a few of their vertices.
+- `impl Key`
+  - `fn of(mesh: &Mesh) -> Key`
+- `impl MeshShelf`
+  - `pub fn one_of(&mut self, mesh: Mesh) -> Mesh` - THE MESH EQUAL TO `mesh` THE SHELF HOLDS, sharing its lists; `mesh` itself, held from now on, when there is none.
+  - `pub fn body_of<T>(&mut self, built: Built<T>) -> Built<T>` - The body `built` with its mesh the one of the shelf ([`MeshShelf::one_of`]).
+
+## `qymcad_mesh::simplify::collapse`
+
+The collapse of the sides of a mesh, cheapest first: the state of the mesh while its sides are taken out, and the
 
 - `const MOST_TURN_COS: f64` - How far a triangle next to a collapse may turn: when the cosine of its turn falls under this (about 78 deg) it is taken for folding over, and the collapse is not made.
-- `const SINGULAR_SHARE: f64` - A quadric whose 3 x 3 part has a determinant under this share of the cube of its trace has no single point of least error (the planes are parallel or meet in a line); the side's ends and middle are tried instead.
-- `impl Mesh`
-  - `pub fn simplified(&self, within: Length) -> Mesh` - The mesh made lighter (see the module): welded within a millionth of its size, then simplified while every corner stays within `within` of the planes of the triangles it replaced.
-- `struct Quadric` - A symmetric 4 x 4 quadric of planes `a x + b y + c z + d = 0`, its ten distinct products summed with weights, and the sum of the weights.
-- `impl Quadric`
-  - `fn of_plane(normal: Unit3, through: Point3, weight: f64) -> Quadric` - The quadric of the plane through `through` square to `normal`, weighted by `weight` (the triangle's area).
-  - `fn plus(self, o: Quadric) -> Quadric`
-  - `fn error(self, p: Point3) -> f64` - The mean squared distance of `p` from the planes held, by their weights.
-  - `fn optimum(self) -> Option<Point3>` - The point of least error, where the 3 x 3 system has one (Cramer's rule over the determinants of [`Matrix3`]).
-- `struct Welded` - The mesh welded: corner positions, and the triangles over them that kept three distinct corners.
-- `impl Welded`
-  - `fn of(mesh: &Mesh) -> Welded`
-  - `fn compact(&self) -> Mesh` - The mesh of the triangles, keeping only the corners they use, numbered in the order they are met.
+- `const LOOKED_AT_A_TIME: usize` - How many sides are looked at between two askings whether the work is still waited for: some milliseconds of it.
+- `pub(super) struct Standing` - A mesh between two passes: its corners and triangles, the planes every corner stood on and how far it has drifted off them.
+- `impl Standing`
+  - `pub(super) fn of(welded: Welded) -> Standing` - The mesh `welded` as it came: every corner on the planes of its triangles.
 - `struct Pair` - The two corners of a collapse: `dropped` goes into `kept`.
-- `struct Candidate` - A collapse waiting in the heap: the pair's corners meet at `at`.
+- `struct Candidate` - A collapse waiting in the heap.
 - `struct Stamp` - How many times each corner of a candidate had changed when it was reckoned.
 - `impl PartialEq for Candidate`
   - `fn eq(&self, other: &Candidate) -> bool`
@@ -280,20 +307,62 @@ A mesh made lighter within a deviation: corners welded where they coincide, then
   - `fn partial_cmp(&self, other: &Candidate) -> Option<Ordering>`
 - `impl Ord for Candidate`
   - `fn cmp(&self, other: &Candidate) -> Ordering` - The cheapest first in a max-heap; ties by corner places, so the same mesh simplifies the same way every time.
-- `struct Placed` - Where a collapsed side's corner goes and what it costs.
-- `struct Work` - The state of a simplification.
-- `impl Work`
-  - `fn new(welded: Welded, within: f64) -> Work`
-  - `fn offer(&mut self, pair: Pair)` - Reckons the collapse of a pair and queues it when it is within the deviation.
+- `struct Rings` - The corners round a corner, each once, and the marks that tell a corner already taken.
+- `impl Rings`
+  - `fn fresh(&mut self) -> u32` - A mark no corner bears yet.
+- `pub(super) struct Collapsing` - The state of a simplification.
+- `impl Collapsing`
+  - `pub(super) fn new(standing: Standing, within: f64) -> Collapsing` - The collapse of `standing` within `within`, every side worth it waiting.
+  - `fn meeting(&self, pair: Pair) -> Placed` - The planes both corners of `pair` stood on, and the best place for the corner left of them.
+  - `fn candidate(&self, pair: Pair) -> Option<Candidate>` - The collapse of `pair` as it stands; `None` past the deviation, or of a corner that keeps its place.
   - `fn stamp_of(&self, pair: Pair) -> Stamp`
-  - `fn finished(self) -> Mesh` - The mesh the collapses left: the triangles still alive, their corners numbered anew.
-  - `fn collapse_all(&mut self)`
-  - `fn ring(&self, v: usize) -> Vec<usize>` - The corners joined to `v` by a living triangle, sorted.
-  - `fn try_collapse(&mut self, c: &Candidate)`
-  - `fn folds(&self, c: &Candidate, both: &[usize]) -> bool` - True when a triangle that stays turns past [`MOST_TURN_COS`] or loses its area.
-  - `fn drift_off_planes(&self, c: &Candidate) -> f64` - The farthest the new corner stands from the planes of the triangles round the two.
-- `struct Ends` - The two ends of a side.
-- `fn place(q: &Quadric, ends: &Ends) -> Placed` - The best place for the corner of a collapsed side with quadric `q`: the quadric's own optimum when it has one, the side's two ends and its middle, whichever costs least.
+  - `pub(super) fn run(mut self, stopped: &(dyn Fn() -> bool + Sync)) -> Option<Standing>` - Every collapse made that may be, cheapest first; the mesh they leave, its corners where they were numbered.
+  - `fn gather(&mut self, pair: Pair) -> usize` - The corners joined to `kept` by a living triangle gathered, each once; how many of them are joined to `dropped`.
+  - `fn try_collapse(&mut self, pair: Pair)`
+  - `fn offer_round(&mut self, kept: VertexIndex)` - Every side at `kept` reckoned anew and queued.
+  - `fn folds(&self, landing: &Landing<'_>) -> bool` - True when a triangle that stays turns past [`MOST_TURN_COS`] or loses its area.
+  - `fn drift_off_planes(&self, landing: &Landing<'_>) -> f64` - The farthest the new corner stands from the planes of the triangles round the two.
+- `struct Landing` - A collapse about to be made: its corners, where they meet, and the triangles on the side between them.
+
+## `qymcad_mesh::simplify::quadric`
+
+The quadric error of a corner: the planes of the triangles it stood on, summed, and the place of least error for the
+
+- `const SINGULAR_SHARE: f64` - A quadric whose 3 x 3 part has a determinant under this share of the cube of its trace has no single point of least error (the planes are parallel or meet in a line); the side's ends and middle are tried instead.
+- `pub(super) struct Quadric` - A symmetric 4 x 4 quadric of planes `a x + b y + c z + d = 0`, its ten distinct products summed with weights, and the sum of the weights.
+- `impl Quadric`
+  - `pub(super) fn of_plane(normal: Unit3, through: Point3, weight: f64) -> Quadric` - The quadric of the plane through `through` square to `normal`, weighted by `weight` (the triangle's area).
+  - `pub(super) fn plus(self, o: Quadric) -> Quadric`
+  - `fn error(self, p: Point3) -> f64` - The mean squared distance of `p` from the planes held, by their weights.
+  - `fn optimum(self) -> Option<Point3>` - The point of least error, where the 3 x 3 system has one (Cramer's rule over the determinants of [`Matrix3`]).
+- `pub(super) struct Placed` - Where a collapsed side's corner goes and what it costs.
+- `pub(super) struct Ends` - The two ends of a side.
+- `pub(super) fn place(q: &Quadric, ends: &Ends) -> Placed` - The best place for the corner of a collapsed side with quadric `q`: the quadric's own optimum when it has one, the side's two ends and its middle, whichever costs least.
+
+## `qymcad_mesh::simplify`
+
+A mesh made lighter within a deviation: corners welded where they coincide, then sides collapsed one by one,
+
+- `const PART: usize` - The most triangles of a part: the sides of a part waiting for their collapse then stand in some megabytes, near the processor, and a mesh of a million makes parts for every thread.
+- `pub struct Simplifying` - How a mesh is made lighter: by whom, and until when.
+- `impl Simplifying<'static>`
+  - `pub const ALONE: Simplifying<'static>` - On the caller's thread, to the end.
+- `impl core::fmt::Debug for Simplifying<'_>`
+  - `fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result`
+- `impl Mesh`
+  - `pub fn simplified(&self, within: Length, how: Simplifying<'_>) -> Option<Mesh>` - The mesh made lighter (see the module): welded within a millionth of its size, then simplified while every corner stays within `within` of the planes of the triangles it replaced; `None` when `how` said to stop.
+- `fn lighter_by_parts(mut whole: Standing, within: Length, how: Simplifying<'_>) -> Option<Standing>` - `whole` with each of its parts made lighter apart from the others, a corner of several of them left where it stands; `None` when the work was stopped.
+- `fn shared_corners(parts: &[Vec<Triangle>], corners: usize) -> Vec<VertexIndex>` - The corners of a mesh of so many `corners` that stand in more than one of `parts`, in their order.
+- `struct Placed` - A triangle and its middle, by which the parts are cut.
+- `fn parts_of(whole: &Standing) -> Vec<Vec<Triangle>>` - The triangles of `whole` in parts of [`PART`] at the most, near one another: halved across the longest side of the box of their middles until they are few enough.
+- `fn longest_of(part: &[Placed]) -> fn(Point3) -> f64` - The coordinate the middles of `part` spread farthest along.
+- `struct Cut` - A part of a mesh standing alone: its corners numbered from zero, and where each stands in the whole.
+- `impl Cut`
+  - `fn of(whole: &Standing, tris: &[Triangle], shared: &[VertexIndex]) -> Cut` - The part of `whole` of the triangles `tris`, the corners `shared` with other parts keeping their place.
+- `struct Welded` - The mesh welded: corner positions, and the triangles over them that kept three distinct corners.
+- `impl Welded`
+  - `fn of(mesh: &Mesh) -> Welded`
+  - `fn compact(&self) -> Mesh` - The mesh of the triangles, keeping only the corners they use, numbered in the order they are met.
 
 ## `qymcad_mesh::stitch`
 
@@ -379,7 +448,12 @@ Who touches whom in a mesh: the sides of triangles as keys, the triangles at eve
   - `pub(crate) fn key(self) -> EdgeKey` - The key of the side, whichever way it runs.
 - `impl Triangle`
   - `pub(crate) fn sides(self) -> impl Iterator<Item = Side>` - The three sides, in winding order: first to second, second to third, third to first.
-- `pub(crate) fn side_triangles(mesh: &Mesh) -> HashMap<EdgeKey, Vec<TriangleIndex>>` - The triangles at every side of a mesh.
+- `struct OnSide` - A side of a triangle, and which of the sides of the mesh it is: `slot` counts three for a triangle, in the order of [`Triangle::sides`].
+- `pub(crate) struct SideTriangles` - The triangles at every side of a mesh, as ranges of one sorted list: a map with a list of its own at every side took most of the cutting of a mesh of a million triangles into faces.
+- `const SIDES: usize` - The sides a triangle has.
+- `impl SideTriangles`
+  - `pub(crate) fn of(mesh: &Mesh) -> SideTriangles` - The triangles at every side of `mesh`.
+  - `pub(crate) fn beside(&self, at: TriangleIndex) -> impl Iterator<Item = TriangleIndex>` - The triangles at the sides of `at`, its own included, side by side in the order of [`Triangle::sides`].
 - `pub(crate) struct VertexStar` - The triangles around every vertex, as ranges of one list (vertex `v` owns `list[start[v]..start[v + 1]]`).
 - `impl VertexStar`
   - `pub(crate) fn of(mesh: &Mesh) -> VertexStar` - The star of every vertex of `mesh`.

@@ -5,6 +5,7 @@
 
 use qymcad_kernel_port::{Diagnostic, OpKind, RefusalReason, Validity};
 use qymcad_math::Length;
+use qymcad_mesh::{Mesh, Triangle3};
 
 use super::{Run, heard};
 use crate::bridge::{self, BodyKindOf, Precision, Refused, Shape};
@@ -27,7 +28,7 @@ pub(super) fn clean(run: Run<'_>, op: OpKind, shape: Shape, sliver: Length) -> R
         return Err(empty());
     }
     let shape = repaired(run, shape)?;
-    judged(run, made, &shape)?;
+    judged(run, Judging { made, op }, &shape)?;
     heard(run.stop)?;
     Ok(shape)
 }
@@ -67,7 +68,10 @@ fn repaired(run: Run<'_>, shape: Shape) -> Result<Shape, Refused> {
 
 /// The result judged by what it is after the repair: a solid the repair turned into a sheet refused, an empty one
 /// refused, a solid of no volume refused; a sheet stands.
-fn judged(run: Run<'_>, made: BodyKindOf, shape: &Shape) -> Result<(), Refused> {
+///
+/// The volume of a body read from a file is judged by its mesh once it is laid ([`weighed_by_mesh`]).
+fn judged(run: Run<'_>, judging: Judging, shape: &Shape) -> Result<(), Refused> {
+    let Judging { made, op } = judging;
     let kind = bridge::kind(run.cx, shape)?;
     // A REPAIR DOES NOT TURN A SOLID INTO A SHEET: a broken shell of a block read from a file came out of the repair as
     // faces with no inside, and a part made solid by every node before landed as a surface
@@ -76,9 +80,36 @@ fn judged(run: Run<'_>, made: BodyKindOf, shape: &Shape) -> Result<(), Refused> 
     }
     match kind.body {
         BodyKindOf::Empty => Err(empty()),
-        BodyKindOf::Solid if empty_solid(run, shape)? => Err(empty()),
+        BodyKindOf::Solid if op != OpKind::LandImport && empty_solid(run, shape)? => Err(empty()),
         BodyKindOf::Solid | BodyKindOf::Sheet => Ok(()),
     }
+}
+
+/// What a result was before its repair, and the operation it came of.
+#[derive(Clone, Copy)]
+struct Judging {
+    made: BodyKindOf,
+    op: OpKind,
+}
+
+/// A BODY READ FROM A FILE JUDGED BY THE MESH IT IS DRAWN WITH, `mesh` laid within `sag` of `shape`: a mesh holding
+/// more than its area times that distance bounds a body that holds volume, and only the others are measured by the
+/// kernel. The rough integral of every body read was some 10 s on one thread for one part of spline faces.
+pub(super) fn weighed_by_mesh(run: Run<'_>, shape: &Shape, drawn: Drawn<'_>) -> Result<(), Refused> {
+    let Drawn { mesh, sag } = drawn;
+    let area: f64 = mesh.placed_triangles().map(Triangle3::area).sum();
+    if mesh.volume() > area * sag.mm {
+        return Ok(());
+    }
+    let solid = bridge::kind(run.cx, shape)?.body == BodyKindOf::Solid;
+    if solid && empty_solid(run, shape)? { Err(empty()) } else { Ok(()) }
+}
+
+/// The mesh a body is drawn with and how far it is laid from the body.
+#[derive(Clone, Copy)]
+pub(super) struct Drawn<'m> {
+    pub(super) mesh: &'m Mesh,
+    pub(super) sag: Length,
 }
 
 /// Whether a solid holds no volume. THE ROUGH VOLUME IS NOT TRUSTED TO SAY EMPTY: on helical faces OCCT's rough

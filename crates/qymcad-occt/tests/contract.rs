@@ -12,6 +12,8 @@ mod contract {
     /// result lands sound or is refused, an operation leaves the bodies it was handed as they were.
     mod apply {
         mod a_blend_on_a_seam;
+        mod a_body_moved_is_not_meshed_again;
+        mod a_body_stands_under_two_keys;
         mod a_result_lands_sound_or_is_refused;
         mod an_operation_leaves_its_inputs;
         mod rounding_a_plate_of_pockets_does_work_as_its_edges;

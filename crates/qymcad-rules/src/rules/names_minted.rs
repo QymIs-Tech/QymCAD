@@ -24,7 +24,7 @@ struct MintPlace {
 }
 
 /// The places that file names, each with why it may.
-const PLACES: [MintPlace; 10] = [
+const PLACES: [MintPlace; 8] = [
     MintPlace {
         file: "crates/qymcad-doc/src/records/topo/table.rs",
         function: "*",
@@ -51,19 +51,9 @@ const PLACES: [MintPlace; 10] = [
         why: Reason("the names the kernel gave a result of an operation, filed when the result lands"),
     },
     MintPlace {
-        file: "crates/qymcad-rebuild/src/land.rs",
-        function: "pass_through",
-        why: Reason("the names of a body passed through a refused node, filed as the body keeps them"),
-    },
-    MintPlace {
-        file: "crates/qymcad-rebuild/src/pass.rs",
-        function: "suppressed",
-        why: Reason("the names of a body passed through a suppressed node, filed as the body keeps them"),
-    },
-    MintPlace {
-        file: "crates/qymcad-rebuild/src/pattern.rs",
-        function: "copy_in_kernel",
-        why: Reason("the names of a copy of a pattern, which the kernel gave by the recipe of the copy"),
+        file: "crates/qymcad-rebuild/src/again.rs",
+        function: "settle_as",
+        why: Reason("the names of a body a node stands with again, filed as the body keeps them"),
     },
     MintPlace {
         file: "crates/qymcad-rebuild/src/opened.rs",
@@ -167,8 +157,8 @@ fn mints_of(tree: &SourceTree) -> Vec<FileMint> {
 pub struct MintSites;
 
 impl MintSites {
-    /// How many calls that file names the rule meets in the product code of the tree: 15 (`record/topo.rs`
-    /// 4, `land.rs` 4, `opened.rs` 2, `table.rs` 2, `pass.rs` 1, `pattern.rs` 1, `kept.rs` 1). A walk that meets fewer
+    /// How many calls that file names the rule meets in the product code of the tree: 12 (`record/topo.rs`
+    /// 4, `land.rs` 2, `opened.rs` 2, `table.rs` 2, `again.rs` 1, `kept.rs` 1). A walk that meets fewer
     /// reads them wrong and would pass every new place.
     #[must_use]
     pub fn calls_met(tree: &SourceTree) -> usize {

@@ -174,6 +174,15 @@ pub struct Harness {
     close: CloseAsked,
 }
 
+/// Whether the window stands, as [`Harness::window_stands`] answers it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowStands {
+    /// It stands: the program runs, asks, or waits for its work under the card of the closing.
+    Open,
+    /// The program let it close, or has ended.
+    Closed,
+}
+
 /// Whether the program told the window to close, as a window of the system takes it: the request reaches the program
 /// in the next frame, and the program may still keep the window by cancelling it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,13 +243,14 @@ impl Harness {
             qymcad_ui::start_splash_passed_over(&ctx);
         }
         let renderer = CpuRenderer::new(program.world.pool.budget());
+        let cache = SceneCache::on(program.world.pool.budget());
         let frontend = Frontend::new(program, Canvas::Processor, &ctx);
         let mut harness = Harness {
             ctx,
             frontend,
             os,
             renderer,
-            cache: SceneCache::default(),
+            cache,
             screen: start.screen,
             time: 0.0,
             seen: Seen::default(),
@@ -650,6 +660,20 @@ impl Harness {
     #[must_use]
     pub fn document(&self) -> Option<qymcad_doc::DocState> {
         self.frontend.program().map(|program| program.world.session.read().state().clone())
+    }
+
+    /// THE WINDOW ASKED TO CLOSE, as its cross asks: the program reads it in the next frame.
+    pub fn ask_close(&mut self) {
+        self.close = CloseAsked::Asked;
+    }
+
+    /// Whether the window stands or the program has let it close.
+    #[must_use]
+    pub fn window_stands(&self) -> WindowStands {
+        match self.frontend.program() {
+            Some(program) if !program.closes_now() => WindowStands::Open,
+            Some(_) | None => WindowStands::Closed,
+        }
     }
 
     /// Whether a job of the program runs, or a value an add-on asked derived waits to be started.

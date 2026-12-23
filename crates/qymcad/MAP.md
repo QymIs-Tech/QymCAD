@@ -198,6 +198,7 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
 - `pub enum Busy` - Whether the program is at rest.
 - `pub struct WorkersHeld` - EVERY WORKER OF THE PROGRAM'S POOL KEPT BUSY until this is dropped, as a machine busy with something else keeps them: work the program starts meanwhile waits, so a check sees the card of work in flight frame after frame.
 - `pub struct Harness` - THE PROGRAM UNDER A CHECK.
+- `pub enum WindowStands` - Whether the window stands, as [`Harness::window_stands`] answers it.
 - `enum CloseAsked` - Whether the program told the window to close, as a window of the system takes it: the request reaches the program in the next frame, and the program may still keep the window by cancelling it.
 - `impl Harness`
   - `pub fn start(start: HarnessStart) -> Result<Harness, StartFailure>` - START THE PROGRAM on the home of `start` and run its first frame.
@@ -239,6 +240,8 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
   - `pub fn row_name(&self, id: qymcad_doc::AnyId) -> Option<String>` - THE NAME OF A RECORD AS THE TREE WRITES IT on its row, what follows the name with it (a loft's " - union"): a node by its label (an extrusion by its height), every other record by its shown name; a record with no row by its shown name; `None` when the program has ended.
   - `pub fn os(&self) -> &Recording` - The system as the program saw it: the files it was asked to choose, the messages it was asked to show.
   - `pub fn document(&self) -> Option<qymcad_doc::DocState>` - The shown revision of the document.
+  - `pub fn ask_close(&mut self)` - THE WINDOW ASKED TO CLOSE, as its cross asks: the program reads it in the next frame.
+  - `pub fn window_stands(&self) -> WindowStands` - Whether the window stands or the program has let it close.
   - `pub fn busy(&self) -> Busy` - Whether a job of the program runs, or a value an add-on asked derived waits to be started.
   - `pub fn glyphs_missing(&self, text: &str) -> Option<Vec<char>>` - The characters of `text` the window's fonts have no glyph for, in the family the interface writes with: each one is drawn as a box.
   - `pub fn tools_bar_laid(&self) -> Option<egui::Rect>` - WHERE THE BAR OF THE TOOLS of the workbench worked in stood in the last frame; `None` when that frame did not draw it.
@@ -467,7 +470,8 @@ THE BARS OF THE WINDOW: the bar of the path (where the person stands, the way ou
 - `fn group_caption(ui: &egui::Ui, rect: egui::Rect, text: &str)` - The caption of a group of the bar, in its place of the plan: muted, from its start, cut at its end, as the released bar wrote the names of its groups.
 - `const ICON_SHARE: f32` - The share of the side of a button of the bar of tools its icon takes; the rest is the button's frame.
 - `fn placed_button(ui: &mut egui::Ui, rect: egui::Rect, button: impl FnOnce(&mut egui::Ui) -> Option<Ask>) -> Option<Ask>` - Lays a button exactly into `rect` of the bar's plan: the frame of the button fills the rect, its icon the middle.
-- `pub(crate) fn command_button(ui: &mut egui::Ui, program: &Program, command: &CommandId, size: f32) -> Option<Ask>` - A BUTTON OF A COMMAND: its icon, its name as the name the accessibility tree reads; under the pointer its name, what it does and, while it has nothing to work on, why - faded then, its press saying the same; lit while its tool is in hand.
+- `pub(crate) struct ButtonsOf` - What the buttons of one row share: their size and what the tool in hand holds, read once for them all.
+- `pub(crate) fn command_button(ui: &mut egui::Ui, program: &Program, command: &CommandId, bar: &ButtonsOf<'_>) -> Option<Ask>` - A BUTTON OF A COMMAND: its icon, its name as the name the accessibility tree reads; under the pointer its name, what it does and, while it has nothing to work on, why - faded then, its press saying the same; lit while its tool is in hand.
 - `pub(crate) fn bar_tally(world: &World) -> Tally` - What the bar of the workbench worked in tells beside the tool: the count of the selection, or nothing.
 - `pub(crate) fn bar_in_box(world: &World) -> bool` - Whether the settings lay the options of the tool in hand inside its popup, the command bar hidden, rather than on the command bar over the view.
 
@@ -1316,7 +1320,7 @@ THE TREE OF THE DOCUMENT, drawn from the one module that says what it holds (`qy
 - `fn row_text(program: &Program, ui: &egui::Ui, row: &SeenRow) -> RowText` - THE WORDS OF A ROW AS DRAWN, and what the pointer over it says: the glyph and the words with what follows them; an operation that does not build grey and slanted (a stop sign when the person switched it off); red when the rebuild refused it and yellow when it built only part of what was asked, the mark of the tone before the words and the rebuild's words under the pointer.
 - `pub(crate) fn row_said(words: &qymcad_words::Words, look: &qymcad_tree::RowLook) -> String` - THE WORDS A ROW WRITES AFTER ITS GLYPH: the name and what follows it (the way a loft meets the body, the number of a pattern), as the row is drawn and as a person reads it.
 - `fn clone_mark(ui: &mut egui::Ui, program: &Program, row: &SeenRow)` - THE MARK OF A CLONE after the row of a component made as a clone of another part, as the tree says it ([`qymcad_tree::CloneMark`]).
-- `fn sources(ui: &mut egui::Ui, drawing: &mut Drawing<'_>, worked: Id<ComponentRec>)` - THE KEPT FILES OF THE IMPORTS the level `worked` shows, under the tree ([`qymcad_tree::source_rows`]): each brought in again by its button or by the menu of its row, the session reading it from the document as a file chosen on the disk; each let go by its bin or the menu's Delete.
+- `fn sources(ui: &mut egui::Ui, drawing: &mut Drawing<'_>, kept: &qymcad_tree::SourceRows)` - THE KEPT FILES OF THE IMPORTS the level worked in shows, under the tree ([`qymcad_tree::source_rows`]): each brought in again by its button or by the menu of its row, the session reading it from the document as a file chosen on the disk; each let go by its bin or the menu's Delete.
 - `fn origin_rows(ui: &mut egui::Ui, drawing: &mut Drawing<'_>)` - THE ROWS UNDER THE ORIGIN of the component worked in ([`qymcad_tree::origin_rows`]): each drawn, and the request a row carries sent on a click.
 - `fn hint_of(row: &SeenRow) -> qymcad_phrase::Key` - The hint of a row's kind under the pointer, as the released tree said it.
 - `fn eye(doc: DocView<'_>, row: &SeenRow) -> Visibility` - Whether the component or the body of a row is shown; every other row is.
@@ -1619,6 +1623,8 @@ THE PROGRAM'S PART OF A FRAME, as the shell runs it in its fixed phases ([`Frame
 - `const BAR_MARGIN_ALONG: i8` - The margin of the bar of the command at its ends, points.
 - `const BAR_MARGIN_ACROSS: i8` - The margin of the bar of the command above and below its row, points.
 - `const CLOSE_WAIT: Duration` - How long the end of the program waits for the jobs still running, the stoppable ones asked to stop: long enough for a kernel call to reach its next check, short enough that a closed window does not seem to hang.
+- `const LEAST_WAIT: Duration` - How long the frame that is asked to close waits for the work still running before the window shows its card: the removal of an autosave ends within it, and a frame of it is not noticed.
+- `const MOST_WAIT: Duration` - How long the window stands closing for work that writes no file: a read, a rebuild or a question gives nothing the person still wants, so it is asked to stop and left.
 - `const SIGNAL_LOOK: Duration` - How often the watch of the system's signals looks whether one asked the end: a window idle between events draws no frame, and the end asked by a signal is read in a frame.
 - `fn watch_for_signal(lifecycle: &Arc<Lifecycle>, ctx: &egui::Context) -> Option<ServiceHandle>` - THE WATCH OF THE END ASKED BY A SIGNAL: a service that asks the toolkit for a frame once a signal asked the end, so a window idle between events still closes.
 - `pub(crate) enum Closing` - WHETHER THE PROGRAM IS ENDING.
@@ -1640,6 +1646,11 @@ THE PROGRAM'S PART OF A FRAME, as the shell runs it in its fixed phases ([`Frame
   - `fn show_look(&mut self, ctx: &egui::Context)` - GIVE THE TOOLKIT THE LOOK when the scheme or the interface scale changed since it was last given.
   - `fn keep_title(&mut self, ctx: &egui::Context)` - THE TITLE OF THE WINDOW: the program and the stem of the document's file, marked while it holds work not saved; a document never saved shows the program alone until it holds work.
   - `fn end_if_asked(&mut self, ctx: &egui::Context)` - THE END ASKED: by the system's signal (no question, the autosave kept), or by the window (the person is asked about unsaved work first).
+  - `fn close_by(&mut self, ctx: &egui::Context, intent: CloseIntent)` - The session closed by `intent`: the end at once when nothing runs any more, the question about unsaved work, or the wait for the work still running.
+  - `fn finish(&mut self, ctx: &egui::Context, how: EndedBy)` - A frame of the wait for the work still running: a file being written is waited for to its end; then the session is closed again, so what the write left unsaved - it was refused, or the document changed after it began - is asked about before anything is given up; the work that writes no file of the person is given up past [`MOST_WAIT`], each named in the journal of the run.
+  - `fn end_now(&mut self, ctx: &egui::Context, how: EndedBy)` - The window closes in this frame, the run ends with `how`.
+  - `pub(crate) fn closes_now(&self) -> bool` - Whether the window closes in this frame: nothing is asked or waited for any more.
+  - `pub(crate) fn closing_since(&self) -> Option<Instant>` - Since when the window stands closing, waiting for the work still running.
   - `pub(crate) fn after_unsaved(&mut self, answer: UnsavedAnswer)` - After the answer about unsaved work: a close that waited for it is asked again, or given up when cancelled.
   - `fn serve_plugins(&mut self)` - THE PLUGINS: their letters answered, what they said put on the board, their late answers carried out.
   - `fn bench_ready(&mut self)` - WHAT EVERY ADD-ON ASKS ONCE WHAT IT WAITED FOR STANDS ([`qymcad_tool::Workbench::ready`]): a file asked while its pictures were drawn, written as they stand - whichever workbench is worked in meanwhile.
@@ -1870,7 +1881,7 @@ THE TOOL IN HAND, wired to the program: the read view its host is handed ([`Host
   - `fn row_picked(&mut self, record: AnyId)` - A RECORD A LIST OF A WORKBENCH NAMES, clicked: the pick of its row for the tool in hand, else the record selected, added to what is picked with Shift or the command key held.
   - `pub(crate) fn retry_previews(&mut self)` - ASK AGAIN every preview the session had not answered.
   - `pub(crate) fn tick_tool(&mut self, since: Duration)` - A FRAME OF THE VIEW for a tool that animates: the pointer where it stands, the time since the frame before.
-  - `pub(crate) fn lacks(&self, command: &CommandId) -> Option<Notice>` - WHY THE COMMAND `command` MAY NOT RUN NOW ([`qymcad_tool::Commands::lacks`]), said on its button before it is pressed; `None` for one that may, and for a lit one, whose press puts its tool down.
+  - `pub(crate) fn lacks(&self, command: &CommandId, held: &Holding) -> Option<Notice>` - WHY THE COMMAND `command` MAY NOT RUN NOW ([`qymcad_tool::Commands::lacks`]), said on its button before it is pressed; `None` for one that may, and for a lit one, whose press puts its tool down.
   - `pub(crate) fn lit(&self, command: &CommandId) -> Lit` - Whether the command `command` is lit: its tool in hand.
 - `pub(crate) fn plate_hint(program: &Program, bench: &WorkbenchId) -> Option<Notice>` - THE HINT OF THE TOOL IN HAND ON ITS PLATE: the hint of the command row that took it (the row lit), unless the tools of its workbench `bench` say their own ([`ToolHint::Own`]).
 - `pub(crate) fn with_views<R>(world: &World, holding: &Holding, act: impl FnOnce(&HostView<'_>, &BenchView<'_>) -> R) -> R` - THE READ VIEWS OF THE WORLD the tool host and the workbenches are handed, made in this one place and handed to `act`.

@@ -425,14 +425,14 @@ impl Program {
     }
 
     /// WHY THE COMMAND `command` MAY NOT RUN NOW ([`qymcad_tool::Commands::lacks`]), said on its button before it is
-    /// pressed; `None` for one that may, and for a lit one, whose press puts its tool down.
-    pub(crate) fn lacks(&self, command: &CommandId) -> Option<Notice> {
+    /// pressed; `None` for one that may, and for a lit one, whose press puts its tool down. `held` is what the tool in
+    /// hand holds ([`held_records`]), read once for all the buttons of a bar.
+    pub(crate) fn lacks(&self, command: &CommandId, held: &Holding) -> Option<Notice> {
         if self.lit(command) == Lit::On {
             return None;
         }
         let registry = &self.world.registry;
-        let held = held_records(&self.hand.tools);
-        let lacks = with_views(&self.world, &held, |_host, bench| registry.commands().lacks(command, bench, registry));
+        let lacks = with_views(&self.world, held, |_host, bench| registry.commands().lacks(command, bench, registry));
         lacks.map(|refusal| Notice::of(&refusal))
     }
 

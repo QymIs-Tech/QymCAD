@@ -60,13 +60,13 @@
 #include <TopoDS_Shape.hxx>
 #include "collections.hpp"
 
-/// An exact file read: the tree as rows, the face colours, and the solids, which the import owns.
+/// An exact file read: the tree as rows, the face colours, and the solids, whose bytes the import owns.
 struct QymImport {
     std::vector<std::string> names;
     std::vector<QymImportNodeRow> nodes;
     std::vector<QymReadFaceColourRow> face_colours;
-    std::vector<std::unique_ptr<QymShape>> owned;
-    std::vector<const QymShape*> solids;
+    std::vector<qym_exchange::QymReadSolid> owned;
+    std::vector<QymReadSolidRow> solids;
 };
 
 namespace qym_exchange {
@@ -135,20 +135,39 @@ std::optional<QymSrgb> qym_colour_of(const occ::handle<XCAFDoc_ColorTool> & ct, 
     return std::nullopt;
 }
 
-std::optional<QymSrgb> qym_colour_of(const occ::handle<XCAFDoc_ColorTool> & ct, const TopoDS_Shape& s) {
-    Quantity_Color c;
-    if (ct->GetColor(s, XCAFDoc_ColorSurf, c) || ct->GetColor(s, XCAFDoc_ColorGen, c)) return qym_srgb(c);
-    return std::nullopt;
+/// The colours the file gives the pieces of one product - its solids and faces - by the piece.
+using QymPieceColours = QymShapeMap<QymSrgb>;
+
+/// THE COLOURS OF THE PIECES OF `product`, read once off the labels under it: a colour asked by a shape goes over the
+/// labels of every product of the file, and an engine of 39159 faces took some 5 s of it.
+QymPieceColours qym_piece_colours(const occ::handle<XCAFDoc_ColorTool>& ct, const TDF_Label& product) {
+    QymPieceColours colours;
+    NCollection_Sequence<TDF_Label> pieces;
+    XCAFDoc_ShapeTool::GetSubShapes(product, pieces);
+    pieces.Append(product);
+    for (int i = 1; i <= pieces.Length(); ++i) {
+        const TopoDS_Shape piece = XCAFDoc_ShapeTool::GetShape(pieces.Value(i));
+        if (piece.IsNull()) continue;
+        if (const std::optional<QymSrgb> c = qym_colour_of(ct, pieces.Value(i))) colours.Bind(piece, *c);
+    }
+    return colours;
+}
+
+/// The colour of one piece of a product; none where the file gives it none.
+std::optional<QymSrgb> qym_colour_of(const QymPieceColours& colours, const TopoDS_Shape& piece) {
+    const QymSrgb* given = colours.Seek(piece);
+    return given != nullptr ? std::optional<QymSrgb>(*given) : std::nullopt;
 }
 
 /// The colours the file gives single faces of `solid`, by the place of the face in its unique-face order.
-void qym_step_face_colours(const occ::handle<XCAFDoc_ColorTool> & ct, const TopoDS_Shape& solid,
+void qym_step_face_colours(const QymPieceColours& colours, const TopoDS_Shape& solid,
                            std::vector<QymFaceColour>& out) {
     QymShapeSet seen;
     uint32_t place = 0;
     for (TopExp_Explorer ex(solid, TopAbs_FACE); ex.More(); ex.Next()) {
         if (!seen.Add(ex.Current())) continue;
-        if (const std::optional<QymSrgb> c = qym_colour_of(ct, ex.Current())) out.push_back(QymFaceColour{place, *c});
+        if (const std::optional<QymSrgb> c = qym_colour_of(colours, ex.Current()))
+            out.push_back(QymFaceColour{place, *c});
         ++place;
     }
 }
@@ -220,11 +239,12 @@ void qym_step_walk(const occ::handle<XCAFDoc_ColorTool> & ct, const TDF_Label& l
     std::vector<TopoDS_Shape> own;
     for (TopExp_Explorer ex(shape, TopAbs_SOLID); ex.More(); ex.Next()) own.push_back(ex.Current());
     if (own.empty() && !shape.IsNull()) own.push_back(shape);
+    const QymPieceColours colours = qym_piece_colours(ct, product);
     if (own.size() == 1) {
         tree.solids.push_back(own[0]);
         tree.nodes[at].solid = qym_index(tree.solids.size() - 1);
-        if (!tree.nodes[at].colour) tree.nodes[at].colour = qym_colour_of(ct, own[0]);
-        qym_step_face_colours(ct, own[0], tree.nodes[at].faces);
+        if (!tree.nodes[at].colour) tree.nodes[at].colour = qym_colour_of(colours, own[0]);
+        qym_step_face_colours(colours, own[0], tree.nodes[at].faces);
         return;
     }
     // a part of several bodies: each its own node under the part, numbered
@@ -234,9 +254,9 @@ void qym_step_walk(const occ::handle<XCAFDoc_ColorTool> & ct, const TDF_Label& l
         piece.name = node.name + " " + std::to_string(k + 1);
         tree.solids.push_back(own[k]);
         piece.solid = qym_index(tree.solids.size() - 1);
-        piece.colour = qym_colour_of(ct, own[k]);
+        piece.colour = qym_colour_of(colours, own[k]);
         if (!piece.colour) piece.colour = node.colour;
-        qym_step_face_colours(ct, own[k], piece.faces);
+        qym_step_face_colours(colours, own[k], piece.faces);
         tree.nodes.push_back(piece);
     }
 }
@@ -257,10 +277,18 @@ IFSelect_ReturnStatus qym_step_tree(const QymSlice<uint8_t>& bytes, QymTree& tre
     occ::handle<XCAFApp_Application> app = XCAFApp_Application::GetApplication();
     occ::handle<TDocStd_Document> doc;
     app->NewDocument("MDTV-XCAF", doc);
-    STEPCAFControl_Reader reader;
+    const auto held = std::make_shared<STEPCAFControl_Reader>();
+    STEPCAFControl_Reader& reader = *held;
     reader.SetNameMode(true);
     reader.SetColorMode(true);
+    // what the program keeps nothing of is not read: the tolerances drawn, the materials, the saved views, the
+    // checks of volume and the metadata took 4 of the 12 s an engine of 254 solids was brought over in
     reader.SetLayerMode(false);
+    reader.SetPropsMode(false);
+    reader.SetMetaMode(false);
+    reader.SetGDTMode(false);
+    reader.SetMatMode(false);
+    reader.SetViewMode(false);
     QymByteStream buffer(bytes.ptr, bytes.len);
     std::istream in(&buffer);
     const IFSelect_ReturnStatus read = reader.ReadStream("file.step", in);
@@ -283,6 +311,7 @@ IFSelect_ReturnStatus qym_step_tree(const QymSlice<uint8_t>& bytes, QymTree& tre
         throw;
     }
     app->Close(doc);
+    tree.reader = held;
     return read;
 }
 
@@ -308,29 +337,15 @@ std::optional<QymRgb> qym_rgb(const std::optional<QymSrgb>& c) {
     return QymRgb{channel(c->r), channel(c->g), channel(c->b)};
 }
 
-/// The tree as the rows of an import, its solids labelled Positional and owned by it.
-std::unique_ptr<QymImport> qym_import_of(QymTree& tree) {
+/// The tree as the rows of an import and its solids made ready, their bytes owned by it.
+std::unique_ptr<QymImport> qym_import_of(const QymContext& cx, QymTree& tree) {
     auto made = std::make_unique<QymImport>();
     made->names.reserve(tree.nodes.size());
     for (const QymTreeNode& n : tree.nodes) made->names.push_back(n.name);
-    for (const TopoDS_Shape& read : tree.solids) {
-        // a solid whose shell a file holds facing in is turned to face out, the same solid the other way: inside out
-        // it weighed -1000 mm^3 as a block of 10, and a cut of it landed the volume of the union
-        TopoDS_Shape s = read;
-        if (s.ShapeType() == TopAbs_SOLID) {
-            TopoDS_Solid solid = TopoDS::Solid(s);
-            qym_face_out(solid);
-            s = solid;
-        }
-        // the curves of the edges on the planes they bound stored once: a STEP file keeps none, and every boolean on
-        // the body made them again (the non-destructive boolean on STEP bodies +22..+43 % of time without them,
-        // -4..-17 % with them stored)
-        qym_store_plane_curves(s);
-        std::unique_ptr<QymShape> solid = qym_born(s);
-        if (!solid) throw Standard_Failure("a solid read is empty");
-        made->solids.push_back(solid.get());
-        made->owned.push_back(std::move(solid));
-    }
+    made->owned = qym_read_solids(cx, tree.solids, std::move(tree.reader));
+    made->solids.reserve(made->owned.size());
+    for (const QymReadSolid& solid : made->owned)
+        made->solids.push_back(QymReadSolidRow{qym_slice_of(solid.blob), solid.box, solid.faces});
     for (size_t i = 0; i < tree.nodes.size(); ++i) {
         const QymTreeNode& n = tree.nodes[i];
         const std::string& name = made->names[i];
@@ -391,7 +406,7 @@ QymStatus qym_exchange_read(const QymContext* cx, const QymReadAsk* ask, QymImpo
                                   "the reader of the format refused the bytes");
             if (tree.solids.empty())
                 return qym_refuse(QymReason::FileNothingInside, "exchange/read", "the file holds no shape");
-            return qym_hand_out(qym_import_of(tree), out, "exchange/read");
+            return qym_hand_out(qym_import_of(*cx, tree), out, "exchange/read");
         });
     });
 }

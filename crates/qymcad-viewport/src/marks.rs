@@ -7,7 +7,7 @@
 //! [`SceneDatum::shape`]: qymcad_scene::SceneDatum
 //! [`SceneBasePlane::square`]: qymcad_scene::SceneBasePlane
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use qymcad_doc::{AnyId, EntityRec, EntityUse, Id, ItemRef, SketchPointRec, SketchRec, TopoKind};
@@ -255,7 +255,7 @@ pub fn middle_marks<'p>(scene: &Scene, places: impl IntoIterator<Item = &'p qymc
         let qymcad_select::PickedAt::Middle = placed.at;
         let ItemRef::Record(AnyId::Entity(line)) = placed.picked.item else { continue };
         for sketch in scene.sketches() {
-            let Some(shown) = sketch.curves.iter().find(|c| c.entity == line) else { continue };
+            let Some(shown) = sketch.curve(line) else { continue };
             let middle = sketch.lift(shown.curve.half_way().point);
             list.items.push(ring(middle, OverlayRole::SnapEnd, MIDDLE_RING));
             list.items.push(dot(middle, OverlayRole::Selected, MIDDLE_DOT));
@@ -584,7 +584,7 @@ pub fn hit_overlays(scene: &Scene, hit: &Hit, how: HitLight, layouts: &[&dyn Hit
                     MarksView::Sheet => {
                         list.items.extend(light.sketch(shown, hit));
                         if let SketchHit::Curve { curve, .. } = hit {
-                            list.items.extend(light.curve_points(shown, curve));
+                            list.items.extend(light.curve_points(shown, curve, &mut HashSet::new()));
                         }
                     }
                 }
@@ -676,6 +676,8 @@ pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Lengt
     // the faces of one item lit as one overlay: a rounding of a grid selected lights thousands of faces of one body,
     // and an overlay a face reads every triangle of the body once for each of them
     let mut faces: std::collections::BTreeMap<ItemRef, Vec<qymcad_doc::NameId>> = std::collections::BTreeMap::new();
+    // a point two curves selected meet at, or selected with a curve of its own, is dotted once
+    let mut dotted: HashSet<Id<SketchPointRec>> = HashSet::new();
     for one in picked {
         match (one.item, one.sub) {
             (item, Some(sub)) => match sub.kind() {
@@ -688,11 +690,12 @@ pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Lengt
             (ItemRef::Body(_) | ItemRef::Laid(_) | ItemRef::Record(AnyId::Component(_)), None) => {}
             // a sketch selected (its row of the tree, or taken by a tool) lit over every curve it shows
             (ItemRef::Record(AnyId::Sketch(sketch)), None) => list.items.extend(light.sketch_whole(sketch)),
+            (ItemRef::Record(AnyId::SketchPoint(point)), None) if !dotted.insert(point) => {}
             (ItemRef::Record(id), None) => {
                 list.items.extend(light.record(id));
                 if let AnyId::Entity(curve) = id {
                     for sketch in scene.sketches() {
-                        list.items.extend(light.curve_points(sketch, curve));
+                        list.items.extend(light.curve_points(sketch, curve, &mut dotted));
                     }
                 }
             }

@@ -87,7 +87,7 @@ The exact shapes of bodies, and of plates cut by sketches, as the kernel saves t
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `impl SessionView<'_>`
-  - `pub fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, CopyRefused>` - THE COPIES OF THE SHAPES `asked` as the kernel saves them, in their order, of the latest derived data installed, what a person sees and picks: a body as the kernel of the document holds it ([`exact_shapes`]), a plate built by a kernel session of its own, which holds no body and takes no lock of the document.
+  - `pub fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, CopyRefused>` - THE COPIES OF THE SHAPES `asked` as the kernel saves them, in their order, of the latest derived data installed, what a person sees and picks: a body as the kernel of the document holds it ([`exact_shapes`]), a bare mesh by its triangles, a plate built by a kernel session of its own, which holds no body and takes no lock of the document.
   - `fn plate_bytes(self, asked: PlateAsk) -> Result<Arc<[u8]>, CopyRefused>` - The bytes of the plate `asked` ([`plate_operation`]).
 
 ## `qymcad_session::derived`
@@ -158,7 +158,7 @@ The seat of the drawings of exact shapes no document holds as bodies: the copy o
   - `pub(crate) fn ended(&mut self, id: JobId) -> JobOf` - The job `id` ended without an answer; [`JobOf::Other`] when no drawing of the seat runs as that job.
   - `fn settle(&mut self, id: JobId, answer: ShapeDrawn) -> JobOf` - The drawing running as `id` answered.
 - `fn draw_spec(stoppable: Stoppable) -> JobSpec` - The spec of a drawing: quiet; one of the view is run to its end (it is short beside a rebuild and is kept for the document), one within a length is stopped once nobody asks for it.
-- `fn draw_job(wanted: &Wanted, kernel: SideKernel) -> Box<dyn Job<JobOut>>` - The job drawing `wanted` ([`qymcad_kernel_port::KernelSession::drawn`]) on a kernel session of its own that holds no body, so the drawing holds no lock of the document; counted as [`qymcad_math::work::WorkKind::ShapeDrawn`] on the thread that draws it, handed back with the drawing.
+- `fn draw_job(wanted: &Wanted, kernel: SideKernel) -> Box<dyn Job<JobOut>>` - The job drawing `wanted` - a bare mesh by its triangles ([`mesh_drawn`]), an exact shape ([`qymcad_kernel_port::KernelSession::drawn`]) on a kernel session of its own that holds no body, so the drawing holds no lock of the document; counted as [`qymcad_math::work::WorkKind::ShapeDrawn`] on the thread that draws it, handed back with the drawing.
 
 ## `qymcad_session::export`
 
@@ -325,7 +325,7 @@ The jobs of the files service: every touch of the disk the session makes runs he
 - `pub(crate) fn save_job(work: SaveWork) -> Box<dyn Job<JobOut>>` - The save job.
 - `pub(crate) struct AutosaveWork` - What an autosave writes.
 - `pub(crate) fn autosave_job(work: AutosaveWork) -> Box<dyn Job<JobOut>>` - The autosave job: the bundle first, then the manifest, so a manifest never names a bundle not written.
-- `fn remove_folders(folders: &[PathBuf])` - Removes autosaves: a run's folder with the autosave its manifest names beside a file, or an autosave file itself; what is already gone is removed.
+- `pub(crate) fn remove_folders(folders: &[PathBuf])` - Removes autosaves: a run's folder with the autosave its manifest names beside a file, or an autosave file itself; what is already gone is removed.
 - `pub(crate) fn forget_job(folders: Vec<PathBuf>) -> Box<dyn Job<JobOut>>` - The job removing autosave folders.
 - `pub(crate) fn scan_job(home: Home, run: RunId, runs: Arc<dyn RunsSeen>) -> Box<dyn Job<JobOut>>` - The job looking for the autosave folders other runs left.
 
@@ -343,6 +343,7 @@ The files service of the session: new, open, save, save as, templates, recovery,
 - `pub enum Dialog` - A question waiting for the person.
 - `pub enum CloseIntent` - How the program is ending.
 - `pub enum CloseOutcome` - What closing did.
+- `pub enum Unwritten` - Whether a file the person asked for is still to be written: the end of the program waits for it.
 - `pub(crate) enum Stage` - How far a leaving has come.
 - `pub(crate) struct Pending` - A leaving waiting for the person or for a save.
 - `fn said(tone: Tone, phrase: Phrase) -> Notice` - A step of the files the status line tells, in the released window's words.
@@ -352,11 +353,13 @@ The files service of the session: new, open, save, save as, templates, recovery,
   - `fn chosen(&mut self, chosen: ChosenFile) -> FileOutcome` - The chooser of a cleared leaving answered: the file goes on without a second question (the person already answered it, and "do not save" leaves the document dirty); nothing chosen ends the leaving.
   - `pub fn unsaved(&mut self, answer: UnsavedAnswer) -> FileOutcome` - The person's answer to the question about unsaved work.
   - `pub fn close(&mut self, intent: CloseIntent, within: Duration) -> CloseOutcome` - Ends the session: asks about unsaved work on a quit, then waits at most `within` for every job, the stoppable ones asked to stop, so no thread is left inside the kernel.
+  - `pub(crate) fn unwritten(&self) -> Unwritten` - Whether a file asked for is still to be written: a job writing one runs, or an export waits for the rebuild that makes its shapes.
   - `fn leave(&mut self, leaving: Leaving) -> FileOutcome` - Leaves the open document for `leaving`, asking first when it is dirty.
   - `fn go(&mut self, leaving: Leaving) -> FileOutcome` - Goes where the person is going, the open document's work being saved or given up.
   - `fn start_load(&mut self, path: PathBuf, purpose: LoadPurpose) -> FileOutcome` - Starts reading a bundle.
   - `fn save_to(&mut self, path: PathBuf, kind: BundleKind) -> FileOutcome` - Starts writing the committed head to `path`, or queues it behind the save running.
   - `pub(crate) fn forget_autosave(&mut self)` - Removes the run's autosave and the autosaves the document was taken back from: the work is saved, or given up.
+  - `fn autosaves_forgotten(&mut self) -> Vec<PathBuf>` - The folders of the run's autosave and of those the document was taken back from, forgotten by the session.
   - `pub(crate) fn landed_load(&mut self, id: JobId, loaded: LoadedFile)` - A bundle read: the host is replaced, and an autosave newer than the file is offered as a dialog.
   - `pub(crate) fn landed_save(&mut self, id: JobId, saved: SavedFile)` - A save landed: the document is marked saved with the key of the revision written, and what waited for it goes on.
   - `pub(crate) fn file_failed(&mut self, id: JobId, failed: &FileFailed)` - A file job refused: said on the board in the released window's words, the refusal's own words inside them; a leaving that waited for a save stays where it is.
@@ -464,7 +467,7 @@ THE IMPORT DOOR: one door for every file brought into the document, the extensio
 - `fn exact(kernel: &KernelHost, source: &SourceFile, format: FormatId) -> Result<ImportContent, FileTrouble>` - An exact file read by the kernel; an IGES file the kernel takes no solid from read as a drawing.
 - `fn drawing(source: &SourceFile, format: FormatId) -> Result<ImportContent, FileTrouble>` - The curves of a drawing.
 - `fn size_of(points: impl IntoIterator<Item = Point3>) -> Option<Vec3>` - The size of a box, `None` for a box of no point.
-- `fn exact_size(tree: &ExactTree) -> Option<Vec3>` - The size of an exact tree: the display meshes of its solids where the tree places them.
+- `fn exact_size(tree: &ExactTree) -> Option<Vec3>` - The size of an exact tree: the boxes of its solids where the tree places them.
 - `fn mesh_content(tree: &qymcad_io::MeshTree) -> ImportContent` - The pieces of a mesh file, numbered as the rebuild reads them back from the embedded file: by their place among the nodes that carry a piece, a repeat counted again at every node that repeats it.
 - `fn ask_why(asking: ImportAsk, unit: FileUnitSeen, size: Option<Vec3>) -> Option<AskWhy>` - Why a model is asked about before it lands, or `None` when it lands as read.
 - `pub fn lets_go(kind: JobKind) -> bool` - WHETHER A JOB OF `kind` MAY BE LET GO from its card ([`Session::drop_read`]): the reading of a file brought in or of a project opening, as the released cards offered; nothing else.
@@ -560,7 +563,7 @@ THE LIBRARY DOORS: a component saved into the person's library as a part, and a 
 - `pub struct InsertPartAsk` - A part of the library put into an assembly.
 - `pub(crate) struct SavedPart` - A part saved into the library.
 - `pub(crate) struct PartRead` - A part of the library read, waiting to be put in.
-- `fn library_spec(label: Phrase) -> JobSpec` - The spec of a library job.
+- `fn library_spec(kind: JobKind, label: Phrase) -> JobSpec` - The spec of a library job: a part saved into the library, or one read from it.
 - `fn save_part_job(bundle: Bundle, home: Home, place: PartPlace) -> Box<dyn Job<JobOut>>` - The job saving a part's bundle into the library.
 - `fn read_part(bytes: &[u8], settle: &OpsSettle, into: Id<ComponentRec>) -> Result<PartRead, FileTrouble>` - The subtree a library part's bundle holds under its root.
 - `fn read_part_job(bytes: Arc<[u8]>, settle: OpsSettle, into: Id<ComponentRec>) -> Box<dyn Job<JobOut>>` - The job reading a part of the library.
@@ -584,6 +587,15 @@ THE VIEW A TOOL BORROWS. A tool of the Part (an extrusion picking regions, a rev
   - `fn give_back(&mut self, camera: Kept) -> Lent` - THE VIEW A TOOL BORROWED GIVEN BACK: the view put aside comes back - on a loan let go (`camera` moved) only where the tool showed another kind of view (a sheet laid flat for its pick, the 3D view in front of the sheet of a sketch open, the sheet of another plane); where it showed the same kind the camera stays where the person left it - the turns, the pans and the zooms made while the tool was in hand are kept - and the view put aside is let go; a view put aside over the loan by something else (a sketch entered) stays, and the loan is let go under it.
   - `pub(crate) fn flat_sheet(&self, sketch: Id<SketchRec>) -> Option<FlatSheet>` - The sheet of `sketch` in the rectangle of the view shown, `None` while the rebuild has not placed the sketch.
   - `pub(crate) fn show_sheet(&mut self, reason: KeepReason, flat: FlatSheet)` - Shows `flat` in place of the view (a sketch entered, a sheet lent to a tool), the view put aside for `reason`, framed on what the sketch draws when it has more than one point of it, at [`SHEET_OPEN_SCALE`] at the most so a small figure is not blown up to fill the screen; a sketch with nothing to frame opens at [`SHEET_OPEN_SCALE`] about its origin.
+
+## `qymcad_session::mesh_copy`
+
+The copy of a bare mesh an add-on keeps of a body it works on. The one job owned here: which bytes such a copy is -
+
+- `const MARK: &[u8]` - The first bytes of a PLY file; the kernel's shapes begin otherwise.
+- `pub(crate) fn mesh_bytes(mesh: &Mesh) -> Option<Arc<[u8]>>` - The bytes of the copy of `mesh`; `None` for one of no triangle, or of more than the format counts.
+- `pub(crate) fn of_mesh(bytes: &[u8]) -> bool` - Whether `bytes` are a copy of a bare mesh, not of an exact shape.
+- `pub(crate) fn mesh_drawn(bytes: &[u8]) -> Option<Drawn>` - THE COPY `bytes` OF A BARE MESH, DRAWN as a body of the mesh is ([`drawn_mesh`]); `None` for bytes that do not read.
 
 ## `qymcad_session::outcome`
 
@@ -939,6 +951,8 @@ What the window, the tools and the harness read of the session: the document sho
   - `pub fn board(&self) -> &'s NoticeBoard` - The board: the status line, the rebuild line, the history of notices.
   - `pub fn derived_waits(&self) -> bool` - WHETHER A VALUE AN ADD-ON ASKED DERIVED WAITS TO BE STARTED: asked by a frame after its tick, it starts at the next tick - the window asks for that frame, and a check at rest waits for it as for a job running.
   - `pub fn running(&self) -> Vec<RunningView>` - The jobs running that someone waits for: an import the person left is no longer one.
+  - `pub fn running_all(&self) -> Vec<RunningView>` - EVERY JOB STILL RUNNING, one the person let go included: what the end of the program waits for.
+  - `pub fn unwritten(&self) -> Unwritten` - WHETHER A FILE ASKED FOR IS STILL TO BE WRITTEN: what the end of the program waits for to its end, the rest being given up.
   - `pub fn save_waited_for(&self) -> Option<RunningView>` - THE SAVE A LEAVING WAITS FOR: the person answered "Save" to leaving unsaved work (quit, a new document, another file), or left while a save ran, and the leaving goes on when this write lands; `None` while no leaving waits.
   - `pub fn names(&self) -> HistoryNames` - The names of the steps undo and redo reach.
   - `pub fn dirty(&self) -> Dirty` - Whether the committed head differs from the revision last written, loaded or created.

@@ -269,7 +269,7 @@ fn normals_follow_the_crease_and_the_kernel() {
     let corner = cube.vertex_normals()[7].unwrap();
     let diagonal = Vec3 { x: 1.0, y: 1.0, z: 1.0 }.unit().unwrap();
     assert!(corner.get().dot(diagonal.get()) > 1.0 - 1e-12, "a shared corner averages its three sides: {corner:?}");
-    let corners = cube.corner_normals(Angle::degrees(30.0));
+    let corners = cube.corner_normals(Angle::degrees(30.0), None);
     assert_eq!(corners.len(), cube.triangles().len() * 3);
     for (k, triangle) in cube.placed_triangles().enumerate() {
         let own = triangle.facet().normal.unwrap();
@@ -278,7 +278,7 @@ fn normals_follow_the_crease_and_the_kernel() {
             assert!(normal.get().dot(own.get()) > 1.0 - 1e-12, "a corner across a 90 deg edge stays its side's");
         }
     }
-    let smooth = cube.corner_normals(Angle::degrees(100.0));
+    let smooth = cube.corner_normals(Angle::degrees(100.0), None);
     let rounded = smooth[0].unwrap();
     assert!(rounded.get().dot(Unit3::Z.get()) > -0.99, "past 90 deg the crease smooths the corner: {rounded:?}");
     let given: Vec<PackedDirection> = vec![pack_direction(Some(Unit3::Z)); 8];

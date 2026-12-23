@@ -6,6 +6,7 @@
 //! the same check.
 
 use core::fmt;
+use std::sync::Arc;
 
 use qymcad_math::{AxisLine, AxisSpan, Box3, PackedDirection, Placement, Point3, Unit3, Vec3, tol};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
@@ -318,12 +319,14 @@ impl fmt::Display for MeshRefusal {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "MeshParts", into = "MeshParts")]
 pub struct Mesh {
-    verts: Vec<Point3>,
-    tris: Vec<Triangle>,
+    /// Shared, as every list of the mesh: a clone copies nothing, and one part standing a hundred times in an assembly
+    /// keeps one list ([`crate::MeshShelf`]).
+    verts: Arc<[Point3]>,
+    tris: Arc<[Triangle]>,
     /// The surface's own normal at every vertex, from the kernel, facing out of the body; empty for a mesh with no
     /// surface behind it (a file of triangles). Packed, four bytes a vertex: a large assembly holds tens of millions
     /// of vertices.
-    normals: Vec<PackedDirection>,
+    normals: Arc<[PackedDirection]>,
 }
 
 /// The stored form of a [`Mesh`], read back only through [`Mesh::new`].
@@ -345,7 +348,7 @@ impl TryFrom<MeshParts> for Mesh {
 
 impl From<Mesh> for MeshParts {
     fn from(mesh: Mesh) -> MeshParts {
-        MeshParts { verts: mesh.verts, tris: mesh.tris, normals: mesh.normals }
+        MeshParts { verts: mesh.verts.to_vec(), tris: mesh.tris.to_vec(), normals: mesh.normals.to_vec() }
     }
 }
 
@@ -373,7 +376,7 @@ impl Mesh {
                 return Err(MeshRefusal::CornerOutOfRange { triangle, corner: corner.get(), vertices: verts.len() });
             }
         }
-        Ok(Mesh { verts, tris: triangles, normals: Vec::new() })
+        Ok(Mesh::assembled(verts, triangles, Vec::new()))
     }
 
     /// THE BOX `span` as a closed mesh: its eight corners and two triangles a side, each counter-clockwise seen from
@@ -434,13 +437,13 @@ impl Mesh {
         if !normals.is_empty() && normals.len() != self.verts.len() {
             return Err(MeshRefusal::NormalsMismatched { normals: normals.len(), vertices: self.verts.len() });
         }
-        Ok(Mesh { normals, ..self })
+        Ok(Mesh { normals: normals.into(), ..self })
     }
 
     /// The mesh of parts this crate made with every index in range and every point checked: a mesh moved, welded or
     /// simplified from a mesh that passed [`Mesh::new`].
     pub(crate) fn assembled(verts: Vec<Point3>, tris: Vec<Triangle>, normals: Vec<PackedDirection>) -> Mesh {
-        Mesh { verts, tris, normals }
+        Mesh { verts: verts.into(), tris: tris.into(), normals: normals.into() }
     }
 
     /// The vertices.
@@ -459,6 +462,15 @@ impl Mesh {
     #[must_use]
     pub fn normals(&self) -> &[PackedDirection] {
         &self.normals
+    }
+
+    /// Whether the two meshes hold the very same lists, told by their place in memory: what was made of one stands for
+    /// the other. Two equal meshes made apart are not told alike here until a [`crate::MeshShelf`] shares them.
+    #[must_use]
+    pub fn shares(&self, other: &Mesh) -> bool {
+        Arc::ptr_eq(&self.verts, &other.verts)
+            && Arc::ptr_eq(&self.tris, &other.tris)
+            && Arc::ptr_eq(&self.normals, &other.normals)
     }
 
     /// True when the mesh has no triangle.

@@ -3,16 +3,14 @@
 // on a fitted wall by the rule it was fitted with, filled from the border on a free form, and added by `ShapeFix_Face`
 // otherwise. The faces are put together into a body in `recognised.cpp`.
 
-#include "recognised.hpp"
+#include "recognised_laid.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
 #include <Geom_ElementarySurface.hxx>
-#include <TopExp_Explorer.hxx>
 #include <TopoDS_Iterator.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
-#include <BRepCheck_Wire.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepLib.hxx>
 #include <BRepOffsetAPI_MakeFilling.hxx>
@@ -28,123 +26,17 @@
 #include <ShapeFix_Face.hxx>
 #include <Standard_Integer.hxx>
 #include <NCollection_Array1.hxx>
+#include <OSD_Parallel.hxx>
 #include <TColStd_Array1OfReal.hxx>
 #include <NCollection_HArray1.hxx>
-#include <gp_Pnt2d.hxx>
 #include <TColgp_Array1OfPnt2d.hxx>
 #include <TopExp.hxx>
-#include <TopoDS.hxx>
 #include <TopoDS_Vertex.hxx>
-#include <gp_Pnt2d.hxx>
 #include <gp_Vec2d.hxx>
 
 #include <algorithm>
 
 namespace {
-
-/// A corner's tolerance is half again over the most an end of a curve that ends there stands off it; an edge's
-/// tolerance half again over the most it parts from its surface: the kernel's own check samples the edge elsewhere, and
-/// at a tenth over it found edges of a smooth handle off by their tolerance to the last digit.
-constexpr double QYM_HALF_AGAIN = 1.5;
-/// An edge that parts from its surface by this many steps has swung off it, and the face is not built.
-constexpr double QYM_SWUNG_OFF = 100.0;
-/// A face holds the point amid its region within this many steps.
-constexpr double QYM_HOLD_STEPS = 10.0;
-/// A sphere's face laid within this of a pole (rad of latitude) is left to the mending, which adds the pole.
-constexpr double QYM_POLE_MARGIN = 1.0e-3;
-/// The tolerance an interpolated curve on a surface is fitted to.
-constexpr double QYM_FIT_2D = 1.0e-12;
-/// The points an edge is laid on a surface by: two per point of it, 8 to 200; checked at four times as many.
-constexpr size_t QYM_LAY_LEAST = 8;
-constexpr size_t QYM_LAY_MOST = 200;
-/// A polyline on a fitted wall is checked at a point each half millimetre of a piece, 16 to 256 a piece: the wall bends
-/// between the points it was fitted to, and a side of 33 mm of a simplified handle measured at 17 points showed 0.004
-/// where it stood 0.027 off.
-constexpr double QYM_WALL_CHECK = 0.5;
-constexpr double QYM_WALL_CHECK_LEAST = 16.0;
-constexpr double QYM_WALL_CHECK_MOST = 256.0;
-/// A seam of a band is checked at this many pieces.
-constexpr int QYM_SEAM_CHECKS = 32;
-/// The halvings that find where a loop crosses the turn of a band's seam: 2^-60 of a step of the curve's parameter.
-constexpr int QYM_CUT_HALVINGS = 60;
-/// A free form fills its border: degree 3, 15 points a curve, 2 iterations, its own tolerances (2D, 3D in steps,
-/// angle, curvature), at most degree 8 and 9 segments.
-constexpr double QYM_FILL_TOL_2D = 1.0e-5;
-constexpr double QYM_FILL_TOL_ANGLE = 0.01;
-constexpr double QYM_FILL_TOL_CURVATURE = 0.1;
-
-/// Whether a loop of `face` crosses itself on the face. Only this one question is asked of a face alone: the whole
-/// check of a face out of its body refuses sound rings and helices. A face the check cannot read is taken for crossed.
-bool qym_crosses_itself(const TopoDS_Face& face) {
-    bool crossed = false;
-    const QymStatus asked = qym_guarded("recognised/loop", [&]() -> QymStatus {
-        for (TopExp_Explorer wx(face, TopAbs_WIRE); wx.More() && !crossed; wx.Next()) {
-            BRepCheck_Wire loop(TopoDS::Wire(wx.Current()));
-            loop.InContext(face);
-            TopoDS_Edge e1;
-            TopoDS_Edge e2;
-            crossed = loop.SelfIntersect(face, e1, e2, true) == BRepCheck_SelfIntersectingWire;
-        }
-        return qym_ok();
-    });
-    return crossed || !qym_is_ok(asked);
-}
-
-}  // namespace
-
-namespace {
-
-/// An edge whose tolerance was measured, to stand after all the faces.
-struct QymToleranceNeeded {
-    TopoDS_Edge edge;
-    double tolerance;
-};
-
-/// An edge of a loop laid on a surface: its parameters, its points on the surface unwrapped along the loop, and the
-/// parameters it is checked at.
-struct QymLaid {
-    uint32_t edge;
-    QymRunWay way;
-    std::vector<double> t;
-    std::vector<gp_Pnt2d> uv;
-    std::vector<double> check;
-    /// A piece of the edge cut where the seam of a band meets it, laid in its stead; null for the edge itself.
-    TopoDS_Edge piece;
-};
-
-/// An edge cut in two where the seam of a band meets it: the edge, and its two pieces in the order of its parameter.
-struct QymCut {
-    TopoDS_Edge whole;
-    TopoDS_Edge first;
-    TopoDS_Edge second;
-    /// The corner between the pieces.
-    TopoDS_Vertex corner;
-};
-
-/// One step of a walk round a loop: an edge of the loop as it is used, or a piece of one cut, laid in its stead.
-struct QymWalkStep {
-    QymEdgeUse use;
-    TopoDS_Edge piece;
-};
-
-/// A loop laid on a surface: its edges, where it starts and ends in the parameters, and its first corner.
-struct QymLaidLoop {
-    std::vector<QymLaid> edges;
-    gp_Pnt2d start;
-    gp_Pnt2d end;
-    TopoDS_Vertex first;
-};
-
-/// Who decides which piece of a closed surface a loop bounds: the mending, by the loop's turn, or the loop as laid.
-enum class QymTurnDecided { ByMending, AsLaid };
-/// Whether the loops go in as given or turned round.
-enum class QymLoopsTurned { AsGiven, Reversed };
-
-/// One way of building a face by the mending.
-struct QymFaceTry {
-    QymTurnDecided decided;
-    QymLoopsTurned loops;
-};
 
 /// THE BUILDING OF THE FACES of one recognition on the edges made for it.
 class QymFaceBuilder {
@@ -164,6 +56,7 @@ public:
             built_.faces.push_back(face);
             built_.places.push_back(static_cast<uint32_t>(place));
         }
+        drop_crossed();
         // THE TOLERANCES MEASURED STAND: the mending of a plane face beside a wall measures the shared edge on the
         // plane alone and brought its tolerance back down - a 33 mm side of a simplified handle stood 0.027 off its
         // wall under a tolerance of 0.010, and the body was refused
@@ -179,6 +72,31 @@ public:
     }
 
 private:
+    /// A LOOP THAT CROSSES ITSELF ON ITS FACE MAKES NO FACE: the face's region is cut smaller or goes back to the mesh in
+    /// the rounds of the recognition, instead of the body it would go into being refused at the end - measured on a
+    /// smooth handle, 20 faces (17 of them strips of cylinders) with such loops. Asked once every face stands, the
+    /// edges only read: the question is half the time of a trial, and the pool asks it of the faces side by side.
+    void drop_crossed() {
+        std::vector<uint8_t> crossed(built_.faces.size(), 0U);
+        const auto look = [&](int i) {
+            const auto k = static_cast<size_t>(i);
+            crossed[k] = qym_crosses_itself(built_.faces[k]) ? 1U : 0U;
+        };
+        OSD_Parallel::For(0, static_cast<int>(crossed.size()), look, built_.lanes != QymParallel::Pool);
+        size_t kept = 0;
+        for (size_t k = 0; k < crossed.size(); ++k) {
+            if (crossed[k] != 0U) {
+                ++built_.refused;
+                continue;
+            }
+            built_.faces[kept] = built_.faces[k];
+            built_.places[kept] = built_.places[k];
+            ++kept;
+        }
+        built_.faces.resize(kept);
+        built_.places.resize(kept);
+    }
+
     const QymRecognisedAsk& ask_;
     QymRecognisedFaces& built_;
     BRep_Builder b_;
@@ -758,7 +676,7 @@ private:
             whole = true;
             return qym_ok();
         });
-        if (!qym_is_ok(tried) || !whole || qym_crosses_itself(face)) return TopoDS_Face();
+        if (!qym_is_ok(tried) || !whole) return TopoDS_Face();
         if (f.facing != QymFacing::Out) face.Reverse();
         return face;
     }
@@ -832,10 +750,7 @@ private:
                 break;
             }
         }
-        // A LOOP THAT CROSSES ITSELF ON ITS FACE MAKES NO FACE: the face's region goes back to the mesh in the rounds
-        // of the recognition, instead of the body it would go into being refused at the end - measured on a smooth
-        // handle, 20 faces (17 of them strips of cylinders) with such loops
-        if (face.IsNull() || qym_crosses_itself(face)) return TopoDS_Face();
+        if (face.IsNull()) return TopoDS_Face();
         if (!out) face.Reverse();
         return face;
     }
@@ -857,7 +772,8 @@ private:
         }
         TopoDS_Face laid = on_primitive(f, surf);
         if (!laid.IsNull()) {
-            if (qym_crosses_itself(laid)) return TopoDS_Face();
+            // a band that cuts an edge of its neighbours is looked at before they are given the pieces
+            if (!pending_.empty() && qym_crosses_itself(laid)) return TopoDS_Face();
             if (f.facing != QymFacing::Out) laid.Reverse();
             // the edge the band cut is put on its pieces in every other face once all faces stand
             cuts_.insert(cuts_.end(), pending_.begin(), pending_.end());

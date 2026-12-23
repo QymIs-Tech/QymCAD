@@ -103,8 +103,12 @@ bool qym_write_step(const QymWriteAsk& ask, const std::vector<gp_Trsf>& places, 
                 // at the top is written moved to where it stands. Without it every part at the top came back at the
                 // origin of the file: a block placed at x = 30 read back at x = 0.
                 const bool top = !qym_earlier(n.parent, i) && places[i].Form() != gp_Identity;
+                // the document knows a product by its shape, so a shape that stands under several nodes would give
+                // them all the name and the colours of the last: a node after the first is written as a copy
+                TDF_Label written_before;
+                const bool again = st->FindShape(n.body.shape->shape, written_before);
                 std::optional<BRepBuilderAPI_Transform> moved;
-                if (top) moved.emplace(n.body.shape->shape, places[i], true);
+                if (top || again) moved.emplace(n.body.shape->shape, top ? places[i] : gp_Trsf(), true);
                 product[i] = st->AddShape(moved ? moved->Shape() : n.body.shape->shape, false);
                 if (n.colour.state == QymHas::Present)
                     ct->SetColor(product[i], qym_colour(n.colour.rgb), XCAFDoc_ColorSurf);

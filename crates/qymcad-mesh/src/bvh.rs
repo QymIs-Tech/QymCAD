@@ -9,6 +9,7 @@
 //! The walk for the highest ([`Bvh::walk_highest`]) skips every box that may not come over the highest found.
 
 use qymcad_math::{Box3, Placement, Point3, Span3, Vec3, tol};
+use qymcad_threads::ThreadBudget;
 
 /// The most entries a leaf holds. Four keeps a leaf within a cache line of indices and the tree shallow; at one, the
 /// tree doubles in nodes for no fewer triangle tests.
@@ -98,6 +99,148 @@ struct Range {
     end: usize,
 }
 
+/// An entry being placed: where the centre of its box stands, and its place in the list of the boxes. The centres stand
+/// in the order they are split in, so a split reads along memory and not across the list of the boxes.
+#[derive(Clone, Copy)]
+struct Placed {
+    centre: Point3,
+    item: u32,
+}
+
+/// Entries a hierarchy is grown over, and where the first of them stands among all.
+struct Growing<'e> {
+    entries: &'e mut [Placed],
+    first: usize,
+}
+
+/// The two halves of [`Growing::halved`].
+struct Halves<'e> {
+    low: Growing<'e>,
+    high: Growing<'e>,
+}
+
+/// A part of the entries and the node it is grown under.
+struct Part<'e> {
+    node: usize,
+    growing: Growing<'e>,
+}
+
+/// The halves of a part and the node it is grown under.
+struct Halved<'e> {
+    node: usize,
+    halves: Halves<'e>,
+}
+
+/// The nodes grown over a part, the first its root, and the node it is grown under.
+struct GrownPart {
+    node: usize,
+    nodes: Vec<BvhNode>,
+}
+
+/// What the parts of a hierarchy are grown on, and how many they are at least.
+#[derive(Clone, Copy)]
+struct PartsOn<'a> {
+    threads: &'a ThreadBudget,
+    parts: usize,
+}
+
+/// How many parts a thread is given by [`Bvh::build_on`]: parts of one length take unlike times, and a thread done
+/// with its own takes another.
+const PARTS_A_THREAD: usize = 2;
+/// The fewest entries a part of [`Bvh::build_on`] is worth a thread for: a thousand entries grow in half a millisecond.
+const PART_LEAST: usize = 1024;
+/// The box of a node before what it holds is known.
+const NOWHERE: Span3 = Span3 { min: Point3::ORIGIN, max: Point3::ORIGIN };
+
+/// The entries of `boxes`, in their order.
+fn placed(boxes: &[Span3]) -> Vec<Placed> {
+    let items = 0..qymcad_value::count32(boxes.len());
+    items.zip(boxes).map(|(item, span)| Placed { centre: centre(span), item }).collect()
+}
+
+/// The content of a node split into the nodes at `left` and after it.
+fn split_at(left: usize) -> Content {
+    Content::Split { left: qymcad_value::count32(left), right: qymcad_value::count32(left.saturating_add(1)) }
+}
+
+/// Parts `entries` at the median of their centres along the longest side of the box of the centres; how many stand in
+/// the lower half.
+fn part_at_median(entries: &mut [Placed]) -> usize {
+    let half = entries.len() / 2;
+    let Some(centres) = span_of(entries.iter().map(|entry| entry.centre)) else { return half };
+    let size = centres.max - centres.min;
+    if size.x >= size.y && size.x >= size.z {
+        entries.select_nth_unstable_by(half, |a, b| a.centre.x.total_cmp(&b.centre.x));
+    } else if size.y >= size.z {
+        entries.select_nth_unstable_by(half, |a, b| a.centre.y.total_cmp(&b.centre.y));
+    } else {
+        entries.select_nth_unstable_by(half, |a, b| a.centre.z.total_cmp(&b.centre.z));
+    }
+    half
+}
+
+impl<'e> Growing<'e> {
+    /// The entries parted at their median ([`part_at_median`]).
+    fn halved(self) -> Halves<'e> {
+        let half = part_at_median(self.entries);
+        let (low, high) = self.entries.split_at_mut(half);
+        Halves {
+            low: Growing { entries: low, first: self.first },
+            high: Growing { entries: high, first: self.first.saturating_add(half) },
+        }
+    }
+}
+
+impl BvhNode {
+    /// The node with the nodes it names standing `by` further.
+    fn further(self, by: u32) -> BvhNode {
+        let content = match self.content {
+            Content::Leaf { first, count } => Content::Leaf { first, count },
+            Content::Split { left, right } => {
+                Content::Split { left: left.saturating_add(by), right: right.saturating_add(by) }
+            }
+        };
+        BvhNode { content, ..self }
+    }
+}
+
+/// THE NODES OVER `growing`, the first the root, each split at the median of its entries and every child after its
+/// parent, so one pass from the end gives every node the box of its children.
+fn grown(growing: Growing<'_>, boxes: &[Span3]) -> Vec<BvhNode> {
+    let Growing { entries, first } = growing;
+    let mut nodes: Vec<BvhNode> = Vec::new();
+    if entries.is_empty() {
+        return nodes;
+    }
+    let empty = BvhNode { bounds: NOWHERE, content: Content::Leaf { first: 0, count: 0 } };
+    nodes.push(empty);
+    let mut todo = vec![Range { node: 0, first: 0, end: entries.len() }];
+    while let Some(range) = todo.pop() {
+        let own = &mut entries[range.first..range.end];
+        if own.len() <= LEAF {
+            let bounds = own.iter().map(|entry| boxes[place(entry.item)]).reduce(Span3::union).unwrap_or(NOWHERE);
+            let content = Content::Leaf {
+                first: qymcad_value::count32(first.saturating_add(range.first)),
+                count: qymcad_value::count32(own.len()),
+            };
+            nodes[range.node] = BvhNode { bounds, content };
+            continue;
+        }
+        let middle = range.first + part_at_median(own);
+        let left = nodes.len();
+        nodes.extend([empty, empty]);
+        nodes[range.node].content = split_at(left);
+        todo.push(Range { node: left, first: range.first, end: middle });
+        todo.push(Range { node: left + 1, first: middle, end: range.end });
+    }
+    for at in (0..nodes.len()).rev() {
+        if let Content::Split { left, right } = nodes[at].content {
+            nodes[at].bounds = nodes[place(left)].bounds.union(nodes[place(right)].bounds);
+        }
+    }
+    nodes
+}
+
 /// The box of some points ([`Box3::of_points`], a point not finite left out); `None` for none.
 pub fn span_of(points: impl IntoIterator<Item = Point3>) -> Option<Span3> {
     match Box3::of_points(points) {
@@ -118,54 +261,63 @@ fn place(n: u32) -> usize {
 
 impl Bvh {
     /// The hierarchy of `boxes`.
+    #[must_use]
     pub fn build(boxes: &[Span3]) -> Bvh {
-        let mut order: Vec<u32> = (0..boxes.len()).map(qymcad_value::count32).collect();
-        let mut nodes: Vec<BvhNode> = Vec::new();
-        let Some(all) = boxes.iter().copied().reduce(Span3::union) else { return Bvh::default() };
-        nodes.push(BvhNode { bounds: all, content: Content::Leaf { first: 0, count: 0 } });
-        let mut todo = vec![Range { node: 0, first: 0, end: boxes.len() }];
-        while let Some(range) = todo.pop() {
-            let entries = &mut order[range.first..range.end];
-            let bounds = entries.iter().map(|e| boxes[place(*e)]).reduce(Span3::union).unwrap_or(all);
-            if entries.len() <= LEAF {
-                nodes[range.node] = BvhNode {
-                    bounds,
-                    content: Content::Leaf {
-                        first: qymcad_value::count32(range.first),
-                        count: qymcad_value::count32(entries.len()),
-                    },
-                };
-                continue;
-            }
-            let centres = span_of(entries.iter().map(|e| centre(&boxes[place(*e)]))).unwrap_or(bounds);
-            let size = centres.max - centres.min;
-            let along = |p: Point3| {
-                if size.x >= size.y && size.x >= size.z {
-                    p.x
-                } else if size.y >= size.z {
-                    p.y
-                } else {
-                    p.z
-                }
-            };
-            let half = entries.len() / 2;
-            entries.select_nth_unstable_by(half, |a, b| {
-                along(centre(&boxes[place(*a)])).total_cmp(&along(centre(&boxes[place(*b)])))
-            });
-            let left = nodes.len();
-            let right = left + 1;
-            let placeholder = BvhNode { bounds, content: Content::Leaf { first: 0, count: 0 } };
-            nodes.push(placeholder);
-            nodes.push(placeholder);
-            nodes[range.node] = BvhNode {
-                bounds,
-                content: Content::Split { left: qymcad_value::count32(left), right: qymcad_value::count32(right) },
-            };
-            let middle = range.first + half;
-            todo.push(Range { node: left, first: range.first, end: middle });
-            todo.push(Range { node: right, first: middle, end: range.end });
+        let mut entries = placed(boxes);
+        let nodes = grown(Growing { entries: &mut entries, first: 0 }, boxes);
+        Bvh { nodes, order: entries.iter().map(|entry| entry.item).collect() }
+    }
+
+    /// [`Bvh::build`] ON `threads`: the first splits one level after another, the halves of a level side by side, and
+    /// every part they leave grown on a thread of its own. It answers every walk as the one built on one thread does.
+    /// The boxes of 1 101 709 triangles took 740 ms on one thread, in the frame a relief was landed in.
+    #[must_use]
+    pub fn build_on(boxes: &[Span3], threads: &ThreadBudget) -> Bvh {
+        let parts = threads.threads().get().saturating_mul(PARTS_A_THREAD);
+        if parts < 2 || boxes.len() < parts.saturating_mul(PART_LEAST) {
+            return Bvh::build(boxes);
         }
-        Bvh { nodes, order }
+        Bvh::grown_on(boxes, PartsOn { threads, parts }).unwrap_or_else(|| Bvh::build(boxes))
+    }
+
+    /// The hierarchy of `boxes` grown in the parts of `on`; `None` where the work of a part unwound.
+    fn grown_on(boxes: &[Span3], on: PartsOn<'_>) -> Option<Bvh> {
+        let PartsOn { threads, parts } = on;
+        let mut entries = placed(boxes);
+        let empty = BvhNode { bounds: NOWHERE, content: Content::Leaf { first: 0, count: 0 } };
+        let mut nodes = vec![empty];
+        // the parts of the level, each with the node it is grown under
+        let mut level = vec![Part { node: 0, growing: Growing { entries: &mut entries, first: 0 } }];
+        while level.len() < parts {
+            let halves = threads.map(level, |part| Halved { node: part.node, halves: part.growing.halved() });
+            level = Vec::with_capacity(halves.len().saturating_mul(2));
+            for halved in halves {
+                let Halved { node, halves: Halves { low, high } } = halved.ok()?;
+                let left = nodes.len();
+                nodes.extend([empty, empty]);
+                nodes[node].content = split_at(left);
+                level.push(Part { node: left, growing: low });
+                level.push(Part { node: left + 1, growing: high });
+            }
+        }
+        let grown_parts = threads.map(level, |part| GrownPart { node: part.node, nodes: grown(part.growing, boxes) });
+        let top = nodes.len();
+        for grown_part in grown_parts {
+            let GrownPart { node, nodes: part } = grown_part.ok()?;
+            // the root of the part takes the place kept for it; the rest stand after what is laid already
+            let by = qymcad_value::count32(nodes.len().saturating_sub(1));
+            let mut part = part.into_iter().map(|one| one.further(by));
+            if let Some(root) = part.next() {
+                nodes[node] = root;
+            }
+            nodes.extend(part);
+        }
+        for at in (0..top).rev() {
+            if let Content::Split { left, right } = nodes[at].content {
+                nodes[at].bounds = nodes[place(left)].bounds.union(nodes[place(right)].bounds);
+            }
+        }
+        Some(Bvh { nodes, order: entries.iter().map(|entry| entry.item).collect() })
     }
 
     /// The box of everything in it; `None` when it holds nothing.

@@ -13,6 +13,7 @@ license.workspace = true
 # pick reads the scene, the scene reads nothing above it.
 [dependencies]
 qymcad-math.workspace = true
+qymcad-threads.workspace = true
 qymcad-phrase.workspace = true
 qymcad-value.workspace = true
 qymcad-curve2.workspace = true
@@ -27,7 +28,6 @@ qymcad-settings.workspace = true
 [dev-dependencies]
 # seeded boxes of the bodies under a plate (tests/scene/plate.rs)
 proptest.workspace = true
-qymcad-threads.workspace = true
 qymcad-jobs.workspace = true
 qymcad-home.workspace = true
 qymcad-occt.workspace = true

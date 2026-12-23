@@ -14,6 +14,8 @@ pub enum JobKind {
     Save,
     /// Saving a copy for recovery.
     Autosave,
+    /// Looking after the files the program keeps for itself: looking for the autosaves other runs left, removing one.
+    Upkeep,
     /// Reading a file of another format.
     Import,
     /// Writing a file of another format.
@@ -32,11 +34,12 @@ pub enum JobKind {
 
 impl JobKind {
     /// Every kind, in the order of the enum: the one list checks and the catalogue walk over.
-    pub const ALL: [JobKind; 11] = [
+    pub const ALL: [JobKind; 12] = [
         JobKind::Rebuild,
         JobKind::Load,
         JobKind::Save,
         JobKind::Autosave,
+        JobKind::Upkeep,
         JobKind::Import,
         JobKind::Export,
         JobKind::Trial,
@@ -54,6 +57,7 @@ impl JobKind {
             JobKind::Load => key!("job-kind-load"),
             JobKind::Save => key!("job-kind-save"),
             JobKind::Autosave => key!("job-kind-autosave"),
+            JobKind::Upkeep => key!("job-kind-upkeep"),
             JobKind::Import => key!("job-kind-import"),
             JobKind::Export => key!("job-kind-export"),
             JobKind::Trial => key!("job-kind-trial"),
@@ -61,6 +65,24 @@ impl JobKind {
             JobKind::RaiseImports => key!("job-kind-raise-imports"),
             JobKind::Interference => key!("job-kind-interference"),
             JobKind::Question => key!("job-kind-question"),
+        }
+    }
+
+    /// Whether a job of the kind writes a file the person wants: the end of the program waits for it to its end, and
+    /// gives up the others.
+    #[must_use]
+    pub const fn writes_a_file(self) -> bool {
+        match self {
+            JobKind::Save | JobKind::Autosave | JobKind::Export => true,
+            JobKind::Rebuild
+            | JobKind::Load
+            | JobKind::Upkeep
+            | JobKind::Import
+            | JobKind::Trial
+            | JobKind::Recognise
+            | JobKind::RaiseImports
+            | JobKind::Interference
+            | JobKind::Question => false,
         }
     }
 

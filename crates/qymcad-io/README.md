@@ -22,7 +22,7 @@ repeated (`write_page`); base64 as a `data:` address carries it is the crate's o
 formats (STEP, IGES solids) belong to the kernel session.
 
 ## Doors
-- `read_bundle`, `write_bundle` - the one reader and the one writer of the container's bytes
+- `read_bundle`, `write_bundle`, `Writing` - the one reader and the one writer of the container's bytes: an original unchanged copied from the previous file, a shape several bodies share written once, the entries packed on the threads given, the bytes the same on any number of them
 - `save_bundle`, `OverwriteGuard`, `Saved` - the one door to the disk: the previous file kept as a backup, an empty
   document refused over a file that holds work
 - `open_bundle_with`, `OpenedWith`, `CacheRead` - the document checked and built, its cache handed to the rebuild's
@@ -43,7 +43,7 @@ formats (STEP, IGES solids) belong to the kernel session.
 - `data_uri::base64_of`, `data_uri::bytes_of_base64` - base64 as a `data:` address carries it: a buffer read out of a glTF, a picture written into a page
 - `SideFiles`, `FolderSide`, `EmbeddedSide`, `KeptSide`, `NoSideFiles`, `RelativeName` - where a reader finds the
   files a file names beside itself, and the record of what it read
-- `FileUnit`, `FileUnitSeen` - the unit of length of a file, whether it said one, and the units a person is offered
+- `FileUnit`, `FileUnit::length`, `FileUnitSeen`, `FileUnitSeen::length` - the unit of length of a file, whether it said one, and the units a person is offered
 - `ReadLimits::STANDARD` - the bounds on size, count, nesting and fan-out every reader keeps
 - `FileRefusal`, `FileRefusal::released_read_words`, `FileRefusal::released_write_words` - why a file was not read or
   written, and the words said for a refused mesh read or a refused write of a format

@@ -55,12 +55,12 @@ fn roof() -> Mesh {
 #[test]
 fn a_corner_across_a_sharp_edge_keeps_its_face_and_a_shallow_fold_is_smoothed() {
     let crease = Angle::degrees(30.0);
-    let sharp = roof().corner_normals(crease);
+    let sharp = roof().corner_normals(crease, None);
     let flat_at_edge = sharp[1].expect("a corner of the flat face");
     let upright_at_edge = sharp[3].expect("a corner of the upright face");
     assert!(degrees_apart(flat_at_edge, Unit3::Z.get()) < 1e-6, "the flat face's corner at the edge: {flat_at_edge:?}");
     assert!(degrees_apart(upright_at_edge, Unit3::X.get()) < 1e-6, "the upright face's corner: {upright_at_edge:?}");
-    let shallow = fold(10.0_f64.to_radians().tan()).corner_normals(crease);
+    let shallow = fold(10.0_f64.to_radians().tan()).corner_normals(crease, None);
     let at_fold = shallow[1].expect("a corner at the fold").get();
     let far = shallow[0].expect("the far corner").get();
     assert!(at_fold.x < -1e-3 && at_fold.z > 0.99, "the flat face's corner at the fold is not smoothed: {at_fold:?}");

@@ -154,6 +154,34 @@ fn a_product_placed_twice_reads_back_as_a_node_and_a_repeat_of_that_node() {
     assert!(named.is_some_and(|n| n.solid.is_some()), "the repeat names the node carrying the solid: {:?}", read.nodes);
 }
 
+/// TWO PARTS OF ONE SHAPE KEEP THEIR OWN NAMES AND COLOURS: a block held under two keys, written as two parts called
+/// and coloured each its own way, reads back as two solids so called and so coloured.
+#[test]
+fn two_parts_of_one_shape_are_written_each_under_its_own_name_and_colour() {
+    let mut k = Kernel::new();
+    k.block(1, 10.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
+    let again = qymcad_kernel_port::HeldAgain { body: BodyKey::from_bits(2), of: BodyKey::from_bits(1) };
+    k.session().hold_again(again).expect("the block held again");
+    let part = |name: &str, body: u64, colour: Rgb| {
+        let mut node = one_part(name).nodes.remove(0);
+        node.parent = Some(NodeIndex { index: 0 });
+        node.body = Some(BodyKey::from_bits(body));
+        node.colour = Some(colour);
+        node
+    };
+    let (red, blue) = (Rgb { r: 255, g: 0, b: 0 }, Rgb { r: 0, g: 0, b: 255 });
+    let top = ExportNode { body: None, ..one_part("pair").nodes.remove(0) };
+    let tree = ExportTree { nodes: vec![top, part("left", 1, red), part("right", 2, blue)] };
+    let bytes = k.session().write(&tree, ExactFormat::Step, LengthUnit::Millimetre).expect("written");
+    let back = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, ExactFormat::Step).expect("read");
+    for (name, colour) in [("left", red), ("right", blue)] {
+        let node = back.nodes.iter().find(|n| n.name.as_deref() == Some(name));
+        let node = node.unwrap_or_else(|| panic!("no part called {name}: {:?}", back.nodes));
+        assert!(node.solid.is_some(), "{name} carries no solid: {:?}", back.nodes);
+        assert_eq!(node.colour, Some(colour), "the colour of {name}");
+    }
+}
+
 /// The three numbers of the colour of the pin of the reference assembly OCCT wrote.
 const PIN_NUMBERS: &str = "9.999999991362E-02,0.199999998682,0.899999998185";
 

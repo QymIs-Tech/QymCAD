@@ -2,9 +2,10 @@
 
 use qymcad_doc::{AnyId, Combine, ComponentRec, CopiesMade, FeatureField, FeatureValue, Id, ValueInput, ValueKey};
 use qymcad_math::Vec3;
+use qymcad_math::work::WorkKind;
 use qymcad_ops::{AssemblyOp, CloneComponent, MirrorPartSpec, OpRequest};
 
-use crate::bench::{Bench, Block};
+use crate::bench::{Bench, Block, work_of};
 
 /// The volume of every body `part` owns, each to the mm^3, in the order of their keys.
 fn volumes_of(bench: &Bench, part: Id<ComponentRec>) -> Vec<i64> {
@@ -77,6 +78,54 @@ fn a_clone_and_a_mirror_of_a_part_of_two_bodies_hold_both_and_follow_them() {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A PART STANDING MANY TIMES IS BUILT ONCE: seven clones of a block with a round edge copy no body, lay no face in
+/// triangles and draw what their source draws - the same triangles in memory; the source made higher, each follows, the
+/// work of the seven still that of the source alone. Reported behaviour: an engine of 248 shapes in 1295 places was
+/// rebuilt for over ten minutes, each place a body of its own.
+#[test]
+fn seven_clones_of_a_part_cost_no_body_of_their_own() {
+    let built = |clones: usize| {
+        let mut bench = Bench::new(&format!("clones-cost-{clones}"));
+        let source = bench.part();
+        let block = bench.block(Vec3 { x: 20.0, y: 10.0, z: 5.0 });
+        let root = bench.root();
+        bench.in_root();
+        let of_clones = work_of(|| {
+            for _ in 0..clones {
+                let _made = bench.run(&OpRequest::Assembly(AssemblyOp::Clone(CloneComponent { source, into: root })));
+            }
+            bench.settle();
+        });
+        bench.enter(source);
+        let higher = work_of(|| {
+            bench.height(block, 8.0);
+            bench.settle();
+        });
+        Cloned { bench, of_clones, higher }
+    };
+    let alone = built(0);
+    let many = built(7);
+    let meshed = [&alone.higher, &many.higher].map(|work| work.of(WorkKind::FaceMeshed));
+    assert!(meshed[0] >= 6, "GUARD: the faces laid in triangles are counted");
+    assert_eq!(meshed[1], meshed[0], "the faces meshed as the source grew");
+    let own = [WorkKind::BodyCopied, WorkKind::FaceMeshed].map(|kind| many.of_clones.of(kind));
+    assert_eq!(own, [0, 0], "bodies copied and faces meshed for the clones");
+    let bodies: Vec<_> = many.bench.derived().bodies().values().collect();
+    assert_eq!(bodies.len(), 8, "the part and its clones");
+    let drawn = |body: &qymcad_rebuild::BodyDerived| body.built.mesh().triangles().as_ptr();
+    for body in &bodies {
+        assert!((body.built.mesh().volume() - 1600.0).abs() < 1e-6, "a clone did not follow its source");
+        assert_eq!(drawn(body), drawn(bodies[0]), "a clone holds triangles of its own");
+    }
+}
+
+/// A part cloned: the work of its clones and the work of an edit of the source after.
+struct Cloned {
+    bench: Bench,
+    of_clones: qymcad_math::work::WorkDone,
+    higher: qymcad_math::work::WorkDone,
 }
 
 /// A copy of the part and what it is called in a fault.

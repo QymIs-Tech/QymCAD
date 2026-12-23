@@ -3,30 +3,16 @@
 //! sharing a sub-shape (a face, an edge, a vertex of one OCCT shape) join their groups too.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use qymcad_kernel_port::{BodyKey, ParcelPlan};
 
-use crate::bridge::{self, Context, Shape, ShapePair, Sharing};
+use crate::bridge::{self, Context, Shape};
 
-/// Two bodies asked about together.
-#[derive(Clone, Copy)]
-struct KeyPair {
-    /// One.
-    first: BodyKey,
-    /// The other.
-    second: BodyKey,
-}
-
-/// Whether two bodies must stay on one thread: one body, or two sharing a sub-shape. A question the kernel cannot
-/// answer keeps them together.
-fn together(cx: &Context, shapes: &HashMap<BodyKey, Shape>, pair: KeyPair) -> bool {
-    if pair.first == pair.second {
-        return true;
-    }
-    match (shapes.get(&pair.first), shapes.get(&pair.second)) {
-        (Some(a), Some(b)) => !matches!(bridge::shares(cx, ShapePair { first: a, second: b }), Ok(Sharing::Apart)),
-        (None, _) | (_, None) => false,
-    }
+/// For every held body asked, in the order of `bodies`, the place of the first body it shares a sub-shape with, over
+/// however many bodies between them. A question the kernel cannot answer keeps every body together.
+fn tied(cx: &Context, shapes: &[&Shape]) -> Vec<usize> {
+    bridge::shares(cx, shapes).unwrap_or_else(|_| vec![0; shapes.len()])
 }
 
 /// The groups of `plan`, merged where they must stay on one thread, in the order of their first group; a group may
@@ -43,17 +29,25 @@ pub(super) fn groups(cx: &Context, shapes: &HashMap<BodyKey, Shape>, plan: &Parc
         })
         .collect();
     let mut roots = qymcad_math::Groups::new(asked.len());
-    for i in 0..asked.len() {
-        for j in (i + 1)..asked.len() {
-            if roots.group(i) == roots.group(j) {
-                continue;
+    // the first group each body is asked in: another group asking it joins that one
+    let mut home: HashMap<BodyKey, usize> = HashMap::new();
+    let mut held: Vec<BodyKey> = Vec::new();
+    for (group, bodies) in asked.iter().enumerate() {
+        for body in bodies {
+            match home.entry(*body) {
+                Entry::Occupied(first) => roots.join(qymcad_math::Joined { one: *first.get(), other: group }),
+                Entry::Vacant(place) => {
+                    place.insert(group);
+                    held.push(*body);
+                }
             }
-            let meet = asked[i]
-                .iter()
-                .any(|a| asked[j].iter().any(|b| together(cx, shapes, KeyPair { first: *a, second: *b })));
-            if meet {
-                roots.join(qymcad_math::Joined { one: i, other: j });
-            }
+        }
+    }
+    held.retain(|body| shapes.contains_key(body));
+    let bodies: Vec<&Shape> = held.iter().filter_map(|body| shapes.get(body)).collect();
+    for (body, first) in held.iter().zip(tied(cx, &bodies)) {
+        if let (Some(one), Some(other)) = (held.get(first).and_then(|b| home.get(b)), home.get(body)) {
+            roots.join(qymcad_math::Joined { one: *one, other: *other });
         }
     }
     let mut merged: Vec<Vec<BodyKey>> = Vec::new();

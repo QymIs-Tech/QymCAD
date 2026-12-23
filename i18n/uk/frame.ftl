@@ -536,6 +536,8 @@ job-kind-recognise = Розпізнавання граней
 job-kind-save = Збереження
 # The name of a background job: building the preview of the command in hand
 job-kind-trial = Попередній перегляд
+# The name of a background job: looking for and removing the autosaves the program keeps
+job-kind-upkeep = Прибирання своїх файлів
 # A job that never ran: the program was closing
 job-not-run = { $job }: не запущено, програма завершує роботу.
 # A stop asked for a job that is no longer running

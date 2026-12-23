@@ -39,18 +39,14 @@ struct Reading {
     solids: usize,
     /// The nodes of the tree.
     nodes: usize,
-    /// The triangles of every display mesh.
-    triangles: usize,
+    /// The faces of every solid.
+    faces: u32,
 }
 
 impl Reading {
     /// The counts of `tree`.
     fn of(tree: &ExactTree) -> Reading {
-        Reading {
-            solids: tree.solids.len(),
-            nodes: tree.nodes.len(),
-            triangles: tree.solids.iter().map(|s| s.built.mesh().triangles().len()).sum(),
-        }
+        Reading { solids: tree.solids.len(), nodes: tree.nodes.len(), faces: tree.solids.iter().map(|s| s.faces).sum() }
     }
 }
 

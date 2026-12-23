@@ -15,7 +15,7 @@ use proptest::test_runner::{Config, TestCaseError, TestRunner};
 use qymcad_doc::{ComponentKind, ComponentRec, Document, Grounding, IdAlloc, Name, Producer, Visibility, to_file};
 use qymcad_io::{
     Bundle, BundleKind, FileRefusal, FileUnitSeen, FormatId, MeshNode, MeshPiece, MeshTree, NoSideFiles, NodeContent,
-    ReadLimits, read_bundle, read_drawing, read_mesh, write_bundle, write_drawing, write_mesh,
+    ReadLimits, Writing, read_bundle, read_drawing, read_mesh, write_bundle, write_drawing, write_mesh,
 };
 use qymcad_math::{Angle, Placement, Point2, Point3, Rgb, Vec3};
 use qymcad_mesh::{Mesh, Triangle};
@@ -119,7 +119,7 @@ fn bundle() -> Vec<u8> {
         kept: None,
         names: None,
     };
-    write_bundle(&bundle, None).expect("a bundle")
+    write_bundle(&bundle, Writing::default()).expect("a bundle")
 }
 
 /// A zipped AMF: the AMF writer's text in a package.

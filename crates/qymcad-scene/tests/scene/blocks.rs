@@ -2,11 +2,14 @@
 //! piece, the triangles out the ones the scene holds, a vertex of the mesh shared; a highlight or a step into a part or
 //! a sub-assembly changes the look table and builds no block again.
 
+use std::collections::HashSet;
+
+use qymcad_math::work::{WorkKind, counted};
 use qymcad_math::{Placement, Point3, Vec3};
-use qymcad_ops::ContextPath;
+use qymcad_ops::{AssemblyOp, CloneComponent, ContextPath, OpRequest};
 use qymcad_scene::{
-    BlockAsk, BlockCache, BufferLimits, GpuBlocks, GpuPoint, INDEX_BYTES, ItemLook, LookAsk, Neighbours, Paint, Pass,
-    PieceOf, SceneCache, ShowRules, VERTEX_BYTES, gpu_blocks,
+    BlockAsk, BlockCache, BufferLimits, ChunkPlace, GpuBlocks, GpuPoint, INDEX_BYTES, ItemLook, LookAsk, Neighbours,
+    Paint, Pass, PieceOf, SceneCache, SceneItem, ShowRules, VERTEX_BYTES, gpu_blocks,
 };
 use qymcad_settings::FaceShading;
 
@@ -205,4 +208,67 @@ fn entering_a_subassembly_builds_no_block_anew() {
         failures.push(format!("the body that stayed was not taken ready-made: {:?}", after.stats));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A PART STANDING MANY TIMES IS LAID FOR THE CARD ONCE: with one part and with seven clones of it the vertices written
+/// are the same, the pieces of every copy lie in one place of one buffer, and each copy has its own rows of looks.
+#[test]
+fn a_part_standing_many_times_is_written_for_the_card_once() {
+    let ask = BlockAsk { limits: CARD, shading: FaceShading::Smooth };
+    let written = |clones: usize| {
+        let mut bench = Bench::new(&format!("blocks-clones-{clones}"));
+        let source = bench.part();
+        block_and_shaft(&mut bench);
+        let root = bench.root();
+        bench.in_root();
+        for _ in 0..clones {
+            let clone = CloneComponent { source, into: root };
+            let _made = bench.run(&OpRequest::Assembly(AssemblyOp::Clone(clone)));
+        }
+        bench.settle();
+        let scene = bench.scene(&ViewAsk::default(), &mut SceneCache::default());
+        assert_eq!(scene.items().len(), clones + 1, "setup: the part and its clones are shown");
+        let laid = counted(|| gpu_blocks(&scene, ask, &mut BlockCache::default()));
+        let places: HashSet<ChunkPlace> = laid.answer.pieces.iter().map(|p| p.place).collect();
+        let rows: HashSet<u32> = laid.answer.pieces.iter().map(|p| p.first_row).collect();
+        assert_eq!(rows.len(), clones + 1, "a copy without rows of looks of its own");
+        Laid { vertices: laid.work.of(WorkKind::VertexWritten), places: places.len() }
+    };
+    let alone = written(0);
+    assert!(alone.vertices > 0, "GUARD: the vertices written are counted");
+    assert_eq!(written(7), alone, "the clones of a part were laid again");
+}
+
+/// A PART STANDING MANY TIMES IS LAID IN THE SCENE ONCE: a part and seven clones of it are eight items over one block,
+/// and each item answers for itself.
+#[test]
+fn a_part_standing_many_times_is_laid_in_the_scene_once() {
+    let mut bench = Bench::new("blocks-scene-clones");
+    let source = bench.part();
+    block_and_shaft(&mut bench);
+    let root = bench.root();
+    bench.in_root();
+    for _ in 0..7 {
+        let _made = bench.run(&OpRequest::Assembly(AssemblyOp::Clone(CloneComponent { source, into: root })));
+    }
+    bench.settle();
+    let mut scenes = SceneCache::default();
+    let scene = bench.scene(&ViewAsk::default(), &mut scenes);
+    let items: HashSet<_> = scene.items().iter().map(SceneItem::item).collect();
+    assert_eq!(items.len(), 8, "the part and its clones, each an item of its own");
+    assert_eq!(scenes.stats().built, 1, "blocks laid: {:?}", scenes.stats());
+    // one clone more beside those shown takes the block they have
+    bench.in_root();
+    let _made = bench.run(&OpRequest::Assembly(AssemblyOp::Clone(CloneComponent { source, into: root })));
+    bench.settle();
+    let more = bench.scene(&ViewAsk::default(), &mut scenes);
+    assert_eq!(more.items().len(), 9, "the clone made last is shown");
+    assert_eq!(scenes.stats().built, 0, "blocks laid for a clone more: {:?}", scenes.stats());
+}
+
+/// What a scene cost to lay for the card.
+#[derive(Debug, PartialEq, Eq)]
+struct Laid {
+    vertices: u64,
+    places: usize,
 }

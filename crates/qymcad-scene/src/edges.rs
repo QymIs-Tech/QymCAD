@@ -33,9 +33,42 @@ pub enum EdgeClosure {
     Closed,
 }
 
-/// One edge of an item, laid out in the frame of its body in the block and in the world as [`crate::SceneItem::edges`]
-/// reads it; cut by the section into the pieces it leaves, each its own
-/// [`SceneEdge`] under the same key.
+/// One edge of a block, laid out in the frame of its body; cut by the section into the pieces it leaves, each its own
+/// edge under the same name. Whose item it is drawn on is not in it: one block draws every item of one shape.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct BlockEdge {
+    pub(crate) name: NameId,
+    pub(crate) points: Vec<Point3>,
+    closure: EdgeClosure,
+    junction: Junction,
+    shape: EdgeShape,
+}
+
+impl BlockEdge {
+    /// The edge as it is drawn on `item`, carried by `world`.
+    pub(crate) fn on(&self, item: ItemRef, world: Placement) -> SceneEdge {
+        self.with(item, self.points.iter().map(|p| world.point(*p)).collect())
+    }
+
+    /// The edge as it is drawn on `item`, in the frame of its body.
+    fn in_body(&self, item: ItemRef) -> SceneEdge {
+        self.with(item, self.points.clone())
+    }
+
+    /// The edge of `item` through `points`.
+    fn with(&self, item: ItemRef, points: Vec<Point3>) -> SceneEdge {
+        SceneEdge {
+            key: EdgeKey { item, name: self.name },
+            points,
+            closure: self.closure,
+            junction: self.junction,
+            shape: self.shape,
+        }
+    }
+}
+
+/// One edge of an item, in the world as [`crate::SceneItem::edges`] reads it or in the frame of its body as a frame
+/// draws it ([`DrawnEdge`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SceneEdge {
     pub(crate) key: EdgeKey,
@@ -56,18 +89,6 @@ impl SceneEdge {
     #[must_use]
     pub fn points(&self) -> &[Point3] {
         &self.points
-    }
-
-    /// The edge carried by `world`: of a block, in the frame of its body, the edge as it stands in the world.
-    #[must_use]
-    pub fn placed(&self, world: Placement) -> SceneEdge {
-        SceneEdge {
-            key: self.key,
-            points: self.points.iter().map(|p| world.point(*p)).collect(),
-            closure: self.closure,
-            junction: self.junction,
-            shape: self.shape,
-        }
     }
 
     /// Whether it closes.
@@ -156,8 +177,8 @@ fn closed_edges(vertices: &[BodyVertex]) -> BTreeSet<NameId> {
 /// it as, or through its ends and middle where it laid none. A seam (one face on both sides) is no edge of the body
 /// and is not laid. An edge is closed where the kernel lists both its ends at one vertex, and stays closed only while
 /// the section leaves it whole.
-pub(crate) fn place_edges(source: &BlockSource<'_>) -> Vec<SceneEdge> {
-    let BlockSource { item, built, lines, vertices, world, section } = *source;
+pub(crate) fn place_edges(source: &BlockSource<'_>) -> Vec<BlockEdge> {
+    let BlockSource { built, lines, vertices, world, section, .. } = *source;
     let drawn: BTreeMap<NameId, &EdgeLine> = lines.iter().map(|l| (l.name, l)).collect();
     let closed = closed_edges(vertices);
     let mut out = Vec::new();
@@ -177,13 +198,7 @@ pub(crate) fn place_edges(source: &BlockSource<'_>) -> Vec<SceneEdge> {
         let whole = pieces.len() == 1 && pieces[0].len() == placed.len();
         for points in pieces {
             let closure = if whole { listed } else { EdgeClosure::Open };
-            out.push(SceneEdge {
-                key: EdgeKey { item, name: edge.name },
-                points,
-                closure,
-                junction,
-                shape: edge.shape,
-            });
+            out.push(BlockEdge { name: edge.name, points, closure, junction, shape: edge.shape });
         }
     }
     out
@@ -217,7 +232,7 @@ pub enum Emphasis {
 pub struct DrawnEdge {
     /// The edge, in the frame of its body.
     pub edge: SceneEdge,
-    /// Where its body stands: the edge carried by it stands in the world ([`SceneEdge::placed`]).
+    /// Where its body stands: the points of the edge carried by it stand in the world.
     pub world: Placement,
     /// How it is drawn.
     pub emphasis: Emphasis,
@@ -240,19 +255,19 @@ pub struct EdgeDraw {
 /// in a sketch, edges and faces not on its plane were shown.
 #[must_use]
 pub fn edge_budget(scene: &Scene, picked: &[EdgeKey], budget: SegmentBudget) -> EdgeDraw {
-    let size = |e: &SceneEdge| qymcad_value::count32(e.segments());
+    let size = |e: &BlockEdge| qymcad_value::count32(e.points.len().saturating_sub(1));
     let mut edges: Vec<DrawnEdge> = Vec::new();
     let mut segments = 0_u32;
     for kept in kept_where(scene, &|key| picked.contains(&key)) {
         segments = segments.saturating_add(size(kept.edge));
-        edges.push(DrawnEdge { edge: kept.edge.clone(), world: kept.world, emphasis: Emphasis::Picked });
+        edges.push(DrawnEdge { edge: kept.edge.in_body(kept.item), world: kept.world, emphasis: Emphasis::Picked });
     }
     let mut left_out = 0_u32;
     let mut full = false;
-    let on_sheet = |e: &SceneEdge, world: Placement| {
+    let on_sheet = |e: &BlockEdge, world: Placement| {
         scene
             .sheet
-            .is_none_or(|plane| e.points().iter().all(|p| plane.depth(world.point(*p)).abs() <= tol::SKETCH_WELD.mm))
+            .is_none_or(|plane| e.points.iter().all(|p| plane.depth(world.point(*p)).abs() <= tol::SKETCH_WELD.mm))
     };
     for kept in kept_where(scene, &|key| !picked.contains(&key)).filter(|kept| on_sheet(kept.edge, kept.world)) {
         if full || segments.saturating_add(size(kept.edge)) > budget.segments {
@@ -261,14 +276,15 @@ pub fn edge_budget(scene: &Scene, picked: &[EdgeKey], budget: SegmentBudget) -> 
             continue;
         }
         segments = segments.saturating_add(size(kept.edge));
-        edges.push(DrawnEdge { edge: kept.edge.clone(), world: kept.world, emphasis: Emphasis::Idle });
+        edges.push(DrawnEdge { edge: kept.edge.in_body(kept.item), world: kept.world, emphasis: Emphasis::Idle });
     }
     EdgeDraw { edges, segments, left_out }
 }
 
-/// An edge of a block, in the frame of its body, and where its body stands.
+/// An edge of a block, in the frame of its body, the item it is drawn on and where its body stands.
 struct KeptEdge<'s> {
-    edge: &'s SceneEdge,
+    edge: &'s BlockEdge,
+    item: ItemRef,
     world: Placement,
 }
 
@@ -276,6 +292,8 @@ struct KeptEdge<'s> {
 fn kept_where<'s>(scene: &'s Scene, keep: &'s dyn Fn(EdgeKey) -> bool) -> impl Iterator<Item = KeptEdge<'s>> + 's {
     scene.items().iter().flat_map(move |item| {
         let world = item.world();
-        item.block().edges.iter().filter(move |edge| keep(edge.key)).map(move |edge| KeptEdge { edge, world })
+        let on = item.item();
+        let kept = move |edge: &&BlockEdge| keep(EdgeKey { item: on, name: edge.name });
+        item.block().edges.iter().filter(kept).map(move |edge| KeptEdge { edge, item: on, world })
     })
 }

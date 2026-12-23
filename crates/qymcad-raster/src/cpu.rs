@@ -79,7 +79,7 @@ impl CpuRenderer {
     /// A renderer drawing on the threads of `threads`.
     #[must_use]
     pub fn new(threads: ThreadBudget) -> CpuRenderer {
-        CpuRenderer { threads, blocks: BlockCache::default(), floors: Vec::new(), last: None }
+        CpuRenderer { blocks: BlockCache::on(threads.clone()), threads, floors: Vec::new(), last: None }
     }
 
     /// The picture of the floor for this frame: kept, or worked out band by band and kept; which of the two goes to

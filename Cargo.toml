@@ -126,7 +126,7 @@ ttf-parser = "0.25"
 ab_glyph = "0.2.32"
 image = { version = "0.25", default-features = false, features = ["png"] }
 ureq = "3.4.1"
-cc = "1"
+cc = { version = "1", features = ["parallel"] }
 egui = "0.35"
 egui_extras = { version = "0.35", features = ["svg"] }
 egui-phosphor = "0.13"
@@ -180,6 +180,8 @@ opt-level = 3
 [profile.dev.package.qymcad-scene]
 opt-level = 3
 [profile.dev.package.qymcad-mesh]
+opt-level = 3
+[profile.dev.package.qymcad-meshfit]
 opt-level = 3
 [profile.dev.package.qymcad-pick]
 opt-level = 3

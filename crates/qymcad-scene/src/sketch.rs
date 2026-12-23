@@ -30,9 +30,10 @@ pub struct SceneSketch {
     pub owner: Id<ComponentRec>,
     /// Its plane in the world: its part's frame placed by the door of world placements, so it moves with the part.
     pub frame: Frame3,
-    /// Its curves, in the coordinates of the sketch.
+    /// Its curves, in the coordinates of the sketch, in the order of their ids: [`SceneSketch::curve`] finds one by it.
     pub curves: Vec<SceneCurve>,
-    /// Its points, the origin among them; the anchor and the guides of its frame are no points a person sees.
+    /// Its points, the origin among them, in the order of their ids; the anchor and the guides of its frame are no
+    /// points a person sees.
     pub points: Vec<ScenePoint>,
     /// Its closed contours, the letters of its texts among them.
     pub contours: Vec<SceneContour>,
@@ -64,6 +65,20 @@ impl AxisGuides {
 }
 
 impl SceneSketch {
+    /// The curve shown of the stored curve `entity`; `None` where it shows none.
+    #[must_use]
+    pub fn curve(&self, entity: Id<EntityRec>) -> Option<&SceneCurve> {
+        let at = self.curves.binary_search_by_key(&entity, |curve| curve.entity).ok()?;
+        self.curves.get(at)
+    }
+
+    /// The point shown of the stored point `id`; `None` where it shows none.
+    #[must_use]
+    pub fn point(&self, id: Id<SketchPointRec>) -> Option<&ScenePoint> {
+        let at = self.points.binary_search_by_key(&id, |point| point.id).ok()?;
+        self.points.get(at)
+    }
+
     /// A point of the sketch in the world.
     #[must_use]
     pub fn lift(&self, p: Point2) -> Point3 {

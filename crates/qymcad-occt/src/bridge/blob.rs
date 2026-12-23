@@ -3,6 +3,8 @@
 
 #![expect(unsafe_code, reason = "the blob entries of `crate::ffi`, called with records that live for the call")]
 
+use qymcad_kernel_port::ShapeBytes;
+
 use crate::ffi::{QymBytesAsk, QymSlice, qym_blob_read, qym_blob_state, qym_blob_write};
 
 use super::handles::{rows_out, shape_out};
@@ -33,20 +35,20 @@ pub(crate) fn read(cx: &Context, bytes: &[u8]) -> Result<Shape, Refused> {
 ///
 /// Remembered on the shape: the three passes took 38-55 ms for the bodies of the filter of the examples (its largest
 /// 309 KB) on every save of a part's bodies for a trial, and once more for the key of every blend asked of a body.
-pub(crate) fn settled<'s>(cx: &Context, shape: &'s Shape) -> Result<&'s [u8], Refused> {
+pub(crate) fn settled<'s>(cx: &Context, shape: &'s Shape) -> Result<&'s ShapeBytes, Refused> {
     if let Some(bytes) = shape.settled().get() {
         return Ok(bytes);
     }
     let bytes = write(cx, &read(cx, &write(cx, shape)?)?)?;
-    Ok(shape.settled().get_or_init(|| bytes))
+    Ok(shape.settled().get_or_init(|| ShapeBytes::new(bytes)))
 }
 
 /// A shape from the bytes a save wrote ([`settled`]), the bytes remembered as its settled blob: written again they come
 /// out the same, so a body loaded for a trial keys its blends and is saved again with no pass of OCCT's stream.
-pub(crate) fn read_settled(cx: &Context, bytes: &[u8]) -> Result<Shape, Refused> {
-    let shape = read(cx, bytes)?;
+pub(crate) fn read_settled(cx: &Context, saved: &ShapeBytes) -> Result<Shape, Refused> {
+    let shape = read(cx, saved.bytes())?;
     // a shape just read has no settled blob yet: the cell takes this one
-    let _fresh = shape.settled().set(bytes.to_vec());
+    let _fresh = shape.settled().set(saved.clone());
     Ok(shape)
 }
 

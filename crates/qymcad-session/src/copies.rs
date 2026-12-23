@@ -1,6 +1,7 @@
 //! The exact shapes of bodies, and of plates cut by sketches, as the kernel saves them. The one job owned here: the
 //! shapes of the exact bodies asked, saved by the kernel for those it holds - without waiting on it - and taken over
-//! from the bundle the document was opened from for those not loaded since; a mesh, or a body with no shape, has none.
+//! from the bundle the document was opened from for those not loaded since; a body with no shape has none, and a bare
+//! mesh is copied by its triangles ([`crate::mesh_copy`]).
 //! The save of a file writes them into its cache; an add-on keeps the copy of a body it works on (the part a machining
 //! works on), or of a plate built for it of a sketch.
 
@@ -12,6 +13,7 @@ use qymcad_ops::{PlateAsk, ShapeCopy, ShapeOf};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_rebuild::{BodyKey, Derived, KernelHost, SaveTry, ShapeHeld, Sheetness, plate_operation};
 
+use crate::mesh_copy::mesh_bytes;
 use crate::view::SessionView;
 
 /// Where the exact shapes are read from: the derived data that says where each shape is, the document's kernel, and
@@ -73,7 +75,7 @@ pub(crate) fn exact_shapes(from: &ShapesFrom<'_>, asked: impl IntoIterator<Item 
 /// Why the copies of bodies and plates were not taken.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CopyRefused {
-    /// A body has no exact shape: it is not built, it is a mesh, or its shape was lost.
+    /// A body has no shape: it is not built, or its shape was lost.
     NoShape {
         /// The body.
         body: BodyRef,
@@ -107,13 +109,14 @@ impl Said for CopyRefused {
 
 impl SessionView<'_> {
     /// THE COPIES OF THE SHAPES `asked` as the kernel saves them, in their order, of the latest derived data installed,
-    /// what a person sees and picks: a body as the kernel of the document holds it ([`exact_shapes`]), a plate built by
-    /// a kernel session of its own, which holds no body and takes no lock of the document.
+    /// what a person sees and picks: a body as the kernel of the document holds it ([`exact_shapes`]), a bare mesh by
+    /// its triangles, a plate built by a kernel session of its own, which holds no body and takes no lock of the
+    /// document.
     ///
     /// # Errors
     ///
     /// [`CopyRefused::Busy`] when the kernel is held; [`CopyRefused::KernelRefused`] when it did not save;
-    /// [`CopyRefused::NoShape`] for the first body with no exact shape (not built, a mesh, its shape lost);
+    /// [`CopyRefused::NoShape`] for the first body with no shape (not built, its shape lost);
     /// [`CopyRefused::NoPlate`] for a plate the sketch does not give.
     pub fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, CopyRefused> {
         let host = &self.session().host;
@@ -128,8 +131,15 @@ impl SessionView<'_> {
             KernelSaved::Busy => return Err(CopyRefused::Busy),
             KernelSaved::Refused => return Err(CopyRefused::KernelRefused),
         }
+        let mesh = |body: BodyRef| {
+            let held = self.derived().body(BodyKey::from(body)).filter(|held| held.sheet == Sheetness::Mesh);
+            held.map(|held| held.built.mesh())
+        };
         let bytes = |of: &ShapeOf| match of {
             ShapeOf::Body(body) => {
+                if let Some(mesh) = mesh(*body) {
+                    return mesh_bytes(mesh).ok_or(CopyRefused::NoShape { body: *body });
+                }
                 let kernel = BodyKey::from(*body).kernel().ok();
                 let blob = shapes.blobs.blobs.iter().find(|blob| Some(blob.body) == kernel);
                 blob.map(|blob| Arc::from(blob.shape.bytes())).ok_or(CopyRefused::NoShape { body: *body })

@@ -89,6 +89,16 @@ QymStatus qym_shape_copy(const QymContext* cx, const QymShape* shape, QymShape**
     });
 }
 
+QymStatus qym_shape_again(const QymShape* shape, QymShape** out) noexcept {
+    return qym_guarded("shape/again", [&]() -> QymStatus {
+        const QymStatus need = qym_need("shape/again", {{"null output", out}});
+        if (!qym_is_ok(need)) return need;
+        *out = nullptr;
+        if (!qym_alive(shape)) return qym_not_held(QymInput::Source, "shape/again");
+        return qym_hand_out(std::make_unique<QymShape>(*shape), out, "shape/again");
+    });
+}
+
 QymStatus qym_rows_view(const QymRows* rows, QymRowsView* view) noexcept {
     return qym_guarded("rows/view", [&]() -> QymStatus {
         const QymStatus need = qym_need("rows/view", {{"null rows", rows}, {"null view", view}});

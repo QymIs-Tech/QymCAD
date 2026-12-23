@@ -1024,6 +1024,7 @@ mesh-triangulate-crossing = Зовнішній контур або отвір п
 
 meshfit-stopped = Роботу із сіткою зупинено.
 meshfit-nothing-left = Не залишилося поверхні для розпізнавання: усі трикутники сітки ({ $dropped }) не мають площі або повторюють один одного.
+meshfit-free-form = Це вільна форма, а не деталь із поверхонь: рельєф, скан або різьблення. Вона розпалася б приблизно на { $regions } граней, і працювати з таким тілом неможливо. Ввезіть сітку в «Обробку» як є. Якщо це все ж деталь, збільште «Спростити» або «Допуск».
 
 ## qymcad-kernel-port - what the geometry kernel answers
 
@@ -1193,6 +1194,8 @@ kernel-loft-needs-two-sections = { $given ->
 kernel-loft-not-built = Через ці перерізи не вдалося провести поверхню. Перевірте, що перерізи замкнені, ідуть по черзі й не перекручені одне відносно одного.
 # A mesh recognition refusal; $stage is one of kernel-recognise-stage-*.
 kernel-mesh-not-recognised = Сітку не вдалося розпізнати в точні поверхні: { $stage }. Імпортуйте її як є, тілом із пласких граней.
+# A mesh that is no part; $faces is a count.
+kernel-mesh-free-form = Це вільна форма, а не деталь із поверхонь: рельєф, скан або різьблення. Вона розпалася б приблизно на { $faces } граней, і працювати з таким тілом неможливо. Ввезіть сітку в «Обробку» як є. Якщо це все ж деталь, збільште «Спростити» або «Допуск».
 # A mesh refusal: the triangles do not sew into a closed body.
 kernel-mesh-not-sewn = Сітку не вдалося зшити в замкнене тіло: найчастіше в ній є діри або незв'язані трикутники. Виправте сітку або імпортуйте її як сітку.
 # A mirror refusal: a hollow body mirrored about its own face and kept with its image.

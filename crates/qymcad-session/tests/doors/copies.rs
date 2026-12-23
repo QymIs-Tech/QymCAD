@@ -1,21 +1,21 @@
 //! THE COPIES OF BODIES: an exact body is copied as the kernel saves it, the same bytes asked twice; a document saved
-//! and opened again copies the body it opened from its file, the same bytes; a mesh, and a body not built, have no
-//! exact shape and are refused in words. The plate a sketch cuts is copied with no body of it in the document: as thick
-//! as asked under the plane of the sketch, its openings cut and an island in an opening standing; the same bytes
-//! whatever else of the document changes; a sketch that closes nothing refused.
+//! and opened again copies the body it opened from its file, the same bytes; a mesh is copied by its triangles and
+//! drawn from them; a body not built has no shape and is refused in words. The plate a sketch cuts is copied with no
+//! body of it in the document: as thick as asked under the plane of the sketch, its openings cut and an island in an
+//! opening standing; the same bytes whatever else of the document changes; a sketch that closes nothing refused.
 
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use qymcad_doc::{BodyRef, BodySlot, Id, SketchRec};
+use qymcad_doc::{BodyRef, BodySlot, Id, SideFile, SketchRec};
 use qymcad_kernel_port::{
-    Answer, BodyBlob, BodyBlobs, BodyKey, DiagnosticSink, GeomQuality, KernelFactory, KernelSettings, Question,
-    ShapeBytes, SolidInfo,
+    Answer, BodyBlob, BodyBlobs, BodyKey, DiagnosticSink, Fineness, GeomQuality, KernelFactory, KernelSettings,
+    Question, ShapeBytes, SolidInfo,
 };
 use qymcad_math::{Length, Point2, Vec2, Vec3};
 use qymcad_occt::OcctFactory;
-use qymcad_ops::{PlateAsk, ShapeOf};
+use qymcad_ops::{DerivedFacts, PlateAsk, ShapeDrawn, ShapeOf};
 use qymcad_rebuild::Sheetness;
 use qymcad_session::{CopyRefused, FileOutcome, FileRequest, ImportFrom, NewKind};
 use qymcad_threads::{ThreadCount, ThreadPool};
@@ -69,14 +69,37 @@ fn an_exact_body_is_copied_the_same_bytes_before_and_after_its_file_is_opened_ag
 }
 
 #[test]
-fn a_mesh_and_a_body_not_built_have_no_exact_shape_and_are_refused() {
+fn a_mesh_is_copied_by_its_triangles_and_drawn_again_from_the_copy_to_the_bit() {
+    let mut bench = Bench::new("copies-mesh");
+    let stl = crate::import::block_stl(&bench.folder());
+    crate::import_sources::land(&mut bench, ImportFrom::File(stl));
+    let mesh = *bodies(&bench, Sheetness::Mesh).first().expect("GUARD: the STL block is a mesh body");
+    let copies = bench.session.read().copy_shapes(&[ShapeOf::Body(mesh)]).expect("a mesh is copied");
+    let side = SideFile::new(Arc::clone(&copies[0].bytes));
+    for fineness in [Fineness::View, Fineness::Within(Length::mm(0.01))] {
+        let ask = |bench: &Bench| bench.session.read().facts().drawn_shape(&side, fineness);
+        let _asked = ask(&bench);
+        bench.settle();
+        let ShapeDrawn::Drawn(drawn) = ask(&bench) else { panic!("the copy of a mesh is not drawn") };
+        let ShapeDrawn::Drawn(stands) = bench.session.read().facts().body_drawn(mesh) else {
+            panic!("the mesh of the CAD is not drawn")
+        };
+        assert_eq!(drawn.built.mesh().vertices(), stands.built.mesh().vertices(), "a corner of the copy moved");
+        assert_eq!(
+            drawn.built.mesh().triangles(),
+            stands.built.mesh().triangles(),
+            "a triangle of the copy is another"
+        );
+        assert_eq!(drawn.built.faces().len(), stands.built.faces().len(), "the copy is cut into other faces");
+        assert!(drawn.strays.mm.abs() < f64::EPSILON, "a mesh strays from itself");
+    }
+}
+
+#[test]
+fn a_body_not_built_has_no_shape_and_is_refused() {
     let mut bench = Bench::new("copies-refused");
     let stl = crate::import::block_stl(&bench.folder());
     crate::import_sources::land(&mut bench, ImportFrom::File(stl));
-    let meshes = bodies(&bench, Sheetness::Mesh);
-    let mesh = *meshes.first().expect("GUARD: the STL block is a mesh body");
-    let refused = bench.session.read().copy_shapes(&[ShapeOf::Body(mesh)]);
-    assert_eq!(refused, Err(CopyRefused::NoShape { body: mesh }), "a mesh was copied");
     let made = bench.session.read().doc().timeline().in_order().next().map(|node| node.id).expect("a node");
     let missing = BodyRef { node: made, slot: BodySlot { index: 9 } };
     let refused = bench.session.read().copy_shapes(&[ShapeOf::Body(missing)]);

@@ -227,6 +227,7 @@ fn held_lit(
     refused: &RefusedEdges,
     others: &[qymcad_select::Picked],
 ) -> Vec<qymcad_select::Picked> {
+    let others: std::collections::HashSet<&qymcad_select::Picked> = others.iter().collect();
     held_picks(view).into_iter().filter(|p| !refused.holds(p) && !others.contains(p)).collect()
 }
 

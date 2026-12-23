@@ -341,6 +341,11 @@ impl Driver {
         self.harness.forget_kept();
     }
 
+    /// The window asked to close, as by its cross; the frame after reads it ([`Harness::ask_close`]).
+    pub fn ask_close(&mut self) {
+        self.harness_mut().ask_close();
+    }
+
     /// The door, to drive.
     fn harness_mut(&mut self) -> &mut Harness {
         &mut self.harness

@@ -15,9 +15,10 @@ use qymcad_math::{Length, Point3, Unit3};
 use qymcad_mesh::{EdgeCircle, EdgeShape, Mesh, Triangle, VertexIndex};
 
 use crate::ffi::{
-    QymCurveShape, QymEdgeRow, QymEdges, QymEdgesView, QymFromMeshAsk, QymJunction, QymMesh, QymMeshFace, QymMeshView,
-    QymPoint3, QymSlice, QymStatus, QymStraysAsk, QymTessellateAsk, QymTriangle, QymVec3, qym_build_from_mesh,
-    qym_edges_free, qym_edges_list, qym_edges_view, qym_mesh_free, qym_mesh_strays, qym_mesh_tessellate, qym_mesh_view,
+    Code, QymCurveShape, QymEdgeRow, QymEdges, QymEdgesView, QymFromMeshAsk, QymJunction, QymMesh, QymMeshFace,
+    QymMeshView, QymPoint3, QymSlice, QymStatus, QymStraysAsk, QymTessellateAsk, QymTriangle, QymTrianglesHeld,
+    QymVec3, qym_build_from_mesh, qym_edges_free, qym_edges_list, qym_edges_view, qym_mesh_free, qym_mesh_strays,
+    qym_mesh_tessellate, qym_mesh_view,
 };
 
 use super::handles::shape_out;
@@ -126,8 +127,34 @@ unsafe fn copied<T: Copy>(slice: QymSlice<T>, step: &'static str) -> Result<Vec<
     items.map(<[T]>::to_vec).ok_or_else(|| Refused::fault(step, "a view holds items behind a broken pointer"))
 }
 
-/// `shape` triangulated at `mesh`: within its deflection of the faces, its angle between neighbouring normals.
-pub(crate) fn tessellate(cx: &Context, shape: &Shape, mesh: MeshStep) -> Result<Tessellation, Refused> {
+/// What a tessellation does with the triangles a shape holds already.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TrianglesHeld {
+    /// They are let go and laid anew at the step asked; a flat face bounded by straight edges keeps its own.
+    Dropped,
+    /// They are kept: the shape is a rigid copy of a body drawn before, and carries the triangles of that drawing.
+    Carried,
+}
+
+/// The step of a tessellation, and what becomes of the triangles held.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Laying {
+    /// The step.
+    pub(crate) step: MeshStep,
+    /// The triangles held already.
+    pub(crate) held: TrianglesHeld,
+}
+
+impl Laying {
+    /// Every face laid anew at `step`.
+    pub(crate) fn anew(step: MeshStep) -> Laying {
+        Laying { step, held: TrianglesHeld::Dropped }
+    }
+}
+
+/// `shape` triangulated as `laying` asks: within its deflection of the faces, its angle between neighbouring normals.
+pub(crate) fn tessellate(cx: &Context, shape: &Shape, laying: Laying) -> Result<Tessellation, Refused> {
+    let Laying { step: mesh, held } = laying;
     let step = "mesh/tessellate";
     // a face the asked angle leaves without triangles is tried at the angle of the ordinary quality
     let ask = QymTessellateAsk {
@@ -135,6 +162,10 @@ pub(crate) fn tessellate(cx: &Context, shape: &Shape, mesh: MeshStep) -> Result<
         deflection: mesh.deflection.mm,
         angle: mesh.angle.to_radians(),
         fallback: GeomQuality::Normal.angle().to_radians(),
+        held: Code::of(match held {
+            TrianglesHeld::Dropped => QymTrianglesHeld::Dropped,
+            TrianglesHeld::Carried => QymTrianglesHeld::Carried,
+        }),
     };
     let mut out: *mut QymMesh = ptr::null_mut();
     // SAFETY: the request and the shape it points to live for the call; `out` is a local the entry writes once.

@@ -126,7 +126,8 @@ impl Program {
     /// THE VIEW FRAMED round the whole scene as it is drawn now.
     fn fit_view(&mut self) {
         let hand = crate::scene::held_ask(self);
-        let scene = crate::scene::scene_now(&self.world, &hand, &mut qymcad_scene::SceneCache::default());
+        let mut cache = qymcad_scene::SceneCache::on(self.world.pool.budget());
+        let scene = crate::scene::scene_now(&self.world, &hand, &mut cache);
         if let Some(change) = qymcad_raster::fit_whole(&scene) {
             let _applied = self.world.session.view(change);
         }

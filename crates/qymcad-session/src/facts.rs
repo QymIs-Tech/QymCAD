@@ -573,13 +573,10 @@ impl DerivedFacts for Facts {
     fn body_drawn(&self, body: BodyRef) -> qymcad_ops::ShapeDrawn {
         let Some(seat) = &self.seat else { return qymcad_ops::ShapeDrawn::Unfinished };
         let Some(derived) = self.derived.body(BodyKey::from(body)) else { return qymcad_ops::ShapeDrawn::Unfinished };
-        // a bare mesh has no exact shape: no copy is ever taken of it
-        if derived.sheet == Sheetness::Mesh {
-            return qymcad_ops::ShapeDrawn::Unfinished;
-        }
-        // the triangles of a flat face lie on it; a curved one strays by the deflection of the step the kernel meshes
-        // a body of this size at - the rule a copy drawn by the kernel is given by, read here off the box of its mesh,
-        // which lies within the loose box the kernel measures, so the step is at most as coarse
+        // the triangles of a flat face lie on it, those of a bare mesh are the body; a curved one strays by the
+        // deflection of the step the kernel meshes a body of this size at - the rule a copy drawn by the kernel is
+        // given by, read here off the box of its mesh, which lies within the loose box the kernel measures, so the step
+        // is at most as coarse
         let flat = derived.kinds.surfaces().values().all(|kind| *kind == qymcad_kernel_port::SurfaceKind::Plane);
         let diagonal = Length::mm(derived.built.mesh().bounds().diagonal());
         let strays = if flat { Length::mm(0.0) } else { seat.quality.step(diagonal).deflection };

@@ -113,7 +113,9 @@ impl SceneBuffers {
             .collect();
         // Every piece goes straight from the blocks into the chunk that holds it, whole: its vertices at one offset,
         // its indices at another, the indices local to the piece and its first vertex the base vertex of the draw.
-        for piece in &blocks.pieces {
+        // Pieces of one making lie in one place, written once.
+        let mut written = std::collections::HashSet::new();
+        for piece in blocks.pieces.iter().filter(|piece| written.insert(piece.made)) {
             self.write_piece(gpu, piece);
         }
         self.geometry = Some(blocks.geometry);

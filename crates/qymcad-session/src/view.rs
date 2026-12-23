@@ -21,7 +21,7 @@ use qymcad_view::ViewState;
 use crate::autosave::{Dirty, autosave_file};
 use crate::clip::Clip;
 use crate::facts::{Facts, Seat};
-use crate::files::Dialog;
+use crate::files::{Dialog, Unwritten};
 use crate::host::DocFile;
 use crate::import::{ImportUnits, PendingLanding};
 use crate::probe::{Asking, Probe, Trials};
@@ -171,6 +171,19 @@ impl<'s> SessionView<'s> {
     #[must_use]
     pub fn running(&self) -> Vec<RunningView> {
         self.session.running_wanted()
+    }
+
+    /// EVERY JOB STILL RUNNING, one the person let go included: what the end of the program waits for.
+    #[must_use]
+    pub fn running_all(&self) -> Vec<RunningView> {
+        self.session.jobs.running()
+    }
+
+    /// WHETHER A FILE ASKED FOR IS STILL TO BE WRITTEN: what the end of the program waits for to its end, the rest being
+    /// given up.
+    #[must_use]
+    pub fn unwritten(&self) -> Unwritten {
+        self.session.unwritten()
     }
 
     /// THE SAVE A LEAVING WAITS FOR: the person answered "Save" to leaving unsaved work (quit, a new document, another

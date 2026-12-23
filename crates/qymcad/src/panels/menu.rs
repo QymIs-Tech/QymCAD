@@ -281,7 +281,7 @@ pub(crate) fn command_item(ui: &mut egui::Ui, program: &Program, command: &Comma
     let words = &program.world.words;
     let name = words.say(&Phrase::of_key(row.name.clone()));
     let lit = program.lit(command) == Lit::On;
-    let lacks = program.lacks(command);
+    let lacks = program.lacks(command, &crate::program::tool::held_records(&program.hand.tools));
     let item = egui::Button::selectable(lit, name);
     let response = match &lacks {
         Some(why) => qymcad_ui::faded(ui, |ui| ui.add(item)).on_hover_text(words.say(&why.phrase)),

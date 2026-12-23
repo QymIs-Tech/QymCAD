@@ -223,6 +223,7 @@ impl Derived {
             witnesses: WitnessDesk { before: self.witnesses(), seen: None },
             read: None,
             standing: self.standing(holder.id),
+            lighter: qymcad_mesh::Simplifying::ALONE,
         };
         Some(source_edges(&ctx, &Onto { frame, part, placements: self.assembly() }, source))
     }

@@ -10,16 +10,17 @@ use qymcad_doc::{
     FeatureField, FeatureKind, FeatureValue, Id, MeshPieceFeature, NameId, NameTable, Node, Refusal, RefusalCode,
     ValueKey,
 };
-use qymcad_kernel_port::{FaceKinds, FaceRole, KernelSession, LandingNote, NameSource, NeverStop, RefusalReason};
+use qymcad_kernel_port::{FaceKinds, FaceRole, KernelSession, LandingNote, NameSource, RefusalReason};
 use qymcad_math::{Affine3, Rgb};
 use qymcad_mesh::Built;
 
-use crate::build::{LandedBody, NodeBuilt, described};
+use crate::again::StandsAs;
+use crate::build::{LandedBody, NodeBuilt};
 use crate::derived::LighterMemo;
 use crate::pass::Pass;
 use crate::{
-    BodyDerived, BodyKey, EmbeddedFiles, Found, FoundBy, Kept, NodeDerived, NodeFailure, NodeNote, NodeOutcome,
-    PieceMemo, Rebound, RebuildRefusal, RebuildReport, ShapeHeld, Sheetness,
+    BodyDerived, EmbeddedFiles, Found, FoundBy, Kept, NodeDerived, NodeFailure, NodeNote, NodeOutcome, Rebound,
+    RebuildRefusal, RebuildReport, ShapeHeld, Sheetness,
 };
 
 /// The angle between neighbouring triangles above which a bare mesh body is cut into faces a person can pick: 8 deg,
@@ -172,7 +173,7 @@ impl Pass<'_> {
             self.bodies.insert(
                 body.key,
                 BodyDerived {
-                    built: Arc::new(body.landed.built),
+                    built: Arc::new(self.meshes.body_of(body.landed.built)),
                     sheet: body.sheet,
                     kinds: body.kinds,
                     normals: Arc::new(body.normals),
@@ -187,13 +188,7 @@ impl Pass<'_> {
                 },
             );
         }
-        let had: Vec<BodyKey> = self.memo.node(id).map(|n| n.outputs.clone()).unwrap_or_default();
-        for gone in had.into_iter().filter(|k| !outputs.contains(k)) {
-            if let Ok(key) = gone.kernel() {
-                kernel.drop_body(key);
-            }
-            self.bodies.remove(&gone);
-        }
+        self.let_go(id, &outputs.iter().copied().collect(), kernel);
         notes.extend(notes_of(&found, &mut self.report, id));
         for note in said_ahead {
             merge_dropped(&mut notes, note);
@@ -232,69 +227,18 @@ impl Pass<'_> {
     /// private propeller sample opened: rounding 412 refused by the kernel left nothing, and the six nodes below it
     /// were not built, where the released program showed every one of them.
     pub(crate) fn refuse(&mut self, id: Id<Node>, refused: Refused, kernel: &mut dyn KernelSession) {
-        let passes = self.view().node(id).is_some_and(|n| passes_its_source(&n.kind));
-        let copy = self.source_copy(id).filter(|_| passes);
-        let landed = copy.and_then(|c| kernel.apply(&c.copy, &NeverStop).ok());
-        match landed {
-            Some(landed) => {
-                let body = described(kernel, BodyKey::own(id), landed);
-                self.pass_through(id, body, refused, kernel);
-            }
-            None => self.fail(id, refused.refusal, refused.found),
-        }
-    }
-
-    /// A node whose result was refused after it landed: red with the refusal, the copy of its source standing as its
-    /// own body, so its dependents build on the body as it stood before the node.
-    fn pass_through(&mut self, id: Id<Node>, body: LandedBody, refused: Refused, kernel: &mut dyn KernelSession) {
+        let view = self.view();
+        let node = view.node(id).filter(|n| passes_its_source(&n.kind));
         let Refused { refusal, found } = refused;
-        let Some(part) = self.view().node(id).map(|n| n.part) else { return };
-        let live = live_names(&body.landed.built);
-        if let Err(clash) = Arc::make_mut(&mut self.names).land(&body.landed.names, &live) {
-            self.fail_kept(id, RebuildRefusal::NameClash(clash).of_node(id), found, Loss::Lost);
-            return;
+        let stood = node.zip(self.passed_through(id)).is_some_and(|(node, source)| {
+            let outcome = NodeOutcome::Failed { refusal: refusal.clone(), kept: Kept::PassedThrough };
+            self.settle_as(node, StandsAs { source, outcome, found: found.clone() }, kernel).is_ok()
+        });
+        if stood {
+            self.report.failed.push(NodeFailure { node: id, refusal });
+        } else {
+            self.fail(id, refusal, found);
         }
-        let face_colours = self.colours_of(id, &body);
-        let own = body.key;
-        let had: Vec<BodyKey> = self.memo.node(id).map(|n| n.outputs.clone()).unwrap_or_default();
-        for gone in had.into_iter().filter(|k| *k != own) {
-            if let Ok(key) = gone.kernel() {
-                kernel.drop_body(key);
-            }
-            self.bodies.remove(&gone);
-        }
-        self.bodies.insert(
-            own,
-            BodyDerived {
-                built: Arc::new(body.landed.built),
-                sheet: body.sheet,
-                kinds: body.kinds,
-                normals: Arc::new(body.normals),
-                owner: part,
-                consumed_by: None,
-                shape: ShapeHeld::InKernel,
-                face_colours,
-                lines: Arc::new(body.landed.lines),
-                vertices: Arc::new(body.landed.vertices),
-                lighter: LighterMemo::default(),
-                boxes: crate::derived::BoxMemo::default(),
-            },
-        );
-        self.report.failed.push(NodeFailure { node: id, refusal: refusal.clone() });
-        let notes = notes_of(&found, &mut self.report, id);
-        let recipe = self.recipe(id);
-        self.nodes.insert(
-            id,
-            NodeDerived {
-                recipe,
-                outcome: NodeOutcome::Failed { refusal, kept: Kept::PassedThrough },
-                notes,
-                outputs: vec![own],
-                resolved: found,
-                pieces: PieceMemo::default(),
-                standing: Vec::new(),
-            },
-        );
     }
 
     /// The colours single faces of a landed body carry, by name: for an import, the colours its file gives faces by

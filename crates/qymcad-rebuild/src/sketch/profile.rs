@@ -4,10 +4,12 @@
 //! where its normal faces the other way. A sketch off that plane, or of another part, is refused in words. The one job
 //! owned here: the wires a profile hands the kernel, with the sources of the side faces they make.
 
-use qymcad_curve2::arrange::{Region, regions};
+use qymcad_curve2::arrange::{Pieces, Region};
 use qymcad_curve2::wire::{EdgeRole, encode};
 use qymcad_curve2::{Contour, Frames, Map2, TaggedEdge};
-use qymcad_doc::{AnyId, ContourAsked, ContourRec, EntityRec, Id, RefusalPlace, SketchRec, node_holding};
+use qymcad_doc::{
+    AnyId, ArrangedCurves, ContourAsked, ContourRec, EntityRec, Id, RefusalPlace, SketchRec, node_holding,
+};
 use qymcad_kernel_port::{EntityKey, ProfileFrom, SideSource};
 use qymcad_math::{Frame3, tol};
 
@@ -107,12 +109,12 @@ fn lay_sketch(
 ) -> Result<(), super::Refusal> {
     let sketch = ctx.sketch(source.sketch)?;
     let map = onto_profile(ctx, source)?;
-    let curves = sketch.geometry_curves(laid(ctx, sketch));
-    let arranged = regions(&curves, tol::SKETCH_WELD);
+    let arranged = sketch.arranged(laid(ctx, sketch), Pieces::Joined);
+    let ArrangedCurves { curves, regions } = &*arranged;
     let ids: Vec<Id<ContourRec>> = picked.iter().map(|p| p.contour).collect();
-    let regions_of = picked_regions(sketch, &ids, &arranged.list);
+    let regions_of = picked_regions(sketch, &ids, &regions.list);
     let edges = regions_of.iter().flatten().flat_map(|r| core::iter::once(&r.outer).chain(&r.holes));
-    let pieces = piece_sources(&arranged.list, &curves, edges.flat_map(Contour::edges));
+    let pieces = piece_sources(&regions.list, curves, edges.flat_map(Contour::edges));
     for (place, one) in picked.iter().enumerate() {
         let contour_id = one.contour;
         let contour = sketch.contours.get(contour_id).ok_or_else(|| gone(AnyId::Contour(contour_id)))?;
@@ -120,7 +122,7 @@ fn lay_sketch(
         let loops = loops_of(ctx, sketch, LoopsAsk { contour, region, letters: source.letters })?;
         let sides = region_sides(&loops, &pieces);
         let drawn = |c: &Contour<EdgeFrom>| {
-            let as_seen = as_drawn(c, &curves);
+            let as_seen = as_drawn(c, curves);
             match map {
                 Some(map) => as_seen.transformed(map),
                 None => as_seen,

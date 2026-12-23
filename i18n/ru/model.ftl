@@ -1081,6 +1081,7 @@ mesh-triangulate-crossing = Внешний контур или отверсти�
 
 meshfit-stopped = Работа с сеткой остановлена.
 meshfit-nothing-left = Не осталось поверхности для распознавания: все треугольники сетки ({ $dropped }) не имеют площади или повторяют друг друга.
+meshfit-free-form = Это свободная форма, а не деталь из поверхностей: рельеф, скан или резьба. Она распалась бы примерно на { $regions } граней, и работать с таким телом нельзя. Ввезите сетку в «Обработку» как есть. Если это всё же деталь, увеличьте «Упростить» или «Допуск».
 
 ## qymcad-kernel-port - what the geometry kernel answers
 
@@ -1251,6 +1252,8 @@ kernel-loft-needs-two-sections = { $given ->
 kernel-loft-not-built = Через эти сечения не удалось провести поверхность. Проверьте, что сечения замкнуты, идут по порядку и не перекручены друг относительно друга.
 # A mesh recognition refusal; $stage is one of kernel-recognise-stage-*.
 kernel-mesh-not-recognised = Сетку не удалось распознать в точные поверхности: { $stage }. Импортируйте её как есть, телом из плоских граней.
+# A mesh that is no part; $faces is a count.
+kernel-mesh-free-form = Это свободная форма, а не деталь из поверхностей: рельеф, скан или резьба. Она распалась бы примерно на { $faces } граней, и работать с таким телом нельзя. Ввезите сетку в «Обработку» как есть. Если это всё же деталь, увеличьте «Упростить» или «Допуск».
 # A mesh refusal: the triangles do not sew into a closed body.
 kernel-mesh-not-sewn = Сетку не удалось сшить в замкнутое тело: чаще всего в ней есть дыры или несвязанные треугольники. Исправьте сетку или импортируйте её как сетку.
 # A mirror refusal: a hollow body mirrored about its own face and kept with its image.

@@ -267,17 +267,20 @@ pub(crate) struct Group<'a> {
     pub(crate) radius: Length,
 }
 
-/// THE MEMORY OF BLENDS OF A FACTORY, shared by every session it opens and every parcel of them.
+/// THE MEMORY OF A FACTORY - its blends and its recognitions of meshes -, shared by every session it opens and every
+/// parcel of them.
 #[derive(Clone, Default)]
 pub(crate) struct SharedMemo {
     /// The memory, behind its lock.
     memo: Arc<Mutex<BlendMemo>>,
+    /// The recognitions of meshes, a lock of their own.
+    pub(crate) recognised: crate::recognise::Recognised,
 }
 
 impl std::fmt::Debug for SharedMemo {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let kept = self.memo.lock().unwrap_or_else(PoisonError::into_inner).kept.len();
-        f.debug_struct("SharedMemo").field("kept", &kept).finish()
+        f.debug_struct("SharedMemo").field("kept", &kept).finish_non_exhaustive()
     }
 }
 

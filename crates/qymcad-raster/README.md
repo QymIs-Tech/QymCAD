@@ -79,8 +79,10 @@ Captions lettered by the interface:
 - `NoLetters` - a lettering that draws no captions, for a picture without words (a thumbnail, a check of geometry)
 
 The one layout of the overlays:
-- `lay_overlays`, `LayAsk`, `LaidOverlays` - a display list laid out for a camera, a scene and a palette into marks in
-  logical points, in its order; what the card and the window's painter draw from
+- `lay_overlays`, `LayAsk`, `LaidOverlays`, `MarksAsked` - a display list laid out for a camera, a scene and a palette
+  into marks in logical points, in its order, all of them or those over everything alone; what the card and the window's
+  painter draw from
+- `light_whole`, `PaintLit` - a heavy body every face of which is filled lit by the colours of its blocks, with no mark
 - `LaidMark`, `LaidMark::depth`, `MarkPoint`, `MarkLine`, `MarkDash`, `MarkFill`, `MarkDisc`, `DiscShape`,
   `MarkText` - one laid mark (a piece of a line, a filled triangle, a disc or a ring, a caption) and whether a body in
   front hides it

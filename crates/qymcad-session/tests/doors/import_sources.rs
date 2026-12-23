@@ -64,7 +64,7 @@ fn an_import_source_can_be_brought_in_again() {
 }
 
 /// The drawing `from` read and answered with XY of the root; the question it asked before the answer.
-fn drawn_on_xy(bench: &mut Bench, from: ImportFrom) -> Option<PendingQuestion> {
+pub(crate) fn drawn_on_xy(bench: &mut Bench, from: ImportFrom) -> Option<PendingQuestion> {
     let started = bench.session.file(crate::bench::import_of(from));
     assert!(matches!(started, FileOutcome::Started(_)), "{started:?}");
     bench.settle();

@@ -139,5 +139,5 @@ fn names_are_filed_only_in_the_places_that_name_by_recipe() {
 #[test]
 fn the_walk_meets_every_call_that_files_a_name() {
     let seen = MintSites::calls_met(&SourceTree::load(&workspace_root()).expect("the source tree reads"));
-    assert!(seen >= 14, "the walk met {seen} calls that file a name, fewer than the 14 the tree holds");
+    assert!(seen >= 12, "the walk met {seen} calls that file a name, fewer than the 12 the tree holds");
 }

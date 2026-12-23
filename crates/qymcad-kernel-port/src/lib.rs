@@ -55,8 +55,8 @@ pub use ops::{
     SweepPath, TakeSolidAsk, ThickenAsk, ToolEnds, ToolSpan, TrimAsk, UpToWay, Way, Work,
 };
 pub use port::{
-    Diagnostic, DiagnosticSink, Diagnostics, Fineness, GeomQuality, KernelFactory, KernelSession, KernelSettings,
-    MeshStep, NeverStop, Parcel, ParcelAsk, ParcelPlan, Stop,
+    Diagnostic, DiagnosticSink, Diagnostics, Fineness, GeomQuality, HeldAgain, KernelFactory, KernelSession,
+    KernelSettings, MeshStep, NeverStop, Parcel, ParcelAsk, ParcelPlan, Stop,
 };
 pub use questions::{
     Answer, BodyKind, BodyMarks, BoxReading, Clash, CurvatureStation, EdgeInfo, FaceAxis, FaceCurvature, FaceInfo,

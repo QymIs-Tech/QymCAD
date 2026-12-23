@@ -153,6 +153,7 @@ fn feed_sketch(recipe: &mut Recipe, sketch: &SketchRec) {
         projections,
         offsets,
         contours,
+        remembered: _,
     } = sketch;
     recipe.record(plane);
     recipe.record(frame);

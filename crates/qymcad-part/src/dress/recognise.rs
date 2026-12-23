@@ -13,8 +13,9 @@ use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
 use qymcad_pick::WantKind;
 use qymcad_tool::{
     Aim, BodiesOutcome, ChoiceKey, Condition, ContractPoint, Derived, EditingKind, FieldCase, FieldDefault, FieldKey,
-    FieldSet, HitAnswer, IconId, ModeCase, ModeIs, ModeKey, ModeOutcome, Need, Outcome, Pick, Reopens, Shown, Skip,
-    SkipWhy, SlotKey, SlotValue, Takes, ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId, WrongAim, usual,
+    FieldSet, HitAnswer, IconId, ModeCase, ModeIs, ModeKey, ModeOutcome, Need, OpKind, Outcome, Pick, ProductKind,
+    ProductSet, Reopens, Shown, Skip, SkipWhy, SlotKey, SlotValue, Takes, ToolRead, ToolSpec, ToolState, Wanted,
+    WorkbenchId, WrongAim, usual,
 };
 
 use super::RECOGNISE;
@@ -70,6 +71,12 @@ impl Recognise {
             by: mesh.clone(),
         })?;
         spec.reopens.push(Reopens::Node(FeatureCode::MeshSolid));
+        // The tool makes a recognised body or, as it is, a solid of the triangles: a node of either kind, a draft at a
+        // time. Reported behaviour: "As it is" was refused on every mesh as a product the tool does not declare.
+        let made = |code| ProductKind::Operation(OpKind::Feature(code));
+        let kinds = ProductSet::of(vec![made(FeatureCode::MeshRecognised), made(FeatureCode::MeshSolid)])
+            .map_err(PartFault::from)?;
+        spec.product = ProductKind::Several(kinds);
         // A piece of a mesh file, double clicked, opens the recognition of its body: a mesh piece has no numbers of
         // its own to edit, and recognising it is what is done with one.
         spec.reopens.push(Reopens::Node(FeatureCode::MeshPiece));
@@ -199,8 +206,10 @@ impl Recipe for Recognise {
         let size = facts.map_or(0.0, |facts| facts.bounds.diagonal());
         let number = if heavy { offered(size) } else { SIMPLIFY };
         derived.defaults.push(FieldSet { field: self.simplify.clone(), input: ValueInput::Literal(number) });
-        // what is found stands on the bar, either way of making the body, as the released bar counted it
-        derived.bar_says = self.kinds_found(state, body, read);
+        // what is found stands on the bar while the body is to be made of surfaces: as it is, none is looked for
+        if state.choice(&self.way) == Some(&self.exact) {
+            derived.bar_says = self.kinds_found(state, body, read);
+        }
         derived
     }
 }

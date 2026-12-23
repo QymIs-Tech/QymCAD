@@ -35,6 +35,9 @@ pub(crate) struct Seen {
     /// Whether the components around a part worked in are shown ("In context"): the heading of the context stands
     /// then, with the field that brings a component of another assembly in, even before anything stands under it.
     pub(crate) around: qymcad_scene::Neighbours,
+    /// The kept files of the imports the context shows, `None` for none: who reads each is asked of the index of
+    /// dependents, a walk over the whole document.
+    pub(crate) sources: Option<qymcad_tree::SourceRows>,
 }
 
 /// WHAT A READING OF THE DOCUMENT IS KEPT BY: the document's key, the revision of its derived data and the context
@@ -136,7 +139,8 @@ fn seen(world: &World) -> Seen {
         let context = input.doc.component(input.context).map_or(ComponentKind::Assembly, |record| record.kind);
         let rows = rows.into_iter().map(|row| SeenRow { look: qymcad_tree::look(input, &row), row }).collect();
         let made_of = qymcad_scene::SketchesMadeOf::of(input.doc, crate::scene::used_sketches(world));
-        Seen { rows, above_bar, context, made_of, around: input.around }
+        let sources = qymcad_tree::source_rows(input.doc, input.context);
+        Seen { rows, above_bar, context, made_of, around: input.around, sources }
     })
 }
 

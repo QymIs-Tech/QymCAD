@@ -21,6 +21,9 @@
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <gp_Vec.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <Bnd_Box2d.hxx>
+#include <Geom2d_Curve.hxx>
+#include <gp_Vec2d.hxx>
 #include <Poly_Triangulation.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
@@ -53,6 +56,7 @@
 
 #include <algorithm>
 #include <map>
+#include <limits>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -343,7 +347,7 @@ bool take_apart(const QymContext& cx, const TopoDS_Face& f, const QymShapeAncest
     // on, its triangles laid across the roundings, 333 mm^2 for a face of 288
     if (bf.Areas().Extent() == 1) {
         const TopoDS_Shape probe = BRepBuilderAPI_Copy(f).Shape();
-        BRepMesh_IncrementalMesh(probe, 0.1, false, 0.3, false).Perform();
+        const BRepMesh_IncrementalMesh laid(probe, 0.1, false, 0.3, false);
         TopLoc_Location loc;
         const occ::handle<Poly_Triangulation> tri = BRep_Tool::Triangulation(TopoDS::Face(probe), loc);
         if (tri.IsNull()) {
@@ -423,6 +427,48 @@ void land_in_place(QymShape& s, std::unique_ptr<QymShape> made) {
     qym_forget_memos(s);
 }
 
+/// The even steps a side of a face is read at for the area its outline encloses.
+constexpr int QYM_OUTLINE_STEPS = 8;
+
+/// ROUGHLY THE AREA OF A FACE, WITH NO INTEGRATION: what its outline encloses in the parameters by the least stretch of
+/// its surface at nine places, so it tells a face that is plainly large; 0 where a side has no curve on the surface.
+double area_by_outline(const TopoDS_Face& given) {
+    const TopoDS_Face face = TopoDS::Face(given.Oriented(TopAbs_FORWARD));
+    double twice = 0.0;
+    Bnd_Box2d box;
+    std::optional<gp_Pnt2d> from;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+        const TopoDS_Edge& side = TopoDS::Edge(e.Current());
+        double a = 0.0, b = 0.0;
+        const occ::handle<Geom2d_Curve> curve = BRep_Tool::CurveOnSurface(side, face, a, b);
+        if (curve.IsNull() || Precision::IsInfinite(a) || Precision::IsInfinite(b)) return 0.0;
+        if (side.Orientation() == TopAbs_REVERSED) std::swap(a, b);
+        gp_Pnt2d last = curve->Value(a);
+        if (!from) from = last;
+        box.Add(last);
+        for (int i = 1; i <= QYM_OUTLINE_STEPS; ++i) {
+            const gp_Pnt2d next = curve->Value(a + (b - a) * i / QYM_OUTLINE_STEPS);
+            twice += gp_Vec2d(*from, last).Crossed(gp_Vec2d(*from, next));
+            box.Add(next);
+            last = next;
+        }
+    }
+    if (box.IsVoid()) return 0.0;
+    double u0 = 0.0, v0 = 0.0, u1 = 0.0, v1 = 0.0;
+    box.Get(u0, v0, u1, v1);
+    const BRepAdaptor_Surface surface(face, false);
+    double least = std::numeric_limits<double>::infinity();
+    for (const double i : {1.0, 3.0, 5.0}) {
+        for (const double j : {1.0, 3.0, 5.0}) {
+            gp_Pnt at;
+            gp_Vec along_u, along_v;
+            surface.D1(u0 + (u1 - u0) * i / 6.0, v0 + (v1 - v0) * j / 6.0, at, along_u, along_v);
+            least = std::min(least, along_u.Crossed(along_v).Magnitude());
+        }
+    }
+    return std::abs(twice) / 2.0 * least;
+}
+
 }  // namespace
 
 /// IS THE FACE A CRACK? Under 1e-3 mm^2 of area (or a thousand widths) AND narrow: its width - twice the area over
@@ -432,7 +478,10 @@ void land_in_place(QymShape& s, std::unique_ptr<QymShape> made) {
 /// back that left it: a strip as wide as the step, along a side of up to a metre.
 bool qym_crack_face(const TopoDS_Shape& f, double width) {
     const double most = std::max(1e-3, width * 1e3);
-    // a rough area first: the full integration over the fitted walls of a simplified handle took 1.4 s of an 11.6 s
+    // the outline first: every face of an imported engine, 39159 of them, was integrated over its whole surface to be
+    // told no crack, a fifth of all the work of the import
+    if (area_by_outline(TopoDS::Face(f)) >= 100.0 * most) return false;
+    // then a rough area: the full integration over the fitted walls of a simplified handle took 1.4 s of an 11.6 s
     // node for 162 faces none of which was a crack
     GProp_GProps rough;
     BRepGProp::SurfaceProperties(f, rough, 0.1);

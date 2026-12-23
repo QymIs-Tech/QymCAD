@@ -13,7 +13,7 @@ use qymcad_doc::{
 };
 use qymcad_io::{
     Bundle, BundleCache, BundleKind, CacheBytes, FileRefusal, FileSpot, FormatId, OverwriteGuard, PngBytes, ReadLimits,
-    read_bundle, save_bundle, write_bundle,
+    Writing, read_bundle, save_bundle, write_bundle,
 };
 use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey, ShapeBytes};
 use qymcad_math::Placement;
@@ -101,12 +101,12 @@ fn original_entry(bytes: &[u8]) -> String {
 #[test]
 fn the_same_bundle_gives_the_same_bytes_written_twice_and_read_and_written_again() {
     let b = small();
-    let first = write_bundle(&b, None).expect("written");
-    let second = write_bundle(&b, None).expect("written again");
+    let first = write_bundle(&b, Writing::default()).expect("written");
+    let second = write_bundle(&b, Writing::default()).expect("written again");
     assert!(first == second, "the same bundle wrote {} bytes and then {} other bytes", first.len(), second.len());
     let read = read_bundle(&first, &ReadLimits::STANDARD).expect("read");
     assert_eq!(read, b, "the bundle did not read back as written");
-    let again = write_bundle(&read, None).expect("written from what was read");
+    let again = write_bundle(&read, Writing::default()).expect("written from what was read");
     assert!(first == again, "a bundle read and written again changed its bytes");
 }
 
@@ -114,8 +114,9 @@ fn the_same_bundle_gives_the_same_bytes_written_twice_and_read_and_written_again
 fn a_resave_copies_an_unchanged_original_as_it_lies_and_writes_a_changed_one_again() {
     let raw = big_original();
     let b = bundle(document(raw.clone(), Vec::new()));
-    let first = write_bundle(&b, None).expect("the first save");
-    let second = write_bundle(&b, Some(&first)).expect("the save copying from the file before");
+    let first = write_bundle(&b, Writing::default()).expect("the first save");
+    let second = write_bundle(&b, Writing { previous: Some(&first), threads: None })
+        .expect("the save copying from the file before");
     let name = original_entry(&first);
     assert!(raw_entry(&first, &name) == raw_entry(&second, &name), "the unchanged original was compressed again");
     let (was, now) = (first.len(), second.len());
@@ -126,8 +127,8 @@ fn a_resave_copies_an_unchanged_original_as_it_lies_and_writes_a_changed_one_aga
     // the same original id, its bytes changed to another length: written again, not copied
     let small_before = bundle(document(b"AAAA".repeat(1000), Vec::new()));
     let small_after = bundle(document(b"BBBBBB".repeat(2000), Vec::new()));
-    let before = write_bundle(&small_before, None).expect("save 1");
-    let after = write_bundle(&small_after, Some(&before)).expect("save 2");
+    let before = write_bundle(&small_before, Writing::default()).expect("save 1");
+    let after = write_bundle(&small_after, Writing { previous: Some(&before), threads: None }).expect("save 2");
     let read = read_bundle(&after, &ReadLimits::STANDARD).expect("load");
     assert_eq!(read.document.sources, small_after.document.sources, "the file holds the old bytes of the original");
 }
@@ -183,7 +184,7 @@ fn without_judged(name: &str) -> Judged {
 #[test]
 fn a_damaged_bundle_is_refused_naming_what_is_lost() {
     let b = small();
-    let full = write_bundle(&b, None).expect("written");
+    let full = write_bundle(&b, Writing::default()).expect("written");
     let not_bundle = FileRefusal::NotThisFormat { format: FormatId::Qcad };
     let mut cases = vec![
         Case {
@@ -232,7 +233,7 @@ fn a_project_saved_under_a_path_of_spaces_and_another_alphabet_reads_back_whole(
     let path = dir.join("проект № 1 (копия).qcad");
     let _ = std::fs::remove_file(&path);
     let b = small();
-    save_bundle(&path, &b, OverwriteGuard::RefuseEmptyOverFull).expect("saved under the path");
+    save_bundle(&path, &b, OverwriteGuard::RefuseEmptyOverFull, None).expect("saved under the path");
     let bytes = std::fs::read(&path).expect("the file is there under its name");
     assert_eq!(read_bundle(&bytes, &ReadLimits::STANDARD).expect("read"), b, "the project did not read back whole");
     let _ = std::fs::remove_file(&path);

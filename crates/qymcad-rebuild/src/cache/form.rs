@@ -3,6 +3,7 @@
 //! refusal, a surface kind, a junction); their records here name each such value by an enum of the cache, so the
 //! layout of the bytes is the cache's own and changes only with [`super::CACHE_VERSION`].
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use qymcad_curve2::Curve;
@@ -14,17 +15,17 @@ use qymcad_kernel_port::{
     SurfaceKind,
 };
 use qymcad_math::{AxisLine, Frame3, Length, Point3, Rgb, Unit3};
-use qymcad_mesh::{Built, EdgeCircle, EdgeShape, FaceTriangles, MeshEdge};
+use qymcad_mesh::{Built, EdgeCircle, EdgeShape, FaceTriangles, MeshEdge, MeshShelf};
 use qymcad_ops::ProjectedEdge;
 use serde::{Deserialize, Serialize};
 
-use super::packed::{CachedMesh, points_of, points_text, triangles_of, triangles_text};
+use super::packed::{CachedMesh, ListsIn, ListsOut, Span};
 use super::solve::CachedAssembly;
 
 mod found;
 mod notes;
 
-use crate::derived::{LighterMemo, SeenAt, Witness};
+use crate::derived::{BoxMemo, LighterMemo, SeenAt, Witness};
 use crate::{
     BodyDerived, BodyKey, DatumPlace, Found, NodeDerived, NodeOutcome, PieceAt, PieceMemo, RecipeKey, ShapeHeld,
     Sheetness, SketchDerived, SketchSettled, ToLay, UnbuiltCause,
@@ -52,6 +53,8 @@ pub(super) struct CacheFile {
     pub(super) rev: u64,
     pub(super) owed: Owed,
     pub(super) nodes: Vec<CachedNode>,
+    /// What the bodies are drawn and named by, each once however many bodies share it.
+    pub(super) drawn: Vec<CachedDrawn>,
     pub(super) bodies: Vec<CachedBody>,
     pub(super) sketches: Vec<CachedSketch>,
     pub(super) datums: Vec<CachedDatum>,
@@ -329,7 +332,7 @@ enum CachedEdgeCurve {
 #[derive(Clone, Serialize, Deserialize)]
 struct CachedLine {
     name: NameId,
-    points: String,
+    points: Span,
     junction: CachedJunction,
     faces: Vec<NameId>,
 }
@@ -395,7 +398,7 @@ impl CachedVertex {
 #[derive(Clone, Serialize, Deserialize)]
 struct CachedFace {
     name: NameId,
-    triangles: String,
+    triangles: Span,
 }
 
 /// A name with a value: a surface kind or a colour of a face.
@@ -426,27 +429,83 @@ struct CachedColour {
     colour: Rgb,
 }
 
-/// One body.
+/// What a body is drawn and named by, but for whose it is: the bodies that are one body ([`crate::again`]) share it.
 #[derive(Serialize, Deserialize)]
-pub(super) struct CachedBody {
-    key: CachedKey,
+pub(super) struct CachedDrawn {
     mesh: CachedMesh,
     faces: Vec<CachedFace>,
     edges: Vec<CachedEdge>,
     lines: Vec<CachedLine>,
     vertices: Vec<CachedVertex>,
-    sheet: CachedSheet,
     surfaces: Vec<CachedSurface>,
     axes: Vec<CachedAxis>,
     normals: Vec<CachedNormal>,
-    owner: Id<ComponentRec>,
-    consumed_by: Option<Id<Node>>,
-    shape: CachedShape,
     colours: Vec<CachedColour>,
 }
 
+/// One body.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub(super) struct CachedBody {
+    key: CachedKey,
+    /// The place of what it is drawn by in [`CacheFile::drawn`].
+    drawn: usize,
+    sheet: CachedSheet,
+    owner: Id<ComponentRec>,
+    consumed_by: Option<Id<Node>>,
+    shape: CachedShape,
+}
+
 impl CachedBody {
-    pub(super) fn of(key: BodyKey, body: &BodyDerived) -> CachedBody {
+    /// The body `key`, drawn by the record at `drawn`.
+    pub(super) fn of(key: BodyKey, body: &BodyDerived, drawn: usize) -> CachedBody {
+        CachedBody {
+            key: CachedKey::of(key),
+            drawn,
+            sheet: match body.sheet {
+                Sheetness::Solid => CachedSheet::Solid,
+                Sheetness::Sheet => CachedSheet::Sheet,
+                Sheetness::Mesh => CachedSheet::Mesh,
+            },
+            owner: body.owner,
+            consumed_by: body.consumed_by,
+            shape: match body.shape {
+                ShapeHeld::InKernel | ShapeHeld::BlobOnly => CachedShape::Exact,
+                ShapeHeld::None => CachedShape::Nowhere,
+            },
+        }
+    }
+
+    /// The body read back as a document opened from its bundle holds it, an exact shape only in a blob, everything it
+    /// is drawn by shared with the other bodies of its record in `drawn`. `None` for a place no record stands at.
+    pub(super) fn read(self, drawn: &[Drawn]) -> Option<BodyRead> {
+        let drawn = drawn.get(self.drawn)?.clone();
+        let derived = BodyDerived {
+            sheet: match self.sheet {
+                CachedSheet::Solid => Sheetness::Solid,
+                CachedSheet::Sheet => Sheetness::Sheet,
+                CachedSheet::Mesh => Sheetness::Mesh,
+            },
+            owner: self.owner,
+            consumed_by: self.consumed_by,
+            shape: match self.shape {
+                CachedShape::Exact => ShapeHeld::BlobOnly,
+                CachedShape::Nowhere => ShapeHeld::None,
+            },
+            built: drawn.built,
+            kinds: drawn.kinds,
+            normals: drawn.normals,
+            face_colours: drawn.colours,
+            lines: drawn.lines,
+            vertices: drawn.vertices,
+            lighter: drawn.lighter,
+            boxes: drawn.boxes,
+        };
+        Some(BodyRead { key: self.key.key(), derived })
+    }
+}
+
+impl CachedDrawn {
+    pub(super) fn of(body: &BodyDerived, lists: &mut ListsOut) -> CachedDrawn {
         let edges = body
             .built
             .edges()
@@ -472,7 +531,7 @@ impl CachedBody {
             .iter()
             .map(|l| CachedLine {
                 name: l.name,
-                points: points_text(&l.points),
+                points: lists.points(&l.points),
                 junction: match l.junction {
                     Junction::Sharp { lean: None } => CachedJunction::Sharp,
                     Junction::Sharp { lean: Some(Lean::Convex) } => CachedJunction::Convex,
@@ -483,23 +542,17 @@ impl CachedBody {
                 faces: l.faces.clone(),
             })
             .collect();
-        CachedBody {
-            key: CachedKey::of(key),
-            mesh: CachedMesh::of(body.built.mesh()),
+        CachedDrawn {
+            mesh: CachedMesh::of(body.built.mesh(), lists),
             faces: body
                 .built
                 .faces()
                 .iter()
-                .map(|f| CachedFace { name: f.name, triangles: triangles_text(f.face.triangles()) })
+                .map(|f| CachedFace { name: f.name, triangles: lists.triangles(f.face.triangles()) })
                 .collect(),
             edges,
             lines,
             vertices: body.vertices.iter().map(CachedVertex::of).collect(),
-            sheet: match body.sheet {
-                Sheetness::Solid => CachedSheet::Solid,
-                Sheetness::Sheet => CachedSheet::Sheet,
-                Sheetness::Mesh => CachedSheet::Mesh,
-            },
             surfaces: body
                 .kinds
                 .surfaces()
@@ -508,12 +561,6 @@ impl CachedBody {
                 .collect(),
             axes: body.kinds.axes().iter().map(|(name, line)| CachedAxis { name: *name, line: *line }).collect(),
             normals: body.normals.iter().map(|(name, normal)| CachedNormal { name: *name, normal: *normal }).collect(),
-            owner: body.owner,
-            consumed_by: body.consumed_by,
-            shape: match body.shape {
-                ShapeHeld::InKernel | ShapeHeld::BlobOnly => CachedShape::Exact,
-                ShapeHeld::None => CachedShape::Nowhere,
-            },
             colours: body
                 .face_colours
                 .iter()
@@ -522,13 +569,13 @@ impl CachedBody {
         }
     }
 
-    /// The body read back as a document opened from its bundle holds it: an exact shape only in a blob. `None` when
-    /// its faces do not fit its mesh.
-    pub(super) fn read(self) -> Option<BodyRead> {
+    /// What a body is drawn by, read back; `None` when its faces do not fit its mesh. Its mesh is the equal one of
+    /// `meshes`: parts of one shape named apart keep one.
+    pub(super) fn read(self, lists: ListsIn<'_>, meshes: &mut MeshShelf) -> Option<Drawn> {
         let faces = self
             .faces
             .into_iter()
-            .map(|f| Some(FaceTriangles { name: f.name, triangles: triangles_of(&f.triangles)? }))
+            .map(|f| Some(FaceTriangles { name: f.name, triangles: lists.triangles(f.triangles)? }))
             .collect::<Option<Vec<_>>>()?;
         let edges = self
             .edges
@@ -549,14 +596,14 @@ impl CachedBody {
                 face_normal: e.face_normal,
             })
             .collect();
-        let built = Built::new(self.mesh.read()?, faces, edges).ok()?;
+        let built = Built::new(meshes.one_of(self.mesh.read(lists)?), faces, edges).ok()?;
         let lines = self
             .lines
             .into_iter()
             .map(|l| {
                 Some(EdgeLine {
                     name: l.name,
-                    points: points_of(&l.points)?,
+                    points: lists.points(l.points)?,
                     junction: match l.junction {
                         CachedJunction::Sharp => Junction::Sharp { lean: None },
                         CachedJunction::Convex => Junction::Sharp { lean: Some(Lean::Convex) },
@@ -568,32 +615,33 @@ impl CachedBody {
                 })
             })
             .collect::<Option<Vec<_>>>()?;
-        let derived = BodyDerived {
+        Some(Drawn {
             built: Arc::new(built),
-            sheet: match self.sheet {
-                CachedSheet::Solid => Sheetness::Solid,
-                CachedSheet::Sheet => Sheetness::Sheet,
-                CachedSheet::Mesh => Sheetness::Mesh,
-            },
             kinds: FaceKinds::kept(KindsKept {
                 surfaces: self.surfaces.into_iter().map(|s| (s.name, kind_of(s.kind))).collect(),
                 axes: self.axes.into_iter().map(|a| (a.name, a.line)).collect(),
             }),
             normals: Arc::new(self.normals.into_iter().map(|n| (n.name, n.normal)).collect()),
-            owner: self.owner,
-            consumed_by: self.consumed_by,
-            shape: match self.shape {
-                CachedShape::Exact => ShapeHeld::BlobOnly,
-                CachedShape::Nowhere => ShapeHeld::None,
-            },
-            face_colours: Arc::new(self.colours.into_iter().map(|c| (c.name, c.colour)).collect()),
+            colours: Arc::new(self.colours.into_iter().map(|c| (c.name, c.colour)).collect()),
             lines: Arc::new(lines),
             vertices: Arc::new(self.vertices.into_iter().map(CachedVertex::read).collect()),
             lighter: LighterMemo::default(),
-            boxes: crate::derived::BoxMemo::default(),
-        };
-        Some(BodyRead { key: self.key.key(), derived })
+            boxes: BoxMemo::default(),
+        })
     }
+}
+
+/// What a body is drawn by, read back, shared by every body of its record.
+#[derive(Clone)]
+pub(super) struct Drawn {
+    built: Arc<Built<NameId>>,
+    kinds: FaceKinds,
+    normals: Arc<BTreeMap<NameId, Unit3>>,
+    colours: Arc<BTreeMap<NameId, Rgb>>,
+    lines: Arc<Vec<EdgeLine>>,
+    vertices: Arc<Vec<BodyVertex>>,
+    lighter: LighterMemo,
+    boxes: BoxMemo,
 }
 
 /// A body read back.

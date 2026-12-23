@@ -1,9 +1,14 @@
 //! The normals a mesh is shaded by: at the corners of triangles with a crease angle, and at the vertices.
 
 use qymcad_math::{Angle, Unit3, Vec3, unpack_direction};
+use qymcad_threads::{ThreadBudget, map_on};
 
-use crate::mesh::{Mesh, Triangle3};
+use crate::mesh::{Mesh, TriangleIndex};
 use crate::topology::VertexStar;
+
+/// The fewest triangles worked as one run on a thread: a tenth of a microsecond each, a run is worth the start of its
+/// thread many times over.
+const LIGHT_RUN: usize = 4096;
 
 impl Mesh {
     /// The smoothed normal at every corner of every triangle, `3 * t + k` for corner `k` of triangle `t`, smoothed
@@ -13,16 +18,17 @@ impl Mesh {
     /// [`Mesh::vertex_normals`] would smooth the light over every edge: a corner takes the area-weighted normals of
     /// the triangles around its vertex that turn from its own by less than the crease, so a fillet stays round and
     /// an edge stays sharp. `None` at the corners of a triangle with no area: it faces no way, so no neighbour is
-    /// within the crease of it.
+    /// within the crease of it. Worked on `threads` where there are any: a mesh of 1 101 709 triangles took 420 ms on
+    /// one.
     #[must_use]
-    pub fn corner_normals(&self, crease: Angle) -> Vec<Option<Unit3>> {
-        let raw: Vec<Vec3> = self.placed_triangles().map(Triangle3::area_vector).collect();
-        let unit: Vec<Option<Unit3>> = raw.iter().copied().map(Vec3::unit).collect();
+    pub fn corner_normals(&self, crease: Angle, threads: Option<&ThreadBudget>) -> Vec<Option<Unit3>> {
+        let raw: Vec<Vec3> = map_on(threads, self.triangles(), LIGHT_RUN, |t| self.place(*t).area_vector());
+        let unit: Vec<Option<Unit3>> = map_on(threads, &raw, LIGHT_RUN, |v| v.unit());
         let star = VertexStar::of(self);
         let cos = crease.cos();
-        let mut out = Vec::with_capacity(self.triangles().len() * 3);
-        for (t, own) in self.triangles().iter().zip(&unit) {
-            for corner in t.corners {
+        let of_triangle = |at: &TriangleIndex| {
+            let own = unit[at.slot()];
+            self.triangle_at(*at).corners.map(|corner| {
                 let mut sum = Vec3::ZERO;
                 for s in star.around(corner) {
                     let near = match (unit[s.slot()], own) {
@@ -33,10 +39,11 @@ impl Mesh {
                         sum += raw[s.slot()];
                     }
                 }
-                out.push(sum.unit().or(*own));
-            }
-        }
-        out
+                sum.unit().or(own)
+            })
+        };
+        let all: Vec<TriangleIndex> = self.triangle_indices().collect();
+        map_on(threads, &all, LIGHT_RUN, of_triangle).into_iter().flatten().collect()
     }
 
     /// The normal at every vertex for smooth shading: the surface's own normal where the kernel gave one, otherwise

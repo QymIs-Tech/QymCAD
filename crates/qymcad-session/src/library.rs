@@ -16,7 +16,8 @@ use qymcad_doc::{
 };
 use qymcad_home::Home;
 use qymcad_io::{
-    Bundle, BundleKind, CacheRead, PartManifest, PngBytes, ReadLimits, open_bundle_with, read_bundle, write_bundle,
+    Bundle, BundleKind, CacheRead, PartManifest, PngBytes, ReadLimits, Writing, open_bundle_with, read_bundle,
+    write_bundle,
 };
 use qymcad_jobs::{Job, JobEnd, JobKind, JobSpec, JobWatch, Presence, Stoppable};
 use qymcad_library::{Library, PartPlace};
@@ -69,15 +70,15 @@ pub(crate) struct PartRead {
     into: Id<ComponentRec>,
 }
 
-/// The spec of a library job.
-fn library_spec(label: Phrase) -> JobSpec {
-    JobSpec { kind: JobKind::Save, presence: Presence::Quiet, label, stoppable: Stoppable::No }
+/// The spec of a library job: a part saved into the library, or one read from it.
+fn library_spec(kind: JobKind, label: Phrase) -> JobSpec {
+    JobSpec { kind, presence: Presence::Quiet, label, stoppable: Stoppable::No }
 }
 
 /// The job saving a part's bundle into the library.
 fn save_part_job(bundle: Bundle, home: Home, place: PartPlace) -> Box<dyn Job<JobOut>> {
     Box::new(move |_watch: &JobWatch<'_>| {
-        let saved = write_bundle(&bundle, None)
+        let saved = write_bundle(&bundle, Writing::default())
             .map_err(FileTrouble::bundle)
             .and_then(|bytes| Library::load(&home).save_part(&home, &place, bytes).map_err(FileTrouble::Library));
         JobEnd::Finished(match saved {
@@ -149,7 +150,7 @@ impl Session {
             Err(trouble) => return self.refuse_file(&trouble),
         };
         let job = save_part_job(bundle, self.home.clone(), place);
-        let id = self.jobs.spawn(library_spec(Phrase::new(key!("session-part-saving"))), job);
+        let id = self.jobs.spawn(library_spec(JobKind::Save, Phrase::new(key!("session-part-saving"))), job);
         self.host.jobs.library.insert(id);
         FileOutcome::Started(id)
     }
@@ -157,7 +158,7 @@ impl Session {
     /// Starts reading a part of the library to put into an assembly.
     pub(crate) fn insert_part(&mut self, ask: InsertPartAsk) -> FileOutcome {
         let job = read_part_job(ask.bundle, self.settle.clone(), ask.into);
-        let id = self.jobs.spawn(library_spec(Phrase::new(key!("session-part-reading"))), job);
+        let id = self.jobs.spawn(library_spec(JobKind::Load, Phrase::new(key!("session-part-reading"))), job);
         self.host.jobs.library.insert(id);
         FileOutcome::Started(id)
     }

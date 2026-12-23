@@ -6,8 +6,12 @@
 //!
 //! `no_deviation_leaves_the_mesh_as_it_is` is `tests/simplify.rs::no_deviation_gives_the_mesh_back_welded_and_whole`.
 
-use qymcad_math::{Affine3, Angle, Frame3, Length, Plane, Point3, Unit3, Vec3};
-use qymcad_mesh::{Mesh, Triangle};
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use qymcad_math::{Affine3, Angle, Frame3, Length, Placement, Plane, Point3, Unit3, Vec3};
+use qymcad_mesh::{Mesh, Simplifying, Triangle};
+use qymcad_threads::{ThreadCount, ThreadPool};
 
 use crate::blocks::{Block, box_at};
 use crate::unshared::unshared;
@@ -35,8 +39,8 @@ fn a_fine_ball_as_a_file_holds_it_comes_back_lighter_and_on_its_surface() {
     let within = 0.01;
     let fine = unshared(&crate::ball(&crate::Ball { radius: 10.0, stacks: 120, slices: 240 }));
     assert_eq!(fine.triangles().len(), 57_120, "setup: 240 slices of 238 triangles");
-    assert!(closed(&fine.simplified(Length::mm(0.0))), "setup: the ball, welded, is closed");
-    let light = fine.simplified(Length::mm(within));
+    assert!(closed(&crate::lighter(&fine, 0.0)), "setup: the ball, welded, is closed");
+    let light = crate::lighter(&fine, within);
     let off = light.vertices().iter().map(|p| (p.distance(Point3::ORIGIN) - 10.0).abs()).fold(0.0, f64::max);
     let left = light.triangles().len();
     assert!(3 * left <= fine.triangles().len(), "{left} triangles of {} left", fine.triangles().len());
@@ -75,7 +79,7 @@ fn a_fine_box_comes_back_as_few_triangles_and_closed_even_off_by_the_last_digits
     ];
     let mut failures = Vec::new();
     for row in rows {
-        let light = row.mesh.simplified(Length::mm(0.001));
+        let light = crate::lighter(&row.mesh, 0.001);
         if light.triangles().len() > 100 {
             let left = light.triangles().len();
             failures.push(format!("{}: {left} triangles of {} left", row.name, fine.triangles().len()));
@@ -88,4 +92,62 @@ fn a_fine_box_comes_back_as_few_triangles_and_closed_even_off_by_the_last_digits
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A mesh past the size of a part is made in parts: closed where the parts meet, on its surface, as light as one heap
+/// makes a mesh of its kind, and the same mesh to the bit on one thread and on many.
+#[test]
+fn a_mesh_made_in_parts_is_whole_on_its_surface_and_the_same_on_any_threads() {
+    let within = 0.01;
+    let fine = crate::ball(&crate::Ball { radius: 10.0, stacks: 160, slices: 320 });
+    assert!(fine.triangles().len() > 100_000, "setup: {} triangles make parts", fine.triangles().len());
+    let alone = crate::lighter(&fine, within);
+    let pool = ThreadPool::start(ThreadCount::new(6)).expect("a pool");
+    let threads = pool.budget();
+    let how = Simplifying { threads: Some(&threads), ..Simplifying::ALONE };
+    assert!(fine.simplified(Length::mm(within), how) == Some(alone.clone()), "threads gave another mesh");
+    assert!(closed(&alone), "the parts came back open where they meet");
+    let off = alone.vertices().iter().map(|p| (p.distance(Point3::ORIGIN) - 10.0).abs()).fold(0.0, f64::max);
+    assert!(off <= within + 0.001, "a corner stands {off} off the ball, over {within} and the sag of its triangles");
+    let whole = crate::lighter(&crate::ball(&crate::Ball { radius: 10.0, stacks: 80, slices: 160 }), within);
+    let (left, of_one) = (alone.triangles().len(), whole.triangles().len());
+    assert!(2 * left <= 3 * of_one, "{left} triangles left of parts, {of_one} of a ball made on one heap");
+}
+
+/// TWO SHEETS TOUCHING AT ONE POINT AND MADE IN DIFFERENT PARTS keep the point both stand on: two balls pole to pole, each
+/// a part or more of its own, stay each on its surface and share one corner still.
+#[test]
+fn two_balls_touching_at_a_point_are_made_lighter_apart_and_still_touch_there() {
+    let within = 0.01;
+    let ball = crate::ball(&crate::Ball { radius: 10.0, stacks: 160, slices: 320 });
+    let far = ball.vertices().iter().copied().max_by(|a, b| a.z.total_cmp(&b.z)).expect("a pole");
+    let beside =
+        ball.transformed(Placement::shift(Vec3 { x: 0.0, y: 0.0, z: 2.0 * far.z }).into()).expect("the ball beside");
+    let light = crate::lighter(&Mesh::joined(&[ball, beside]).expect("the two"), within);
+    let middles = [Point3::ORIGIN, Point3 { x: 0.0, y: 0.0, z: 2.0 * far.z }];
+    let off = |p: &Point3| middles.iter().map(|m| (p.distance(*m) - 10.0).abs()).fold(f64::INFINITY, f64::min);
+    let farthest = light.vertices().iter().map(off).fold(0.0, f64::max);
+    assert!(farthest <= within + 0.001, "a corner stands {farthest} off both balls, over {within}");
+    let mut in_ball = [BTreeSet::new(), BTreeSet::new()];
+    for (triangle, placed) in light.triangles().iter().zip(light.placed_triangles()) {
+        in_ball[usize::from(placed.centroid().z > far.z)].extend(triangle.corners);
+    }
+    let [low, high] = in_ball;
+    assert_eq!(low.intersection(&high).count(), 1, "the corners the two balls touch at");
+}
+
+/// The most parts the ball below is made in: 101 760 triangles in parts of 40 000.
+const PARTS: usize = 4;
+
+/// A simplification nobody waits for ends without a mesh, whichever pass it is in: each part asks once more and goes.
+#[test]
+fn a_simplification_told_to_stop_gives_no_mesh() {
+    let fine = crate::ball(&crate::Ball { radius: 10.0, stacks: 160, slices: 320 });
+    for at in [0_usize, 5, 20] {
+        let asked = AtomicUsize::new(0);
+        let stopped = || asked.fetch_add(1, Ordering::Relaxed) >= at;
+        let made = fine.simplified(Length::mm(0.01), Simplifying { stopped: &stopped, ..Simplifying::ALONE });
+        assert!(made.is_none(), "told to stop at question {at}, it made a mesh");
+        assert!(asked.into_inner() <= at + PARTS, "it went on after the stop at question {at}");
+    }
 }

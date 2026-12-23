@@ -88,6 +88,7 @@ fn every_reason() -> Vec<RefusalReason> {
         RefusalReason::BrokenSolid,
         RefusalReason::MeshNotSewn,
         RefusalReason::MeshNotRecognised { stage: RecogniseStage::Faces },
+        RefusalReason::MeshIsFreeForm { faces: 11_393 },
         RefusalReason::ShapeBytesUnreadable,
         RefusalReason::NotTessellated,
         RefusalReason::Stopped,
@@ -256,6 +257,7 @@ fn place(reason: &RefusalReason) -> usize {
         RefusalReason::FullRoundNotFound => 84,
         RefusalReason::BodyTooLoose { .. } => 85,
         RefusalReason::ChordTiltPastFaces => 86,
+        RefusalReason::MeshIsFreeForm { .. } => 87,
     }
 }
 

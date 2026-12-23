@@ -10,10 +10,12 @@
 //! * A rebuild of a few nodes: the view veiled a shade darker past 300 ms, the panels left as they are and the words
 //!   on the status line; a rebuild of everything: the panels round the view dimmed, the view itself not, and the card
 //!   with the count and "Cancel" at the foot of the view.
+//! * The window closed while work runs: the card "Closing..." until the work ends, the window alive under it.
 //! * A leaving answered "Save": the card "Saving..." over the window while the write runs.
 
 use std::time::Duration;
 
+use qymcad::harness::WindowStands;
 use qymcad_harness::{Button, Driver, Fixture, Machine, StartSplash};
 use qymcad_home::{Answered, Chosen};
 use qymcad_phrase::{Arg, Phrase, key};
@@ -148,27 +150,133 @@ fn a_file_brought_in_waits_under_its_card_and_cancel_gives_the_window_back() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// The frames drawn, at most, until the window closed by itself, or `None` when it stood through them.
+fn frames_to_the_close(driver: &mut Driver) -> Option<usize> {
+    (0..600).find(|_| {
+        driver.frames_seen(1, |_| {});
+        driver.harness().window_stands() == WindowStands::Closed
+    })
+}
+
+/// The project of `driver` saved to `name`, so a close asks nothing.
+fn saved(driver: &mut Driver, name: &str) {
+    let project = driver.home().file(name);
+    driver.key_now(egui::Key::S, egui::Modifiers::COMMAND);
+    driver.answer_file(&project).expect("the project saved");
+}
+
+/// STL asked from the menu into `path`, at the detail in the middle, and the frames of its card not drawn yet.
+fn export_stl(driver: &mut Driver, path: &std::path::Path) {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder).expect("a folder");
+    }
+    driver.menu(&[key!("menu-file"), key!("file-export")]).expect("the export submenu");
+    let caption = Phrase::new(key!("file-export-as")).with("format", Arg::Text("STL".to_owned()));
+    let words = driver.harness().say(&caption);
+    driver.press_words(&words).expect("STL in the export submenu");
+    let detail = driver.harness().say(&Phrase::new(qymcad_session::MESH_PRESETS[1].words));
+    driver.press_words(&detail).expect("the detail in its window");
+    answer_now(driver, path);
+}
+
+/// What a read gives is wanted by no one once the window closes. Reported behaviour: an import let go and the window
+/// closed, it stood closing for as long as the rebuild ran.
+#[test]
+fn a_window_closed_while_an_import_let_go_still_reads_closes_without_waiting_for_it() {
+    let mut driver = start("wait-close");
+    let file = block_stl(&mut driver);
+    saved(&mut driver, "closed.qcad");
+    let cancel = driver.say(key!("io-cancel-import"));
+    let closed = {
+        let _held = driver.harness().hold_workers();
+        driver.menu(&[key!("menu-file"), key!("file-import")]).expect("File, Import");
+        answer_now(&driver, &file);
+        driver.frames_seen(FRAMES, |_| {});
+        let at = driver.place_of(&cancel).expect("the card offers its way out");
+        driver.click_now(at, Button::Primary);
+        driver.frames_seen(2, |_| {});
+        driver.ask_close();
+        frames_to_the_close(&mut driver)
+    };
+    driver.quit();
+    assert!(closed.is_some(), "the window went on standing for a read nobody wants");
+}
+
+#[test]
+fn a_window_closed_while_a_file_is_written_stands_under_its_card_until_the_file_is_whole() {
+    let mut driver = start("wait-close-write");
+    Fixture::Block.build(&mut driver).expect("the block");
+    saved(&mut driver, "written.qcad");
+    let path = driver.home().file("out.stl");
+    let closing = driver.say(key!("io-closing"));
+    let mut faults = Vec::new();
+    {
+        let _held = driver.harness().hold_workers();
+        export_stl(&mut driver, &path);
+        driver.frames_seen(FRAMES, |_| {});
+        driver.ask_close();
+        if frames_to_the_close(&mut driver).is_some() {
+            faults.push("the window closed with the file still being written".to_owned());
+        }
+        if driver.widget(&closing).is_none() {
+            faults.push(format!("the card does not say \"{closing}\""));
+        }
+        faults.extend(covered_with_a_card(&shot(&driver)));
+        // asked again it goes on waiting
+        driver.ask_close();
+        driver.frames_seen(2, |_| {});
+        if driver.harness().window_stands() == WindowStands::Closed || driver.widget(&closing).is_none() {
+            faults.push("asked to close again the window did not go on waiting under its card".to_owned());
+        }
+    }
+    let closed = frames_to_the_close(&mut driver);
+    // looked at before the program is let go: its home goes with it
+    let whole = std::fs::metadata(&path).is_ok_and(|file| file.len() > 0);
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+    assert!(closed.is_some(), "the file was written and the window still stands");
+    assert!(whole, "the file was not written");
+}
+
+/// WORK CHANGED WHILE IT WAS BEING SAVED IS ASKED ABOUT AT THE CLOSE, whatever else still runs: the project saved, a step
+/// taken back while the write runs, the window asked to close - it waits for the write, and then asks about the step,
+/// a rebuild still running beside.
+#[test]
+fn work_changed_while_a_save_runs_is_asked_about_though_a_rebuild_still_runs() {
+    let mut driver = start("wait-close-changed");
+    Fixture::Block.build(&mut driver).expect("the block");
+    saved(&mut driver, "changed.qcad");
+    driver.key_now(egui::Key::Z, egui::Modifiers::COMMAND);
+    driver.settle().expect("the step taken back");
+    let writing = driver.harness().hold_workers();
+    driver.key_now(egui::Key::S, egui::Modifiers::COMMAND);
+    // behind the write, so what is asked after it waits though the write is done
+    let _behind = driver.harness().hold_workers();
+    driver.key_now(egui::Key::Z, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT);
+    driver.frames_seen(FRAMES, |_| {});
+    driver.ask_close();
+    driver.frames_seen(2, |_| {});
+    std::thread::sleep(Duration::from_millis(700));
+    drop(writing);
+    let closed = frames_to_the_close(&mut driver);
+    let asked = driver.harness().dialog_open("unsaved");
+    driver.quit();
+    assert!(closed.is_none(), "the window closed and the step made while the file was written is lost");
+    assert!(asked, "the window does not ask about the work the write left unsaved");
+}
+
 #[test]
 fn a_file_written_out_waits_under_its_card_with_no_time_and_no_way_out() {
     let mut driver = start("wait-export");
     Fixture::Block.build(&mut driver).expect("the block");
     let path = driver.home().file("out.stl");
-    if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder).expect("a folder");
-    }
     let exporting =
         driver.harness().say(&Phrase::new(key!("io-export-mesh")).with("format", Arg::Text("STL".to_owned())));
     let cancel = driver.say(key!("io-cancel-import"));
     let mut faults = Vec::new();
     {
         let _held = driver.harness().hold_workers();
-        driver.menu(&[key!("menu-file"), key!("file-export")]).expect("the export submenu");
-        let caption = Phrase::new(key!("file-export-as")).with("format", Arg::Text("STL".to_owned()));
-        let words = driver.harness().say(&caption);
-        driver.press_words(&words).expect("STL in the export submenu");
-        let detail = driver.harness().say(&Phrase::new(qymcad_session::MESH_PRESETS[1].words));
-        driver.press_words(&detail).expect("the detail in its window");
-        answer_now(&driver, &path);
+        export_stl(&mut driver, &path);
         driver.frames_seen(FRAMES, |_| {});
         if driver.widget(&exporting).is_none() {
             faults.push(format!("the card does not say \"{exporting}\""));

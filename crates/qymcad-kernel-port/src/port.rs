@@ -88,6 +88,16 @@ pub trait KernelSession: Send {
     /// when `stop` is asked on the way.
     fn drawn(&self, shape: &ShapeBytes, fineness: Fineness, stop: &dyn Stop) -> Result<Drawn, KernelRefusal>;
 
+    /// A HELD BODY HELD UNDER A SECOND KEY as the very same shape: its faces, names and triangles shared, nothing
+    /// copied, checked or tessellated. For a node whose body IS another's - an instance of a part, a copy of a pattern
+    /// of components, a node that passes its source through: a thousand instances copied, checked and meshed anew took
+    /// as long as the parts they repeat. A body standing elsewhere, or named apart, is a [`crate::Work::Move`].
+    ///
+    /// # Errors
+    ///
+    /// [`crate::RefusalReason::BodyNotHeld`] for a body the session does not hold.
+    fn hold_again(&mut self, again: HeldAgain) -> Result<(), KernelRefusal>;
+
     /// Forget a body: its node was deleted or rebuilt under another key. Forgetting a body not held changes nothing.
     fn drop_body(&mut self, body: BodyKey);
 
@@ -128,6 +138,15 @@ pub trait KernelSession: Send {
     ///
     /// [`ExchangeError`] when the tree is empty, names a body not held, or the writer fails.
     fn write(&self, tree: &ExportTree, format: ExactFormat, unit: LengthUnit) -> Result<Vec<u8>, ExchangeError>;
+}
+
+/// A body to hold a second time ([`KernelSession::hold_again`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldAgain {
+    /// The key it is held under besides its own.
+    pub body: BodyKey,
+    /// The body held.
+    pub of: BodyKey,
 }
 
 /// What a session is opened with.

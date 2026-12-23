@@ -20,6 +20,7 @@ use qymcad_phrase::{Phrase, key};
 
 use fine::{FineKey, FineSeat};
 
+use crate::mesh_copy::{mesh_drawn, of_mesh};
 use crate::output::JobOut;
 use crate::seat::{Asked, JobOf, JobSeat};
 use crate::side_kernel::SideKernel;
@@ -63,6 +64,8 @@ impl DrawingsSeat {
     /// waits; one never asked is noted as wanted.
     pub(crate) fn answer(&mut self, side: &SideFile, fineness: Fineness) -> ShapeDrawn {
         let wanted = || Wanted { bytes: Arc::clone(side.bytes()), fineness };
+        // the triangles of a bare mesh are all there is of it: asked within a length it is the drawing of the view
+        let fineness = if of_mesh(side.bytes()) { Fineness::View } else { fineness };
         match fineness {
             Fineness::View => match self.view.answer(side.digest(), wanted) {
                 Asked::Landed(answer) => answer,
@@ -126,12 +129,13 @@ fn draw_spec(stoppable: Stoppable) -> JobSpec {
     }
 }
 
-/// The job drawing `wanted` ([`qymcad_kernel_port::KernelSession::drawn`]) on a kernel session of its own that holds no
-/// body, so the drawing holds no lock of the document; counted as [`qymcad_math::work::WorkKind::ShapeDrawn`] on the
-/// thread that draws it, handed back with the drawing. One stopped on the way hands back nothing.
+/// The job drawing `wanted` - a bare mesh by its triangles ([`mesh_drawn`]), an exact shape
+/// ([`qymcad_kernel_port::KernelSession::drawn`]) on a kernel session of its own that holds no body, so the drawing
+/// holds no lock of the document; counted as [`qymcad_math::work::WorkKind::ShapeDrawn`] on the thread that draws it,
+/// handed back with the drawing. One stopped on the way hands back nothing.
 fn draw_job(wanted: &Wanted, kernel: SideKernel) -> Box<dyn Job<JobOut>> {
     let Wanted { bytes, fineness } = wanted;
-    let shape = ShapeBytes::new(bytes.to_vec());
+    let bytes = Arc::clone(bytes);
     let fineness = *fineness;
     Box::new(move |watch: &JobWatch<'_>| {
         if watch.stop.asked() {
@@ -139,9 +143,15 @@ fn draw_job(wanted: &Wanted, kernel: SideKernel) -> Box<dyn Job<JobOut>> {
         }
         let qymcad_math::work::Counted { answer, work } = qymcad_math::work::counted(|| {
             qymcad_math::work::did(qymcad_math::work::WorkKind::ShapeDrawn, 1);
-            match kernel.session().drawn(&shape, fineness, watch.stop) {
+            let drawn = if of_mesh(&bytes) {
+                mesh_drawn(&bytes).ok_or(RefusalReason::ShapeBytesUnreadable)
+            } else {
+                let shape = ShapeBytes::new(bytes.to_vec());
+                kernel.session().drawn(&shape, fineness, watch.stop).map_err(|refused| refused.reason)
+            };
+            match drawn {
                 Ok(drawn) => ShapeDrawn::Drawn(Arc::new(drawn)),
-                Err(refused) => ShapeDrawn::Refused(refused.reason),
+                Err(reason) => ShapeDrawn::Refused(reason),
             }
         });
         if matches!(answer, ShapeDrawn::Refused(RefusalReason::Stopped)) {

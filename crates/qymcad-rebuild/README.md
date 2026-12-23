@@ -28,7 +28,8 @@ sketches in one plane laid on the frame of the first (one off that plane refused
 along carried from another part, a pattern or a mirror of features read
 by the bodies each feature stands between and refused for a feature making no body, the export set, the
 interference check, the freedoms and the state of the joints of an assembly, the first names
-of bodies, the cache section a saved file keeps of the derived data, and the meshes a file of an earlier schema shows
+of bodies, a body that is the body of another (an instance, a copy of a pattern of components, a node passing its
+source through) standing under a second key with the shape and the mesh of its source, the cache section a saved file keeps of the derived data, and the meshes a file of an earlier schema shows
 before its first rebuild lands.
 
 ## Doors
@@ -50,6 +51,8 @@ before its first rebuild lands.
 - `KernelHost` - the kernel session of a document behind its lock, and the mesh `quality` it was opened with: `with` for jobs, `trial_if_free` and `ask_if_free`
   for the window's thread, which never waits; `save_bodies_if_free` and `SaveTry` for a save, which never waits on a run
   that does not hear its stop
+- `Rebuilder::read_already` - the exact shape of a file the import has just read, taken by the rebuild in place of reading
+  the bytes again
 - `derive`, `RebuildWatch`, `EmbeddedFiles` - the pass alone: revision, memo and kernel session in, `Derived` out
 - `plan`, `RebuildPlan`, `Wave`, `RecipeKey` - what a run will build against a memo at a mesh quality (part of every recipe key), in waves of independent nodes
 - `Derived::empty`, `Derived::node`, `Derived::body`, `Derived::sketch`, `Derived::datums`, `Derived::part_body`,
@@ -68,7 +71,8 @@ before its first rebuild lands.
 - `Derived::edges_in_sketch` - the edges a projection takes of the bodies, laid into the plane of a sketch
 - `BodyDerived::world_box` - the box of a body standing at a place in the world, laid once for a place and kept beside the body
 - `BodyDerived::lighter` - THE mesh a node made of a mesh body reads (a recognition and its count before Enter, a mesh
-  made solid): the body's mesh made lighter within a distance, simplified once per distance and kept beside the body
+  made solid): the body's mesh made lighter within a distance on the threads given, simplified once per distance and
+  kept beside the body; none when told to stop
 - `BodyDerived::placed_by` - the component whose world placement places a body; `Derived::body_owner` - the component a
   body stands for (its part, or the copy a pattern of components laid it for), the part of its node for a body not built
 - `Derived::to_cache`, `Derived::from_cache`, `CacheRefusal`, `CACHE_VERSION` - the derived data as the cache section

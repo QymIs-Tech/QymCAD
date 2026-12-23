@@ -5,12 +5,13 @@
 //! [`qymcad_compat::SCHEMA`]), `document.ron` (the [`DocumentFile`], authored data
 //! only), `sources/<id>.<ext>` (the embedded originals of imports, with `sources.ron` holding the digest of each),
 //! `workbenches/<code>.ron` (the section each add-on keeps, byte for byte), `part.ron` (the manifest of a library
-//! part), `thumbnail.png`, and the `cache/` section: the derived data of the rebuild (`cache/derived.bin`, opaque
-//! here, stamped by the rebuild with the [`DocKey`] of the document it was derived from) and the shapes of the bodies
-//! (`cache/brep/<body>.brep`). [`open_bundle_with`] hands the cache to the rebuild's reader with the key of the
-//! document it read, and keeps it only when the reader takes it; a cache of another document or one that does not
-//! read is dropped and a rebuild follows, so a stale cache cannot reach the screen: it is derived, and a rebuild makes
-//! it again. The one stamp is the rebuild's, beside the version of its layout.
+//! part), `thumbnail.png`, and the `cache/` section: the derived data of the rebuild (`cache/derived.bin` and, past 8
+//! MB, `cache/derived.bin.<n>`, opaque here, stamped by the rebuild with the [`DocKey`] of the document it was derived
+//! from) and the shapes of the bodies (`cache/brep/<body>.brep`, a shape several bodies share written under the first
+//! of them and the others named in `cache/brep/same.ron`). [`open_bundle_with`] hands the cache to the rebuild's reader
+//! with the key of the document it read, and keeps it only when the reader takes it; a cache of another document or one
+//! that does not read is dropped and a rebuild follows, so a stale cache cannot reach the screen: it is derived, and a
+//! rebuild makes it again. The one stamp is the rebuild's, beside the version of its layout.
 //!
 //! The schema is read first. A bundle of the current schema is read as it is; a bundle of an earlier one - the
 //! released program wrote schema 2, with `meta.ron` in place of the head, the meshes it derived beside the document and
@@ -21,7 +22,7 @@
 mod package;
 mod store;
 
-pub use package::{read_bundle, read_part_manifest, read_thumbnail, write_bundle};
+pub use package::{Writing, read_bundle, read_part_manifest, read_thumbnail, write_bundle};
 pub use store::{OverwriteGuard, Saved, save_bundle};
 
 use qymcad_compat::{KeptFiles, KeptNames, UpgradeNote};

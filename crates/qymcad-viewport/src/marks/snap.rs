@@ -17,7 +17,7 @@ pub fn snap_overlays(scene: &Scene, sketch: Id<SketchRec>, snapped: &Snapped) ->
     let Some(shown) = scene.sketch(sketch) else { return list };
     let found = match snapped.kind {
         SnapKind::End(point) => {
-            let centre = shown.points.iter().find(|p| p.id == point).is_some_and(|point| {
+            let centre = shown.point(point).is_some_and(|point| {
                 shown
                     .curves
                     .iter()

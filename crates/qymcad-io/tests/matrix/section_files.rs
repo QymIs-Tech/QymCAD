@@ -11,7 +11,7 @@ use qymcad_doc::{
     ComponentKind, ComponentRec, Document, DocumentFile, Grounding, IdAlloc, Name, Producer, Section, SideFile,
     SideName, Visibility, to_file,
 };
-use qymcad_io::{Bundle, BundleKind, ReadLimits, read_bundle, write_bundle};
+use qymcad_io::{Bundle, BundleKind, ReadLimits, Writing, read_bundle, write_bundle};
 use qymcad_math::Placement;
 use qymcad_value::Code;
 
@@ -100,12 +100,12 @@ proptest! {
         draws in prop::collection::vec(section_draw(), 0..4),
     ) {
         let written = bundle(document(sections_of(&draws)));
-        let first = write_bundle(&written, None).expect("written");
-        let second = write_bundle(&written, None).expect("written again");
+        let first = write_bundle(&written, Writing::default()).expect("written");
+        let second = write_bundle(&written, Writing::default()).expect("written again");
         prop_assert!(first == second, "the same sections wrote other bytes");
         let read = read_bundle(&first, &ReadLimits::STANDARD).expect("read");
         prop_assert_eq!(&read.document.sections, &written.document.sections);
-        let again = write_bundle(&read, Some(&first)).expect("written from what was read");
+        let again = write_bundle(&read, Writing { previous: Some(&first), threads: None }).expect("written from what was read");
         let reread = read_bundle(&again, &ReadLimits::STANDARD).expect("read again");
         prop_assert_eq!(&reread.document.sections, &written.document.sections);
     }
@@ -122,16 +122,18 @@ fn one_side(main: &[u8], side: Vec<u8>) -> BTreeMap<Code, Section> {
 fn a_resave_copies_an_unchanged_side_file_as_it_lies_and_writes_a_changed_one_again() {
     let name = "workbenches/machining.side/part-1.brep";
     let b = bundle(document(one_side(b"(parts: [])", big_original())));
-    let first = write_bundle(&b, None).expect("the first save");
+    let first = write_bundle(&b, Writing::default()).expect("the first save");
     // the main bytes changed, the side file not: the side file is copied as it lies
     let changed_main = bundle(document(one_side(b"(parts: [1])", big_original())));
-    let second = write_bundle(&changed_main, Some(&first)).expect("the save copying from the file before");
+    let second = write_bundle(&changed_main, Writing { previous: Some(&first), threads: None })
+        .expect("the save copying from the file before");
     assert!(raw_entry(&first, name) == raw_entry(&second, name), "the unchanged side file was compressed again");
     let read = read_bundle(&second, &ReadLimits::STANDARD).expect("the bundle reads back after the copy");
     assert_eq!(read.document.sections, changed_main.document.sections, "the copy damaged the section");
     // the side file changed to bytes of another length: written again, not copied
     let changed_side = bundle(document(one_side(b"(parts: [1])", b"OTHER".repeat(3000))));
-    let third = write_bundle(&changed_side, Some(&second)).expect("the save of the changed side file");
+    let third = write_bundle(&changed_side, Writing { previous: Some(&second), threads: None })
+        .expect("the save of the changed side file");
     let read = read_bundle(&third, &ReadLimits::STANDARD).expect("load");
     assert_eq!(read.document.sections, changed_side.document.sections, "the file holds the old side file");
 }
@@ -139,7 +141,7 @@ fn a_resave_copies_an_unchanged_side_file_as_it_lies_and_writes_a_changed_one_ag
 #[test]
 fn a_side_file_whose_section_the_file_lacks_is_left_unread() {
     let b = bundle(document(one_side(b"(parts: [])", vec![1, 2, 3])));
-    let written = write_bundle(&b, None).expect("written");
+    let written = write_bundle(&b, Writing::default()).expect("written");
     let mut zin = zip::ZipArchive::new(Cursor::new(written.as_slice())).expect("a zip");
     let mut zout = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for k in 0..zin.len() {

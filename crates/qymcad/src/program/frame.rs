@@ -10,8 +10,8 @@ use qymcad_diag::{EndAsked, EndedBy, Lifecycle};
 use qymcad_notice::{Notice, Source};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_plugin_host::{Arrival, ViewContext};
-use qymcad_session::{CloseIntent, CloseOutcome, DEBOUNCE, Dialog, Dirty, DocName, Tick, UnsavedAnswer};
-use qymcad_shell::{DialogId, FrameHost, FrameReport, KeysTo, ModalWait, PanelView, ShellRequest};
+use qymcad_session::{CloseIntent, CloseOutcome, DEBOUNCE, Dialog, Dirty, DocName, Tick, UnsavedAnswer, Unwritten};
+use qymcad_shell::{DialogId, FrameHost, FrameReport, KeysTo, ModalChange, ModalWait, PanelView, ShellRequest};
 use qymcad_threads::{Paused, ServiceHandle, ServiceName, service};
 use qymcad_ui::tool_keys;
 
@@ -27,6 +27,12 @@ const BAR_MARGIN_ACROSS: i8 = 3;
 /// How long the end of the program waits for the jobs still running, the stoppable ones asked to stop: long enough for
 /// a kernel call to reach its next check, short enough that a closed window does not seem to hang.
 const CLOSE_WAIT: Duration = Duration::from_secs(5);
+/// How long the frame that is asked to close waits for the work still running before the window shows its card: the
+/// removal of an autosave ends within it, and a frame of it is not noticed.
+const LEAST_WAIT: Duration = Duration::from_millis(100);
+/// How long the window stands closing for work that writes no file: a read, a rebuild or a question gives nothing the
+/// person still wants, so it is asked to stop and left. A file being written is waited for to its end.
+const MOST_WAIT: Duration = Duration::from_millis(500);
 
 /// How often the watch of the system's signals looks whether one asked the end: a window idle between events draws no
 /// frame, and the end asked by a signal is read in a frame. 200 ms is below what a person notices after `kill`.
@@ -56,6 +62,16 @@ pub(crate) enum Closing {
     Open,
     /// The window asked to close and the person is asked about unsaved work.
     Asking,
+    /// Nothing is asked any more, and work still runs: the window stands under its card until the work has ended
+    /// ([`LEAST_WAIT`], [`MOST_WAIT`]), then the run ends with `how`.
+    Finishing {
+        /// How the run ends.
+        how: EndedBy,
+        /// Since when the window stands closing.
+        since: Instant,
+        /// Since when no file is being written: the rest is given up [`MOST_WAIT`] after it.
+        unwritten: Instant,
+    },
     /// It ends, the window closes, the run ends with `how`.
     Ending(EndedBy),
 }
@@ -233,11 +249,11 @@ impl Program {
         } else if !self.hand.previews.is_empty() {
             ctx.request_repaint_after(DEBOUNCE);
         }
-        self.hand.shell_asks.push(ShellRequest::Modal(crate::panels::work::window_held(
-            ctx,
-            tick,
-            &self.world.session,
-        )));
+        let held = match self.closing_since() {
+            Some(_) => ModalChange::Begin(ModalWait::Work),
+            None => crate::panels::work::window_held(ctx, tick, &self.world.session),
+        };
+        self.hand.shell_asks.push(ShellRequest::Modal(held));
     }
 
     /// What the card of work in the background asked.
@@ -308,11 +324,20 @@ impl Program {
 
     /// THE END ASKED: by the system's signal (no question, the autosave kept), or by the window (the person is asked
     /// about unsaved work first).
+    ///
+    /// The work still running is waited for from frame to frame, never inside one: the window goes on drawing, its card
+    /// saying what it waits for. Reported behaviour: an import let go and the window closed at once, it stood still for
+    /// so long that the system offered to kill the program.
     fn end_if_asked(&mut self, ctx: &egui::Context) {
+        if let Closing::Finishing { how, .. } = self.hand.closing {
+            if ctx.input(|input| input.viewport().close_requested()) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
+            self.finish(ctx, how);
+            return;
+        }
         if self.world.lifecycle.end_asked() == EndAsked::BySignal && !matches!(self.hand.closing, Closing::Ending(_)) {
-            let _closed = self.world.session.close(CloseIntent::Signal, CLOSE_WAIT);
-            self.hand.closing = Closing::Ending(EndedBy::Signal);
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            self.close_by(ctx, CloseIntent::Signal);
             return;
         }
         if !ctx.input(|input| input.viewport().close_requested()) {
@@ -321,22 +346,76 @@ impl Program {
         if matches!(self.hand.closing, Closing::Ending(_)) {
             return;
         }
-        match self.world.session.close(CloseIntent::Quit, CLOSE_WAIT) {
-            CloseOutcome::Closed => self.hand.closing = Closing::Ending(EndedBy::Closed),
-            // the work the close could not wait for named, as the released close said what it gave up waiting for:
-            // the journal of the run keeps it
-            CloseOutcome::Waiting(left) => {
-                for job in left {
-                    let phrase = Phrase::new(key!("io-not-waited")).with("what", Arg::Phrase(Box::new(job.label)));
-                    self.say(Notice { tone: qymcad_phrase::Tone::Warning, phrase }, Source::Program);
+        self.close_by(ctx, CloseIntent::Quit);
+    }
+
+    /// The session closed by `intent`: the end at once when nothing runs any more, the question about unsaved work, or
+    /// the wait for the work still running.
+    fn close_by(&mut self, ctx: &egui::Context, intent: CloseIntent) {
+        let how = match intent {
+            CloseIntent::Quit => EndedBy::Closed,
+            CloseIntent::Signal => EndedBy::Signal,
+        };
+        match self.world.session.close(intent, LEAST_WAIT) {
+            CloseOutcome::Closed => self.end_now(ctx, how),
+            CloseOutcome::Waiting(_) => {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                if !matches!(self.hand.closing, Closing::Finishing { .. }) {
+                    let now = Instant::now();
+                    self.hand.closing = Closing::Finishing { how, since: now, unwritten: now };
                 }
-                self.hand.closing = Closing::Ending(EndedBy::Closed);
+                ctx.request_repaint();
             }
             CloseOutcome::Asking(_) => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.hand.closing = Closing::Asking;
                 self.hand.shell_asks.push(ShellRequest::Open(DialogId::new(dialogs::UNSAVED)));
             }
+        }
+    }
+
+    /// A frame of the wait for the work still running: a file being written is waited for to its end; then the session
+    /// is closed again, so what the write left unsaved - it was refused, or the document changed after it began - is
+    /// asked about before anything is given up; the work that writes no file of the person is given up past
+    /// [`MOST_WAIT`], each named in the journal of the run.
+    fn finish(&mut self, ctx: &egui::Context, how: EndedBy) {
+        ctx.request_repaint();
+        if self.world.session.read().unwritten() == Unwritten::Files {
+            if let Closing::Finishing { unwritten, .. } = &mut self.hand.closing {
+                *unwritten = Instant::now();
+            }
+            return;
+        }
+        let intent = if how == EndedBy::Signal { CloseIntent::Signal } else { CloseIntent::Quit };
+        self.close_by(ctx, intent);
+        let Closing::Finishing { unwritten, .. } = self.hand.closing else { return };
+        let left = self.world.session.read().running_all();
+        if unwritten.elapsed() < MOST_WAIT || self.world.session.read().unwritten() == Unwritten::Files {
+            return;
+        }
+        for job in left {
+            let phrase = Phrase::new(key!("io-not-waited")).with("what", Arg::Phrase(Box::new(job.label)));
+            self.say(Notice { tone: qymcad_phrase::Tone::Info, phrase }, Source::Program);
+        }
+        self.end_now(ctx, how);
+    }
+
+    /// The window closes in this frame, the run ends with `how`.
+    fn end_now(&mut self, ctx: &egui::Context, how: EndedBy) {
+        self.hand.closing = Closing::Ending(how);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
+    /// Whether the window closes in this frame: nothing is asked or waited for any more.
+    pub(crate) fn closes_now(&self) -> bool {
+        matches!(self.hand.closing, Closing::Ending(_))
+    }
+
+    /// Since when the window stands closing, waiting for the work still running.
+    pub(crate) fn closing_since(&self) -> Option<Instant> {
+        match self.hand.closing {
+            Closing::Finishing { since, .. } => Some(since),
+            Closing::Open | Closing::Asking | Closing::Ending(_) => None,
         }
     }
 
@@ -441,19 +520,24 @@ impl Program {
         let Program { world, hand } = self;
         let closing = hand.closing;
         let how = match closing {
-            Closing::Ending(how) => how,
+            Closing::Ending(how) | Closing::Finishing { how, .. } => how,
             Closing::Open | Closing::Asking => EndedBy::Closed,
         };
         // The watch of the signals holds the lifecycle: it is stopped before the run ends.
         drop(hand);
         let crate::program::World { mut session, plugins, pool, lifecycle, mailbox, .. } = world;
-        if matches!(closing, Closing::Open | Closing::Asking) {
-            let _closed = session.close(CloseIntent::Quit, CLOSE_WAIT);
+        // a window gone while it still waited leaves the waiting to the end: a file being written is not cut off
+        let cut_short = !matches!(closing, Closing::Ending(_));
+        if cut_short {
+            let intent = if how == EndedBy::Signal { CloseIntent::Signal } else { CloseIntent::Quit };
+            let _closed = session.close(intent, CLOSE_WAIT);
         }
         drop(plugins);
         drop(mailbox);
         drop(session);
-        let _closed = pool.close(CLOSE_WAIT);
+        // the jobs were waited for already, or are left: what still runs ends with the process; a window gone with
+        // unsaved work asked about waited for none of them
+        let _closed = pool.close(if cut_short { CLOSE_WAIT } else { LEAST_WAIT });
         if let Ok(lifecycle) = Arc::try_unwrap(lifecycle) {
             lifecycle.end(how);
         }

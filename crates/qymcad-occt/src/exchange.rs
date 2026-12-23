@@ -1,5 +1,5 @@
-//! THE EXACT FILES: a STEP or IGES file read from its bytes into its tree, each solid as shape bytes and a display
-//! mesh, nothing landed; held bodies in a tree written as the bytes of a file. What is decided before the bridge is
+//! THE EXACT FILES: a STEP or IGES file read from its bytes into its tree, each solid as shape bytes with
+//! its box, nothing landed; held bodies in a tree written as the bytes of a file. What is decided before the bridge is
 //! asked is decided here - a file that is not there, a tree that is empty or names a body not held - and so is the
 //! spelling of names past ASCII in a STEP file (ISO 10303-21: `\X2\` for four hex digits, `\X4\` for eight, `\X0\`
 //! to end a run). A STEP file is read from the bytes as they lie, an embedded source from the bytes the document
@@ -16,25 +16,21 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use qymcad_kernel_port::{
-    BodyKey, DiagnosticSink, ExactFormat, ExactTree, ExchangeError, ExchangeSource, ExportTree, GeomQuality,
-    ImportNode, LengthUnit, NodeIndex, OpKind, ReadSolid, RefusalReason, ShapeBytes, SolidOfFile,
+    BodyKey, DiagnosticSink, ExactFormat, ExactTree, ExchangeError, ExchangeSource, ExportTree, ImportNode, LengthUnit,
+    NodeIndex, OpKind, ReadSolid, ShapeBytes, SolidOfFile,
 };
 
-use crate::bridge::{self, Context, ExportRow, FileBytes, FileFault, Refused, Shape, Why};
-use crate::door::land;
+use crate::bridge::{self, Context, ExportRow, FileBytes, FileFault, Refused, Shape, SolidRead, Why};
 
 /// How many names a scratch file is tried under before the read gives up: a name is taken by another read of the same
 /// process at the same nanosecond only, so a second try finds a free one.
 const SCRATCH_TRIES: u32 = 16;
 
-/// What an exchange works with: the context of the call, the quality of the display meshes of what it reads, the
-/// scratch folder, and the sink of developer detail.
+/// What an exchange works with: the context of the call, the scratch folder, and the sink of developer detail.
 #[derive(Clone, Copy)]
 pub(crate) struct Exchanging<'a> {
     /// The context of the call.
     pub(crate) cx: &'a Context,
-    /// The quality of the display meshes of the solids read.
-    pub(crate) quality: GeomQuality,
     /// The folder a file read only from a path is written into for the read.
     pub(crate) scratch: &'a Path,
     /// Where developer detail goes.
@@ -115,14 +111,14 @@ fn format_of(error: &ExchangeError) -> ExactFormat {
     }
 }
 
-/// THE IMPORT DOOR: `file` read as `format` into its tree, each solid as shape bytes and a display mesh named by its
-/// faces' places.
+/// THE IMPORT DOOR: `file` read as `format` into its tree, each solid as shape bytes with its box and the
+/// count of its faces.
 pub(crate) fn read(
     ex: &Exchanging<'_>,
     file: &ExchangeSource,
     format: ExactFormat,
 ) -> Result<ExactTree, ExchangeError> {
-    let Exchanging { cx, quality, scratch, sink } = *ex;
+    let Exchanging { cx, scratch, sink } = *ex;
     let unreadable = ExchangeError::NotReadable { format };
     let refuse = |refused: Refused| exchange_error(sink, OpKind::ExchangeRead, &refused, unreadable.clone());
     let owned;
@@ -156,11 +152,11 @@ pub(crate) fn read(
         };
     let read = bridge::read_file(cx, format, FileBytes { bytes, path }).map_err(refuse)?;
     drop(held);
-    let landed = solids_of(cx, &read.solids, quality).map_err(refuse)?;
-    // a file of no solid with a face is refused, so an IGES of curves and subfigures is read as a drawing by the
-    // caller, which a stored body of loose edges, drawn by its lines, is not
-    if landed.solids.is_empty() && !read.solids.is_empty() {
-        return Err(refuse(Refused::of(RefusalReason::NotTessellated, "exchange/read/mesh")));
+    let landed = solids_of(read.solids);
+    // a file of no solid with a face holds nothing of a model: an IGES of curves and subfigures is then read as a
+    // drawing by the caller
+    if landed.solids.is_empty() {
+        return Err(ExchangeError::NothingInside { format });
     }
     let renumbered = renumbered(read.nodes, &landed.kept);
     Ok(ExactTree { nodes: renumbered.nodes, solids: landed.solids, skipped: renumbered.skipped })
@@ -177,35 +173,26 @@ struct SolidsLanded {
 enum Kept {
     /// A solid, at this place among the solids.
     At(u32),
-    /// Left out: it gives no face, or none that meshes.
+    /// Left out: it gives no face.
     LeftOut,
 }
 
-/// THE SOLIDS OF THE SHAPES OF A FILE, each as shape bytes and a display mesh: a shape that gives no face, or none
-/// that meshes, is no solid of a model and is left out, the others read. Reported behaviour: a STEP of 57 solids and
-/// one empty product was refused whole as not STEP.
-fn solids_of(cx: &Context, shapes: &[Shape], quality: GeomQuality) -> Result<SolidsLanded, Refused> {
+/// THE SOLIDS OF THE SHAPES OF A FILE: a shape that gives no face is no solid of a model and is left out, the others
+/// read. Reported behaviour: a STEP of 57 solids and one empty product was refused whole as not STEP. No shape is
+/// meshed here: a display mesh of each, laid for its size alone, held an engine of 254 solids for over 100 s before the
+/// rebuild meshed them all again.
+fn solids_of(shapes: Vec<SolidRead>) -> SolidsLanded {
     let mut solids = Vec::new();
     let mut kept = Vec::new();
-    for shape in shapes {
-        let step = land::step(cx, shape, quality)?;
-        let built = match land::display(cx, shape, step).and_then(|display| land::indexed(&display)) {
-            Ok(built) if !built.faces().is_empty() => built,
-            Ok(_) => {
-                kept.push(Kept::LeftOut);
-                continue;
-            }
-            Err(refused) if refused.reason() == RefusalReason::NotTessellated => {
-                kept.push(Kept::LeftOut);
-                continue;
-            }
-            Err(refused) => return Err(refused),
-        };
-        let blob = bridge::write_blob(cx, shape)?;
+    for SolidRead { blob, bounds, faces } in shapes {
+        if faces == 0 {
+            kept.push(Kept::LeftOut);
+            continue;
+        }
         kept.push(u32::try_from(solids.len()).map_or(Kept::LeftOut, Kept::At));
-        solids.push(ReadSolid { shape: ShapeBytes::new(blob), built });
+        solids.push(ReadSolid { shape: ShapeBytes::new(blob), bounds, faces });
     }
-    Ok(SolidsLanded { solids, kept })
+    SolidsLanded { solids, kept }
 }
 
 /// The nodes of a tree read with their solids renumbered, and the nodes left with none.

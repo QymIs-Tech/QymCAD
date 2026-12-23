@@ -3,8 +3,8 @@
 
 use super::{
     Ask, BoundsOf, BoxLook, BoxPlacing, Camera, Completion, Drivers, HandleKey, HandleOnScreen, HitLayout, LaidMark,
-    LayAsk, Picked, PlateLook, Program, Scene, SlotSpot, SlotValue, Spot, ToolAsk, ToolHandles, ToolView, draw_box,
-    draw_plate, lay_overlays, picked_overlays, scene_bounds,
+    LayAsk, MarksAsked, Picked, PlateLook, Program, Scene, SlotSpot, SlotValue, Spot, ToolAsk, ToolHandles, ToolView,
+    draw_box, draw_plate, lay_overlays, picked_overlays, scene_bounds,
 };
 use crate::program::keys::{PressKeys, focus_now};
 
@@ -174,6 +174,7 @@ fn slot_spots(tool: &ToolView<'_>, spots: &FrameSpots<'_>, lay: &SlotLay<'_>) ->
                 camera: spots.camera,
                 palette: lay.palette,
                 px_per_point: lay.px_per_point,
+                marks: MarksAsked::All,
             });
             let mut points: Vec<egui::Pos2> = laid
                 .marks
@@ -188,7 +189,9 @@ fn slot_spots(tool: &ToolView<'_>, spots: &FrameSpots<'_>, lay: &SlotLay<'_>) ->
                 .collect();
             // a part, a body or the copy an add-on lays held whole is lit by no mark of its own: the box of its bodies
             // is where it stands, as the released box of a pattern of components stood by its source part (`By::Part`)
-            for one in picked.iter().filter(|one| one.sub.is_none()) {
+            // - and so of a heavy body picked by its one face, lit by its paint
+            let unmarked = points.is_empty();
+            for one in picked.iter().filter(|one| one.sub.is_none() || unmarked) {
                 let whole = matches!(
                     one.item,
                     qymcad_doc::ItemRef::Body(_)

@@ -8,6 +8,7 @@ use qymcad_math::{Affine3, AxisLine, Length, Plane, Point3, Unit3, tol};
 
 use crate::faces::MeshFace;
 use crate::mesh::{Mesh, MeshRefusal, Triangle3, TriangleIndex};
+use crate::shelf::MeshShelf;
 use crate::transform::NormalMap;
 
 /// A face as the kernel gives it: its name and the triangles laid for it.
@@ -146,6 +147,11 @@ pub struct Built<T> {
 }
 
 impl<T> Built<T> {
+    /// The body with the mesh `meshes` holds in place of its own equal one.
+    pub(crate) fn with_mesh_of(self, meshes: &mut MeshShelf) -> Built<T> {
+        Built { mesh: meshes.one_of(self.mesh), ..self }
+    }
+
     /// The body of `mesh`, its faces made from the kernel's triangle groups.
     ///
     /// # Errors

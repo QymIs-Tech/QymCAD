@@ -1832,7 +1832,7 @@ replace-keep-changed = Keep them, write the rest
 msg-comp-array-cancelled = The component pattern is cancelled
 
 io-open-error = Could not open the project: { $error }
-io-not-waited = Gave up waiting for { $what } (it keeps running in the background)
+io-not-waited = Gave up waiting for { $what } (stopped with the program)
 io-saving-path = Saving: { $path }…
 io-exact-no-brep = { $format }: none of the visible bodies has a B-rep - nothing to export
 io-ready = Done
@@ -1967,7 +1967,6 @@ cam-import-how = Tick the parts to machine, or double-click one to bring it in.
 cam-import-ticked = Ticked: { $number }
 cam-import-here = already brought in
 cam-import-changed = changed in the CAD
-cam-import-mesh = a mesh, no exact shape
 cam-import-sheet = an open sheet, no volume
 cam-import-cannot = { $name }: { $why }
 cam-import-unbuilt = not built
@@ -2948,6 +2947,7 @@ file-doc-props = Document properties…
 tree-search = Search the tree
 tree-search-clear = Clear the search
 io-starting = Starting…
+io-closing = Closing…
 
 # Э2: копия грани — мост из параметрики в дизайн-слой
 tb-face-copy-hint = Face copy — take a face out as a separate surface

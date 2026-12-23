@@ -189,6 +189,8 @@ pub(crate) struct SaveWork {
     pub(crate) cache: Option<CacheWork>,
     /// The component worked in, which opening the file goes back to.
     pub(crate) opened_in: Option<Id<ComponentRec>>,
+    /// The threads the entries of the file are compressed on.
+    pub(crate) threads: ThreadBudget,
 }
 
 /// What the cache section of a bundle is written from ([`cache_of`]).
@@ -244,10 +246,10 @@ fn cache_of(state: &DocState, work: &CacheWork) -> Option<BundleCache> {
 /// The save job. Not stoppable: a file write stopped halfway is a broken file.
 pub(crate) fn save_job(work: SaveWork) -> Box<dyn Job<JobOut>> {
     Box::new(move |_watch: &JobWatch<'_>| {
-        let SaveWork { path, state, ids, producer, kind, forget, cache, opened_in } = work;
+        let SaveWork { path, state, ids, producer, kind, forget, cache, opened_in, threads } = work;
         let mut bundle = bundle_of(&state, &ids, &producer, kind, opened_in);
         bundle.cache = cache.and_then(|cache| cache_of(&state, &cache));
-        JobEnd::Finished(match save_bundle(&path, &bundle, OverwriteGuard::RefuseEmptyOverFull) {
+        JobEnd::Finished(match save_bundle(&path, &bundle, OverwriteGuard::RefuseEmptyOverFull, Some(&threads)) {
             Ok(_) => {
                 remove_folders(&forget);
                 JobOut::Saved(SavedFile { path, key: state.key })
@@ -275,6 +277,8 @@ pub(crate) struct AutosaveWork {
     pub(crate) cache: CacheWork,
     /// The component worked in, which taking the autosave back goes back to.
     pub(crate) opened_in: Option<Id<ComponentRec>>,
+    /// The threads the entries of the file are compressed on.
+    pub(crate) threads: ThreadBudget,
 }
 
 /// The autosave job: the bundle first, then the manifest, so a manifest never names a bundle not written. The bundle
@@ -282,13 +286,13 @@ pub(crate) struct AutosaveWork {
 /// so taking it back opens from the cache instead of building the whole timeline again.
 pub(crate) fn autosave_job(work: AutosaveWork) -> Box<dyn Job<JobOut>> {
     Box::new(move |_watch: &JobWatch<'_>| {
-        let AutosaveWork { folder, file, state, ids, producer, manifest, cache, opened_in } = work;
+        let AutosaveWork { folder, file, state, ids, producer, manifest, cache, opened_in, threads } = work;
         let mut bundle = bundle_of(&state, &ids, &producer, BundleKind::Project, opened_in);
         bundle.cache = cache_of(&state, &cache);
         let folder_made = fs::create_dir_all(&folder)
             .map_err(|error| FileRefusal::Disk { refusal: HomeRefusal::write_failed(&folder, &error) });
         let written = folder_made
-            .and_then(|()| save_bundle(&file, &bundle, OverwriteGuard::RefuseEmptyOverFull))
+            .and_then(|()| save_bundle(&file, &bundle, OverwriteGuard::RefuseEmptyOverFull, Some(&threads)))
             .and_then(|_| {
                 let at = manifest_in(&folder);
                 let text = manifest.to_text().map_err(|_| FileRefusal::Disk {
@@ -307,7 +311,7 @@ pub(crate) fn autosave_job(work: AutosaveWork) -> Box<dyn Job<JobOut>> {
 
 /// Removes autosaves: a run's folder with the autosave its manifest names beside a file, or an autosave file itself;
 /// what is already gone is removed.
-fn remove_folders(folders: &[PathBuf]) {
+pub(crate) fn remove_folders(folders: &[PathBuf]) {
     for folder in folders {
         // What cannot be removed stays on the disk and is offered back at a later start; the person then discards it.
         // Nothing else depends on its removal.

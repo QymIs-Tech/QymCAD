@@ -122,6 +122,25 @@ pub(crate) fn ball_mesh(radius: f64, bands: Bands) -> Mesh {
     Mesh::new(vertices, triangles).expect("a ball of a mesh")
 }
 
+/// An open relief of `cells` by `cells` squares of a millimetre, its corners at heights that follow no surface.
+pub(crate) fn rough_relief(cells: u32) -> Mesh {
+    let across = cells + 1;
+    let place = |at: u32| {
+        let x = f64::from(at % across);
+        let y = f64::from(at / across);
+        // the remainders of squares scatter the heights over a millimetre the same way every time: those of a step
+        // lie on planes across the whole relief
+        Point3 { x, y, z: f64::from(at * at % 1009) / 1009.0 }
+    };
+    let corners = |three: [u32; 3]| Triangle { corners: three.map(VertexIndex::new) };
+    let squares = (0..cells).flat_map(|row| (0..cells).map(move |step| row * across + step));
+    let triangles = squares.flat_map(|low| {
+        let high = low + across;
+        [corners([low, low + 1, high]), corners([low + 1, high + 1, high])]
+    });
+    Mesh::new((0..across * across).map(place).collect(), triangles.collect()).expect("a relief of a mesh")
+}
+
 /// A recognition of `mesh` as a new body.
 pub(crate) fn recognised(mesh: Mesh) -> Work {
     recognised_at(mesh, Relative::of(1.0), Length::mm(0.0))

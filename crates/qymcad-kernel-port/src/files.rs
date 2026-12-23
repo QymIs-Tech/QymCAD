@@ -6,26 +6,25 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use qymcad_math::Placement;
-use qymcad_math::Rgb;
-use qymcad_mesh::Built;
+use qymcad_math::{Box3, Placement, Rgb};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 use serde::{Deserialize, Serialize};
 
 use crate::{BodyKey, NameId};
 
 /// The exact shape of one body as the kernel saves it: the shape and the names of its faces and edges, without
-/// triangulation, in the one blob version the kernel reads. Opaque to everyone else.
+/// triangulation, in the one blob version the kernel reads. Opaque to everyone else. Shared, not copied: the solids of
+/// one read of a large STEP file are hundreds of megabytes, and a rebuild hands each of them on several times.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShapeBytes {
-    bytes: Vec<u8>,
+    bytes: Arc<[u8]>,
 }
 
 impl ShapeBytes {
     /// Bytes the kernel wrote.
     #[must_use]
     pub fn new(bytes: Vec<u8>) -> ShapeBytes {
-        ShapeBytes { bytes }
+        ShapeBytes { bytes: bytes.into() }
     }
 
     /// The bytes.
@@ -146,15 +145,17 @@ pub struct SolidOfFile {
     pub index: u32,
 }
 
-/// One solid read from a file: its exact shape, landed later by [`crate::Work::LandImport`], and its display mesh.
-/// Its faces have no names yet (they are named by where they lie when the solid lands), so the mesh names each face
-/// by its place, the place [`ReadFaceColour`] colours it by.
+/// One solid read from a file: its exact shape, landed later by [`crate::Work::LandImport`], how large it is and how
+/// many faces it has. Its faces have no names yet (they are named by where they lie when the solid lands); a colour of
+/// one counts it by its place ([`ReadFaceColour`]). It is meshed when it lands.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReadSolid {
     /// The shape.
     pub shape: ShapeBytes,
-    /// Its display mesh.
-    pub built: Built<FaceIndex>,
+    /// The box of its points in its own frame, as large as a display mesh of it.
+    pub bounds: Box3,
+    /// How many faces it has.
+    pub faces: u32,
 }
 
 /// An exact file read with its structure. An IGES file with neither subfigures nor solids of its own (loose

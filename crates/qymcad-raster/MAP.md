@@ -167,10 +167,13 @@ The colour the raster carries from a vertex to a pixel: standard RGB shares 0..1
 
 THE OVERLAYS LAID OUT: every item of a display list placed by the camera into marks in logical points of the
 
-- `const LAYOUT_DEPTH: u32` - A layout may hand over marks that are layouts again; past this depth they are not followed, so a layout that names itself cannot hang the frame.
+- `pub(crate) const LAYOUT_DEPTH: u32` - A layout may hand over marks that are layouts again; past this depth they are not followed, so a layout that names itself cannot hang the frame.
 - `const PROFILE_COVER: f32` - The share of a pixel the fill of a profile picked covers: 110 of 255, so the lines drawn over it still read.
 - `const UNDER_POINTER_COVER: f32` - The share of a pixel the fill of the region under the pointer covers: 90 of 255, lighter than a profile picked.
 - `pub struct LayAsk` - What the overlays are laid out for.
+- `pub enum MarksAsked` - WHICH MARKS A PAINTER ASKS FOR: the marks it does not paint are not projected for it.
+- `impl MarksAsked`
+  - `fn lays(self, depth: OverDepth) -> bool` - Whether a mark of `depth` is laid.
 - `pub struct LaidOverlays` - The marks of a display list, in its order, and how many of its overlays laid something.
 - `pub enum LaidMark` - One mark of the overlays, in logical points of the screen.
 - `impl LaidMark`
@@ -192,7 +195,7 @@ THE OVERLAYS LAID OUT: every item of a display list placed by the camera into ma
 - `enum Counted` - How an overlay is counted as drawn.
 - `fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays) -> Counted` - The marks of one overlay, by its kind.
 - `struct Shaded` - Faces of an item shaded: the item, the faces, and the fill they take.
-- `fn fill_faces(work: &Work<'_>, shaded: Shaded<'_>, marks: &mut Vec<LaidMark>)` - The triangles of the faces of an item shown, filled.
+- `fn fill_faces(work: &Work<'_>, shaded: Shaded<'_>, marks: &mut Vec<LaidMark>)` - The triangles of the faces of an item shown, filled; none for a heavy body filled whole, lit by its paint ([`crate::light_whole`]).
 - `fn fill_region(work: &Work<'_>, region: crate::region::RegionOf, fill: RegionFill, marks: &mut Vec<LaidMark>)` - The triangles of a region of a sketch in front of the camera, filled on top.
 - `struct RegionLook` - How the fill of a region is drawn.
 - `fn region_look(fill: RegionFill) -> RegionLook` - THE LOOK OF A FILL OF A REGION: a profile picked in the colour of a profile at 110 of 255, the region a click would take in the colour of a contour under the pointer at 90 of 255, as the sketcher filled them.
@@ -223,6 +226,17 @@ THE LIGHT OF A FACE AND THE COLOUR OF A MEANING. The two lights carried with the
 - `pub(crate) struct ShadeFrame` - What the colour of a face is made from besides its look.
 - `pub(crate) fn shade(row: LookRow, light: f64, frame: &ShadeFrame<'_>) -> Ink` - The ink of a face of look `row` taking `light` (0..1 from [`Lights::on`]).
 - `pub fn role_colour(role: OverlayRole, palette: &Palette) -> Rgb` - THE COLOUR OF AN OVERLAY ROLE: the one place a meaning of the display list becomes a colour of the palette.
+
+## `qymcad_raster::lit`
+
+A BODY LIT WHOLE BY ITS PAINT. The one job owned here: which fills of faces are a whole heavy body, and the rows of
+
+- `const LIT_BY_PAINT: usize` - A body of so many triangles lit whole is lit by its paint.
+- `pub(crate) struct FacesOf` - Faces of an item, as a fill names them.
+- `pub(crate) fn lit_by_paint(scene: &Scene, of: FacesOf<'_>) -> bool` - Whether the fill of `of` is the whole of a heavy body, lit by its paint and laid by no mark.
+- `pub struct PaintLit` - What the paint of a frame is lit from.
+- `pub fn light_whole(blocks: &mut GpuBlocks, lit: &PaintLit<'_>)` - THE BODIES LIT WHOLE, LIT IN `blocks`: the colour of every fill of a whole heavy body mixed by its cover into the rows of looks of that body, in the order of the marks.
+- `fn light_one(blocks: &mut GpuBlocks, lit: &PaintLit<'_>, overlay: &Overlay, depth: u32)` - The paint lit by one overlay, a layout followed as deep as its marks are laid.
 
 ## `qymcad_raster::marks`
 

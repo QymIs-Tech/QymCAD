@@ -25,6 +25,7 @@
 #include <IMeshData_Status.hxx>
 #include <IMeshTools_Parameters.hxx>
 #include <Poly_Triangulation.hxx>
+#include <Poly_TriangulationParameters.hxx>
 #include <TopExp.hxx>
 #include <TopoDS_Shape.hxx>
 #include <TopTools_ListOfShape.hxx>
@@ -85,6 +86,23 @@ bool qym_keeps_its_triangles(const TopoDS_Face& f) {
     return true;
 }
 
+/// How far the step of a body may stand from the step its triangles were laid at and still be the step of the same body
+/// turned: the step is a share of the diagonal of the box, and a box turned is longer by the root of three at the most.
+constexpr double QYM_TURNED_STEP = 1.7320508075688772 * 1.01;
+
+/// Whether the triangles of the face were laid for a body of this size: at the angle asked and at a step the same body
+/// turned another way is laid at. An export lays its triangles on a copy, so those of a body are the ones it is drawn by.
+bool qym_laid_for(const TopoDS_Face& f, const QymTessellateAsk& ask) {
+    TopLoc_Location loc;
+    const occ::handle<Poly_Triangulation>& t = BRep_Tool::Triangulation(f, loc);
+    if (t.IsNull() || t->Parameters().IsNull()) return false;
+    const Poly_TriangulationParameters& laid = *t->Parameters();
+    const bool step = laid.HasDeflection() && laid.Deflection() <= ask.deflection * QYM_TURNED_STEP
+                      && laid.Deflection() * QYM_TURNED_STEP >= ask.deflection;
+    // a face the angle asked left without triangles was laid at the fallback
+    return step && laid.HasAngle() && (laid.Angle() == ask.angle || laid.Angle() == ask.fallback);
+}
+
 bool qym_has_triangles(const TopoDS_Shape& face) {
     TopLoc_Location loc;
     return !BRep_Tool::Triangulation(TopoDS::Face(face), loc).IsNull();
@@ -105,8 +123,7 @@ void qym_mesh_again(const TopoDS_Shape& face, double deflection, double angle) {
             prm.InParallel = false;
             prm.AllowQualityDecrease = true;
             prm.ControlSurfaceDeflection = false;
-            BRepMesh_IncrementalMesh one(face, prm);
-            one.Perform();
+            const BRepMesh_IncrementalMesh one(face, prm);
             return qym_ok();
         });
         if (qym_is_ok(tried) && qym_has_triangles(face)) return;
@@ -393,11 +410,15 @@ QymStatus qym_mesh_tessellate(const QymContext* cx, const QymTessellateAsk* ask,
         // THE TRIANGLES BEFORE ARE DROPPED: the mesher does not coarsen a mesh that is already finer, and an export may
         // tessellate the same body more coarsely than it is drawn - except a flat face bounded by straight edges, whose
         // triangles are the same at any deflection: a body made of a mesh comes with its own, and a face an operation
-        // did not touch keeps them after it. The faces laid anew are counted.
+        // did not touch keeps them after it. A rigid copy of a body keeps the triangles it was copied with
+        // (`QymTrianglesHeld::Carried`). The faces laid anew are counted.
         std::size_t laid = 0;
+        std::size_t kept = 0;
         for (int i = 1; i <= faces.Extent(); ++i) {
             const TopoDS_Face& face = TopoDS::Face(faces(i));
-            if (!qym_keeps_its_triangles(face)) BRepTools::Clean(face);
+            const bool carried = ask->held == QymTrianglesHeld::Carried && qym_laid_for(face, *ask);
+            if (carried) ++kept;
+            if (!carried && !qym_keeps_its_triangles(face)) BRepTools::Clean(face);
             if (!qym_has_triangles(face)) ++laid;
         }
         if (cx->tally != nullptr) cx->tally->faces_meshed.fetch_add(laid, std::memory_order_relaxed);
@@ -408,11 +429,14 @@ QymStatus qym_mesh_tessellate(const QymContext* cx, const QymTessellateAsk* ask,
         asked.Angle = ask->angle;
         asked.Relative = false;
         asked.InParallel = true;
-        const occ::handle<QymProgress> heard = new QymProgress(cx->stop);
-        BRepMesh_IncrementalMesh mesher(s.shape, asked, heard->Start());
-        if ((mesher.GetStatusFlags() & IMeshData_UserBreak) != 0) throw QymStopped();
-        mesher.Perform(heard->Start());
-        if ((mesher.GetStatusFlags() & IMeshData_UserBreak) != 0) throw QymStopped();
+        // a body that carries its triangles is not given to the mesher, which would lay anew every face whose step
+        // differs by a tenth; a face its original could not mesh is tried below on its own
+        if (kept == 0) {
+            const occ::handle<QymProgress> heard = new QymProgress(cx->stop);
+            // the mesher lays the triangles as it is made
+            const BRepMesh_IncrementalMesh mesher(s.shape, asked, heard->Start());
+            if ((mesher.GetStatusFlags() & IMeshData_UserBreak) != 0) throw QymStopped();
+        }
         for (int i = 1; i <= faces.Extent(); ++i) {
             qym_hear(*cx);
             if (!qym_has_triangles(faces(i))) qym_mesh_again(faces(i), ask->deflection, ask->angle);

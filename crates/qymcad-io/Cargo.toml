@@ -10,6 +10,7 @@ homepage.workspace = true
 
 [dependencies]
 qymcad-math.workspace = true
+qymcad-threads.workspace = true
 qymcad-phrase.workspace = true
 qymcad-value.workspace = true
 qymcad-mesh.workspace = true
@@ -28,8 +29,6 @@ usvg.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
-# the drawing nested too deep is read on a worker of the thread budget, where the window reads it
-qymcad-threads.workspace = true
 
 [lints]
 workspace = true

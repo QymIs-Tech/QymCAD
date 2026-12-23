@@ -9,7 +9,7 @@
 use super::{
     QymBlendChainAsk, QymBlendRibbonAsk, QymBoundsAsk, QymBoundsOut, QymChamferAsk, QymClashAsk, QymContext,
     QymEdgeCurvatureAsk, QymFaceAsk, QymFaceAxisOut, QymFullRoundAsk, QymFullRoundOut, QymInterferenceOut, QymKindOut,
-    QymMarksOut, QymNamesAsk, QymNamesHeldOut, QymPairAsk, QymRows, QymShape, QymShareOut, QymStatus, QymToleranceOut,
+    QymMarksOut, QymNamesAsk, QymNamesHeldOut, QymRows, QymShape, QymSharesAsk, QymStatus, QymToleranceOut,
     QymValidityOut, QymVolumeAsk, QymVolumeOut,
 };
 
@@ -124,6 +124,11 @@ unsafe extern "C" {
         missing: *mut *mut QymRows,
     ) -> QymStatus;
 
-    /// Whether two shapes share a sub-shape, so the session keeps them on one thread.
-    pub(crate) fn qym_ask_shares(cx: *const QymContext, ask: *const QymPairAsk, out: *mut QymShareOut) -> QymStatus;
+    /// The shapes tied by a sub-shape, so the session keeps them on one thread: for each the place of the first of its
+    /// group, rows of `u32`.
+    pub(crate) fn qym_ask_shares(
+        cx: *const QymContext,
+        ask: *const QymSharesAsk,
+        firsts: *mut *mut QymRows,
+    ) -> QymStatus;
 }

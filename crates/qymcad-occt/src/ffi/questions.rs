@@ -5,8 +5,8 @@
 
 use super::{
     Code, QymAxis, QymBodyKind, QymBoxMethod, QymBoxState, QymChainReach, QymElement, QymLabel, QymMark, QymMeasure,
-    QymName, QymPlacement, QymPoint3, QymPrecision, QymRoomTag, QymRoundness, QymShape, QymSharing, QymSlice,
-    QymSurfaceKind, QymValidity, QymVec3,
+    QymName, QymPlacement, QymPoint3, QymPrecision, QymRoomTag, QymRoundness, QymShape, QymSlice, QymSurfaceKind,
+    QymValidity, QymVec3,
 };
 
 /// `qym_ask_kind`: what a shape is.
@@ -364,16 +364,14 @@ pub(crate) struct QymNamesHeldOut {
 }
 layout!(QymNamesHeldOut, size 4, align 4, held @ 0);
 
-/// Two shapes: `qym_ask_shares`.
+/// The shapes asked which of them share a sub-shape: `qym_ask_shares`.
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub(crate) struct QymPairAsk {
-    /// One (input [`super::QymInput::Asked`]).
-    pub(crate) first: *const QymShape,
-    /// The other (input [`super::QymInput::Asked`]).
-    pub(crate) second: *const QymShape,
+pub(crate) struct QymSharesAsk {
+    /// The shapes (input [`super::QymInput::Asked`]).
+    pub(crate) shapes: QymSlice<*const QymShape>,
 }
-layout!(QymPairAsk, size 16, align 8, first @ 0, second @ 8);
+layout!(QymSharesAsk, size 16, align 8, shapes @ 0);
 
 /// `qym_blend_kept_in`: a result of a blend and the body it blends.
 #[repr(C)]
@@ -387,12 +385,3 @@ pub(crate) struct QymBlendKeptAsk {
     pub(crate) reach: f64,
 }
 layout!(QymBlendKeptAsk, size 24, align 8, source @ 0, made @ 8, reach @ 16);
-
-/// The answer of `qym_ask_shares`.
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct QymShareOut {
-    /// Shares or apart.
-    pub(crate) sharing: Code<QymSharing>,
-}
-layout!(QymShareOut, size 4, align 4, sharing @ 0);

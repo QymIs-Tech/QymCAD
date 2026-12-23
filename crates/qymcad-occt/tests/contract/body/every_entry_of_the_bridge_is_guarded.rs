@@ -221,6 +221,10 @@ fn entry_fault(sources: &[Source], name: &str) -> Option<String> {
     if one.noexcept != Throws::Never {
         return Some(format!("{} {name} - not noexcept", one.at));
     }
+    // an entry that ends the process hands nothing back: what it does before that is no work of OCCT
+    if one.body.contains("std::_Exit(") {
+        return touches_occt(&one.body).then(|| format!("{} {name} - touches OCCT on its way out", one.at));
+    }
     let Some(guard) = one.body.find("qym_guarded(") else {
         return Some(format!("{} {name} - its work runs outside qym_guarded", one.at));
     };

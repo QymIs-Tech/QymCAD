@@ -21,6 +21,7 @@ qymcad-home.workspace = true
 qymcad-settings.workspace = true
 qymcad-scheme.workspace = true
 qymcad-diag.workspace = true
+qymcad-threads.workspace = true
 qymcad-view.workspace = true
 qymcad-scene.workspace = true
 qymcad-raster.workspace = true
@@ -34,7 +35,6 @@ qymcad-jobs.workspace = true
 qymcad-kernel-port.workspace = true
 qymcad-ops.workspace = true
 qymcad-rebuild.workspace = true
-qymcad-threads.workspace = true
 
 [lints]
 workspace = true

@@ -10,7 +10,8 @@ use crate::grid::PixelGrid;
 use crate::ink::Ink;
 use crate::marks::{Corner, DashRun, DiscFill, DiscMark, LettersMark, LineMark, LinePoint, Mark, ScreenTri};
 use crate::{
-    DiscShape, FrameInput, LaidMark, LayAsk, LetterAsk, Lettered, MarkDash, MarkPoint, OverDepth, lay_overlays,
+    DiscShape, FrameInput, LaidMark, LayAsk, LetterAsk, Lettered, MarkDash, MarkPoint, MarksAsked, OverDepth,
+    lay_overlays,
 };
 
 /// The primitives of the overlays of a frame, in the order of the list within each depth.
@@ -33,6 +34,7 @@ pub(crate) fn overlay_marks(input: &FrameInput<'_>, grid: PixelGrid) -> PixelMar
         camera,
         palette: input.palette,
         px_per_point: grid.mean(),
+        marks: MarksAsked::All,
     };
     let laid = lay_overlays(&ask);
     let pixel = |p: ScreenPoint| grid.pixel(camera, p);

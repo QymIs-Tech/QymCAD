@@ -240,6 +240,29 @@ QymStatus qym_hand_out_labelled(const QymOrdered& ordered, const QymBlobLabels& 
 
 }  // namespace
 
+std::vector<uint8_t> qym_blob_of(const QymShape& body) {
+    // BINARY AND WITHOUT TRIANGULATION: on a real document the text format came to 7.4 MB of raw solids, and the
+    // triangles are kept apart from the solid and drawn from there
+    std::ostringstream os(std::ios::binary);
+    BinTools::Write(body.shape, os, false, false, BinTools_FormatVersion_CURRENT);
+    const std::string stream = os.str();
+    QymShapeIndex faces;
+    QymShapeIndex edges;
+    TopExp::MapShapes(body.shape, TopAbs_FACE, faces);
+    TopExp::MapShapes(body.shape, TopAbs_EDGE, edges);
+    QymBlobWriter w;
+    w.bytes.reserve(16 + stream.size() + 36 * static_cast<size_t>(faces.Extent() + 2 * edges.Extent()));
+    w.bytes.insert(w.bytes.end(), std::begin(QYM_BLOB_MAGIC), std::end(QYM_BLOB_MAGIC));
+    w.u32(QYM_BLOB_VERSION);
+    w.u64(static_cast<uint64_t>(stream.size()));
+    w.bytes.insert(w.bytes.end(), stream.begin(), stream.end());
+    w.rows(faces, body.faces);
+    w.rows(edges, body.edges);
+    w.rows(edges, body.beside);
+    w.u64(qym_sum(w.bytes.data(), w.bytes.size()));
+    return std::move(w.bytes);
+}
+
 extern "C" {
 
 QymStatus qym_blob_write(const QymContext* cx, const QymShape* shape, QymRows** bytes) noexcept {
@@ -248,26 +271,7 @@ QymStatus qym_blob_write(const QymContext* cx, const QymShape* shape, QymRows** 
         if (!qym_is_ok(need)) return need;
         *bytes = nullptr;
         if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "blob/write");
-        // BINARY AND WITHOUT TRIANGULATION: on a real document the text format came to 7.4 MB of raw solids, and the
-        // triangles are kept apart from the solid and drawn from there
-        std::ostringstream os(std::ios::binary);
-        BinTools::Write(shape->shape, os, false, false, BinTools_FormatVersion_CURRENT);
-        const std::string stream = os.str();
-        QymShapeIndex faces;
-        QymShapeIndex edges;
-        TopExp::MapShapes(shape->shape, TopAbs_FACE, faces);
-        TopExp::MapShapes(shape->shape, TopAbs_EDGE, edges);
-        QymBlobWriter w;
-        w.bytes.reserve(16 + stream.size() + 36 * static_cast<size_t>(faces.Extent() + 2 * edges.Extent()));
-        w.bytes.insert(w.bytes.end(), std::begin(QYM_BLOB_MAGIC), std::end(QYM_BLOB_MAGIC));
-        w.u32(QYM_BLOB_VERSION);
-        w.u64(static_cast<uint64_t>(stream.size()));
-        w.bytes.insert(w.bytes.end(), stream.begin(), stream.end());
-        w.rows(faces, shape->faces);
-        w.rows(edges, shape->edges);
-        w.rows(edges, shape->beside);
-        w.u64(qym_sum(w.bytes.data(), w.bytes.size()));
-        return qym_hand_out(qym_rows_of(std::move(w.bytes)), bytes, "blob/write");
+        return qym_hand_out(qym_rows_of(qym_blob_of(*shape)), bytes, "blob/write");
     });
 }
 

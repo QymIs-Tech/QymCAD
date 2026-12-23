@@ -41,8 +41,12 @@ The bundle as a zip: the one writer and the one reader of its entries.
 - `const THUMBNAIL: &str` - The entry of the picture.
 - `const NAMES: &str` - The entry of the names a library part's records read.
 - `const DERIVED: &str` - The entry of the derived data.
+- `const DERIVED_PIECE: usize` - The bytes of the derived data one entry holds: the rest goes into entries of its own, each packed on a thread of its own.
 - `const BREP_FOLDER: &str` - The folder of the shapes of the bodies.
 - `const BREP_EXTENSION: &str` - The extension of a shape of a body.
+- `const BREP_SAME: &str` - The entry of the bodies whose shape is written once, under another body.
+- `struct SameShape` - A body whose shape is the very shape of another: the file writes the shape once.
+- `fn derived_entry(piece: usize) -> String` - The entry of the piece `piece` of the derived data.
 - `struct Head` - What `bundle.ron` holds: the kind of the bundle and the schema its document is written in ([`qymcad_compat::SCHEMA`] for a bundle this build writes).
 - `struct OldMeta` - What `meta.ron` of a bundle of schema 2 holds: the number of its schema.
 - `struct SourceDigest` - The digest of one embedded original, by the raw id of its source.
@@ -58,17 +62,25 @@ The bundle as a zip: the one writer and the one reader of its entries.
 - `fn hex(sum: &[u8]) -> String` - A digest as hex digits.
 - `fn format_of(kind: BundleKind) -> FormatId` - The format a bundle of a kind is.
 - `fn broken(kind: BundleKind, name: &str) -> FileRefusal` - A refusal at an entry.
-- `pub fn write_bundle(bundle: &Bundle, previous: Option<&[u8]>) -> Result<Vec<u8>, FileRefusal>` - The bytes of the bundle.
+- `pub struct Writing` - How a bundle is written.
+- `pub fn write_bundle(bundle: &Bundle, how: Writing<'_>) -> Result<Vec<u8>, FileRefusal>` - The bytes of the bundle.
 - `struct Kept` - The previous file an entry may be copied from, and whether the entry's bytes are the ones it held there.
-- `struct Writer` - The zip of a bundle being written, the kind of the bundle, and how its entries are packed.
-- `impl Writer`
-  - `fn put(&mut self, name: &str, bytes: &[u8]) -> Result<(), FileRefusal>` - One entry, compressed.
+- `enum EntryOut` - One entry of a bundle being written.
+- `impl EntryOut<'_>`
+  - `fn name(&self) -> &str` - The name it is written under.
+- `struct Writer` - The entries of a bundle being written, in their order, and the kind of the bundle.
+- `struct Lone` - An entry alone in a zip of its own.
+- `const PACKED_AT: i64` - The level the entries are compressed at: the file of an engine of 374 MB of embedded originals came to 419 MB at the fastest level and to 321 MB at this one, saved in the same ten seconds.
+- `fn zipped(name: &str, bytes: &[u8]) -> Option<Vec<u8>>` - A zip of one entry, as the writer of the whole bundle copies it in.
+- `impl<'b> Writer<'b>`
+  - `fn put(&mut self, name: &str, bytes: impl Into<Cow<'b, [u8]>>)` - One entry, to be compressed.
   - `fn put_ron<T: Serialize>(&mut self, name: &str, value: &T) -> Result<(), FileRefusal>` - One entry of a value as RON text.
+  - `fn written(self, threads: Option<&ThreadBudget>) -> Result<Vec<u8>, FileRefusal>` - The bytes of the bundle, every entry compressed on a thread of its own where `threads` are given.
   - `fn copy_raw(&mut self, old: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> bool` - An entry copied as it lies from the previous file; whether it was.
-  - `fn put_sources(&mut self, document: &DocumentFile, previous: Option<&[u8]>) -> Result<(), FileRefusal>` - The embedded originals - each copied from `previous` as it lies where the digest it records is the one the original has now - then their digests.
-  - `fn put_or_copy(&mut self, kept: Kept<'_, '_>, name: &str, bytes: &[u8]) -> Result<(), FileRefusal>` - One entry copied as it lies from the previous file when `kept.same` says its bytes are the ones it held, else written: THE door of an entry kept across saves, for the embedded originals and the side files of sections.
-  - `fn put_sections(&mut self, document: &DocumentFile, previous: Option<&[u8]>) -> Result<(), FileRefusal>` - The sections add-ons keep: each main bytes, then its side files - each copied from `previous` as it lies where the digest it records is the one the file has now - and their digests.
-  - `fn put_cache(&mut self, bundle: &Bundle) -> Result<(), FileRefusal>` - The cache of the bodies; a template is written without one, as a new document starts from it and rebuilds.
+  - `fn put_sources(&mut self, document: &'b DocumentFile, previous: Option<&[u8]>) -> Result<(), FileRefusal>` - The embedded originals - each copied from `previous` as it lies where the digest it records is the one the original has now - then their digests.
+  - `fn put_or_copy(&mut self, kept: Kept<'_, '_>, name: &str, bytes: &'b [u8])` - One entry copied as it lies from the previous file when `kept.same` says its bytes are the ones it held, else written: THE door of an entry kept across saves, for the embedded originals and the side files of sections.
+  - `fn put_sections(&mut self, document: &'b DocumentFile, previous: Option<&[u8]>) -> Result<(), FileRefusal>` - The sections add-ons keep: each main bytes, then its side files - each copied from `previous` as it lies where the digest it records is the one the file has now - and their digests.
+  - `fn put_cache(&mut self, bundle: &'b Bundle) -> Result<(), FileRefusal>` - The cache of the bodies; a template is written without one, as a new document starts from it and rebuilds.
 - `fn recorded_digests(old: Option<&mut ZipArchive<Cursor<&[u8]>>>) -> BTreeMap<u64, String>` - The digests the previous file records, by the raw id of their source.
 - `fn recorded<T: for<'de> Deserialize<'de>>(old: Option<&mut ZipArchive<Cursor<&[u8]>>>, name: &str) -> Vec<T>` - THE RECORDS OF DIGESTS the previous file keeps in its entry `name`: none when there is no previous file, no such entry, or it does not read.
 - `fn ron_text<T: Serialize>(value: &T) -> Option<String>` - A value as RON text.
@@ -83,6 +95,8 @@ The bundle as a zip: the one writer and the one reader of its entries.
   - `fn manifest(&mut self) -> Result<Option<PartManifest>, FileRefusal>`
   - `fn names(&mut self) -> Result<Option<NameTable>, FileRefusal>`
   - `fn cache(&mut self) -> Option<BundleCache>` - The cache, or none where it is missing or does not read: it is derived, and a rebuild makes it again; its own stamp says whether it is of this build.
+  - `fn derived(&mut self) -> Option<CacheBytes>` - The derived data, its pieces put together.
+  - `fn blobs(&mut self) -> Option<BodyBlobs>` - The shapes of the bodies, one several bodies share read once.
 - `impl Package<'_>`
   - `fn kept(&mut self, names: KeptNames) -> KeptGeometry` - The meshes and faces a bundle of schema 2 kept of its bodies, unread: a body whose two files are not both there, or do not unpack, is left to the rebuild.
 - `const OLD_MESHES: &str` - The folder of the meshes a bundle of schema 2 kept of its bodies.
@@ -103,7 +117,7 @@ A bundle put on the disk: the one save of a document file.
 - `pub enum OverwriteGuard` - Whether an empty document may be written over a file that holds work.
 - `pub struct Saved` - What a save wrote.
 - `fn backup_of(path: &Path) -> PathBuf` - The file the previous content of `path` is kept in.
-- `pub fn save_bundle(path: &Path, bundle: &Bundle, guard: OverwriteGuard) -> Result<Saved, FileRefusal>` - The bundle written to `path`.
+- `pub fn save_bundle(path: &Path, bundle: &Bundle, guard: OverwriteGuard, threads: Option<&ThreadBudget>) -> Result<Saved, FileRefusal>` - The bundle written to `path`, its entries compressed on `threads` ([`Writing::threads`]).
 
 ## `qymcad_io::data_uri`
 
@@ -121,6 +135,7 @@ DXF read: LINE, CIRCLE, ARC, polylines with bulge arcs, ELLIPSE, SPLINE, and INS
 - `const STRAIGHT: f64` - A bulge below this is a straight edge.
 - `const NO_EDGE: f64` - An edge of a polyline shorter than this is no edge.
 - `pub(crate) fn read(bytes: &[u8], pen: &mut Pen) -> Result<ReadDrawing, FileRefusal>` - The curves of a DXF drawing.
+- `fn unit_of(units: Units) -> FileUnitSeen` - The unit a drawing names in `$INSUNITS`; a unit the program does not know is no unit stated.
 - `fn only_needed_sections(bytes: &[u8]) -> Option<Vec<u8>>` - An ASCII drawing with only the sections the import reads kept, pair by pair as the file has them; `None` for a binary drawing.
 - `struct Level` - The place entities stand in and how many INSERTs deep.
 - `struct Reader` - The drawing being read.
@@ -769,6 +784,8 @@ The units a file's numbers can be in, as files name them and as a person picks t
 
 - `pub enum FileUnit` - A unit of length a file can be written in.
 - `pub enum FileUnitSeen` - Whether a file said which unit its numbers are in.
+- `impl FileUnitSeen`
+  - `pub const fn length(self) -> Length` - The length of one of the file's numbers: the unit it names, a millimetre where it names none.
 - `impl FileUnit`
   - `pub const ASKED: [FileUnit; 6]` - The units a person is offered when a file names none, the metric ones smallest first, then the imperial ones.
   - `pub const fn length(self) -> Length` - The length of the unit.

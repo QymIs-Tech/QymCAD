@@ -11,7 +11,7 @@ use qymcad_doc::{
 };
 use qymcad_io::{
     Bundle, BundleCache, BundleKind, CacheBytes, CacheRead, ContentWeight, FileRefusal, OverwriteGuard, ReadLimits,
-    content_weight, open_bundle_with, read_bundle, save_bundle, write_bundle,
+    Writing, content_weight, open_bundle_with, read_bundle, save_bundle, write_bundle,
 };
 use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey, ShapeBytes};
 use qymcad_math::Placement;
@@ -142,7 +142,7 @@ fn a_cache_comes_back_only_when_its_stamp_is_the_key_of_the_document_read() {
     let other = DocKey::from_bits(key.bits() ^ 1);
     for Stamped { stamp, kept } in [Stamped { stamp: key, kept: true }, Stamped { stamp: other, kept: false }] {
         let written = bundle(BundleKind::Project, file.clone(), Some(cache(stamp)));
-        let bytes = write_bundle(&written, None).expect("written");
+        let bytes = write_bundle(&written, Writing::default()).expect("written");
         let read = read_bundle(&bytes, &ReadLimits::STANDARD).expect("read");
         assert_eq!(read, written, "the bundle reads back as written");
         let opened = open_bundle_with(read, &Plain, decode).expect("opened");
@@ -154,7 +154,8 @@ fn a_cache_comes_back_only_when_its_stamp_is_the_key_of_the_document_read() {
 #[test]
 fn a_template_is_written_without_its_cache() {
     let Full { file, key } = full(b"0\nEOF\n");
-    let bytes = write_bundle(&bundle(BundleKind::Template, file, Some(cache(key))), None).expect("written");
+    let bytes =
+        write_bundle(&bundle(BundleKind::Template, file, Some(cache(key))), Writing::default()).expect("written");
     let read = read_bundle(&bytes, &ReadLimits::STANDARD).expect("read");
     assert_eq!(read.kind, BundleKind::Template);
     assert_eq!(read.cache, None);
@@ -165,12 +166,20 @@ fn an_embedded_original_changed_to_the_same_length_is_written_again_not_copied()
     let before = full(b"ABCDEF");
     let after = full(b"FEDCBA");
     assert_eq!(before.file.sources.keys().collect::<Vec<_>>(), after.file.sources.keys().collect::<Vec<_>>());
-    let old = write_bundle(&bundle(BundleKind::Project, before.file, None), None).expect("written");
-    let new = write_bundle(&bundle(BundleKind::Project, after.file.clone(), None), Some(&old)).expect("written");
+    let old = write_bundle(&bundle(BundleKind::Project, before.file, None), Writing::default()).expect("written");
+    let new = write_bundle(
+        &bundle(BundleKind::Project, after.file.clone(), None),
+        Writing { previous: Some(&old), threads: None },
+    )
+    .expect("written");
     let read = read_bundle(&new, &ReadLimits::STANDARD).expect("read");
     assert_eq!(read.document.sources, after.file.sources);
     // the same bytes again are copied from the previous file and read back the same
-    let again = write_bundle(&bundle(BundleKind::Project, after.file.clone(), None), Some(&new)).expect("written");
+    let again = write_bundle(
+        &bundle(BundleKind::Project, after.file.clone(), None),
+        Writing { previous: Some(&new), threads: None },
+    )
+    .expect("written");
     let read = read_bundle(&again, &ReadLimits::STANDARD).expect("read");
     assert_eq!(read.document.sources, after.file.sources);
 }
@@ -186,10 +195,14 @@ fn an_embedded_original_keeps_the_files_it_reads_beside_itself() {
         SideEntry { name: "textures/wood.png".to_owned(), bytes: vec![4, 5].into() },
     ];
     file.sources.values_mut().for_each(|source| source.side.clone_from(&side));
-    let first = write_bundle(&bundle(BundleKind::Project, file.clone(), None), None).expect("written");
+    let first = write_bundle(&bundle(BundleKind::Project, file.clone(), None), Writing::default()).expect("written");
     let read = read_bundle(&first, &ReadLimits::STANDARD).expect("read");
     assert_eq!(read.document.sources, file.sources, "the first save");
-    let again = write_bundle(&bundle(BundleKind::Project, file.clone(), None), Some(&first)).expect("written");
+    let again = write_bundle(
+        &bundle(BundleKind::Project, file.clone(), None),
+        Writing { previous: Some(&first), threads: None },
+    )
+    .expect("written");
     let read = read_bundle(&again, &ReadLimits::STANDARD).expect("read");
     assert_eq!(read.document.sources, file.sources, "a save copying from the file before");
 }
@@ -203,10 +216,11 @@ fn the_file_a_save_replaces_is_kept_by_a_rename() {
     use std::os::unix::fs::MetadataExt as _;
     let scratch = Scratch::new("rename");
     let Full { file, .. } = full(b"0\nEOF\n");
-    let _first = save_bundle(&scratch.path, &bundle(BundleKind::Project, file.clone(), None), OverwriteGuard::Any)
-        .expect("the first save");
+    let _first =
+        save_bundle(&scratch.path, &bundle(BundleKind::Project, file.clone(), None), OverwriteGuard::Any, None)
+            .expect("the first save");
     let stood = std::fs::metadata(&scratch.path).expect("the file").ino();
-    let _second = save_bundle(&scratch.path, &bundle(BundleKind::Project, file, None), OverwriteGuard::Any)
+    let _second = save_bundle(&scratch.path, &bundle(BundleKind::Project, file, None), OverwriteGuard::Any, None)
         .expect("the second save");
     let kept = std::fs::metadata(scratch.backup()).expect("the backup").ino();
     assert_eq!(kept, stood, "the backup is another file than the one that stood there");
@@ -218,11 +232,12 @@ fn the_file_a_save_replaces_is_kept_by_a_rename() {
 fn a_save_names_a_backup_only_when_one_was_kept() {
     let scratch = Scratch::new("no-backup");
     let Full { file, .. } = full(b"0\nEOF\n");
-    let _first = save_bundle(&scratch.path, &bundle(BundleKind::Project, file.clone(), None), OverwriteGuard::Any)
-        .expect("the first save");
+    let _first =
+        save_bundle(&scratch.path, &bundle(BundleKind::Project, file.clone(), None), OverwriteGuard::Any, None)
+            .expect("the first save");
     let folder = scratch.backup();
     std::fs::create_dir_all(folder.join("inside")).expect("a folder where the backup goes");
-    let saved = save_bundle(&scratch.path, &bundle(BundleKind::Project, file, None), OverwriteGuard::Any);
+    let saved = save_bundle(&scratch.path, &bundle(BundleKind::Project, file, None), OverwriteGuard::Any, None);
     let _cleared = std::fs::remove_dir_all(&folder);
     assert_eq!(saved.map(|s| s.backup), Ok(None), "a backup named where none was kept");
 }
@@ -234,17 +249,21 @@ fn an_empty_document_is_refused_over_a_file_that_holds_work_and_the_file_stays()
     let weight = content_weight(&file);
     assert_eq!(weight, ContentWeight { records: 1 });
     let saved =
-        save_bundle(&scratch.path, &bundle(BundleKind::Project, file, None), OverwriteGuard::RefuseEmptyOverFull)
+        save_bundle(&scratch.path, &bundle(BundleKind::Project, file, None), OverwriteGuard::RefuseEmptyOverFull, None)
             .expect("saved over nothing");
     assert_eq!(saved.backup, None);
     let on_disk = std::fs::read(&scratch.path).expect("the file");
 
-    let refused =
-        save_bundle(&scratch.path, &bundle(BundleKind::Project, empty(), None), OverwriteGuard::RefuseEmptyOverFull);
+    let refused = save_bundle(
+        &scratch.path,
+        &bundle(BundleKind::Project, empty(), None),
+        OverwriteGuard::RefuseEmptyOverFull,
+        None,
+    );
     assert_eq!(refused, Err(FileRefusal::EmptyOverFull { existing: weight }));
     assert_eq!(std::fs::read(&scratch.path).expect("the file"), on_disk, "the file stays as it was");
 
-    let replaced = save_bundle(&scratch.path, &bundle(BundleKind::Project, empty(), None), OverwriteGuard::Any)
+    let replaced = save_bundle(&scratch.path, &bundle(BundleKind::Project, empty(), None), OverwriteGuard::Any, None)
         .expect("saved when asked");
     assert_eq!(replaced.backup.as_deref(), Some(scratch.backup().as_path()));
     assert_eq!(std::fs::read(scratch.backup()).expect("the backup"), on_disk, "the backup holds what was there");
@@ -276,8 +295,9 @@ fn a_file_of_free_contours_alone_holds_work() {
 fn an_empty_document_is_saved_over_nothing_and_over_an_empty_file() {
     let scratch = Scratch::new("empty");
     let empty_bundle = bundle(BundleKind::Project, empty(), None);
-    save_bundle(&scratch.path, &empty_bundle, OverwriteGuard::RefuseEmptyOverFull).expect("saved over nothing");
-    save_bundle(&scratch.path, &empty_bundle, OverwriteGuard::RefuseEmptyOverFull).expect("saved over an empty file");
+    save_bundle(&scratch.path, &empty_bundle, OverwriteGuard::RefuseEmptyOverFull, None).expect("saved over nothing");
+    save_bundle(&scratch.path, &empty_bundle, OverwriteGuard::RefuseEmptyOverFull, None)
+        .expect("saved over an empty file");
 }
 
 /// Why the reader of the checks refused cache bytes.
@@ -308,4 +328,47 @@ fn the_bytes_of_a_cache_reach_the_reader_with_the_documents_key_and_a_refused_ca
 
     let bare = open_bundle_with(bundle(BundleKind::Project, file, None), &Plain, decode).expect("opened");
     assert_eq!(bare.derived, CacheRead::NoCache);
+}
+
+/// A CACHE OF MANY PIECES AND OF SHAPES HELD BY SEVERAL BODIES comes back whole: twenty megabytes of derived bytes that
+/// do not pack, three bodies of which two share a shape - read back as written, the shared shape still one run of bytes
+/// and written once; and the file is byte for byte the same however many threads packed it.
+#[test]
+fn a_cache_of_many_pieces_and_shared_shapes_comes_back_and_no_count_of_threads_shows() {
+    let Full { file, .. } = full(b"0\nEOF\n");
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut noise = |bytes: usize| -> Vec<u8> {
+        let mut out = Vec::with_capacity(bytes + 8);
+        while out.len() < bytes {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            out.extend_from_slice(&state.to_le_bytes());
+        }
+        out
+    };
+    let shared = ShapeBytes::new(noise(300_000));
+    let blob = |body: u64, shape: &ShapeBytes| BodyBlob { body: BodyKey::from_bits(body), shape: shape.clone() };
+    let other = ShapeBytes::new(noise(1000));
+    let held = BundleCache {
+        derived: CacheBytes { bytes: noise(20_000_000) },
+        blobs: BodyBlobs { blobs: vec![blob(4, &shared), blob(5, &other), blob(9, &shared)] },
+    };
+    let written = bundle(BundleKind::Project, file, Some(held));
+    let alone = write_bundle(&written, Writing::default()).expect("written");
+    assert!(alone.len() < 20_500_000, "the shared shape is written twice: {} bytes", alone.len());
+    for threads in [1, 2, 8] {
+        let pool = qymcad_threads::ThreadPool::start(qymcad_threads::ThreadCount::new(threads)).expect("a pool");
+        let budget = pool.budget();
+        let spread = write_bundle(&written, Writing { previous: None, threads: Some(&budget) }).expect("written");
+        assert!(spread == alone, "{threads} threads wrote another file");
+    }
+    let read = read_bundle(&alone, &ReadLimits::STANDARD).expect("read");
+    assert!(read == written, "the bundle does not read back as written");
+    let blobs = read.cache.expect("the cache").blobs.blobs;
+    let at = |body: u64| {
+        let found = blobs.iter().find(|b| b.body == BodyKey::from_bits(body)).expect("the body");
+        found.shape.bytes().as_ptr()
+    };
+    assert_eq!(at(4), at(9), "a shape two bodies share was read into two");
 }

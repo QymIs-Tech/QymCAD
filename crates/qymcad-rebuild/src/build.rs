@@ -16,6 +16,7 @@ use qymcad_kernel_port::{
     RoleSources, SolidIndex, SolidInfo, Stop, TakeSolidAsk, Work,
 };
 use qymcad_math::Unit3;
+use qymcad_mesh::Built;
 
 use crate::translate::Parting;
 use crate::{BodyKey, PieceAt, PieceMemo, Sheetness};
@@ -128,7 +129,7 @@ pub(crate) fn build(session: &mut dyn KernelSession, job: &NodeJob, stop: &dyn S
     };
     if parts.len() < 2 {
         let body = described(session, own, landed);
-        let pieces = whole_piece(&body);
+        let pieces = whole_piece(&body.landed.built);
         return NodeBuilt { node, result: Ok(vec![body]), pieces };
     }
     part(session, job, &parts, stop)
@@ -144,8 +145,7 @@ pub(crate) fn build(session: &mut dyn KernelSession, job: &NodeJob, stop: &dyn S
 /// face of a landed body being named. It is read off the faces landed rather than asked: the kernel's answer weighs
 /// each solid for its centre of mass, work a node that came out whole has no other use for. The place is the middle of
 /// the box of its mesh, the nearest-solid fallback a mark not found falls to; a body with no mesh records no piece.
-fn whole_piece(body: &LandedBody) -> PieceMemo {
-    let built = &body.landed.built;
+pub(crate) fn whole_piece(built: &Built<NameId>) -> PieceMemo {
     let mark = built.faces().iter().map(|face| face.name).min_by_key(|name| name.bits());
     let pieces = built.mesh().bounds().centre().map(|at| PieceAt { slot: BodySlot::OWN, at, mark });
     PieceMemo { pieces: pieces.into_iter().collect() }

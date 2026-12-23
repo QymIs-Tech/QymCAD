@@ -178,7 +178,8 @@ impl Scene {
                 if span.is_some_and(|b| near_here(&b)) {
                     let from = world.point(s.from);
                     let to = world.point(s.to);
-                    out.segments.push(EdgeNear { edge: edge.key(), from, to, pass: item.look().pass });
+                    let key = EdgeKey { item: item.item(), name: edge.name };
+                    out.segments.push(EdgeNear { edge: key, from, to, pass: item.look().pass });
                 }
             }
         }

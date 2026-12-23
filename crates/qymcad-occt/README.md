@@ -18,10 +18,11 @@ engine,
 which reads the document's names and returns `NamedAfter`; the question door (clashes, volumes, soundness, boxes,
 solids, faces, edges); bodies saved and loaded as bytes, those of a file of the earlier format included; the exact
 exchange of STEP and IGES files; a recognised mesh (`qymcad-meshfit`) tried and built into faces; and a memory of
-blend outcomes shared by every session of the factory. The bridge holds the only `extern "C"` block of the program.
+blend outcomes and of the last recognitions of a mesh, shared by every session of the factory. The bridge holds the only `extern "C"` block of the program.
 
 ## Doors
 - `OcctFactory::bound_heaps` - the heaps of the C library bounded; first thing in `main`, before any thread starts
+- `OcctFactory::leave` - the process ended at once with success; last thing in `main`, a kernel call still running left as it is
 - `OcctFactory::start`, `StartRefusal` - the process set up once and the build checked; refused in words when the OCCT
   of the machine would fail silently
 - `OcctFactory` as `KernelFactory` (`session`) - opens a `KernelSession` per document; every other job is reached

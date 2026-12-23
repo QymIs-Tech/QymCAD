@@ -2,13 +2,13 @@
 //! profile wire for the kernel, the chain of curves of a path or a section, and its lone points. The one job owned
 //! here is "a sketch as the kernel needs it". A curve is read through the document's one door
 //! ([`SketchRec::geometry_curves`], a projected curve as this rebuild laid it); the regions come from THE regions
-//! door ([`regions`]) and are matched to the contours the document holds by [`ContourRec::region_in`], the rule the
-//! sketch's own contour refresh keeps them by.
+//! door ([`SketchRec::arranged`]) and are matched to the contours the document holds by [`ContourRec::region_in`], the
+//! rule the sketch's own contour refresh keeps them by.
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-use qymcad_curve2::arrange::{Region, TaggedCurve, regions};
+use qymcad_curve2::arrange::{Pieces, Region, TaggedCurve};
 use qymcad_curve2::wire::{EdgeRole, ProfileWire, encode, encode_curves};
 use qymcad_curve2::{Contour, Curve, TaggedEdge};
 use qymcad_doc::{
@@ -664,9 +664,8 @@ pub(crate) fn named_section(ctx: &Ctx<'_>, contour_id: Id<ContourRec>) -> Result
     let refused = || RebuildRefusal::ContourNotChain { contour: contour_id }.at(contour_place(contour_id));
     let one = sketch.contour_outline(contour, laid(ctx, sketch)).ok_or_else(refused)?;
     let outer = retagged(&one, EdgeFrom::Curve).ok_or_else(refused)?;
-    let curves = sketch.geometry_curves(laid(ctx, sketch));
-    let arranged = regions(&curves, tol::SKETCH_WELD);
-    let pieces = piece_sources(&arranged.list, &curves, one.edges().iter());
+    let arranged = sketch.arranged(laid(ctx, sketch), Pieces::Joined);
+    let pieces = piece_sources(&arranged.regions.list, &arranged.curves, one.edges().iter());
     let loops = RegionLoops { outer, holes: Vec::new() };
     let sides = region_sides(&loops, &pieces);
     let at = core::cell::Cell::new(0_usize);

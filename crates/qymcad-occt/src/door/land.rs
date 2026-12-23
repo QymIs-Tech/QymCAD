@@ -1,14 +1,11 @@
 //! THE DISPLAY MESH of a body, by the one tessellation rule of the port ([`GeomQuality::step`] of the body's loose box:
-//! its deflection and the angle of the quality): the triangles of every face under its name, the edges under theirs. A
-//! read solid, whose faces have no names yet, names its faces by their place.
+//! its deflection and the angle of the quality): the triangles of every face under its name, the edges under theirs.
 
-use qymcad_kernel_port::{
-    BodyVertex, EdgeEnds, EdgeLine, FaceIndex, GeomQuality, MeetingEdge, MeshStep, NameId, RefusalReason,
-};
+use qymcad_kernel_port::{BodyVertex, EdgeEnds, EdgeLine, GeomQuality, MeetingEdge, MeshStep, NameId, RefusalReason};
 use qymcad_math::{Length, pack_direction};
 use qymcad_mesh::{Built, FaceTriangles, Mesh, MeshEdge, TriangleIndex};
 
-use crate::bridge::{self, BoxMethod, Context, EdgeList, EdgeRow, Label, Refused, Shape, Tessellation};
+use crate::bridge::{self, BoxMethod, Context, EdgeList, EdgeRow, Label, Laying, Refused, Shape, Tessellation};
 
 /// A shape triangulated and its edges listed, before the faces are named in the mesh.
 pub(crate) struct Display {
@@ -24,9 +21,9 @@ pub(crate) fn step(cx: &Context, shape: &Shape, quality: GeomQuality) -> Result<
     Ok(quality.step(Length::mm(diagonal)))
 }
 
-/// `shape` triangulated at `step` and its edges listed.
-pub(crate) fn display(cx: &Context, shape: &Shape, step: MeshStep) -> Result<Display, Refused> {
-    let tess = bridge::tessellate(cx, shape, step)?;
+/// `shape` triangulated as `laying` asks and its edges listed.
+pub(crate) fn display(cx: &Context, shape: &Shape, laying: Laying) -> Result<Display, Refused> {
+    let tess = bridge::tessellate(cx, shape, laying)?;
     let list = bridge::edges(cx, shape)?;
     Ok(Display { tess, list })
 }
@@ -59,7 +56,7 @@ pub(crate) fn display_within(cx: &Context, shape: &Shape, within: Length) -> Res
     let mut deflection = within;
     let mut tries = 1;
     loop {
-        let tess = bridge::tessellate(cx, shape, MeshStep { deflection, angle })?;
+        let tess = bridge::tessellate(cx, shape, Laying::anew(MeshStep { deflection, angle }))?;
         let measured = bridge::strays(cx, shape, seen)?;
         if measured.mm <= seen.mm || tries == FINE_TRIES {
             let list = bridge::edges(cx, shape)?;
@@ -188,15 +185,4 @@ pub(crate) fn vertices(list: &EdgeList, meetings: Vec<Vec<MeetingEdge>>, names: 
         .zip(meetings)
         .filter_map(|((at, name), edges)| Some(BodyVertex { name: (*name)?, at: *at, edges }))
         .collect()
-}
-
-/// The display mesh of a read solid: every face under its place in the order of the tessellation, the place a file's
-/// face colours count by. Its edges have no names yet and are drawn once it lands.
-pub(crate) fn indexed(display: &Display) -> Result<Built<FaceIndex>, Refused> {
-    let step = "mesh/display";
-    let mesh = mesh_of(&display.tess)?;
-    let faces = faces_of(&display.tess, |place, _| {
-        u32::try_from(place).map(|index| FaceIndex { index }).map_err(|_| Refused::fault(step, "too many faces"))
-    })?;
-    Built::new(mesh, faces, Vec::new()).map_err(|_| Refused::fault(step, "a face does not fit the mesh"))
 }

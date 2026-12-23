@@ -68,9 +68,12 @@ void as_instance(QymShape& made, uint32_t copy) {
 enum class Copy { AsIs, Instance };
 /// A body transformed as a whole (a placement, a scale): its labels carried as they are, or turned into those of copy
 /// `copy` of a pattern. The body is only read: the transform copies its geometry (`copy` on), so the body handed stays
-/// as it was. THE door of every transformed body - a copy of a pattern, a move, a scale.
+/// as it was, and the triangles it is drawn with are placed with it, but for a mirror. THE door of every transformed
+/// body - a copy of a pattern, a move, a scale.
 std::unique_ptr<QymShape> placed(const QymShape& own, const gp_Trsf& t, Copy kind, uint32_t copy) {
-    BRepBuilderAPI_Transform tr(own.shape, t, true);
+    // a mirror turns the triangles over and the faces too, so the triangles carried would look into the body: a
+    // mirrored copy is laid in triangles anew
+    BRepBuilderAPI_Transform tr(own.shape, t, true, !t.IsNegative());
     if (!tr.IsDone()) return nullptr;
     QymBuilderHistory history(tr);
     QymResultSpec spec;

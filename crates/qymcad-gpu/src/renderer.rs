@@ -4,12 +4,13 @@
 
 use qymcad_diag::{GraphicsPlan, Lifecycle};
 use qymcad_raster::{
-    Canvas, CardTrouble, DrawResult, DrawStats, Factor, FloorDrawn, FrameInput, Grid, LayAsk, Picture, PictureRefused,
-    PixelGrid, PixelSize, Renderer, Rgba8, lay_overlays,
+    Canvas, CardTrouble, DrawResult, DrawStats, Factor, FloorDrawn, FrameInput, Grid, LayAsk, MarksAsked, PaintLit,
+    Picture, PictureRefused, PixelGrid, PixelSize, Renderer, Rgba8, lay_overlays, light_whole,
 };
 use qymcad_scene::{BlockAsk, BlockCache, BufferLimits, GpuBlocks, Pass, PieceOf, gpu_blocks};
 use qymcad_scheme::{Palette, Role};
 use qymcad_settings::{GhostAlpha, Samples};
+use qymcad_threads::ThreadBudget;
 use qymcad_view::Camera;
 
 use crate::device::fault_of;
@@ -136,6 +137,12 @@ impl GpuRenderer {
             faults: Vec::new(),
             told: Told::Nothing,
         })
+    }
+
+    /// The renderer making the blocks of the scene on `threads`.
+    #[must_use]
+    pub fn on(self, threads: ThreadBudget) -> GpuRenderer {
+        GpuRenderer { blocks: BlockCache::on(threads), ..self }
     }
 
     /// The plan the renderer draws by.
@@ -418,7 +425,8 @@ impl Renderer for GpuRenderer {
             limits: BufferLimits { max_buffer_bytes: limits.max_buffer_size },
             shading: input.faces.shading,
         };
-        let blocks = gpu_blocks(input.scene, ask, &mut self.blocks);
+        let mut blocks = gpu_blocks(input.scene, ask, &mut self.blocks);
+        light_whole(&mut blocks, &PaintLit { overlays: input.overlays, scene: input.scene, palette: input.palette });
         let edges =
             self.edges.write(&self.gpu, &EdgeAsk { scene: input.scene, look: input.edges, palette: input.palette });
         let edge_worlds = self.edges.worlds(input.scene);
@@ -428,6 +436,7 @@ impl Renderer for GpuRenderer {
             camera: input.camera,
             palette: input.palette,
             px_per_point: grid.mean(),
+            marks: MarksAsked::All,
         });
         let marks = self.marks.write(&self.gpu, &MarkAsk { laid: &laid, camera: input.camera, grid });
         let work = Work {

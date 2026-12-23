@@ -29,7 +29,7 @@ never a panic. The crate also holds the shader's vertex step and back-face rule 
 - `GraphicsChoice::plan`, `GraphicsChoice::adapter`, `GraphicsChoice::journal` - the plan, its adapter, and the events the run journal takes (every adapter offered, then the plan)
 - `GraphicsChoice::open`, `GpuDevice`, `GpuDevice::descriptor`, `GpuDevice::adopt`, `GpuDevice::device`, `GpuDevice::queue` - a device on the adapter of the plan with the watch on it, asked as every device of the program is (the window's toolkit asks the same); the window's device adopted for the 3D view
 - `GraphicsChoice::renderer` - a renderer on a device of its own, for a picture drawn without a window
-- `GpuRenderer`, `GpuRenderer::new` - the renderer of the card on a device and the plan of the run; it draws through `Renderer::draw` and gives the picture through `Renderer::read_back`
+- `GpuRenderer`, `GpuRenderer::new`, `GpuRenderer::on` - the renderer of the card on a device and the plan of the run, the blocks of its scenes laid on the threads given; it draws through `Renderer::draw` and gives the picture through `Renderer::read_back`
 - `GpuRenderer::report_to`, `Health`, `DeviceLost`, `LostWhy` - a lost device told once to the run journal so the next start steps down
 - `GpuRefused` - why a device or a renderer of the card was not made, or stopped drawing, with its words and tone
 

@@ -18,13 +18,14 @@ use qymcad_view::{Camera, Facing, ScreenPoint, ScreenVec};
 
 use crate::grid::PixelGrid;
 use crate::light::role_colour;
+use crate::lit::{FacesOf, lit_by_paint};
 use crate::prepare::Projector;
 use crate::region::region_triangles;
 use crate::{Anchor, Cover, Dash, GlyphPiece, OverDepth, Overlay, OverlayList, OverlayRole, RegionFill, Space};
 
 /// A layout may hand over marks that are layouts again; past this depth they are not followed, so a layout that
 /// names itself cannot hang the frame.
-const LAYOUT_DEPTH: u32 = 4;
+pub(crate) const LAYOUT_DEPTH: u32 = 4;
 /// The share of a pixel the fill of a profile picked covers: 110 of 255, so the lines drawn over it still read.
 const PROFILE_COVER: f32 = 110.0 / 255.0;
 /// The share of a pixel the fill of the region under the pointer covers: 90 of 255, lighter than a profile picked.
@@ -44,6 +45,28 @@ pub struct LayAsk<'a> {
     /// Pixels per logical point of the picture the marks land in: a line in the model is lifted towards the eye by a
     /// number of pixels ([`crate::LineNumbers::lift_px`]), so its depth depends on the size of a pixel.
     pub px_per_point: f64,
+    /// Which marks are laid.
+    pub marks: MarksAsked,
+}
+
+/// WHICH MARKS A PAINTER ASKS FOR: the marks it does not paint are not projected for it. The window paints over a
+/// picture that holds the marks a body may hide, and laid them a second time each frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MarksAsked {
+    /// Every mark.
+    All,
+    /// Those drawn over everything and the captions.
+    OnTop,
+}
+
+impl MarksAsked {
+    /// Whether a mark of `depth` is laid.
+    fn lays(self, depth: OverDepth) -> bool {
+        match (self, depth) {
+            (MarksAsked::All, OverDepth::Hidden | OverDepth::OnTop) | (MarksAsked::OnTop, OverDepth::OnTop) => true,
+            (MarksAsked::OnTop, OverDepth::Hidden) => false,
+        }
+    }
 }
 
 /// The marks of a display list, in its order, and how many of its overlays laid something.
@@ -276,7 +299,9 @@ fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOver
     let palette = work.ask.palette;
     match overlay {
         Overlay::Lines { space, points, role, stroke } => {
-            if let Some(world) = placed(work.ask.scene, *space, points) {
+            if work.ask.marks.lays(stroke.depth)
+                && let Some(world) = placed(work.ask.scene, *space, points)
+            {
                 let pen = Pen { colour: role_colour(*role, palette), width: stroke.width, dash: stroke.dash };
                 world_lines(work, &world, pen, stroke.depth, &mut laid.marks);
             }
@@ -288,11 +313,15 @@ fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOver
         Overlay::Faces { item, faces, role, cover } => {
             let fill =
                 Fill { colour: role_colour(*role, palette), cover: Cover::share(*cover), depth: OverDepth::Hidden };
-            fill_faces(work, Shaded { item: *item, faces, fill }, &mut laid.marks);
+            if work.ask.marks.lays(fill.depth) {
+                fill_faces(work, Shaded { item: *item, faces, fill }, &mut laid.marks);
+            }
         }
         Overlay::Triangles { space, triangles, role, cover, depth } => {
             let look = TrianglesLook { space: *space, role: *role, cover: *cover, depth: *depth };
-            fill_triangles(work, triangles, look, &mut laid.marks);
+            if work.ask.marks.lays(look.depth) {
+                fill_triangles(work, triangles, look, &mut laid.marks);
+            }
         }
         Overlay::Region { sketch, contour, fill } => {
             let region = crate::region::RegionOf { sketch: *sketch, contour: *contour };
@@ -334,9 +363,13 @@ struct Shaded<'a> {
     fill: Fill,
 }
 
-/// The triangles of the faces of an item shown, filled.
+/// The triangles of the faces of an item shown, filled; none for a heavy body filled whole, lit by its paint
+/// ([`crate::light_whole`]).
 fn fill_faces(work: &Work<'_>, shaded: Shaded<'_>, marks: &mut Vec<LaidMark>) {
     let Shaded { item, faces, fill } = shaded;
+    if lit_by_paint(work.ask.scene, FacesOf { item, faces }) {
+        return;
+    }
     if let Some(shown) = work.ask.scene.item(item) {
         // the names asked by a set: a rounding of a grid lights thousands of faces at once, and each triangle of the
         // body is read against them

@@ -433,7 +433,8 @@ pub(crate) fn opened_as_older(driver: &mut Driver, older: impl FnOnce(&str) -> S
         bundle.document.sections.get_mut(&qymcad_value::code!("machining")).expect("the section of the Machining");
     let main = older(std::str::from_utf8(section.main()).expect("text")).into_bytes().into();
     *section = section.changed(&qymcad_doc::SectionChange { main, put: Vec::new(), drop: Vec::new() });
-    std::fs::write(&file, qymcad_io::write_bundle(&bundle, None).expect("written")).expect("the older project");
+    std::fs::write(&file, qymcad_io::write_bundle(&bundle, qymcad_io::Writing::default()).expect("written"))
+        .expect("the older project");
     driver.open(&file).expect("the older project opened");
     driver.settle().expect("the program comes to rest");
 }

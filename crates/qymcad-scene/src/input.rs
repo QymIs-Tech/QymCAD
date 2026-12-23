@@ -3,12 +3,10 @@
 //! the tool in hand ask for, the switches of the view, the palette). The one job owned here is "name every input of
 //! the scene", so the cache key ([`crate::SceneKey`]) can cover all of them and nothing else.
 
-use std::collections::{BTreeSet, HashMap};
-
-use qymcad_curve2::arrange::{Region, regions};
+use qymcad_curve2::arrange::Pieces;
 use qymcad_curve2::{Contour, Curve};
 use qymcad_doc::{ContourRec, DocState, EntityRec, Id, ItemRef, LaidCurves, Node, SketchRec, Visibility};
-use qymcad_math::{Plane, Point3, tol};
+use qymcad_math::{Plane, Point3};
 use qymcad_ops::{ClashFacts, ContextPath};
 use qymcad_rebuild::Derived;
 use qymcad_scheme::Palette;
@@ -300,24 +298,7 @@ impl SketchCurves for DocCurves<'_> {
     }
 
     fn outlines(&self, sketch: &SketchRec, closed: &[&ContourRec]) -> Vec<Option<Contour<Id<EntityRec>>>> {
-        if closed.is_empty() {
-            return Vec::new();
-        }
-        let arranged = regions(&sketch.geometry_curves(self.laid(sketch)), tol::SKETCH_WELD);
-        // the regions by the curves their outer loop is cut from: a contour is matched among the regions of its own
-        // curves (`ContourRec::region_in`), not among all of them, each of which it would gather the curves of
-        let mut by_curves: HashMap<BTreeSet<Id<EntityRec>>, Vec<Region<Id<EntityRec>>>> = HashMap::new();
-        for region in &arranged.list {
-            by_curves.entry(region.outer.edges().iter().map(|e| e.tag).collect()).or_default().push(region.clone());
-        }
-        closed
-            .iter()
-            .map(|contour| {
-                let wanted: BTreeSet<Id<EntityRec>> = contour.boundary.iter().copied().collect();
-                let among = by_curves.get(&wanted).map_or(arranged.list.as_slice(), Vec::as_slice);
-                contour.region_in(among).map(|region| region.outer.clone())
-            })
-            .collect()
+        sketch.contour_outlines(closed, self.laid(sketch), Pieces::Joined)
     }
 }
 

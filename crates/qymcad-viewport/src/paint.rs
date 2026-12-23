@@ -11,7 +11,7 @@ use egui::{Align2, Color32, FontId, Painter, Pos2, Shape, Stroke as EguiStroke};
 use qymcad_math::Rgb;
 use qymcad_pick::{BoxRule, ScreenBox};
 use qymcad_raster::{
-    DiscShape, LaidMark, LaidOverlays, LayAsk, Lettered, MarkDash, MarkFill, MarkLine, MarkText, OverDepth,
+    DiscShape, LaidMark, LaidOverlays, LayAsk, Lettered, MarkDash, MarkFill, MarkLine, MarkText, MarksAsked, OverDepth,
     OverlayList, lay_overlays,
 };
 use qymcad_scene::Scene;
@@ -84,6 +84,10 @@ pub(crate) fn paint_overlays(ask: &PaintAsk<'_>, list: &OverlayList) {
         camera: ask.camera,
         palette: ask.palette,
         px_per_point: ask.px_per_point,
+        marks: match ask.which {
+            Which::All => MarksAsked::All,
+            Which::OnTop | Which::Captions => MarksAsked::OnTop,
+        },
     });
     paint_marks(ask, &laid);
 }

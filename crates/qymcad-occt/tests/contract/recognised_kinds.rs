@@ -8,8 +8,9 @@
 use std::sync::Arc;
 
 use qymcad_kernel_port::{
-    BlockSize, KindCounts, NeverStop, PrimitiveShape, RecogniseAsk, RecognisedKinds, SurfaceKind,
+    BlockSize, KindCounts, NeverStop, PrimitiveShape, RecogniseAsk, RecognisedKinds, SurfaceKind, Work,
 };
+use qymcad_math::work::{WorkKind, counted};
 use qymcad_math::{Angle, Length, Relative};
 
 use crate::contract::bodies::{primitive, recognised};
@@ -96,4 +97,28 @@ fn the_kinds_a_recognition_counts_are_the_kinds_of_the_faces_it_builds() {
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// THE COUNT BEFORE ENTER IS THE RECOGNITION ENTER BUILDS: asked of one session and built by another of the same
+/// factory, the mesh is fitted once - and again at another tolerance, or of another mesh.
+#[test]
+fn a_mesh_counted_is_built_with_no_recognition_of_its_own() {
+    let mut k = Kernel::new();
+    let shape = PrimitiveShape::Cylinder { radius: Length::mm(8.0), height: Length::mm(20.0) };
+    let mesh = k.apply(Ask::new_body(MESHED, primitive(shape))).expect("a cylinder").built.mesh().clone();
+    let ask = |tolerance: f64| RecogniseAsk {
+        mesh: Arc::new(mesh.clone()),
+        tolerance: Relative::of(tolerance),
+        sharp: Angle::degrees(30.0),
+        within: Length::mm(0.0),
+    };
+    let mut beside = k.beside();
+    let counted_first = counted(|| beside.session().recognised_kinds(&ask(1.0), &NeverStop).expect("the count"));
+    let fits = counted_first.work.of(WorkKind::RunMade);
+    assert!(fits > 0, "GUARD: the fits of a recognition are counted");
+    let built = counted(|| k.apply(Ask::new_body(BUILT, Work::Recognise(ask(1.0)))).expect("the build"));
+    assert_eq!(built.work.of(WorkKind::RunMade), 0, "the build fitted the mesh again");
+    let other =
+        counted(|| k.session().recognised_kinds(&ask(2.0), &NeverStop).expect("the count at another tolerance"));
+    assert!(other.work.of(WorkKind::RunMade) > 0, "another tolerance was answered by the recognition of the first");
 }

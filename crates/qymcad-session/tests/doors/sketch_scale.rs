@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use qymcad_math::work::WorkDone;
 
-use qymcad_curve2::{Curve, Segment2};
+use qymcad_curve2::{BSpline, Closure, Curve, Segment2, SplineThrough};
 use qymcad_doc::{
     AnyId, BasePlane, ConstraintKind, CurveSide, DimLabel, DimMode, DimensionValue, DistanceAxis, EntityKind,
     EntityRec, FigureShape, Id, LabelAlong, LabelStand, SketchPointRec, SketchRec, SplineEnds, Turning, ValueInput,
@@ -427,16 +427,18 @@ fn a_pattern_across_a_pattern_lays_its_copies_with_one_pass() {
     assert!(grown.is_empty(), "the grid of 100 against the grid of 10: {}", grown.join("; "));
 }
 
-/// A drawing of `n` rectangles 10 x 6 on a grid 20 apart, each four segments, landed as a sketch: the work of the
-/// landing, the points and the curves of the sketch it made.
+/// A drawing landed as a sketch in a bench of its own: the work of the landing, and how many points and curves of the
+/// drawing the sketch holds.
 struct Landed {
+    bench: Bench,
+    sketch: Id<SketchRec>,
     work: WorkDone,
     points: usize,
     curves: usize,
 }
 
-fn landed(n: u32) -> Landed {
-    let mut bench = Bench::new(&format!("scale-drawing-{n}"));
+/// A drawing of `n` rectangles 10 x 6 on a grid 20 apart, each four segments, landed.
+fn rectangles_landed(n: u32) -> Landed {
     let mut side = 1;
     while side * side < n {
         side += 1;
@@ -449,10 +451,49 @@ fn landed(n: u32) -> Landed {
             segments.push(Curve::Line(Segment2 { from: corners[i], to: corners[(i + 1) % 4] }));
         }
     }
+    landed(&format!("scale-drawing-{n}"), segments)
+}
+
+/// A drawing of `plates` round plates 100 apart in a row, sixteen letters on each - closed splines of six nodes - and
+/// one frame round them all, landed: curves inside curves of every size, as a stencil or an emblem is drawn.
+fn letters_landed(plates: u32) -> Landed {
+    let across = f64::from(plates) * 100.0;
+    let frame = [
+        Point2 { x: -60.0, y: -60.0 },
+        Point2 { x: across, y: -60.0 },
+        Point2 { x: across, y: 60.0 },
+        Point2 { x: -60.0, y: 60.0 },
+    ];
+    let mut drawn: Vec<Curve> =
+        (0..4).map(|k| Curve::Line(Segment2 { from: frame[k], to: frame[(k + 1) % 4] })).collect();
+    let round = |centre: Point2, radius: f64, nodes: u32| {
+        let turn = std::f64::consts::TAU / f64::from(nodes);
+        let nodes = (0..nodes).map(|k| {
+            // every other node drawn in, so the letter is no circle
+            let out = if k % 2 == 0 { radius } else { radius * 0.8 };
+            centre + Vec2 { x: out * (turn * f64::from(k)).cos(), y: out * (turn * f64::from(k)).sin() }
+        });
+        let through = SplineThrough { nodes: nodes.collect(), handles: Vec::new(), closure: Closure::Closed };
+        Curve::Spline(BSpline::through(&through).expect("a closed spline"))
+    };
+    for plate in 0..plates {
+        let middle = Point2 { x: f64::from(plate) * 100.0, y: 0.0 };
+        drawn.push(round(middle, 45.0, 12));
+        for letter in 0..16_u32 {
+            let off = Vec2 { x: f64::from(letter % 4) * 12.0 - 18.0, y: f64::from(letter / 4) * 12.0 - 18.0 };
+            drawn.push(round(middle + off, 4.0, 6));
+        }
+    }
+    landed(&format!("scale-letters-{plates}"), drawn)
+}
+
+/// `drawn` landed as a sketch in a bench named `name`.
+fn landed(name: &str, drawn: Vec<Curve>) -> Landed {
+    let mut bench = Bench::new(name);
     let land = LandDrawing {
-        curves: DrawingCurves { curves: segments },
+        curves: DrawingCurves { curves: drawn },
         source: SourceFile {
-            file_name: "rectangles.dxf".to_owned(),
+            file_name: "drawing.dxf".to_owned(),
             extension: "dxf".to_owned(),
             bytes: Arc::from(Vec::new()),
             side: Vec::new(),
@@ -463,9 +504,11 @@ fn landed(n: u32) -> Landed {
     let mut made = Vec::new();
     let work = work_of(|| made = bench.run(&OpRequest::Land(LandOp::Drawing(land))));
     let sketch = made.iter().find_map(|id| if let AnyId::Sketch(s) = id { Some(*s) } else { None });
-    let held = bench.sketch_held(sketch.expect("the sketch of the drawing"));
+    let sketch = sketch.expect("the sketch of the drawing");
+    let held = bench.sketch_held(sketch);
     let points = held.points.ids().filter(|p| !held.frame.holds(*p)).count();
-    Landed { work, points, curves: held.entities.len() }
+    let curves = held.entities.len();
+    Landed { bench, sketch, work, points, curves }
 }
 
 /// A DRAWING OF FORTY THOUSAND SEGMENTS COMES IN WHOLE: 10 000 rectangles of four segments land as 40 000 lines on
@@ -474,12 +517,45 @@ fn landed(n: u32) -> Landed {
 /// looked for among every point made before it.
 #[test]
 fn a_drawing_of_forty_thousand_segments_comes_in_whole() {
-    let many = landed(10_000);
-    let few = landed(100);
+    let many = rectangles_landed(10_000);
+    let few = rectangles_landed(100);
     assert_eq!(many.points, 40_000, "every rectangle is four points, its corners shared by its sides");
     assert_eq!(many.curves, 40_000, "every segment is a line of the sketch");
     let grown = Among { many: many.work, few: few.work }.grown(300);
     assert!(grown.is_empty(), "40 000 segments against 400: {}", grown.join("; "));
+}
+
+/// A DRAWING IS BROUGHT IN AND MOVED WHOLE IN PROPORTION TO ITS CURVES: letters on plates inside one frame, eight times
+/// the plates, land and are moved, every curve of them, for no more than two times eight times the work. Reported
+/// behaviour: a drawing of three thousand splines held the window for tens of seconds when it was moved.
+#[test]
+fn a_drawing_of_letters_lands_and_moves_whole_in_proportion_to_its_curves() {
+    let steps = |plates: u32| {
+        let mut landed = letters_landed(plates);
+        let count = usize::try_from(plates).expect("a count of plates");
+        assert_eq!(landed.curves, 4 + 17 * count, "the curves of {plates} plates");
+        let held = landed.bench.sketch_held(landed.sketch);
+        assert_eq!(held.contours.len(), 1 + 17 * count, "every letter, every plate and the frame bound a contour");
+        let every = OpRequest::Sketch(SketchOp::Transform(TransformItems {
+            sketch: landed.sketch,
+            entities: held.entities.ids().collect(),
+            texts: Vec::new(),
+            points: Vec::new(),
+            how: ItemTransform::Move { by: Vec2 { x: 3.0, y: -2.0 } },
+        }));
+        let moved = ran_again(&mut landed.bench, &every).expect("the drawing moved");
+        DrawingSteps { landed: landed.work, moved }
+    };
+    let (many, few) = (steps(32), steps(4));
+    let landed = Among { many: many.landed, few: few.landed }.grown(16);
+    let moved = Among { many: many.moved, few: few.moved }.grown(16);
+    assert!(landed.is_empty() && moved.is_empty(), "32 plates against 4: landed {landed:?}, moved {moved:?}");
+}
+
+/// The work of a drawing landed and of all of it moved.
+struct DrawingSteps {
+    landed: WorkDone,
+    moved: WorkDone,
 }
 
 /// A connected grid of `2^doublings` level lines and as many upright ones 20 apart, each laid by copying the lines of

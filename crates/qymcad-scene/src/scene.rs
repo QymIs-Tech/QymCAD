@@ -23,7 +23,7 @@ use crate::datum::{DATUM_PLANE_HALF, DatumShape, DrawnSquare, SceneBasePlane, pl
 use crate::free::{SceneFreeContour, free_contours_of};
 use crate::laid::Pickable;
 use crate::look::{BodyOf, FaceColours, FileColours, asked, clash_tint, covers_body, lifted, look_of};
-use crate::shown::Rules;
+use crate::shown::{DrawnMesh, Rules};
 use crate::sketch::{SceneSketch, SketchPointRole, sketches_of};
 use crate::vertex::SceneVertex;
 use crate::{
@@ -190,7 +190,7 @@ impl SceneItem {
 
     /// Its edges in the world, cut by the section.
     pub fn edges(&self) -> impl Iterator<Item = SceneEdge> + '_ {
-        self.block.edges.iter().map(|edge| edge.placed(self.world))
+        self.block.edges.iter().map(|edge| edge.on(self.item, self.world))
     }
 
     /// The world box of what the section leaves of it.
@@ -208,6 +208,15 @@ impl SceneItem {
     /// The block.
     pub(crate) fn block(&self) -> &BodyBlock {
         &self.block
+    }
+
+    /// Whether the vertices laid for this item stand for `other`: one mesh whole - the hierarchy of its triangles is
+    /// one for all the blocks of a mesh no section cuts - in one look of its faces.
+    pub(crate) fn same_contents(&self, other: &SceneItem) -> bool {
+        let (own, theirs) = (self.colours.shared_slots(), other.colours.shared_slots());
+        Arc::ptr_eq(&self.block.tree, &other.block.tree)
+            && self.sheet == other.sheet
+            && (Arc::ptr_eq(own, theirs) || **own == **theirs)
     }
 
     /// The shared block, for the graphics blocks to key on.
@@ -354,7 +363,7 @@ impl Scene {
         let item = self.item(key.item)?;
         qymcad_math::work::did(qymcad_math::work::WorkKind::EdgeSought, 1);
         let at = item.block.edge_at.get(&key.name)?;
-        item.block.edges.get(*at).filter(|e| e.key() == key).map(|edge| edge.placed(item.world))
+        item.block.edges.get(*at).map(|edge| edge.on(key.item, item.world))
     }
 }
 
@@ -373,8 +382,17 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
     let mut items: Vec<SceneItem> = Vec::new();
     let candidates: Vec<ItemRef> =
         input.derived.bodies().keys().map(|key| ItemRef::Body(BodyRef::from(*key))).collect();
-    for item in candidates {
-        let Shown::Yes(standing) = rules.item(item) else { continue };
+    let shown: Vec<ShownItem> = candidates
+        .into_iter()
+        .filter_map(|item| match rules.item(item) {
+            Shown::Yes(standing) => Some(ShownItem { item, standing }),
+            Shown::No(_) => None,
+        })
+        .collect();
+    cache.prepare(
+        shown.iter().filter_map(|one| Some(block_source(&rules, one.item, &rules.drawn_mesh(one.item)?))).collect(),
+    );
+    for ShownItem { item, standing } in shown {
         if let Some(made) = scene_item(&rules, item, standing, cache) {
             items.push(made);
         }
@@ -458,20 +476,32 @@ pub fn part_scene(scene: &Scene, component: Id<ComponentRec>) -> Scene {
     }
 }
 
+/// An item shown and how it stands.
+struct ShownItem {
+    item: ItemRef,
+    standing: Standing,
+}
+
+/// What the block of `item`, drawing `drawn`, is built from.
+fn block_source<'a>(rules: &Rules<'a>, item: ItemRef, drawn: &DrawnMesh<'a>) -> BlockSource<'a> {
+    let body = drawn.derived;
+    BlockSource {
+        item,
+        built: &body.built,
+        lines: &body.lines,
+        vertices: &body.vertices,
+        world: drawn.world,
+        section: rules.input.section,
+    }
+}
+
 /// One item with a mesh, its block taken from the cache or built; `None` when it has no world placement or the
 /// section leaves nothing of it.
 fn scene_item(rules: &Rules<'_>, item: ItemRef, standing: Standing, cache: &mut SceneCache) -> Option<SceneItem> {
     let input = rules.input;
     let drawn = rules.drawn_mesh(item)?;
     let owner = drawn.derived.owner;
-    let block = cache.block(&BlockSource {
-        item,
-        built: &drawn.derived.built,
-        lines: &drawn.derived.lines,
-        vertices: &drawn.derived.vertices,
-        world: drawn.world,
-        section: input.section,
-    });
+    let block = cache.block(&block_source(rules, item, &drawn));
     // A body the section leaves nothing of is cut away: the rule of `shown`, read off the block.
     block.kept?;
     let above = rules.view.components().ancestry(owner);

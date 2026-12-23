@@ -95,6 +95,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 1 | `qym_process_init` | `signals.cpp` | B | `bridge::process` | - |
 | 2 | `qym_occt_version` | `signals.cpp` | B | `bridge::process` | - |
 | 3 | `qym_shape_free` | `handles.cpp` | B | `bridge::handles` | - |
+| 3b | `qym_shape_again` | `handles.cpp` | B | `bridge::handles` | `BodyNotHeld{Source}`; a second handle on the same shape with its labels, freed on its own |
 | 4 | `qym_shape_copy` | `handles.cpp` | B | `bridge::handles` | `BodyNotHeld{Asked}` |
 | 5 | `qym_rows_view` | `handles.cpp` | B | `bridge::handles` | - |
 | 6 | `qym_rows_free` | `handles.cpp` | B | `bridge::handles` | - |
@@ -165,6 +166,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 71 | `qym_try_recognised` | `recognised.cpp` (with `recognised_faces.cpp`, `recognised_surfaces.cpp`) | B | `bridge::recognised` | - (a face that fails is a row, not a refusal) |
 | 72 | `qym_blob_state` | `blob.cpp` | B | `bridge::blob` | `BodyNotHeld{Asked}` |
 | 73 | `qym_process_heaps` | `signals.cpp` | B | `bridge::process` | - |
+| 73a | `qym_process_leave` | `signals.cpp` | B | `bridge::process` | never returns |
 | 74 | `qym_pool_fit` | `signals.cpp` | B | `bridge::process` | - |
 | 75 | `qym_pool_threads` | `signals.cpp` | B | `bridge::process` | - |
 | 76 | `qym_keep_exact_box` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
@@ -238,9 +240,10 @@ work; lib.rs lists those modules. Below, what each door of the port calls.
 
 | Door | Entries |
 | --- | --- |
-| `apply`, `trial` | the entries of the work (4.2); then the door: `qym_heal_pinched`, `qym_heal_drop_slivers` (1e-5 mm; the strip of a step back for a sized work), `qym_ask_validity`, `qym_heal_fix` when broken, `qym_ask_kind`, `qym_ask_volume` (before and after, for `judge_intent`), `qym_mesh_tessellate` + `qym_edges_list` (the `Built`, and `Landed::lines`: every named edge's polyline with its junction, `Seam` where `BRep_Tool::IsClosed` holds the edge on a face beside it), `qym_naming_unshare_edges` + `qym_naming_facts` + `qym_naming_piece_sides` + `qym_naming_relabel` (the names); `trial` stops before landing |
+| `apply`, `trial` | the entries of the work (4.2); then the door: `qym_heal_pinched`, `qym_heal_drop_slivers` (1e-5 mm; the strip of a step back for a sized work), `qym_ask_validity`, `qym_heal_fix` when broken, `qym_ask_kind` (none of these for a move, whose body landed clean and carries its triangles, `QymTrianglesHeld::Carried`), `qym_ask_volume` (before and after, for `judge_intent`), `qym_mesh_tessellate` + `qym_edges_list` (the `Built`, and `Landed::lines`: every named edge's polyline with its junction, `Seam` where `BRep_Tool::IsClosed` holds the edge on a face beside it), `qym_naming_unshare_edges` + `qym_naming_facts` + `qym_naming_piece_sides` + `qym_naming_relabel` (the names); `trial` stops before landing |
 | `ask` | 4.3 |
 | `mesh` | `qym_ask_bounds{Loose}` (the diagonal for `GeomQuality::step`: the deflection and the angle of the session's quality; a face left without triangles at a finer angle is tried at the angle of `GeomQuality::Normal`), `qym_mesh_tessellate`, `qym_edges_list`. The tessellation stores its triangles inside the held shape (OCCT's own cache on its faces): the one write into a shape handed as `const`, allowed because the triangles are no part of its geometry, labels or remembered measures and every call on a session's shapes runs under the session's one lock |
+| `hold_again` | `qym_shape_again`; the saved bytes of the two are one (`Settled`) |
 | `drop_body` | `qym_shape_free` (by `Drop` of `Shape`) |
 | `split` | `qym_ask_shares` between the bodies of the groups asked |
 | `join` | none: shapes move between sessions in Rust |

@@ -335,6 +335,17 @@ pub struct BodyDerived {
 }
 
 impl BodyDerived {
+    /// Whether this body and `other` are drawn and named by the very same records, one kept for both: bodies that are
+    /// one body (`crate::again`). Told by what they share, never by comparing it.
+    pub(crate) fn is_drawn_as(&self, other: &BodyDerived) -> bool {
+        Arc::ptr_eq(&self.built, &other.built)
+            && Arc::ptr_eq(&self.lines, &other.lines)
+            && Arc::ptr_eq(&self.vertices, &other.vertices)
+            && Arc::ptr_eq(&self.normals, &other.normals)
+            && Arc::ptr_eq(&self.face_colours, &other.face_colours)
+            && self.kinds == other.kinds
+    }
+
     /// THE PLACE OF A FLAT FACE of this body, in the frame of the body: its centre (the area-weighted centre of its
     /// triangles) and its outward normal. The one place a sketch is seated on a face from, a hole drilled from, a datum
     /// plane offset from, and a tool's click on the face turned into a shift from, so a hole lands where it was

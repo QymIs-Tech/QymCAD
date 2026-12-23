@@ -528,6 +528,8 @@ job-kind-recognise = Беттерді тану
 job-kind-save = Сақтау
 # The name of a background job: building the preview of the command in hand
 job-kind-trial = Алдын ала қарау
+# The name of a background job: looking for and removing the autosaves the program keeps
+job-kind-upkeep = Өз файлдарын реттеу
 # A job that never ran: the program was closing
 job-not-run = { $job }: іске қосылмады, бағдарлама жабылып жатыр.
 # A stop asked for a job that is no longer running

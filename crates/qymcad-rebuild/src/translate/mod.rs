@@ -269,6 +269,7 @@ impl Outside {
             witnesses: WitnessDesk { before: derived.witnesses(), seen: None },
             read: None,
             standing: &[],
+            lighter: qymcad_mesh::Simplifying::ALONE,
         }
     }
 }

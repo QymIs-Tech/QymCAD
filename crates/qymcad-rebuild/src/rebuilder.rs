@@ -24,12 +24,14 @@ use std::sync::Arc;
 
 use qymcad_doc::{DocRev, DocState, Id};
 use qymcad_jobs::{JobEnd, JobId, JobKind, JobRunner, JobSpec, JobWatch, Presence, StopRefused, Stoppable, Unfinished};
-use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey as KernelKey, KernelSession, Question};
+use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey as KernelKey, ExactFormat, ExactTree, Question};
 use qymcad_phrase::{Phrase, key};
 use qymcad_threads::ThreadBudget;
 
+use crate::again::Load;
 use crate::derive::{Given, derive_from};
-use crate::derived::{Settle, ShapesNow};
+use crate::derived::Settle;
+use crate::imports::ImportFile;
 use crate::{
     AskAnswer, BodyKey, Derived, EmbeddedFiles, FrameOf, ImportReads, KernelHost, RebuildEnd, RebuildReport,
     RebuildWatch, SavedBodies, ShapeHeld, Sheetness,
@@ -127,28 +129,6 @@ pub struct BodyAsk {
     pub question: Question,
 }
 
-/// A body to load from its blob before a run.
-#[derive(Clone, Debug)]
-struct Load {
-    body: BodyKey,
-    blob: BodyBlob,
-}
-
-/// What a run does with the bodies wanted before it derives.
-#[derive(Clone, Debug, Default)]
-struct Loads {
-    /// The blobs to load.
-    blobs: Vec<Load>,
-    /// The bodies with no blob to load: their nodes are built again.
-    lost: Vec<BodyKey>,
-}
-
-impl Loads {
-    fn is_empty(&self) -> bool {
-        self.blobs.is_empty() && self.lost.is_empty()
-    }
-}
-
 /// The bodies already wanted by a run of one revision.
 #[derive(Clone, Debug, Default)]
 struct Tried {
@@ -219,6 +199,13 @@ impl Rebuilder {
             saved: Arc::new(SavedBodies::default()),
             marks: qymcad_ops::SolvedMarks::default(),
         }
+    }
+
+    /// THE SOLIDS OF AN EXACT FILE BROUGHT IN, handed on once it has landed so the rebuild that builds them does not
+    /// read the file again: a STEP of 367 MB takes tens of seconds to read.
+    pub fn read_already(&self, bytes: &Arc<[u8]>, format: ExactFormat, tree: &ExactTree) {
+        let solids = tree.solids.iter().map(|solid| solid.shape.clone()).collect();
+        self.imports.keep(ImportFile { bytes, format }, solids);
     }
 
     /// The sketches the settles of the session leave standing solved, read by the copies of the passes from now on:
@@ -332,20 +319,15 @@ impl Rebuilder {
     }
 
     /// The bodies wanted and not held, as the next run loads or builds them.
-    fn loads(&self) -> Loads {
-        let mut loads = Loads::default();
-        for body in self.wanted.iter().filter(|b| !self.tried.bodies.contains(b)) {
-            let Some(derived) = self.memo.body(*body) else { continue };
-            match derived.shape {
-                ShapeHeld::InKernel => {}
-                ShapeHeld::BlobOnly => match body.kernel().ok().and_then(|key| self.blobs.get(&key)) {
-                    Some(blob) => loads.blobs.push(Load { body: *body, blob: blob.clone() }),
-                    None => loads.lost.push(*body),
-                },
-                ShapeHeld::None => loads.lost.push(*body),
-            }
-        }
-        loads
+    fn loads(&self) -> Vec<Load> {
+        let wanted = self.wanted.iter().filter(|b| !self.tried.bodies.contains(b));
+        wanted
+            .filter_map(|body| match self.memo.body(*body)?.shape {
+                ShapeHeld::InKernel => None,
+                ShapeHeld::BlobOnly => Some(Load::of(*body, &self.blobs)),
+                ShapeHeld::None => Some(Load { body: *body, blob: None }),
+            })
+            .collect()
     }
 
     /// The derived data last installed.
@@ -414,7 +396,7 @@ impl Rebuilder {
             Owed::Again => self.settled_for = Some(head.rev),
             Owed::Run => {}
         }
-        self.tried.bodies.extend(loads.blobs.iter().map(|l| l.body).chain(loads.lost.iter().copied()));
+        self.tried.bodies.extend(loads.iter().map(|l| l.body));
         let memo = self.memo_from(from);
         // the look is the run's own: planned on the memo it starts from, the bodies it loads counted as loaded
         let look = rebuild_look(&crate::plan::plan_as_loaded(&head, &memo, kernel.quality()), head.view());
@@ -454,10 +436,10 @@ impl Rebuilder {
     }
 
     /// The bodies the next run loads first: the wanted ones from the memo, none from nothing.
-    fn loads_from(&self, from: Start) -> Loads {
+    fn loads_from(&self, from: Start) -> Vec<Load> {
         match from {
             Start::Memo => self.loads(),
-            Start::Scratch => Loads::default(),
+            Start::Scratch => Vec::new(),
         }
     }
 
@@ -473,7 +455,7 @@ impl Rebuilder {
     /// quality than the kernel session's (a bundle saved at another density, the density changed) is not current: its
     /// meshes are laid again; a revision built with nodes held for a sketch open is built again once the sketch is
     /// closed.
-    fn owed(&self, from: Start, loads: &Loads, rev: DocRev, kernel: &KernelHost) -> Owed {
+    fn owed(&self, from: Start, loads: &[Load], rev: DocRev, kernel: &KernelHost) -> Owed {
         let current = self.memo.for_doc() == Some(rev) && self.memo.meshed_at() == kernel.quality();
         let again = current && self.memo.settle() == Settle::Again && self.settled_for != Some(rev);
         let released = current && self.memo.settle() == Settle::Held && self.hold.is_none();
@@ -545,19 +527,6 @@ impl Rebuilder {
     }
 }
 
-/// The memo of a run with the blobs of the bodies wanted loaded into the session, each on its own so one damaged blob
-/// does not keep the others out; a body whose blob does not load, or that has none, has its node built again.
-fn loaded(memo: &Derived, session: &mut dyn KernelSession, loads: &Loads) -> Derived {
-    let mut shapes = ShapesNow { held: Vec::new(), lost: loads.lost.clone() };
-    for load in &loads.blobs {
-        match session.load_bodies(&BodyBlobs { blobs: vec![load.blob.clone()] }) {
-            Ok(()) => shapes.held.push(load.body),
-            Err(_) => shapes.lost.push(load.body),
-        }
-    }
-    memo.with_shapes(&shapes)
-}
-
 /// How a rebuild shows while it runs, and what it says.
 struct RebuildLook {
     presence: Presence,
@@ -603,7 +572,7 @@ enum Owed {
 struct RunGiven {
     state: DocState,
     memo: Arc<Derived>,
-    loads: Loads,
+    loads: Vec<Load>,
     kernel: KernelHost,
     threads: ThreadBudget,
     files: Arc<dyn EmbeddedFiles + Send>,
@@ -631,7 +600,8 @@ impl RunGiven {
             if self.loads.is_empty() {
                 derive_from(&self.state, &self.memo, session, &rebuild, &given)
             } else {
-                derive_from(&self.state, &loaded(&self.memo, session, &self.loads), session, &rebuild, &given)
+                let memo = self.memo.with_shapes(&crate::again::load(session, self.loads.iter().cloned()));
+                derive_from(&self.state, &memo, session, &rebuild, &given)
             }
         })
     }

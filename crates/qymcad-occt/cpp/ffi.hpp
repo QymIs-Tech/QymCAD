@@ -8,7 +8,8 @@
 //
 // 1. Every entry is `noexcept` and returns a `QymStatus`. Its body runs inside `qym_guarded` (`common.hpp`): signals
 //    of OCCT turned into exceptions, every exception caught and written as `KernelFault` with its words. No entry
-//    returns without a status, and no `catch` drops the words it caught.
+//    returns without a status, and no `catch` drops the words it caught. The one that ends the process
+//    (`qym_process_leave`) returns nothing and touches no OCCT.
 // 2. Every pointer is checked before use, before anything else: a null context, request, view or output is a
 //    `KernelFault` ("null <parameter>"); a null shape in a request is `BodyNotHeld` naming the input its field
 //    documents; a list of one or more items with a null pointer is a `KernelFault`. Outputs are cleared first
@@ -72,6 +73,7 @@ extern "C" {
 // --- signals.cpp: the process ----------------------------------------------------------------------------------------
 QymStatus qym_process_init(const QymProcessInit* init) noexcept;
 QymStatus qym_process_heaps() noexcept;
+[[noreturn]] void qym_process_leave() noexcept;
 QymStatus qym_occt_version(QymVersionOut* out) noexcept;
 QymStatus qym_pool_fit(uint32_t threads) noexcept;
 QymStatus qym_pool_threads(uint32_t* out) noexcept;
@@ -79,6 +81,7 @@ QymStatus qym_pool_threads(uint32_t* out) noexcept;
 // --- handles.cpp: shapes and rows ------------------------------------------------------------------------------------
 QymStatus qym_shape_free(QymShape* shape) noexcept;
 QymStatus qym_shape_copy(const QymContext* cx, const QymShape* shape, QymShape** out) noexcept;
+QymStatus qym_shape_again(const QymShape* shape, QymShape** out) noexcept;
 QymStatus qym_rows_view(const QymRows* rows, QymRowsView* view) noexcept;
 QymStatus qym_rows_free(QymRows* rows) noexcept;
 
@@ -106,7 +109,9 @@ QymStatus qym_ask_chamfer_legs(const QymContext* cx, const QymChamferAsk* ask, Q
 QymStatus qym_ask_interference(const QymContext* cx, const QymClashAsk* ask, QymInterferenceOut* out) noexcept;
 QymStatus qym_ask_names_held(const QymContext* cx, const QymNamesAsk* ask, QymNamesHeldOut* out,
                              QymRows** missing) noexcept;
-QymStatus qym_ask_shares(const QymContext* cx, const QymPairAsk* ask, QymShareOut* out) noexcept;
+/// The shapes tied by a sub-shape: for every shape asked, the place of the first shape of its group; rows of
+/// `uint32_t`.
+QymStatus qym_ask_shares(const QymContext* cx, const QymSharesAsk* ask, QymRows** firsts) noexcept;
 
 // --- build.cpp: tools from profiles and numbers ----------------------------------------------------------------------
 QymStatus qym_build_prism(const QymContext* cx, const QymPrismAsk* ask, QymShape** out) noexcept;

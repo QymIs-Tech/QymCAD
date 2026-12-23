@@ -121,8 +121,8 @@ fn world_place(tree: &ExactTree, index: usize) -> Placement {
     place
 }
 
-/// One solid read, as a node carries it: its name, the box of its display mesh in the world, its exact volume and the
-/// box of its exact shape in its own frame.
+/// One solid read, as a node carries it: its name, the box of the mesh it lands with in the world, its exact volume,
+/// the box of its exact shape in its own frame, and the box the reader gave it (`mesh_own`).
 #[derive(Debug)]
 struct ReadPart {
     name: Option<String>,
@@ -149,10 +149,11 @@ fn read_parts(k: &mut Kernel, tree: &ExactTree) -> Vec<ReadPart> {
         let Some(of) = node.solid else { continue };
         let solid = &tree.solids[usize::try_from(of.index).expect("a small index")];
         let place = world_place(tree, index);
-        let points = solid.built.mesh().vertices().iter().map(|p| place.point(*p));
         let body = 100 + u64::try_from(index).expect("a small index");
         let work = Work::LandImport(ImportAsk { shape: solid.shape.clone(), scale: Relative::of(1.0) });
-        k.apply(Ask { intent: Intent::ChangesFaces, ..Ask::new_body(body, work) }).expect("the solid read lands");
+        let landed =
+            k.apply(Ask { intent: Intent::ChangesFaces, ..Ask::new_body(body, work) }).expect("the solid read lands");
+        let points = landed.built.mesh().vertices().iter().map(|p| place.point(*p));
         let exact = match k.ask(&Question::Bounds { body: BodyKey::from_bits(body), reading: BoxReading::Exact }) {
             Answer::Bounds(b) => spanned(b),
             other @ (Answer::Clashes(_)
@@ -180,9 +181,9 @@ fn read_parts(k: &mut Kernel, tree: &ExactTree) -> Vec<ReadPart> {
             mesh: spanned(Box3::of_points(points)),
             volume: k.volume(body),
             exact,
-            mesh_own: spanned(solid.built.mesh().bounds()),
-            triangles: solid.built.mesh().triangles().len(),
-            faces: solid.built.faces().len(),
+            mesh_own: spanned(solid.bounds),
+            triangles: landed.built.mesh().triangles().len(),
+            faces: usize::try_from(solid.faces).expect("a small count"),
         });
     }
     out
@@ -409,8 +410,8 @@ fn what_cannot_be_exchanged_is_said_in_its_own_words() {
 /// The STEP example shipped with the program: a table of a CNC machine.
 const EXAMPLE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/Table_CNC_WORK.stp");
 
-/// THE SHIPPED STEP EXAMPLE READS: at least one solid, more than 100 triangles over them, every solid with faces of its
-/// own.
+/// THE SHIPPED STEP EXAMPLE READS: at least one solid, more than 100 faces over them, every solid with faces of its own
+/// and points to stand in.
 #[test]
 fn the_shipped_step_example_reads_into_solids_with_faces() {
     let mut k = Kernel::new();
@@ -418,10 +419,10 @@ fn the_shipped_step_example_reads_into_solids_with_faces() {
     assert!(path.exists(), "the shipped example {EXAMPLE} is not there");
     let tree = k.session().read(&ExchangeSource::File { path }, ExactFormat::Step).expect("the example reads");
     assert!(!tree.solids.is_empty(), "the example read as no solid");
-    let triangles: usize = tree.solids.iter().map(|s| s.built.mesh().triangles().len()).sum();
-    assert!(triangles > 100, "a real part has many triangles, the example {triangles}");
-    let bare = tree.solids.iter().filter(|s| s.built.faces().is_empty()).count();
-    assert_eq!(bare, 0, "{bare} solids of the example came with no faces");
+    let faces: u32 = tree.solids.iter().map(|s| s.faces).sum();
+    assert!(faces > 100, "a real part has many faces, the example {faces}");
+    let bare = tree.solids.iter().filter(|s| s.faces == 0 || s.bounds == Box3::Empty).count();
+    assert_eq!(bare, 0, "{bare} solids of the example came with no faces or no points");
 }
 
 /// THE STEP OF A FRAME READS: `Rama.stp` (AP242 of a converter, millimetres, 66 products, 57 solids) read

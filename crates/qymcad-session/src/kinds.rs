@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Presence, Stoppable};
 use qymcad_kernel_port::{KindCounts, RecogniseAsk, RefusalReason};
+use qymcad_mesh::Simplifying;
 use qymcad_meshfit::RecogniseSettings;
 use qymcad_ops::KindFacts;
 use qymcad_phrase::{Phrase, key};
@@ -176,7 +177,7 @@ pub(crate) fn count_spec() -> JobSpec {
 /// on the mesh the node recognises ([`qymcad_rebuild::BodyDerived::lighter`]: the body's mesh made lighter within the
 /// simplification asked), asked of a kernel session of its own that holds no body, so the count before Enter reads
 /// what Enter builds and holds no lock of the document. The lighter mesh is kept beside the body, and the build after
-/// Enter takes it as made: a sheet of 51 200 triangles took 25 s to simplify, paid once. A body not there ends without
+/// Enter takes it as made. A body not there ends without
 /// an answer; a count the kernel refuses lands its reason, said on the bar as Enter would say it.
 fn count_job(
     body: BodyKey,
@@ -186,12 +187,11 @@ fn count_job(
 ) -> Box<dyn Job<JobOut>> {
     Box::new(move |watch: &JobWatch<'_>| {
         let Some(found) = derived.body(body) else { return JobEnd::Stopped };
-        let ask = RecogniseAsk {
-            mesh: found.lighter(settings.within),
-            tolerance: settings.tolerance_factor,
-            sharp: settings.sharp,
-            within: settings.within,
-        };
+        let stopped = || watch.stop.asked();
+        let how = Simplifying { threads: Some(&kernel.settings.threads), stopped: &stopped };
+        let Some(mesh) = found.lighter(settings.within, how) else { return JobEnd::Stopped };
+        let ask =
+            RecogniseAsk { mesh, tolerance: settings.tolerance_factor, sharp: settings.sharp, within: settings.within };
         let session = kernel.session();
         match session.recognised_kinds(&ask, watch.stop) {
             Ok(kinds) => {
