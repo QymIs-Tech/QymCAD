@@ -269,7 +269,7 @@ pub fn cutting_rates(ask: CuttingAsk<'_>) -> Result<CuttingPlan, CuttingRefusal>
         return tapped(&ask, data, tap);
     }
     let shape = &ask.cutter.shape;
-    let diameter = shape.diameter().mm;
+    let diameter = shape.rated_diameter().mm;
     let Teeth { flutes, thinned, depth, most } = teeth(&ask, data.class);
     let chip = chip_at(&data.chip_load, diameter)?;
     let asked_chip = match ask.limits.frame {
@@ -299,7 +299,7 @@ pub fn cutting_rates(ask: CuttingAsk<'_>) -> Result<CuttingPlan, CuttingRefusal>
 /// keeps the two locked.
 fn tapped(ask: &CuttingAsk<'_>, data: &MaterialCutting, tap: Tap) -> Result<CuttingPlan, CuttingRefusal> {
     let mut remarks = Vec::new();
-    let asked = spindle_of(data.spindle, ask.cutter.shape.diameter().mm, &ask.limits.spindle, &mut remarks)?;
+    let asked = spindle_of(data.spindle, ask.cutter.shape.rated_diameter().mm, &ask.limits.spindle, &mut remarks)?;
     let feed_at = |turns: f64| -> Result<f64, CuttingRefusal> {
         let speed = SpindleSpeed::new(turns).map_err(|_| CuttingRefusal::NotPositive)?;
         tap.feed(speed).map(Feed::mm_per_min).map_err(|_| CuttingRefusal::NotPositive)
@@ -367,7 +367,7 @@ fn teeth(ask: &CuttingAsk<'_>, class: CutterClass) -> Teeth {
         return Teeth { flutes: 1.0, thinned: 1.0, depth: 1.0, most: ask.limits.feed_z };
     }
     let shape = &ask.cutter.shape;
-    let diameter = shape.diameter().mm;
+    let diameter = shape.rated_diameter().mm;
     Teeth {
         flutes: f64::from(shape.flutes()),
         thinned: thinning(ask.engagement.step_over.mm / diameter),

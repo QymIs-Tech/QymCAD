@@ -17,6 +17,11 @@
 //!   conventional.
 //! - [`Course`] is the way a move goes; [`Sweep3`] a cutter swept along it, [`BlockLeft`] what is left of a block as
 //!   cutters pass over it, [`Clocked`] a path against the clock: what a simulation reads.
+//! - [`Surface`] is a part as triangles, [`Dropped`] a cutter over it: how low its tip may stand at a place, along a
+//!   line, and the places it may stand at a height.
+//! - [`RoughJob::toolpath`] is a part roughed out of its stock layer by layer; [`WaterlineJob::toolpath`] its steep
+//!   walls finished by levels, [`ParallelJob::toolpath`] its surface by rows, a step or a ridge apart,
+//!   [`PencilJob::toolpath`] its inner corners along them; [`ProjectJob::toolpath`] curves engraved into it at a depth.
 //! - [`Toolpath::moved`], [`Toolpath::joined`], [`DrillCycle::moved`]: the copies of a path laid by a shift or a turn,
 //!   one after another ([`MovedRefusal`] for a mirror).
 //! - [`WorkOffset`] is the offset of the controller (`G54`, ...) that holds the zero of a setup.
@@ -28,6 +33,7 @@ mod adaptive;
 mod before;
 mod bore;
 mod clock;
+mod closing;
 mod compensation;
 mod course;
 mod cut;
@@ -43,27 +49,36 @@ mod hole_cutter;
 mod input;
 mod lead;
 mod left;
+mod link;
 mod moved;
 mod moves;
 mod offset;
 mod order;
+mod over;
+mod parallel;
+mod pencil;
 mod piece;
 mod pocket;
 mod preset;
 mod profile;
 mod program;
+mod project;
 mod rate;
 mod reach;
 mod records;
 mod relief;
 mod rings;
+mod rough;
 mod said;
+mod slope;
 mod spelt;
+mod surface;
 mod sweep;
 mod tabs;
 mod thread_mill;
 mod tool;
 mod vcarve;
+mod waterline;
 
 pub use bore::{BoreClear, BoreJob, BoreRefusal, HoleLevels, RoundAt, RoundEnd};
 pub use clock::{ChangeSeconds, Clocked, Moment, Spent, Stretch};
@@ -71,7 +86,7 @@ pub use compensation::{CompSide, CompSpan, Compensation, Told, ToldStep};
 pub use course::{Course, Helix};
 pub use cutter::{
     BullNoseSize, ChamferAsk, ChamferCut, ConeSize, CutterClass, CutterShape, CutterUse, DrillSize, FaceMillSize,
-    RoundTipSize, TapSize, ThreadMillForm, ThreadMillSize,
+    RoundTipSize, TapSize, TaperedBallSize, ThreadMillForm, ThreadMillSize,
 };
 pub use cutting::{
     ChipLoadPoint, CutterMaterial, CuttingAsk, CuttingPlan, CuttingRefusal, CuttingRemark, Engagement, MachineFrame,
@@ -95,6 +110,8 @@ pub use moves::{
 };
 pub use offset::WorkOffset;
 pub use order::{shortest_order, way_length};
+pub use parallel::{ParallelJob, ParallelRefusal, RowsApart};
+pub use pencil::{JointAngle, PencilJob, PencilRefusal, SidePasses};
 pub use pocket::{ClearBy, PocketJob, PocketRefusal};
 pub use preset::{CutterPreset, PresetChip, PresetFor};
 pub use profile::{Direction, ProfileJob, ProfileRefusal, Side, SidedChain};
@@ -102,16 +119,21 @@ pub use program::{
     CompWord, Coolant, CycleReturn, DrillCycle, DrillSpec, Dwell, Peck, Program, ProgramRefusal, ProgramWriter,
     Spindle, SpindleTurn, Step, ToolChange,
 };
+pub use project::{EngravedDepth, ProjectJob, ProjectRefusal};
 pub use rate::{AxisFeeds, Feed, SpindleSpeed};
 pub use reach::{
     BodyHeld, BodyIs, DrawnPiece, Ground, Known, Pieces, Reached, TOUCHED, ToolPiece, ToolReach, Wrong, wrong_in,
 };
 pub use records::{Bought, ChipFlow, MaterialFamily, MaterialRecord, RecordName, ToolBody, ToolRecord};
 pub use relief::InnerCorners;
+pub use rough::{FlatLevels, RoughJob, RoughOrder, RoughPath, RoughRefusal};
 pub use said::{class_key, class_word};
+pub use slope::{Scallop, SlopeEnds, SlopeRange};
 pub use spelt::CycleMove;
+pub use surface::{Dropped, FreeAsk, Leave, Rest, Surface, SurfaceRefusal};
 pub use sweep::{Bottom, CutterSwept, Reach, Sweep3};
 pub use tabs::{Tabs, TabsSpec};
 pub use thread_mill::{ThreadAt, ThreadMillJob, ThreadRefusal};
 pub use tool::{EndMill, FlatEndMillSize, ToolDiameter, ToolNumber, TwistDrill, TwistDrillSize};
 pub use vcarve::{CarveRefusal, VCarveJob};
+pub use waterline::{DownBy, WaterlineJob, WaterlineRefusal};

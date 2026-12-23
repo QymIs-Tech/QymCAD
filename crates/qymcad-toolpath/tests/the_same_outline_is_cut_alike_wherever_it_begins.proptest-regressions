@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc af4d2f3b9f125aea8121c59b76702421a3932cd042461eed77bd99b47f6af1b2 # shrinks to width = 12.0, depth = None, x = 0.0, y = 5.1562621302110205, first = 0, cut = Pocket
+cc e6f31ddcd14f1c959f3fb36b4ad73cb08b912dee2e565c5fec84d244ed353b8a # shrinks to width = 47.00004121229598, depth = Some(35.55337730906816), x = 0.0, y = 2.3661344055634523, first = 0, cut = Pocket

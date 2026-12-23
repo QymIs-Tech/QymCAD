@@ -5,12 +5,12 @@
 use std::sync::Arc;
 
 use qymcad_curve2::Segment2;
-use qymcad_math::{Length, Point2, Point3, Vec3, single, tol, work};
+use qymcad_math::{Length, Point2, Point3, Span2, Span3, Vec3, single, tol, work};
 use qymcad_mesh::Triangle3;
 use qymcad_value::{CountRange, Stride, steps_of};
 
 use super::{BlockAsk, BlockLeft, BlockRefusal, CellAt, HeightTile, Kept, MOST_CELLS, TILE};
-use crate::sweep::Reach;
+use crate::sweep::{Reach, Sweep3};
 
 /// Straight up: a line along it from the plane of zero height meets a triangle at its height.
 const UP: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 1.0 };
@@ -37,6 +37,61 @@ impl BlockLeft {
     /// [`BlockRefusal`] for a box or a cell that lays no grid, as [`BlockLeft::whole`].
     pub fn topped(ask: BlockAsk, top: impl Fn(Point2) -> Option<f64>) -> Result<BlockLeft, BlockRefusal> {
         BlockLeft::columned(ask, |at| super::Column { top: top(at), gaps: Vec::new() })
+    }
+
+    /// THE BLOCK SUNK TO `level` where `inside` holds, of the cells whose middle stands in `over`: what a cutter clears
+    /// of a room, the ring along its walls aside; the highest of those cells before it, `None` where it lowers none. A
+    /// gap the level breaks into falls to its bottom, as a cut does.
+    pub(crate) fn sink(&mut self, over: Span2, level: f64, inside: impl Fn(Point2) -> bool) -> Option<f64> {
+        let grid = self.grid;
+        let level = single(level);
+        let mut top: Option<f32> = None;
+        let rows = grid.run(Reach { from: over.min.y - grid.corner.y, to: over.max.y - grid.corner.y }, grid.rows);
+        let columns =
+            grid.run(Reach { from: over.min.x - grid.corner.x, to: over.max.x - grid.corner.x }, grid.columns);
+        for row in rows.from..rows.past {
+            for column in columns.from..columns.past {
+                let at = CellAt { column, row };
+                let Some(height) = self.height(at).filter(|height| *height > level) else { continue };
+                if inside(grid.middle_of(at)) {
+                    top = Some(top.map_or(height, |top| top.max(height)));
+                    self.lower(at, level);
+                }
+            }
+        }
+        top.map(f64::from)
+    }
+
+    /// The highest cell the cutter `swept` passes over, whatever it takes off it; `None` where it passes over none.
+    pub(crate) fn top_under(&self, swept: &Sweep3) -> Option<f64> {
+        let mut top: Option<f32> = None;
+        self.grid.covered(swept, |at, middle| {
+            if let Some(height) = self.height(at)
+                && top.is_none_or(|top| height > top)
+                && swept.lowest_over(middle).is_some()
+            {
+                top = Some(height);
+            }
+        });
+        top.map(f64::from)
+    }
+
+    /// WHAT OF THE BLOCK STANDS OVER `level`: the box of those cells and the highest of them; `None` where none does.
+    pub(crate) fn over_level(&self, level: f64) -> Option<Span3> {
+        let mut over: Option<Span3> = None;
+        for number in 0..self.tiles.len() {
+            let Some(tile) = self.tiles.get(number) else { continue };
+            for (place, height) in tile.heights.iter().enumerate() {
+                let at = self.grid.tile_cell(super::TilePlace { number, place });
+                if f64::from(*height) <= level || self.grid.kept(at).is_none() {
+                    continue;
+                }
+                let stands = Point3::at(self.grid.middle_of(at), f64::from(*height));
+                let one = Span3 { min: stands, max: stands };
+                over = Some(over.map_or(one, |all| all.union(one)));
+            }
+        }
+        over
     }
 
     /// THE BODY DRAWN IN FROM ITS WALLS by `by` and one cell more: every cell at the lowest of those about it that far

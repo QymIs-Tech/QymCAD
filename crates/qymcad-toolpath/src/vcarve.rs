@@ -13,6 +13,7 @@ use qymcad_curve2::{Contour, ContourRefusal, OffsetRefusal};
 use qymcad_math::{Angle, Length, Point2, Point3, Vec2, tol};
 use qymcad_value::{CountRange, Stride, steps_of};
 
+use crate::closing::{self, last_held};
 use crate::cut::{Layer, down_over, layers, rapid};
 use crate::entry::plunge;
 use crate::tool::cone_rise;
@@ -527,17 +528,7 @@ fn widest_at<T: Copy>(region: &Region<T>, place: Inward, flanks: Flanks) -> Carv
     let radius = if free(flanks.widest) {
         flanks.widest
     } else {
-        let mut low = 0.0;
-        let mut high = flanks.widest;
-        while high - low > FOUND {
-            let middle = f64::midpoint(low, high);
-            if free(middle) {
-                low = middle;
-            } else {
-                high = middle;
-            }
-        }
-        low
+        last_held(closing::Turn { holds: 0.0, not: flanks.widest }, FOUND, free)
     };
     Carved { at: centre(radius), depth: flanks.depth(radius) }
 }

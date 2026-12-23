@@ -7,7 +7,7 @@
 //! the cutter joins the wall moving along it.
 
 use qymcad_curve2::{Arc2, Ends2, OffsetSide, Segment2};
-use qymcad_math::{Length, Point2};
+use qymcad_math::{Length, Point2, tol};
 
 use crate::cut::{Along, run};
 use crate::entry::{Meet, Turning};
@@ -101,6 +101,11 @@ impl LedLoop {
     /// Whether it has a lead.
     pub(crate) fn is_led(&self) -> bool {
         !(self.leads.lead_in.is_empty() && self.leads.lead_out.is_empty())
+    }
+
+    /// Whether the course itself comes back to where it begins.
+    pub(crate) fn closes(&self) -> bool {
+        self.start().zip(self.pieces.last()).is_some_and(|(start, last)| start.distance(last.end()) <= tol::WELD.mm)
     }
 
     /// Where the loop itself begins, past its lead in.

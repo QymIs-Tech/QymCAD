@@ -10,7 +10,7 @@ use qymcad_math::{Length, Point2, tol};
 use crate::before::CutBefore;
 use crate::flats::{CoverAsk, covered_from};
 use crate::lead::{Leading, LedLoop};
-use crate::piece::{Piece, along_between, begun_at, length_of, nearest};
+use crate::piece::{Piece, along_between, begun_at, length_of, nearest, reversed};
 
 /// The places of a piece of the walls inside a wall is tried to be led onto from, as parameters of the piece: its start
 /// and the quarters of it.
@@ -45,7 +45,7 @@ pub(crate) struct Visit {
     /// The way onto it.
     pub(crate) reach: Reach,
     /// The place of the floor it is reached from; `None` down from above.
-    floor: Option<Point2>,
+    pub(crate) floor: Option<Point2>,
 }
 
 /// Why the loops of a pocket were not put in their turn.
@@ -251,6 +251,24 @@ impl<T: Copy> Rooms<T> {
             }
             self.list.push(Held { room, inside: Vec::new(), apart });
         }
+    }
+
+    /// THE OUTLINES OF THE ROOMS FROM THE OUTERMOST IN, for a pocket with no wall that is come into from beside its
+    /// material: each run against the way of a wall, as what it cuts stands inside it, and reached from the outline
+    /// round it. `None` never for lines and arcs.
+    pub(crate) fn inward(&self) -> Option<Vec<Visit>> {
+        let mut visits: Vec<Visit> = Vec::new();
+        for held in &self.list {
+            let outline = reversed(held.room.loops.first()?)?;
+            let round = self.list.iter().find(|other| {
+                other.inside.iter().any(|place| self.list.get(*place).is_some_and(|inner| std::ptr::eq(inner, held)))
+            });
+            let floor = round
+                .and_then(|other| nearest(other.room.loops.first()?, outline.first()?.start()))
+                .map(|near| near.place.point);
+            visits.push(Visit { lap: LedLoop::bare(outline), reach: Reach::Down, floor });
+        }
+        Some(visits)
     }
 
     /// THE LOOPS OF THE ROOMS IN THEIR TURN, of the walls of the pocket itself those of `walls`: everything inside a

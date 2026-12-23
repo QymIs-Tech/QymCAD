@@ -29,6 +29,16 @@ pub enum Between {
     StayDown,
 }
 
+impl Between {
+    /// The longest way gone low from a pass to the next, `within` where it stays down; `None` where it is lifted.
+    pub(crate) fn low(self, within: Length) -> Option<Length> {
+        match self {
+            Between::Lift => None,
+            Between::StayDown => Some(within),
+        }
+    }
+}
+
 /// How the cutter goes down to the level of a pass.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Entry {

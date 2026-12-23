@@ -23,6 +23,8 @@ pub enum CutterShape {
     BallEnd(RoundTipSize),
     /// A bull nose: flat with a round corner.
     BullNose(BullNoseSize),
+    /// A ball that goes over into a cone up to the shank: reliefs and fine detail, stiff where a thin ball would bend.
+    TaperedBall(TaperedBallSize),
     /// A V-bit: a cone of its included angle from a flat of the tip, cutting by its point along a line.
     VBit(ConeSize),
     /// A chamfer mill: the same cone, cutting by its flank along an edge.
@@ -147,6 +149,45 @@ pub struct BullNoseSize {
     pub size: RoundTipSize,
     /// The radius of the corner: above zero, at most half the diameter.
     pub corner: Length,
+}
+
+/// The sizes of a tapered ball nose.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaperedBallSize {
+    /// The diameter of the ball at its tip.
+    pub ball: Length,
+    /// The diameter the cone goes up to: that of the shank.
+    pub diameter: Length,
+    /// How far the cone leans from its axis on each side: above 0, under 90 deg (3 to 10 deg are common).
+    pub taper: Angle,
+    /// How many flutes cut.
+    pub flutes: u32,
+    /// How long the flutes run up from the tip.
+    pub flute_length: Length,
+}
+
+impl TaperedBallSize {
+    /// How much higher the cone stands for every mm out.
+    fn rise(self) -> f64 {
+        cone_rise(Angle::radians(2.0 * self.taper.to_radians()))
+    }
+
+    /// The end mill round to its centre it fits in: what a line is run by.
+    fn mill(self) -> FlatEndMillSize {
+        FlatEndMillSize { diameter: self.diameter, flutes: self.flutes, flute_length: self.flute_length }
+    }
+
+    /// Why the sizes are no such cutter, or `None`: those of an end mill of its widest diameter, a taper above 0 and
+    /// under 90 deg, a ball that goes over into the cone under that diameter.
+    #[must_use]
+    pub fn refused(self) -> Option<InputRefusal> {
+        let mill = EndMill::new(self.mill()).err().or_else(|| ToolDiameter::new(self.ball).err());
+        let lean = self.taper.to_radians();
+        let leans = lean > tol::TANGENT.to_radians() && lean < std::f64::consts::FRAC_PI_2;
+        let fits = leans && self.ball.mm * lean.cos() < self.diameter.mm;
+        mill.or((!fits).then_some(InputRefusal::TaperOutOfRange { taper: self.taper, ball: self.ball }))
+    }
 }
 
 /// The sizes of a cone cutter.
@@ -345,7 +386,7 @@ impl CutterShape {
         match self {
             CutterShape::FlatEnd(size) if size.flutes == 1 => CutterClass::SingleFlute,
             CutterShape::FlatEnd(_) | CutterShape::BullNose(_) | CutterShape::FaceMill(_) => CutterClass::EndMill,
-            CutterShape::BallEnd(_) => CutterClass::Ball,
+            CutterShape::BallEnd(_) | CutterShape::TaperedBall(_) => CutterClass::Ball,
             CutterShape::VBit(_) | CutterShape::Chamfer(_) => CutterClass::Cone,
             CutterShape::Drill(_) | CutterShape::Spot(_) | CutterShape::Counterbore(_) => CutterClass::Drill,
             CutterShape::Tap(_) => CutterClass::Tap,
@@ -365,7 +406,9 @@ impl CutterShape {
             CutterUse::Wall => match self {
                 CutterShape::FaceMill(size) => size.square(),
                 CutterShape::FlatEnd(_) | CutterShape::BallEnd(_) | CutterShape::BullNose(_) => true,
-                CutterShape::VBit(_)
+                // its side leans: it leaves no upright wall
+                CutterShape::TaperedBall(_)
+                | CutterShape::VBit(_)
                 | CutterShape::Chamfer(_)
                 | CutterShape::Drill(_)
                 | CutterShape::Spot(_)
@@ -381,6 +424,7 @@ impl CutterShape {
                 CutterShape::FaceMill(size) => size.square(),
                 CutterShape::BullNose(size) => size.size.diameter.mm / 2.0 - size.corner.mm > tol::SAME_POINT.mm,
                 CutterShape::BallEnd(_)
+                | CutterShape::TaperedBall(_)
                 | CutterShape::VBit(_)
                 | CutterShape::Chamfer(_)
                 | CutterShape::Drill(_)
@@ -394,6 +438,7 @@ impl CutterShape {
                 self,
                 CutterShape::FlatEnd(_)
                     | CutterShape::BallEnd(_)
+                    | CutterShape::TaperedBall(_)
                     | CutterShape::BullNose(_)
                     | CutterShape::VBit(_)
                     | CutterShape::Chamfer(_)
@@ -423,6 +468,7 @@ impl CutterShape {
             | CutterShape::VBit(_)
             | CutterShape::Chamfer(_)
             | CutterShape::BallEnd(_)
+            | CutterShape::TaperedBall(_)
             | CutterShape::Spot(_)
             | CutterShape::Counterbore(_) => true,
             CutterShape::FlatEnd(_)
@@ -434,13 +480,21 @@ impl CutterShape {
         }
     }
 
-    /// The cutting diameter: the D of every rate.
+    /// THE DIAMETER IT CUTS BY, which its speed, its chip and its steps are read at: its widest; of a tapered ball that
+    /// of the ball - its cone is cut by at its foot alone.
+    #[must_use]
+    pub fn rated_diameter(&self) -> Length {
+        if let CutterShape::TaperedBall(size) = self { size.ball } else { self.diameter() }
+    }
+
+    /// The widest it cuts.
     #[must_use]
     pub fn diameter(&self) -> Length {
         match self {
             CutterShape::FlatEnd(size) | CutterShape::Reamer(size) | CutterShape::Counterbore(size) => size.diameter,
             CutterShape::BallEnd(size) => size.diameter,
             CutterShape::BullNose(size) => size.size.diameter,
+            CutterShape::TaperedBall(size) => size.diameter,
             CutterShape::VBit(size) | CutterShape::Chamfer(size) | CutterShape::Spot(size) => size.diameter,
             CutterShape::Drill(size) => size.size.diameter,
             CutterShape::Tap(size) => size.diameter,
@@ -470,6 +524,9 @@ impl CutterShape {
             | CutterShape::FaceMill(_) => Bottom::Flat,
             CutterShape::BallEnd(_) => Bottom::Rounded { corner: radius },
             CutterShape::BullNose(size) => Bottom::Rounded { corner: size.corner },
+            CutterShape::TaperedBall(size) => {
+                Bottom::Tapered { flat: Length::mm(0.0), corner: half(size.ball), rise: size.rise() }
+            }
             CutterShape::VBit(size) | CutterShape::Chamfer(size) | CutterShape::Spot(size) => {
                 Bottom::Pointed { tip: half(size.tip), rise: cone_rise(size.included) }
             }
@@ -487,6 +544,7 @@ impl CutterShape {
             }
             CutterShape::BallEnd(size) => Some(size.flute_length),
             CutterShape::BullNose(size) => Some(size.size.flute_length),
+            CutterShape::TaperedBall(size) => Some(size.flute_length),
             CutterShape::Drill(size) => Some(size.size.flute_length),
             CutterShape::Tap(size) => Some(size.flute_length),
             CutterShape::ThreadMill(size) => Some(size.flute_length),
@@ -502,6 +560,7 @@ impl CutterShape {
             CutterShape::FlatEnd(size) | CutterShape::Reamer(size) | CutterShape::Counterbore(size) => size.flutes,
             CutterShape::BallEnd(size) => size.flutes,
             CutterShape::BullNose(size) => size.size.flutes,
+            CutterShape::TaperedBall(size) => size.flutes,
             CutterShape::VBit(size) | CutterShape::Chamfer(size) | CutterShape::Spot(size) => size.flutes,
             CutterShape::Drill(size) => size.flutes,
             CutterShape::Tap(size) => size.flutes,
@@ -518,6 +577,7 @@ impl CutterShape {
     pub fn refused(&self) -> Option<InputRefusal> {
         match self {
             CutterShape::FlatEnd(_) | CutterShape::BallEnd(_) | CutterShape::BullNose(_) => self.end_mill().err(),
+            CutterShape::TaperedBall(size) => size.refused(),
             CutterShape::VBit(size) | CutterShape::Chamfer(size) | CutterShape::Spot(size) => cone_refused(*size),
             CutterShape::Drill(size) => TwistDrill::new(size.size).err().or_else(|| flutes_checked(size.flutes).err()),
             CutterShape::Tap(size) => Tap::new(*size).err(),
@@ -552,7 +612,8 @@ impl CutterShape {
                 Some(refused) => Err(refused),
                 None => EndMill::new(size.flat()),
             },
-            CutterShape::VBit(_)
+            CutterShape::TaperedBall(_)
+            | CutterShape::VBit(_)
             | CutterShape::Chamfer(_)
             | CutterShape::Drill(_)
             | CutterShape::Spot(_)
@@ -570,11 +631,23 @@ impl CutterShape {
     ///
     /// [`InputRefusal::NotEndMill`] for a drill; the refusal of the sizes of the cutter.
     pub fn on_a_line(&self) -> Result<EndMill, InputRefusal> {
-        let (CutterShape::VBit(size) | CutterShape::Chamfer(size)) = self else { return self.end_mill() };
-        if let Some(refused) = self.refused() {
-            return Err(refused);
-        }
-        EndMill::new(FlatEndMillSize { diameter: size.diameter, flutes: size.flutes, flute_length: size.flank() })
+        let fits_in = match self {
+            CutterShape::VBit(size) | CutterShape::Chamfer(size) => {
+                FlatEndMillSize { diameter: size.diameter, flutes: size.flutes, flute_length: size.flank() }
+            }
+            CutterShape::TaperedBall(size) => size.mill(),
+            CutterShape::FlatEnd(_)
+            | CutterShape::BallEnd(_)
+            | CutterShape::BullNose(_)
+            | CutterShape::Drill(_)
+            | CutterShape::Spot(_)
+            | CutterShape::Tap(_)
+            | CutterShape::Reamer(_)
+            | CutterShape::Counterbore(_)
+            | CutterShape::ThreadMill(_)
+            | CutterShape::FaceMill(_) => return self.end_mill(),
+        };
+        self.refused().map_or_else(|| EndMill::new(fits_in), Err)
     }
 
     /// THE CONE a V-carving and a chamfer cut with by its flanks, its sizes checked.
@@ -588,6 +661,7 @@ impl CutterShape {
             CutterShape::FlatEnd(_)
             | CutterShape::BallEnd(_)
             | CutterShape::BullNose(_)
+            | CutterShape::TaperedBall(_)
             | CutterShape::Drill(_)
             | CutterShape::Spot(_)
             | CutterShape::Tap(_)
@@ -626,6 +700,7 @@ impl CutterShape {
             CutterShape::FlatEnd(_)
             | CutterShape::BallEnd(_)
             | CutterShape::BullNose(_)
+            | CutterShape::TaperedBall(_)
             | CutterShape::VBit(_)
             | CutterShape::ThreadMill(_)
             | CutterShape::FaceMill(_) => Err(InputRefusal::NotHoleCutter),
@@ -643,6 +718,7 @@ impl CutterShape {
             CutterShape::FlatEnd(_)
             | CutterShape::BallEnd(_)
             | CutterShape::BullNose(_)
+            | CutterShape::TaperedBall(_)
             | CutterShape::VBit(_)
             | CutterShape::Chamfer(_)
             | CutterShape::Drill(_)

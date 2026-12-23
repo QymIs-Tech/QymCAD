@@ -4,7 +4,7 @@
 //! Heights are absolute Z in the frame of the setup. The levels of the passes come from one door,
 //! [`Heights::levels`], so the profile, the pocket and the face divide a depth alike.
 
-use qymcad_math::{Length, tol};
+use qymcad_math::{Angle, Length, Span2, tol};
 use qymcad_value::{CountRange, Stride, steps_of};
 
 use crate::{EndMill, EntryRefusal, MaterialProblem};
@@ -391,7 +391,7 @@ pub enum InputRefusal {
     /// The point angle of a drill is not above 0 and under 180 deg.
     TipAngleOutOfRange {
         /// The angle asked.
-        angle: qymcad_math::Angle,
+        angle: Angle,
     },
     /// A strategy of walls and floors is asked to cut with a cutter that is no end mill.
     NotEndMill,
@@ -448,12 +448,12 @@ pub enum InputRefusal {
     /// The angle between the flanks of a cone cutter is not above 0 and under 180 deg.
     IncludedAngleOutOfRange {
         /// The angle asked.
-        angle: qymcad_math::Angle,
+        angle: Angle,
     },
     /// The lead of the inserts of a face mill is under [`crate::FaceMillSize::LEAST_LEAD`] or past 90 deg.
     FaceLeadOutOfRange {
         /// The angle asked.
-        angle: qymcad_math::Angle,
+        angle: Angle,
     },
     /// The flat at the point of a cone cutter is below zero or not under its diameter.
     TipPastDiameter {
@@ -607,6 +607,61 @@ pub enum InputRefusal {
         /// The retract Z.
         retract: f64,
     },
+    /// Rows over a surface stand farther apart than the cutter is wide: strips would be left uncut between them.
+    StepoverPastTool {
+        /// The stepover asked.
+        stepover: Length,
+        /// The most this cutter takes: its diameter.
+        most: Length,
+    },
+    /// The depth of an engraving under a surface is not above zero.
+    EngravedDepthNotPositive {
+        /// The depth asked.
+        depth: Length,
+    },
+    /// The taper of a tapered ball nose is not above 0 and under 90 deg from its axis, or its ball does not fit under
+    /// its diameter.
+    TaperOutOfRange {
+        /// The taper asked, from the axis.
+        taper: Angle,
+        /// The diameter of the ball.
+        ball: Length,
+    },
+    /// The slopes a finishing takes run from no angle to a larger one between 0 and 90 deg.
+    SlopesOutOfRange {
+        /// The gentlest asked, from the level.
+        from: Angle,
+        /// The steepest.
+        to: Angle,
+    },
+    /// The ridge left between two courses is no finishing: under the least, or past the most.
+    ScallopOutOfRange {
+        /// The height asked.
+        height: Length,
+        /// The lowest taken.
+        least: Length,
+        /// The highest taken.
+        most: Length,
+    },
+    /// What is left on a surface is below zero.
+    LeaveBelowZero {
+        /// What was asked.
+        leave: Length,
+    },
+    /// More passes than are laid beside a joint.
+    PassesPastMost {
+        /// The most.
+        most: u32,
+    },
+    /// The corner a pencil is asked along is not between 90 and 175 deg.
+    CornerOutOfRange {
+        /// The corner asked, between its two faces.
+        corner: Angle,
+        /// The least taken.
+        least: Angle,
+        /// The most taken.
+        most: Angle,
+    },
     /// A peck of a drilling cycle is not above zero.
     PeckNotPositive {
         /// The peck asked.
@@ -618,6 +673,28 @@ pub enum InputRefusal {
 /// the finite test, so neither passes as a size.
 pub(crate) fn positive(value: f64) -> bool {
     value.is_finite() && value > 0.0
+}
+
+/// The numbers of a finishing over a surface that no type of theirs checks.
+#[derive(Clone, Copy)]
+pub(crate) struct OverNumbers<'a> {
+    /// The window it is laid in.
+    pub(crate) window: Span2,
+    /// The lengths that may be nothing.
+    pub(crate) sizes: &'a [Length],
+    /// How near the part the path is laid.
+    pub(crate) tolerance: Length,
+}
+
+impl OverNumbers<'_> {
+    /// # Errors
+    ///
+    /// [`InputRefusal::NotFinite`] for one that is none, a length below zero, a tolerance not above it.
+    pub(crate) fn checked(self) -> Result<(), InputRefusal> {
+        let window = self.window.min.is_finite() && self.window.max.is_finite();
+        let sized = self.sizes.iter().all(|size| size.mm.is_finite() && size.mm >= 0.0);
+        if window && sized && positive(self.tolerance.mm) { Ok(()) } else { Err(InputRefusal::NotFinite) }
+    }
 }
 
 /// A depth taken a step at a time: the passes of a profile, the pecks of a drill.

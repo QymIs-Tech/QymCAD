@@ -226,24 +226,39 @@ pub(crate) fn pocket(regions: &[Region<usize>], stepover: Stepover) -> PocketJob
     }
 }
 
-/// The points along every move of `kinds`: a straight move at nine even places, an arc at its laid points within
-/// [`tol::SAG_MIN`], each with the Z it stands at.
+/// The places of the tip along every move of `kinds`, half a millimetre at most apart.
 pub(crate) fn samples(path: &Toolpath, kinds: &[MoveKind]) -> Vec<Point3> {
+    tips(path, kinds, 0.5)
+}
+
+/// The places of the tip along every move of the kinds, `apart` at most, both ends among them.
+pub(crate) fn tips(path: &Toolpath, kinds: &[MoveKind], apart: f64) -> Vec<Point3> {
     let mut out = Vec::new();
-    for leg in path.legs() {
-        let Start::At(from) = leg.start else { continue };
-        if !kinds.contains(&leg.step.kind()) {
-            continue;
+    for leg in path.legs().filter(|leg| kinds.contains(&leg.step.kind())) {
+        let Some(course) = leg.course() else { continue };
+        let mut far = 0.0;
+        while far < course.length() - tol::SAME_POINT.mm {
+            out.push(course.at(far / course.length()));
+            far += apart;
         }
-        match leg.step.motion() {
-            Motion::Rapid { to } | Motion::Line { to, .. } => {
-                out.extend((0..=8).map(|k| from.lerp(*to, f64::from(k) / 8.0)));
-            }
-            Motion::Arc { .. } => out.extend(leg.laid(tol::SAG_MIN).expect("a move from where the one before ended")),
-        }
+        out.push(course.to());
     }
     out
 }
+
+/// Every kind of move, the rapids too.
+pub(crate) const EVERY: [MoveKind; 7] = [
+    MoveKind::Rapid,
+    MoveKind::Cut,
+    MoveKind::Plunge,
+    MoveKind::Ramp,
+    MoveKind::LeadIn,
+    MoveKind::LeadOut,
+    MoveKind::Retract,
+];
+
+/// Every kind of move run along what is cut: neither down to it nor off it.
+pub(crate) const ALONG: [MoveKind; 4] = [MoveKind::Cut, MoveKind::Ramp, MoveKind::LeadIn, MoveKind::LeadOut];
 
 /// Every kind of fed move.
 pub(crate) const FED: [MoveKind; 6] =

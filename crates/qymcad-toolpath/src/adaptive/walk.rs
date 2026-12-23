@@ -14,8 +14,10 @@ use crate::cut::fed;
 use crate::flats::{CoverAsk, covered_from};
 use crate::left::{BlockAsk, BlockLeft, BlockRefusal};
 use crate::piece::Piece;
+use crate::rings::Room;
 use crate::sweep::{Bottom, CutterSwept, Sweep3};
 use crate::{Leg, MoveKind, Start};
+use qymcad_value::{CountRange, Stride, steps_of};
 
 /// Points of the leading half of the cutter its engagement is read at: one every 2 deg, the angle known to 2 deg.
 const ARC_SAMPLES: u32 = 90;
@@ -38,11 +40,38 @@ const FREE_SAMPLES: u32 = 36;
 /// The height of the material standing in the layer; the floor is at zero.
 const STANDING: f32 = 1.0;
 
+/// The height of what the rim of a cutter of a round corner passed and its flat did not: no material in the way of the
+/// cutter, a ridge still to clear.
+const RIMMED: f64 = 0.25;
+
 /// A LAYER OF MATERIAL over the places the cutter reaches, and the cutter seen from it.
+#[derive(Clone)]
 pub(crate) struct Sheet {
     left: BlockLeft,
     cutter: CutterSwept,
+    /// The middle of the cutter that leaves the floor clear, of one with a round corner; `None` where all of it does.
+    clearing: Option<CutterSwept>,
 }
+
+/// Where along a loop the cutter takes something.
+#[derive(Debug)]
+pub(crate) enum Touched {
+    /// Nowhere: the loop runs through air.
+    Nowhere,
+    /// All the way round.
+    Everywhere,
+    /// On these stretches of it.
+    In(Vec<Vec<Piece>>),
+}
+
+/// How far a cutter asked where it stands is taken to go, mm: far under a cell.
+const ON_THE_SPOT: f64 = 1e-3;
+
+/// The most cells the rim of a cutter rounds onto beside a place it cut: one was met of the 3660 it stands over.
+const RIM_CELLS: u32 = 4;
+
+/// How many parts a piece of a loop is read in at most.
+const PARTS: CountRange = CountRange { min: 1, max: 65_536 };
 
 /// A place of the centre and the way the cutter goes there, radians from +X.
 #[derive(Clone, Copy, Debug)]
@@ -90,7 +119,7 @@ impl Sheet {
         let whole = BlockLeft::whole(BlockAsk { span, cell: Length::mm(radius.mm / CELLS_PER_RADIUS) })?;
         let grid = whole.grid();
         let left = whole.laid(|cell| if reached(grid.middle_of(cell)) { STANDING } else { 0.0 });
-        Ok(Sheet { left, cutter: CutterSwept { radius, bottom: Bottom::Flat } })
+        Ok(Sheet { left, cutter: CutterSwept { radius, bottom: Bottom::Flat }, clearing: None })
     }
 
     /// The layer with material laid again over every cell whose middle `more` holds: the stock of a finishing pass,
@@ -100,7 +129,90 @@ impl Sheet {
         let left = self
             .left
             .laid(|cell| if more(grid.middle_of(cell)) { STANDING } else { self.left.height(cell).unwrap_or(0.0) });
-        Sheet { left, cutter: self.cutter }
+        Sheet { left, ..self.clone() }
+    }
+
+    /// THE LAYER OF A ROOM WHERE MATERIAL STANDS IN PLACES, over `span`: every cell whose middle a cutter with its
+    /// centre in `room` reaches and `stands` holds. The reach is painted - the room itself and a cutter run round its
+    /// walls - not measured a cell at a time: a room read off a mesh has thousands of edges.
+    ///
+    /// # Errors
+    ///
+    /// [`BlockRefusal`] for a box that lays no grid.
+    pub(crate) fn standing<T: Copy>(
+        span: Span2,
+        radius: Length,
+        room: &Room<T>,
+        stands: impl Fn(Point2) -> bool,
+    ) -> Result<Sheet, BlockRefusal> {
+        let mut unreached = Sheet::over(span, radius, |p| !room.region.contains(p))?;
+        unreached.cut_along(room.loops.iter().flatten());
+        Sheet::over(span, radius, |p| !unreached.stands(p) && stands(p))
+    }
+
+    /// The layer cut by a cutter whose floor stands clear within `radius` of its axis alone: past it the round of its
+    /// corner leaves a ridge.
+    pub(crate) fn cleared_within(self, radius: Length) -> Sheet {
+        let bottom = Bottom::Flat;
+        let clearing = (radius.mm < self.cutter.radius.mm).then_some(CutterSwept { radius, bottom });
+        Sheet { clearing, ..self }
+    }
+
+    /// Whether the round of the corner of the cutter leaves ridges ([`Sheet::cleared_within`]).
+    pub(crate) fn leaves_ridges(&self) -> bool {
+        self.clearing.is_some()
+    }
+
+    /// The area of the material standing in the layer, mm^2: none where it is zero.
+    pub(crate) fn area(&self) -> f64 {
+        let stands = |heights: &[f32]| heights.iter().filter(|height| **height > STANDING / 2.0).count();
+        let cells: usize = self.left.tiles().iter().map(|tile| stands(tile.heights())).sum();
+        qymcad_value::real(cells) * self.cell() * self.cell()
+    }
+
+    /// THE STRETCHES OF THE CLOSED LOOP `pieces` ON WHICH THE CUTTER TAKES SOMETHING, in the way it runs, each begun
+    /// and ended where the cutter stands free; a stretch of air no longer than `bridged` between two of them is run
+    /// through.
+    pub(crate) fn touched(&self, pieces: &[Piece], bridged: f64) -> Touched {
+        let step = self.radius() / 2.0;
+        let cut: Vec<Piece> = pieces
+            .iter()
+            .flat_map(|piece| {
+                let parts = steps_of(Stride { span: piece.length(), step }, PARTS).unwrap_or(PARTS.max);
+                piece.divided(parts)
+            })
+            .collect();
+        let takes: Vec<bool> = cut.iter().map(|piece| self.takes(*piece)).collect();
+        let Some(first) = takes.iter().position(|takes| *takes) else { return Touched::Nowhere };
+        let Some(air) = (0..takes.len()).find(|at| !takes.get(*at).copied().unwrap_or(true)) else {
+            return Touched::Everywhere;
+        };
+        // begun where the air gives way to the material, so no stretch runs over the start of the loop
+        let turned = |at: usize| (first.max(air) + at) % cut.len();
+        let begun = (0..cut.len()).find(|at| {
+            let before = turned(*at + cut.len() - 1);
+            takes.get(turned(*at)).copied().unwrap_or(false) && !takes.get(before).copied().unwrap_or(false)
+        });
+        let Some(begun) = begun else { return Touched::Everywhere };
+        let mut runs: Vec<Vec<Piece>> = Vec::new();
+        let mut gap: Vec<Piece> = Vec::new();
+        for at in 0..cut.len() {
+            let place = turned(begun + at);
+            let (Some(piece), Some(takes)) = (cut.get(place), takes.get(place)) else { continue };
+            if !*takes {
+                gap.push(*piece);
+                continue;
+            }
+            match runs.last_mut().filter(|_| crate::piece::length_of(&gap) <= bridged) {
+                Some(run) => run.append(&mut gap),
+                None => runs.push(Vec::new()),
+            }
+            gap.clear();
+            if let Some(run) = runs.last_mut() {
+                run.push(*piece);
+            }
+        }
+        Touched::In(runs)
     }
 
     /// The side of a cell, mm.
@@ -139,6 +251,25 @@ impl Sheet {
         !self.stands(at) && round(1.0) && round(2.0 / 3.0) && round(1.0 / 3.0)
     }
 
+    /// Whether the cutter going along `piece` takes material or clears a ridge.
+    fn takes(&self, piece: Piece) -> bool {
+        let meets = |cutter, z| swept_at(piece, z, cutter).is_some_and(|sweep| self.left.met(&sweep).lowered > 0);
+        meets(self.cutter, self.passed()) || self.clearing.is_some_and(|clearing| meets(clearing, 0.0))
+    }
+
+    /// The height the whole of the cutter leaves of the layer.
+    fn passed(&self) -> f64 {
+        if self.clearing.is_some() { RIMMED } else { 0.0 }
+    }
+
+    /// Whether the cutter standing at `at` takes nothing, read the way a pass takes it - by the cells whose middle it
+    /// covers - but for the few its rim rounds onto. [`Sheet::free`] asks the rim itself, and a place just cut fails it
+    /// by a cell.
+    pub(crate) fn holds_none(&self, at: Point2) -> bool {
+        let spot = Segment2 { from: at, to: Point2 { x: at.x + ON_THE_SPOT, y: at.y } };
+        self.swept(Piece::Line(spot)).is_none_or(|sweep| self.left.met(&sweep).lowered <= RIM_CELLS)
+    }
+
     /// A place of material on the circle `reach` round `at`, the first from +X counter-clockwise; `None` where none
     /// stands on it.
     pub(crate) fn material_round(&self, at: Point2, reach: f64) -> Option<Point2> {
@@ -152,29 +283,26 @@ impl Sheet {
 
     /// The material the cutter takes going straight along `way`: whether it took any.
     pub(crate) fn cut(&mut self, way: Segment2) -> bool {
-        let sweep = self.straight(way);
-        self.left.cut(&sweep).lowered > 0
+        let taken = self.left.cut(&straight(way, self.passed(), self.cutter)).lowered > 0;
+        if let Some(clearing) = self.clearing {
+            self.left.cut(&straight(way, 0.0, clearing));
+        }
+        taken
     }
 
     /// The material the cutter takes going along `pieces`, each read as the move a pass makes of it.
     pub(crate) fn cut_along<'a>(&mut self, pieces: impl IntoIterator<Item = &'a Piece>) {
         for piece in pieces {
-            if let Some(sweep) = self.swept(*piece) {
+            let cleared = self.clearing.and_then(|clearing| swept_at(*piece, 0.0, clearing));
+            for sweep in self.swept(*piece).into_iter().chain(cleared) {
                 self.left.cut(&sweep);
             }
         }
     }
 
-    /// The cutter going along `piece` on the floor, read as the move a pass makes of it; `None` for one of no move.
+    /// The cutter going along `piece`, read as the move a pass makes of it; `None` for one of no move.
     fn swept(&self, piece: Piece) -> Option<Sweep3> {
-        let step = fed(MoveKind::Cut, piece, 0.0).ok()?;
-        let leg = Leg { start: Start::At(Point3::at(piece.start(), 0.0)), step: &step };
-        Some(Sweep3::new(leg.course()?, self.cutter))
-    }
-
-    /// The cutter going straight along `way` on the floor.
-    fn straight(&self, way: Segment2) -> Sweep3 {
-        Sweep3::new(Course::Straight { from: Point3::at(way.from, 0.0), to: Point3::at(way.to, 0.0) }, self.cutter)
+        swept_at(piece, self.passed(), self.cutter)
     }
 
     /// THE PASS from `ask.from`, its steps cut off the layer as they are taken: each step turned towards the material
@@ -285,6 +413,19 @@ impl Sheet {
         let next = Heading { at: to, angle: (to - at.at).heading().to_radians() };
         Probe { turn, next, engaged: self.engaged(next) }
     }
+}
+
+/// The cutter `cutter` going straight along `way` at the level `z`.
+fn straight(way: Segment2, z: f64, cutter: CutterSwept) -> Sweep3 {
+    Sweep3::new(Course::Straight { from: Point3::at(way.from, z), to: Point3::at(way.to, z) }, cutter)
+}
+
+/// The cutter `cutter` going along `piece` at the level `z`, read as the move a pass makes of it; `None` for one of no
+/// move.
+pub(crate) fn swept_at(piece: Piece, z: f64, cutter: CutterSwept) -> Option<Sweep3> {
+    let step = fed(MoveKind::Cut, piece, z).ok()?;
+    let leg = Leg { start: Start::At(Point3::at(piece.start(), z)), step: &step };
+    Some(Sweep3::new(leg.course()?, cutter))
 }
 
 /// Where a step of the walk lands: where it was asked, or moved onto the walls of the centres.

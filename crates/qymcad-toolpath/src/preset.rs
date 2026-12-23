@@ -59,7 +59,7 @@ impl ToolRecord {
             class: self.class(),
             cutter: self.made_of,
             spindle: preset.spindle,
-            chip_load: vec![ChipLoadPoint { diameter: self.shape.diameter().mm, low, high }],
+            chip_load: vec![ChipLoadPoint { diameter: self.shape.rated_diameter().mm, low, high }],
             plunge_share: preset.plunge_share,
             source: SOURCE.to_owned(),
         }

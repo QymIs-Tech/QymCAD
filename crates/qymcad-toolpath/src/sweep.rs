@@ -34,6 +34,15 @@ pub enum Bottom {
         /// How much higher it stands for every mm past the flat, mm.
         rise: f64,
     },
+    /// A cone whose tip is round: a tapered ball nose, a tapered bull nose where the tip has a flat.
+    Tapered {
+        /// The radius of the flat of the tip; zero for a ball.
+        flat: Length,
+        /// The radius of the round between the flat and the flank.
+        corner: Length,
+        /// How much higher the flank stands for every mm out.
+        rise: f64,
+    },
 }
 
 /// A cutter seen from the stock.
@@ -81,6 +90,33 @@ impl CutterSwept {
                 corner.mm - (corner.mm * corner.mm - past * past).sqrt()
             }
             Bottom::Pointed { tip, rise } => rise * (off - tip.mm).max(0.0),
+            Bottom::Tapered { flat, corner, rise } => {
+                // the round runs until it is as steep as the flank
+                let long = rise.hypot(1.0);
+                let end = corner.mm * rise / long;
+                let past = (off - flat.mm).max(0.0);
+                let round = past.min(end);
+                corner.mm - (corner.mm * corner.mm - round * round).sqrt() + rise * (past - round)
+            }
+        }
+    }
+
+    /// The radius of the round a touch of it on a slope is on: of its corner; zero for a sharp one.
+    #[must_use]
+    pub fn corner(self) -> Length {
+        match self.bottom {
+            Bottom::Rounded { corner } | Bottom::Tapered { corner, .. } => corner,
+            Bottom::Flat | Bottom::Pointed { .. } => Length::mm(0.0),
+        }
+    }
+
+    /// The radius of its tip, which how near its joints are looked for is told by: of a tapered ball that of the ball
+    /// with its flat, of another cutter its own.
+    #[must_use]
+    pub fn tip_radius(self) -> Length {
+        match self.bottom {
+            Bottom::Tapered { flat, corner, .. } => Length::mm(flat.mm + corner.mm),
+            Bottom::Flat | Bottom::Rounded { .. } | Bottom::Pointed { .. } => self.radius,
         }
     }
 
@@ -96,6 +132,14 @@ impl CutterSwept {
                 .map(|angle| radius - corner.mm * (1.0 - angle.sin()))
                 .collect(),
             Bottom::Pointed { tip, .. } => vec![tip.mm, radius],
+            Bottom::Tapered { flat, corner, rise } => {
+                let steepest = rise.atan();
+                (0..=CORNER_STEPS)
+                    .map(|step| f64::from(step) / f64::from(CORNER_STEPS) * steepest)
+                    .map(|angle| flat.mm + corner.mm * angle.sin())
+                    .chain([radius])
+                    .collect()
+            }
         };
         let axis = |height: f64| Point2 { x: 0.0, y: height };
         let top = height.mm.max(self.over(radius));
@@ -240,8 +284,8 @@ impl Sweep3 {
     }
 
     /// A turn: the places of its circle within the radius of `at` are one run of angles about the direction of `at`
-    /// from the centre - half a turn either way where the circle lies inside the cutter about `at`. The run may pass the
-    /// start of the turn, so it is met with the move a whole turn either way too.
+    /// from the centre - half a turn either way where the circle lies inside the cutter about `at`. The run may pass
+    /// the start of the turn, so it is met with the move a whole turn either way too.
     fn turned_lowest(&self, helix: Helix, at: Point2) -> Option<f64> {
         let round = helix.round();
         let radius = self.cutter.radius.mm;

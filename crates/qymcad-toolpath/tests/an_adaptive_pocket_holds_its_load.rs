@@ -163,8 +163,10 @@ fn run_over(path: &Toolpath, region: &Region<usize>, held: Held) -> Result<Block
     let Held { load, finish, down } = held;
     let radius = kit::mill_6().radius().mm;
     // the finishing ring alone runs nearer the walls than the stock it takes: it takes that stock as asked, a whole
-    // inner corner of it at once, not by the load, and is led in across it
-    let finishing = |p: Point2| finish > 0.0 && region.distance_to(p).is_some_and(|off| off < radius + finish / 2.0);
+    // inner corner of it at once, not by the load, and is led in across it - to the start of its lead, which stands in
+    // the stock where the lead is narrower than it (a lead of 0.68 mm in a stock of 0.95 mm)
+    let nearest_cleared = radius + finish - tol::OFFSET.mm;
+    let finishing = |p: Point2| finish > 0.0 && region.distance_to(p).is_some_and(|off| off < nearest_cleared);
     let mut left = block_of(region);
     let cutter = CutterSwept { radius: kit::mill_6().radius(), bottom: Bottom::Flat };
     let narrower = CutterSwept { radius: Length::mm(kit::mill_6().radius().mm - CELL), bottom: Bottom::Flat };

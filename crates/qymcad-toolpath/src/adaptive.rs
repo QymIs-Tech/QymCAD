@@ -5,7 +5,11 @@
 //! adaptive clearing and its moves.
 
 mod planner;
+mod standing;
 mod walk;
+
+pub(crate) use standing::{LevelFrom, RingsGo, Stands};
+pub(crate) use walk::swept_at;
 
 use qymcad_curve2::OffsetSide;
 use qymcad_curve2::arrange::Region;
@@ -47,13 +51,15 @@ enum Stretch {
     Cut(Vec<Point2>),
     /// Fed round a loop along the walls, by its leads.
     Ring(LedLoop),
+    /// Fed along a stretch of a loop, the rest of which meets no material.
+    Course(Vec<Piece>),
 }
 
 impl Stretch {
     /// Where the cutter stands when the stretch begins, where it says.
     fn start(&self) -> Option<Point2> {
         match self {
-            Stretch::Down(pieces) => pieces.first().map(|piece| piece.start()),
+            Stretch::Down(pieces) | Stretch::Course(pieces) => pieces.first().map(|piece| piece.start()),
             Stretch::Ring(lap) => lap.begins(),
             Stretch::Over(to) | Stretch::Above(to) => Some(*to),
             Stretch::Cut(way) => way.first().copied(),
@@ -64,7 +70,7 @@ impl Stretch {
 /// The plan of a region: the stretches of every level, those the last level runs after them, and the way back over the
 /// floor of a level to the start of the first circle down, to go on down there to the next; `None` where the floor does
 /// not lead there ([`Planner::back_to`]).
-struct Plan {
+pub(crate) struct Plan {
     every: Vec<Stretch>,
     last: Vec<Stretch>,
     back: Option<Vec<Piece>>,
@@ -156,10 +162,15 @@ impl<T: Copy> PocketJob<'_, T> {
     /// [`PocketRefusal::TooManySteps`] for a load under what the walk reads, or one whose steps of `step` would take
     /// more than [`MOST_STEPS`] to clear `region`.
     fn load_held(&self, region: &Region<T>, step: f64) -> Result<f64, PocketRefusal> {
+        self.load_of(region.area(), Length::mm(step))
+    }
+
+    /// The angle of the load, cut by steps of `step`, over material of `area` mm^2 ([`PocketJob::load_held`]).
+    fn load_of(&self, area: f64, step: Length) -> Result<f64, PocketRefusal> {
         let load = self.stepover.length().mm;
         let angle = (1.0 - (load / self.tool.radius().mm).min(1.0)).acos();
         // a step takes at most its length by the load: fewer steps than that clear no region
-        if angle < walk::least_load() || region.area() / (step * load) > qymcad_value::real(MOST_STEPS) {
+        if angle < walk::least_load() || area / (step.mm * load) > qymcad_value::real(MOST_STEPS) {
             return Err(PocketRefusal::TooManySteps { most: qymcad_value::count32(MOST_STEPS) });
         }
         Ok(angle)
@@ -245,6 +256,10 @@ impl<T: Copy> PocketJob<'_, T> {
                 Stretch::Ring(lap) => {
                     lap.run_at(writer, layer.z)?;
                     standing = lap.ends().or(standing);
+                }
+                Stretch::Course(pieces) => {
+                    run(writer, Along { kind: MoveKind::Cut, pieces, z: layer.z })?;
+                    standing = pieces.last().map(|piece| piece.end()).or(standing);
                 }
             }
         }

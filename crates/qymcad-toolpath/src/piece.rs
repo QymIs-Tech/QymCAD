@@ -7,7 +7,7 @@
 //! stands within the sum of the two.
 
 use qymcad_curve2::{Arc2, Closure, Contour, Curve, Segment2, Span, Sweep, Winding};
-use qymcad_math::{Point2, Unit2, tol};
+use qymcad_math::{Length, Point2, Unit2, tol};
 
 /// A line or an arc of less than a whole turn.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,6 +71,15 @@ impl Piece {
     pub(crate) fn halves(self) -> Option<Halves> {
         let curve = self.curve();
         Some(Halves { first: halved(&curve, Half::First)?, second: halved(&curve, Half::Second)? })
+    }
+
+    /// THE PIECE CUT INTO `parts` EVEN PARTS, one at least, in the way it runs; empty never for a line or an arc.
+    pub(crate) fn divided(self, parts: u32) -> Vec<Piece> {
+        let curve = self.curve();
+        let share = |at: u32| f64::from(at) / f64::from(parts.max(1));
+        (0..parts.max(1))
+            .filter_map(|at| Piece::of(&curve.piece(Span { from: share(at), to: share(at + 1) })))
+            .collect()
     }
 
     /// The piece cut at the parameter `t`, from 0 at its start to 1 at its end; `None` never for a line or an arc.
@@ -221,6 +230,18 @@ pub(crate) struct Place {
     pub(crate) point: Point2,
 }
 
+impl Place {
+    /// The place of its piece in the course.
+    pub(crate) fn index(self) -> usize {
+        self.index
+    }
+
+    /// The parameter on that piece, from 0 to 1.
+    pub(crate) fn share(self) -> f64 {
+        self.t
+    }
+}
+
 /// The place of a loop of pieces nearest a point.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Nearest {
@@ -253,9 +274,14 @@ pub(crate) fn along_between(pieces: &[Piece], from: Place, to: Point2) -> Option
     let far = far_along(&round, nearest(&round, to)?.place);
     let back = length_of(&round) - far;
     let round = if back < far { reversed(&round)? } else { round };
-    let end = place_at(&round, far.min(back))?;
-    let mut out = round.get(..end.index)?.to_vec();
-    out.push(round.get(end.index)?.parted(end.t)?.first);
+    upto(&round, Length::mm(far.min(back)))
+}
+
+/// The course `pieces` from its start to the place `far` along it; `None` never for a line or an arc.
+pub(crate) fn upto(pieces: &[Piece], far: Length) -> Option<Vec<Piece>> {
+    let end = place_at(pieces, far.mm)?;
+    let mut out = pieces.get(..end.index)?.to_vec();
+    out.push(pieces.get(end.index)?.parted(end.t)?.first);
     out.retain(|piece| piece.length() > tol::SAME_POINT.mm);
     Some(out)
 }

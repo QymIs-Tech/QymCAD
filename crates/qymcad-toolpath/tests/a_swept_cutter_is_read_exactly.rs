@@ -39,6 +39,8 @@ fn cutter() -> impl Strategy<Value = CutterSwept> {
         2 => Just(Shape::Flat),
         2 => (0.05..=1.0).prop_map(|corner| Shape::Rounded { corner }),
         2 => (prop_oneof![Just(0.0), 0.0..0.9], 0.1..3.0).prop_map(|(tip, rise)| Shape::Pointed { tip, rise }),
+        2 => (prop_oneof![Just(0.0), 0.0..0.4], 0.05..0.5, 0.1..8.0)
+            .prop_map(|(flat, corner, rise)| Shape::Tapered { flat, corner, rise }),
     ];
     (0.5..8.0, bottom).prop_map(|(radius, shape)| CutterSwept {
         radius: Length::mm(radius),
@@ -46,6 +48,9 @@ fn cutter() -> impl Strategy<Value = CutterSwept> {
             Shape::Flat => Bottom::Flat,
             Shape::Rounded { corner } => Bottom::Rounded { corner: Length::mm(corner * radius) },
             Shape::Pointed { tip, rise } => Bottom::Pointed { tip: Length::mm(tip * radius), rise },
+            Shape::Tapered { flat, corner, rise } => {
+                Bottom::Tapered { flat: Length::mm(flat * radius), corner: Length::mm(corner * radius), rise }
+            }
         },
     })
 }
@@ -56,6 +61,7 @@ enum Shape {
     Flat,
     Rounded { corner: f64 },
     Pointed { tip: f64, rise: f64 },
+    Tapered { flat: f64, corner: f64, rise: f64 },
 }
 
 /// `cutter` with every place of its bottom `by` mm farther from the axis: over a point it stands no higher than
@@ -65,6 +71,7 @@ fn wider(cutter: CutterSwept, by: f64) -> CutterSwept {
         radius: Length::mm(cutter.radius.mm + by),
         bottom: match cutter.bottom {
             Bottom::Pointed { tip, rise } => Bottom::Pointed { tip: Length::mm(tip.mm + by), rise },
+            Bottom::Tapered { flat, corner, rise } => Bottom::Tapered { flat: Length::mm(flat.mm + by), corner, rise },
             Bottom::Flat | Bottom::Rounded { .. } => cutter.bottom,
         },
     }
@@ -144,7 +151,8 @@ proptest! {
         }
     }
 
-    /// A drill going straight down leaves its cone: the lowest over a point is the tip raised by the slope of the point.
+    /// A drill going straight down leaves its cone: the lowest over a point is the tip raised by the slope of the
+    /// point.
     #[test]
     fn a_pointed_cutter_straight_down_leaves_its_cone(radius in 0.5..8.0_f64, rise in 0.1..1.5_f64, off in 0.0..1.0_f64) {
         let from = Point3 { x: 3.0, y: 4.0, z: 5.0 };

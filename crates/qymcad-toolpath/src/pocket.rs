@@ -182,7 +182,7 @@ impl<T: Copy> PocketJob<'_, T> {
     /// within `tol::SAME_POINT` - a loop too small to go down a ramp along. Before a finishing pass the first ring cut
     /// by the step down is left out only where it is shorter than the cutter is wide too, within the same tolerance:
     /// the ring round it is then run by the steps itself.
-    fn rings(&self, region: &Region<T>, keep: f64) -> Result<Rooms<T>, PocketRefusal> {
+    pub(crate) fn rings(&self, region: &Region<T>, keep: f64) -> Result<Rooms<T>, PocketRefusal> {
         let mut rooms = Rooms::new();
         let first = usize::from(self.finish.is_some());
         for place in 0..=MOST_RINGS {

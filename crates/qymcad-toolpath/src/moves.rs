@@ -354,6 +354,11 @@ pub struct ToolpathWriter {
 }
 
 impl ToolpathWriter {
+    /// The feeds the moves name.
+    pub(crate) fn feeds(&self) -> FeedTable {
+        self.feeds
+    }
+
     /// An empty toolpath whose moves will name `feeds`; the cutter stands where nobody knows.
     #[must_use]
     pub fn new(feeds: FeedTable) -> ToolpathWriter {

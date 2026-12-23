@@ -12,12 +12,12 @@ use qymcad_phrase::{DisplayName, Said, Tone};
 use qymcad_toolpath::{
     ArcTo, BlockAsk, BlockLeft, BullNoseSize, ChamferAsk, ChipLoadPoint, ConeSize, CutterClass, CutterMaterial,
     CutterShape, CuttingAsk, CuttingPlan, CuttingRefusal, CycleReturn, Direction, DrillCycle, DrillSize, DrillSpec,
-    Dwell, EndMill, Engagement, Entry, EntrySlope, Feed, FeedRef, FlatEndMillSize, Heights, HeightsSpec, HelixEntry,
-    HoleLevels, InputRefusal, Lead, LeadSize, Leads, MachineLimits, MaterialCutting, Motion, Move, MoveKind,
-    MoveRefusal, Peck, ProfileJob, ProfileRefusal, ProgramRefusal, ProgramWriter, RoundTipSize, RunOut, Side, Spindle,
-    SpindleIntent, SpindleSpeed, SpindleTurn, StepDown, Stepover, TapSize, ThreadAt, ThreadMill, ThreadMillForm,
-    ThreadMillJob, ThreadMillSize, ToolChange, ToolDiameter, ToolNumber, ToolRecord, ToolpathWriter, TwistDrill,
-    TwistDrillSize, VCarveJob, cutting_rates,
+    Dwell, EndMill, Engagement, EngravedDepth, Entry, EntrySlope, Feed, FeedRef, FlatEndMillSize, Heights, HeightsSpec,
+    HelixEntry, HoleLevels, InputRefusal, JointAngle, Lead, LeadSize, Leads, MachineLimits, MaterialCutting, Motion,
+    Move, MoveKind, MoveRefusal, Peck, ProfileJob, ProfileRefusal, ProgramRefusal, ProgramWriter, RoundTipSize, RunOut,
+    Scallop, Side, SlopeEnds, SlopeRange, Spindle, SpindleIntent, SpindleSpeed, SpindleTurn, StepDown, Stepover,
+    Surface, TapSize, ThreadAt, ThreadMill, ThreadMillForm, ThreadMillJob, ThreadMillSize, ToolChange, ToolDiameter,
+    ToolNumber, ToolRecord, ToolpathWriter, TwistDrill, TwistDrillSize, VCarveJob, cutting_rates,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -528,6 +528,22 @@ fn block_cases() -> Vec<Reached> {
     ]
 }
 
+/// The refusals of the values of a cut over a surface: a corner, a ridge, slopes and a depth out of their ranges, no
+/// triangles to cut over.
+fn surface_cases() -> Vec<Reached> {
+    let slopes = |from: f64, to: f64| SlopeRange::new(SlopeEnds { from: Angle::degrees(from), to: Angle::degrees(to) });
+    let refuses = |said: Box<dyn Said>, key: &'static str| Reached { said, key, tone: Tone::Refusal };
+    vec![
+        refuses(refused(JointAngle::of_corner(Angle::degrees(89.0))), "toolpath-corner-out-of-range"),
+        refuses(refused(JointAngle::of_corner(Angle::degrees(176.0))), "toolpath-corner-out-of-range"),
+        refuses(refused(Scallop::new(Length::mm(0.0))), "toolpath-scallop-out-of-range"),
+        refuses(refused(slopes(30.0, 20.0)), "toolpath-slopes-out-of-range"),
+        refuses(refused(slopes(-1.0, 20.0)), "toolpath-slopes-out-of-range"),
+        refuses(refused(EngravedDepth::new(Length::mm(0.0))), "toolpath-engraved-depth-not-positive"),
+        refuses(refused(Surface::of(&[])), "toolpath-surface-no-triangles"),
+    ]
+}
+
 #[test]
 fn every_refusal_is_reached_by_an_input_and_says_its_own_key() {
     let cases: Vec<Reached> = [
@@ -541,6 +557,7 @@ fn every_refusal_is_reached_by_an_input_and_says_its_own_key() {
         block_cases(),
         carve_cases(),
         thread_cases(),
+        surface_cases(),
     ]
     .into_iter()
     .flatten()

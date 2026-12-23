@@ -4,12 +4,14 @@
 //! A refusal of what the person asked (a height, a size, a side) is a refusal; a move the strategy laid against the
 //! language is an error, since the person did not cause it.
 
+mod over_surface;
+
 use qymcad_math::Length;
 use qymcad_phrase::{Arg, Key, Measure, Phrase, Precision, Said, Tone, key};
 
 use crate::{
     BlockRefusal, CutterClass, CuttingRefusal, CuttingRemark, EntryRefusal, InputRefusal, MaterialProblem, MotionShape,
-    MoveKind, MoveRefusal, ProfileRefusal, ProgramRefusal,
+    MoveKind, MoveRefusal, ProfileRefusal, ProgramRefusal, SurfaceRefusal,
 };
 
 impl Said for BlockRefusal {
@@ -173,13 +175,45 @@ impl Said for InputRefusal {
                     .with("start", Arg::length(start))
                     .with("retract", Arg::length(retract))
             }
+            InputRefusal::StepoverPastTool { stepover, most } => {
+                of(key!("toolpath-stepover-past-tool"), "stepover", stepover).with("most", Arg::length(most.mm))
+            }
+            InputRefusal::EngravedDepthNotPositive { depth } => {
+                of(key!("toolpath-engraved-depth-not-positive"), "depth", depth)
+            }
+            InputRefusal::TaperOutOfRange { taper, ball } => {
+                of(key!("toolpath-taper-out-of-range"), "ball", ball).with("taper", Arg::Angle(taper.to_degrees()))
+            }
+            InputRefusal::SlopesOutOfRange { from, to } => Phrase::new(key!("toolpath-slopes-out-of-range"))
+                .with("from", Arg::Angle(from.to_degrees()))
+                .with("to", Arg::Angle(to.to_degrees())),
+            InputRefusal::ScallopOutOfRange { height, least, most } => {
+                let said = of(key!("toolpath-scallop-out-of-range"), "height", height);
+                said.with("least", Arg::length(least.mm)).with("most", Arg::length(most.mm))
+            }
+            InputRefusal::LeaveBelowZero { leave } => of(key!("toolpath-leave-below-zero"), "leave", leave),
+            InputRefusal::PassesPastMost { most } => {
+                Phrase::new(key!("toolpath-passes-past-most")).with("most", Arg::count(most))
+            }
+            InputRefusal::CornerOutOfRange { corner, least, most } => Phrase::new(key!("toolpath-corner-out-of-range"))
+                .with("corner", Arg::Angle(corner.to_degrees()))
+                .with("least", Arg::Angle(least.to_degrees()))
+                .with("most", Arg::Angle(most.to_degrees())),
             InputRefusal::PeckNotPositive { peck } => of(key!("toolpath-peck-not-positive"), "peck", peck),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            InputRefusal::NotFinite
+            InputRefusal::StepoverPastTool { .. }
+            | InputRefusal::EngravedDepthNotPositive { .. }
+            | InputRefusal::TaperOutOfRange { .. }
+            | InputRefusal::SlopesOutOfRange { .. }
+            | InputRefusal::ScallopOutOfRange { .. }
+            | InputRefusal::LeaveBelowZero { .. }
+            | InputRefusal::PassesPastMost { .. }
+            | InputRefusal::CornerOutOfRange { .. }
+            | InputRefusal::NotFinite
             | InputRefusal::FeedNotPositive { .. }
             | InputRefusal::SpeedNotPositive { .. }
             | InputRefusal::DiameterNotPositive { .. }
@@ -678,6 +712,35 @@ impl Said for crate::ThreadRefusal {
             | ThreadRefusal::TooManyTurns { .. } => Tone::Refusal,
             ThreadRefusal::Input(cause) => cause.tone(),
             ThreadRefusal::Move(cause) => cause.tone(),
+        }
+    }
+}
+
+impl Said for SurfaceRefusal {
+    fn phrase(&self) -> Phrase {
+        match *self {
+            SurfaceRefusal::NoTriangles => Phrase::new(key!("toolpath-surface-no-triangles")),
+            SurfaceRefusal::NotFinite { triangle } => {
+                Phrase::new(key!("toolpath-surface-not-finite")).with("triangle", Arg::place(triangle))
+            }
+            SurfaceRefusal::NoCutter => Phrase::new(key!("toolpath-surface-no-cutter")),
+            SurfaceRefusal::NoTolerance => Phrase::new(key!("toolpath-surface-no-tolerance")),
+            SurfaceRefusal::NoBox => Phrase::new(key!("toolpath-surface-no-box")),
+            SurfaceRefusal::TooFine { tolerance } => of(key!("toolpath-surface-too-fine"), "tolerance", tolerance),
+            SurfaceRefusal::LoopOpen | SurfaceRefusal::LoopNotLaid { .. } => Phrase::new(key!("toolpath-surface-loop")),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            SurfaceRefusal::NoTriangles
+            | SurfaceRefusal::NoCutter
+            | SurfaceRefusal::NoTolerance
+            | SurfaceRefusal::NoBox
+            | SurfaceRefusal::TooFine { .. } => Tone::Refusal,
+            SurfaceRefusal::NotFinite { .. } | SurfaceRefusal::LoopOpen | SurfaceRefusal::LoopNotLaid { .. } => {
+                Tone::Error
+            }
         }
     }
 }

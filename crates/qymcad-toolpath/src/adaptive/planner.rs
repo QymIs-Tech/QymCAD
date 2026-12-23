@@ -7,7 +7,7 @@ use qymcad_curve2::{OffsetSide, Segment2, Winding};
 use qymcad_math::{Angle, Box2, Length, Point2, Vec2, tol};
 use qymcad_value::{CountRange, Stride, steps_of};
 
-use super::walk::{Heading, Sheet, WalkAsk, on_walls};
+use super::walk::{Heading, Sheet, Touched, WalkAsk, on_walls};
 use super::{CIRCLE_OF_RADIUS, MOST_STEPS, STEP_OF_RADIUS, Stretch};
 use crate::entry::{LEAST_HELIX, Turning};
 use crate::flats::{CoverAsk, along_walls, covered_from};
@@ -154,12 +154,15 @@ impl<'a, T: Copy> Planner<'a, T> {
     /// THE FREE PLACE NEAREST where the cutter stands with material up to two radii away, heading for it; a free place
     /// with no material that near is let go for good, since material is only taken.
     fn next_start(&self, spots: &mut [Spot]) -> Option<Chosen> {
-        let from = self.at?;
         let place_of = |index: usize| spots.get(index).copied().flatten();
         let mut open: Vec<usize> =
             (0..spots.len()).filter(|index| place_of(*index).is_some_and(|place| !self.sheet.stands(place))).collect();
-        let off = |index: &usize| place_of(*index).map_or(f64::INFINITY, |place| place.distance(from));
-        open.sort_by(|one, other| off(one).total_cmp(&off(other)));
+        // a cutter that stands nowhere yet comes from above, to the first place free: of a layer whole in the region
+        // there is none
+        if let Some(from) = self.at {
+            let off = |index: &usize| place_of(*index).map_or(f64::INFINITY, |place| place.distance(from));
+            open.sort_by(|one, other| off(one).total_cmp(&off(other)));
+        }
         let mut dead = Vec::new();
         let mut found = None;
         for index in open {
@@ -393,6 +396,61 @@ impl<'a, T: Copy> Planner<'a, T> {
     fn ran(&mut self, lap: &LedLoop) {
         self.sheet.cut_along(lap.whole());
         self.at = lap.ends().or(self.at);
+    }
+
+    /// Whether a round corner leaves ridges on the floor of this layer.
+    pub(super) fn leaves_ridges(&self) -> bool {
+        self.sheet.leaves_ridges()
+    }
+
+    /// Where the closed loop `pieces` takes something ([`Sheet::touched`]).
+    pub(super) fn touched(&self, pieces: &[Piece], bridged: f64) -> Touched {
+        self.sheet.touched(pieces, bridged)
+    }
+
+    /// ONE LOOP RUN WHERE IT IS `touched`, into `stretches`. A stretch of it is come to where it begins, which stands
+    /// free. A whole loop is come to at its start where that stands free, else from `floor`, the place of the loop
+    /// beside it that is cut already or stands in air, the cutter fed across; else it is gone down into along itself.
+    pub(super) fn lap(
+        &mut self,
+        pieces: Vec<Piece>,
+        floor: Option<Point2>,
+        touched: Touched,
+        stretches: &mut Vec<Stretch>,
+    ) {
+        let whole = match touched {
+            Touched::Nowhere => return,
+            Touched::Everywhere => pieces,
+            Touched::In(runs) => {
+                for run in runs {
+                    let Some(start) = run.first().map(|piece| piece.start()) else { continue };
+                    let link = self.link(start);
+                    self.course(run, link, stretches);
+                }
+                return;
+            }
+        };
+        let Some(start) = whole.first().map(|piece| piece.start()) else { return };
+        if self.over_the_floor(start) || self.sheet.holds_none(start) {
+            let link = self.link(start);
+            self.course(whole, link, stretches);
+        } else if let Some(floor) = floor.filter(|floor| self.sheet.holds_none(*floor)) {
+            stretches.push(self.link(floor));
+            self.sheet.cut(Segment2 { from: floor, to: start });
+            self.course(whole, Stretch::Over(start), stretches);
+        } else {
+            self.sheet.cut_along(&whole);
+            self.at = Some(start);
+            stretches.push(Stretch::Down(whole));
+        }
+    }
+
+    /// The stretch `run` cut, come to by `link`.
+    fn course(&mut self, run: Vec<Piece>, link: Stretch, stretches: &mut Vec<Stretch>) {
+        self.sheet.cut_along(&run);
+        self.at = run.last().map(|piece| piece.end());
+        stretches.push(link);
+        stretches.push(Stretch::Course(run));
     }
 
     /// Material laid again into the layer where `more` holds: the stock a finishing pass takes.
