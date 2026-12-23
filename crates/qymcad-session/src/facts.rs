@@ -21,7 +21,7 @@ use qymcad_doc::{
     NameTable, Node, PlaceHint, ProjectionFollow, ProjectionSource, RelationSlot, SideChoice, SketchRec, TopoRef,
     world_by,
 };
-use qymcad_kernel_port::BodyKind;
+use qymcad_kernel_port::{BodyKind, Fineness};
 use qymcad_math::measure::CurveLength;
 use qymcad_math::{Affine3, Angle, AxisLine, Box3, Frame3, Length, Placement, Point2, Point3, Span3, Vec3};
 use qymcad_mesh::cylinders::side_of_face;
@@ -560,9 +560,9 @@ impl DerivedFacts for Facts {
         seat.add_on_values.lock().unwrap_or_else(PoisonError::into_inner).answer(ask)
     }
 
-    fn drawn_shape(&self, side: &qymcad_doc::SideFile) -> qymcad_ops::ShapeDrawn {
+    fn drawn_shape(&self, side: &qymcad_doc::SideFile, fineness: Fineness) -> qymcad_ops::ShapeDrawn {
         let Some(seat) = &self.seat else { return qymcad_ops::ShapeDrawn::Unfinished };
-        seat.drawings.lock().unwrap_or_else(PoisonError::into_inner).answer(side.digest(), side.bytes())
+        seat.drawings.lock().unwrap_or_else(PoisonError::into_inner).answer(side, fineness)
     }
 
     fn body_drawn(&self, body: BodyRef) -> qymcad_ops::ShapeDrawn {

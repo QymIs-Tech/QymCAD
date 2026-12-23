@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_kernel_port::{
-    BlockSize, BodyKey, BodyOperation, Combine, DiagnosticSink, Drawn, GeomQuality, Intent, KernelFactory,
+    BlockSize, BodyKey, BodyOperation, Combine, DiagnosticSink, Drawn, Fineness, GeomQuality, Intent, KernelFactory,
     KernelSession, KernelSettings, NameBook, NeverStop, NoNames, NodeKey, PrimitiveAsk, PrimitiveShape, RoleRecipe,
     RoleSources, Work,
 };
@@ -119,7 +119,7 @@ impl Kernel {
     /// The last body, saved and drawn as a copy a machining keeps is drawn.
     fn drawn(&mut self) -> Drawn {
         let blobs = self.session.save_bodies(&[BodyKey::from_bits(self.body)]).expect("saved");
-        self.session.drawn(&blobs.blobs[0].shape).expect("drawn")
+        self.session.drawn(&blobs.blobs[0].shape, Fineness::View, &NeverStop).expect("drawn")
     }
 }
 

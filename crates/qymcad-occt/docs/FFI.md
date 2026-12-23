@@ -177,6 +177,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 83 | `qym_contours_laid_on_surface` | `blend.cpp` | A | `bridge::blend` | - (how many contours of the rounding that made the shape, asked rolled along their edges, the kernel built kept to their surface: read as `LandingNote::KeptOnSurface` where the edge mode was asked) |
 | 84 | `qym_add_contours_laid_on_surface` | `blend.cpp` | A | `bridge::blend` | - (the contours of a rounding built before on the same body added: edges rounded one at a time count them all) |
 | 85 | `qym_build_gather` | `boolean.cpp` | A | `bridge::boolean` | `BodyNotHeld{Source}`, `KernelFault` (a null list, no body) (the bodies of a part set side by side, every label kept: what a clone of a part of several bodies moves or mirrors) |
+| 86 | `qym_mesh_strays` | `mesh_strays.cpp` | B | `bridge::mesh` | `BodyNotHeld{Asked}`, `NotAboveZero{Distance}`, `NotTessellated` |
 
 Split summary: half A, 38 entries (`build.cpp` 0 - the reader of profiles and the sweep of regions -,
 `build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `boolean.cpp` 8, `blend.cpp` 5 with

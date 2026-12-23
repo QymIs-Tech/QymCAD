@@ -13,29 +13,6 @@ The block of one shown item, in the frame of its body: its triangles as the sect
 - `pub(crate) struct BlockSource` - What a block is built from.
 - `pub(crate) fn build_block(source: &BlockSource<'_>) -> BodyBlock` - THE BLOCK of one item: placed, cut, and indexed for rays and reaches.
 
-## `qymcad_scene::bvh`
-
-The bounding volume hierarchy the scene answers rays and reaches with: one over the items of a scene, one over the
-
-- `const LEAF: usize` - The most entries a leaf holds.
-- `pub(crate) struct Bvh` - A bounding volume hierarchy over a list of boxes.
-- `struct BvhNode` - One node: its box and what it holds.
-- `enum Content` - What a node holds.
-- `pub(crate) struct Line` - A line walked by a ray query: its origin, its direction, and where along it the query starts.
-- `impl Line`
-  - `pub(crate) fn moved(self, by: Placement) -> Line` - The line carried by `by`: a rigid placement keeps the length of its direction, so a point at `t` along it is the point at `t` along the line carried.
-- `struct Slab` - One axis of a box against a line.
-- `struct Range` - A range of a list, being split.
-- `pub(crate) fn span_of(points: impl IntoIterator<Item = Point3>) -> Option<Span3>` - The box of some points ([`Box3::of_points`], a point not finite left out); `None` for none.
-- `fn centre(span: &Span3) -> Point3` - The centre of a box.
-- `fn place(n: u32) -> usize` - A `u32` place as an index.
-- `impl Bvh`
-  - `pub(crate) fn build(boxes: &[Span3]) -> Bvh` - The hierarchy of `boxes`.
-  - `pub(crate) fn bounds(&self) -> Option<Span3>` - The box of everything in it; `None` when it holds nothing.
-  - `pub(crate) fn walk_ray(&self, line: &Line, visited: &mut Visited, visit: &mut dyn FnMut(u32, f64, &mut Visited) -> Option<f64>) -> Option<f64>` - Walks the boxes `line` meets, nearer first, and asks `visit` of each entry met; `visit` answers the `t` of a hit it took, and no box starting past the nearest hit taken is walked.
-  - `pub(crate) fn walk_near(&self, near: &dyn Fn(&Span3) -> bool, visited: &mut Visited, visit: &mut dyn FnMut(u32))` - Walks every box `near` accepts and hands `visit` every entry of the leaves reached.
-- `pub(crate) fn entry(span: &Span3, line: &Line) -> Option<f64>` - Where `line` enters the box, at or after its start; `None` when it misses it.
-
 ## `qymcad_scene::cache`
 
 The cache of the scene: the last scene made and the block of every item shown. Owned by the viewport and passed by
@@ -65,7 +42,6 @@ The questions the pick asks of a scene: the nearest surface a ray meets, and the
 - `pub struct SceneRay` - A ray into the scene: the camera's ray under the pointer.
 - `impl SceneRay`
   - `fn walked(&self) -> Line` - The line as the hierarchy walks it.
-- `pub struct Visited` - How much was looked at to answer a question: nodes of the hierarchies walked and triangles or segments tested.
 - `pub struct SurfaceHit` - The nearest surface a ray meets.
 - `pub struct Cast` - The answer of [`Scene::cast`].
 - `pub struct ConeReach` - How far from a ray an edge is still within reach, in the world: a cone round the ray, since a reach of so many pixels covers more millimetres the deeper it looks in a view from an eye.

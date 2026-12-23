@@ -1,6 +1,6 @@
 //! Triangles in and out: a shape tessellated, the edges of a shape with all the kernel knows of them, and a mesh made a
 //! body of its flat faces. The result objects are read through their views, copied out and freed here. Wraps the
-//! entries of `mesh.cpp`.
+//! entries of `mesh.cpp` and `mesh_strays.cpp`.
 
 #![expect(
     unsafe_code,
@@ -16,8 +16,8 @@ use qymcad_mesh::{EdgeCircle, EdgeShape, Mesh, Triangle, VertexIndex};
 
 use crate::ffi::{
     QymCurveShape, QymEdgeRow, QymEdges, QymEdgesView, QymFromMeshAsk, QymJunction, QymMesh, QymMeshFace, QymMeshView,
-    QymPoint3, QymSlice, QymStatus, QymTessellateAsk, QymTriangle, QymVec3, qym_build_from_mesh, qym_edges_free,
-    qym_edges_list, qym_edges_view, qym_mesh_free, qym_mesh_tessellate, qym_mesh_view,
+    QymPoint3, QymSlice, QymStatus, QymStraysAsk, QymTessellateAsk, QymTriangle, QymVec3, qym_build_from_mesh,
+    qym_edges_free, qym_edges_list, qym_edges_view, qym_mesh_free, qym_mesh_strays, qym_mesh_tessellate, qym_mesh_view,
 };
 
 use super::handles::shape_out;
@@ -175,6 +175,19 @@ pub(crate) fn tessellate(cx: &Context, shape: &Shape, mesh: MeshStep) -> Result<
         triangles: triangles.into_iter().map(|t| Triangle { corners: t.corners.map(VertexIndex::new) }).collect(),
         faces,
     })
+}
+
+/// How far the triangles `shape` was given last ([`tessellate`]) stray from its faces, as the points they are measured
+/// at see it; a point of a free face within `within` is told by an upper bound.
+///
+/// Refused as [`qymcad_kernel_port::RefusalReason::NotTessellated`] for a shape with a face left without triangles.
+pub(crate) fn strays(cx: &Context, shape: &Shape, within: Length) -> Result<Length, Refused> {
+    let ask = QymStraysAsk { shape: shape.ptr(), within: within.mm };
+    let mut most = 0.0;
+    // SAFETY: the request and the shape it points to live for the call; `most` is a local the entry writes.
+    let status = unsafe { qym_mesh_strays(cx.record(), &raw const ask, &raw mut most) };
+    check(&status, "mesh/strays")?;
+    Ok(Length::mm(most))
 }
 
 /// The edges of `shape` with all the kernel knows of them.

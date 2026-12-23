@@ -34,7 +34,6 @@
 //! Nothing here is drawn and nothing is picked: the renderers draw the scene, the pick reads it.
 
 mod block;
-mod bvh;
 mod cache;
 mod cast;
 mod datum;
@@ -53,7 +52,7 @@ mod vertex;
 
 pub use block::{BlockTriangle, Clipped};
 pub use cache::{Answer, SceneCache, SceneKey, SceneStats, ViewDigest};
-pub use cast::{Cast, ConeReach, EdgeNear, EdgeProbe, EdgesNear, RayStart, SceneRay, SurfaceHit, Visited};
+pub use cast::{Cast, ConeReach, EdgeNear, EdgeProbe, EdgesNear, RayStart, SceneRay, SurfaceHit};
 pub use datum::{AXIS_HALF, DatumShape, DrawnPiece, DrawnSquare, PlaneMet, SceneBasePlane, plane_met};
 pub use edges::{DrawnEdge, EdgeClosure, EdgeDraw, EdgeKey, Emphasis, SceneEdge, SegmentBudget, edge_budget};
 pub use free::SceneFreeContour;
@@ -67,6 +66,7 @@ pub use input::{
 };
 pub use laid::{LaidBody, LaidLook, LaidPlate, Pickable, PlateFramed};
 pub use look::{FaceColours, Fill, Look, LookRow, Paint, Pass};
+pub use qymcad_mesh::Visited;
 pub use scene::{BoundsOf, EdgeSource, Scene, SceneDatum, SceneItem, part_scene, scene_bounds, scene_of};
 pub use section::{CapMesh, section_caps};
 pub use sent::{HeldPieces, Sending};

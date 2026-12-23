@@ -1,15 +1,14 @@
-//! The bounding volume hierarchy the scene answers rays and reaches with: one over the items of a scene, one over the
-//! triangles and one over the edge segments of every block. The one job owned here is "find what a ray or a reach can
-//! meet without walking everything".
+//! The bounding volume hierarchy of the program: over the items of a scene, over the triangles and the edge segments of
+//! a block of it, and over the triangles of a part a cutter is dropped onto. The one job owned here is "find what a
+//! ray, a reach or a cutter can meet without walking everything".
 //!
 //! Built top down, each node split at the median of its entries' centres along the longest side of their box, so the
 //! depth is the logarithm of the count and no input shape makes it degenerate. A leaf holds at most [`LEAF`] entries.
 //! A ray walks the nearer child first and skips every box that starts past the nearest hit found, so a click on a
 //! scene of 138 bodies and half a million triangles tests tens of boxes and a handful of triangles, not every one.
+//! The walk for the highest ([`Bvh::walk_highest`]) skips every box that may not come over the highest found.
 
 use qymcad_math::{Box3, Placement, Point3, Span3, Vec3, tol};
-
-use crate::Visited;
 
 /// The most entries a leaf holds. Four keeps a leaf within a cache line of indices and the tree shallow; at one, the
 /// tree doubles in nodes for no fewer triangle tests.
@@ -17,7 +16,7 @@ const LEAF: usize = 4;
 
 /// A bounding volume hierarchy over a list of boxes. The entries are named by their place in that list.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Bvh {
+pub struct Bvh {
     nodes: Vec<BvhNode>,
     order: Vec<u32>,
 }
@@ -40,22 +39,48 @@ enum Content {
 
 /// A line walked by a ray query: its origin, its direction, and where along it the query starts.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Line {
+pub struct Line {
     /// Where `t = 0` stands.
-    pub(crate) origin: Point3,
+    pub origin: Point3,
     /// The direction, of length one.
-    pub(crate) dir: Vec3,
+    pub dir: Vec3,
     /// The least `t` taken: minus infinity for a whole line (an orthographic view, whose ray starts in the plane of
     /// the centre and reaches parts in front of it), the near plane for a ray from an eye.
-    pub(crate) from: f64,
+    pub from: f64,
 }
 
 impl Line {
     /// The line carried by `by`: a rigid placement keeps the length of its direction, so a point at `t` along it is
     /// the point at `t` along the line carried.
-    pub(crate) fn moved(self, by: Placement) -> Line {
+    #[must_use]
+    pub fn moved(self, by: Placement) -> Line {
         Line { origin: by.point(self.origin), dir: by.rotation.apply(self.dir), from: self.from }
     }
+}
+
+/// How much was looked at to answer a question: nodes of the hierarchies walked and triangles or segments tested.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Visited {
+    /// Nodes of the hierarchies, of the scene and of the blocks.
+    pub nodes: u32,
+    /// Triangles or segments tested.
+    pub tests: u32,
+}
+
+/// What a walk for the highest starts from and stops at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HighestAsk {
+    /// Nothing at or under this is looked for.
+    pub over: f64,
+    /// The first value over this ends the walk: infinity for the highest of all.
+    pub enough: f64,
+}
+
+/// A node waiting to be walked, and the most anything in it may come to.
+#[derive(Clone, Copy, Debug)]
+struct Waiting {
+    node: u32,
+    most: f64,
 }
 
 /// One axis of a box against a line.
@@ -74,7 +99,7 @@ struct Range {
 }
 
 /// The box of some points ([`Box3::of_points`], a point not finite left out); `None` for none.
-pub(crate) fn span_of(points: impl IntoIterator<Item = Point3>) -> Option<Span3> {
+pub fn span_of(points: impl IntoIterator<Item = Point3>) -> Option<Span3> {
     match Box3::of_points(points) {
         Box3::Spanned(span) => Some(span),
         Box3::Empty => None,
@@ -93,7 +118,7 @@ fn place(n: u32) -> usize {
 
 impl Bvh {
     /// The hierarchy of `boxes`.
-    pub(crate) fn build(boxes: &[Span3]) -> Bvh {
+    pub fn build(boxes: &[Span3]) -> Bvh {
         let mut order: Vec<u32> = (0..boxes.len()).map(qymcad_value::count32).collect();
         let mut nodes: Vec<BvhNode> = Vec::new();
         let Some(all) = boxes.iter().copied().reduce(Span3::union) else { return Bvh::default() };
@@ -144,13 +169,14 @@ impl Bvh {
     }
 
     /// The box of everything in it; `None` when it holds nothing.
-    pub(crate) fn bounds(&self) -> Option<Span3> {
+    #[must_use]
+    pub fn bounds(&self) -> Option<Span3> {
         self.nodes.first().map(|n| n.bounds)
     }
 
     /// Walks the boxes `line` meets, nearer first, and asks `visit` of each entry met; `visit` answers the `t` of a
     /// hit it took, and no box starting past the nearest hit taken is walked. Returns the nearest `t` taken.
-    pub(crate) fn walk_ray(
+    pub fn walk_ray(
         &self,
         line: &Line,
         visited: &mut Visited,
@@ -202,7 +228,7 @@ impl Bvh {
     }
 
     /// Walks every box `near` accepts and hands `visit` every entry of the leaves reached.
-    pub(crate) fn walk_near(&self, near: &dyn Fn(&Span3) -> bool, visited: &mut Visited, visit: &mut dyn FnMut(u32)) {
+    pub fn walk_near(&self, near: &dyn Fn(&Span3) -> bool, visited: &mut Visited, visit: &mut dyn FnMut(u32)) {
         let mut stack: Vec<u32> = Vec::new();
         if !self.nodes.is_empty() {
             stack.push(0);
@@ -226,10 +252,58 @@ impl Bvh {
             }
         }
     }
+
+    /// THE HIGHEST OF THE ENTRIES by `value`, over `ask.over`: `most` answers the most any entry of a box may come to,
+    /// `value` what an entry comes to given the highest so far (anything not over it is passed over). The box that may
+    /// come higher is walked first and one that may not come over the highest found is not walked, so of a field of
+    /// half a million triangles a few tens are tried. `None` where none is over `ask.over`.
+    pub fn walk_highest(
+        &self,
+        ask: HighestAsk,
+        most: impl Fn(&Span3) -> f64,
+        mut value: impl FnMut(u32, f64) -> f64,
+    ) -> Option<f64> {
+        let mut best = ask.over;
+        let mut stack: Vec<Waiting> = Vec::with_capacity(32);
+        if let Some(root) = self.nodes.first() {
+            stack.push(Waiting { node: 0, most: most(&root.bounds) });
+        }
+        while let Some(at) = stack.pop() {
+            if at.most <= best {
+                continue;
+            }
+            match self.nodes[place(at.node)].content {
+                Content::Leaf { first, count } => {
+                    for &item in &self.order[place(first)..place(first.saturating_add(count))] {
+                        best = best.max(value(item, best));
+                        if best > ask.enough {
+                            return Some(best);
+                        }
+                    }
+                }
+                Content::Split { left, right } => {
+                    let waiting = |node: u32| Waiting { node, most: most(&self.nodes[place(node)].bounds) };
+                    let (one, other) = (waiting(left), waiting(right));
+                    let (near, far) = if one.most >= other.most { (one, other) } else { (other, one) };
+                    stack.extend([far, near].into_iter().filter(|child| child.most > best));
+                }
+            }
+        }
+        (best > ask.over).then_some(best)
+    }
+
+    /// The hierarchy with its entries numbered as its leaves hold them, and the list to lay them by: a leaf of a list
+    /// laid so is read along it, not across it.
+    #[must_use]
+    pub fn straightened(self) -> Straightened {
+        let along = (0..self.order.len()).map(qymcad_value::count32).collect();
+        Straightened { tree: Bvh { nodes: self.nodes, order: along }, order: self.order }
+    }
 }
 
 /// Where `line` enters the box, at or after its start; `None` when it misses it.
-pub(crate) fn entry(span: &Span3, line: &Line) -> Option<f64> {
+#[must_use]
+pub fn entry(span: &Span3, line: &Line) -> Option<f64> {
     let slabs = [
         Slab { origin: line.origin.x, dir: line.dir.x, low: span.min.x, high: span.max.x },
         Slab { origin: line.origin.y, dir: line.dir.y, low: span.min.y, high: span.max.y },
@@ -253,4 +327,13 @@ pub(crate) fn entry(span: &Span3, line: &Line) -> Option<f64> {
         }
     }
     Some(near)
+}
+
+/// A hierarchy whose entries are numbered in the order of its leaves ([`Bvh::straightened`]).
+#[derive(Clone, Debug)]
+pub struct Straightened {
+    /// The hierarchy.
+    pub tree: Bvh,
+    /// Which entry of the list it was built of stands at each place of the new one.
+    pub order: Vec<u32>,
 }

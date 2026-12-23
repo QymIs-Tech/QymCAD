@@ -13,12 +13,11 @@ use std::sync::Arc;
 use qymcad_doc::{AnyId, BasePlane, BodyRef, ComponentRec, ElementOf, Id, ItemRef, NameId, SketchRec, world_by};
 use qymcad_kernel_port::{FaceKinds, SurfaceKind};
 use qymcad_math::{Box3, Frame3, Length, Placement, Span3, tol};
-use qymcad_mesh::Built;
+use qymcad_mesh::{Built, Bvh, span_of};
 use qymcad_rebuild::{DatumPlace, Sheetness};
 use qymcad_scheme::Role;
 
 use crate::block::{BlockSource, BlockTriangle, BodyBlock};
-use crate::bvh::{Bvh, span_of};
 use crate::cache::FacesSource;
 use crate::datum::{DATUM_PLANE_HALF, DatumShape, DrawnSquare, SceneBasePlane, plane_half, shape_of};
 use crate::free::{SceneFreeContour, free_contours_of};

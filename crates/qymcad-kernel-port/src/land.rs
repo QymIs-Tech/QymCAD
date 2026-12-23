@@ -40,8 +40,8 @@ pub struct Landed {
 /// document holds as a body (the copy of a part a machining keeps).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawn {
-    /// Its display mesh, faces and edges, each under its name; tessellated by the one rule of
-    /// [`crate::GeomQuality::step`]. Shared: every frame that shows the shape takes it as it is.
+    /// Its display mesh, faces and edges, each under its name; tessellated as finely as asked ([`crate::Fineness`]).
+    /// Shared: every frame that shows the shape takes it as it is.
     pub built: Arc<Built<NameId>>,
     /// Every named edge as it is drawn, in the order of [`Built::edges`].
     pub lines: Arc<[EdgeLine]>,
@@ -51,8 +51,8 @@ pub struct Drawn {
     pub vertices: Arc<[BodyVertex]>,
     /// The kind of surface and the axis of every face, read with the faces; none for a shape of a bare mesh.
     pub faces: crate::FaceKinds,
-    /// How far the mesh may stray from the faces of the shape; nothing for a shape of flat faces
-    /// alone or of a bare mesh.
+    /// How far the mesh may stray from the faces of the shape: the deflection of the step for a drawing of the view,
+    /// what was measured for one asked within a length; nothing for a shape of flat faces alone or of a bare mesh.
     pub strays: Length,
 }
 

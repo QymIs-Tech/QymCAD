@@ -81,6 +81,7 @@ mod contract {
         mod thread_pair;
         mod thread_profile;
         mod volume;
+        mod within_a_length;
     }
     mod blob;
     mod bodies;

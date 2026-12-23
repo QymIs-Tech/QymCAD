@@ -65,6 +65,7 @@ pub fn described(tool: &ToolRecord) -> Phrase {
         },
         CutterShape::BallEnd(_) => key!("cam-cutter-ball-end"),
         CutterShape::BullNose(_) => key!("cam-cutter-bull-nose"),
+        CutterShape::TaperedBall(_) => key!("cam-cutter-tapered-ball"),
         CutterShape::VBit(_) => key!("cam-cutter-v-bit"),
         CutterShape::Chamfer(_) => key!("cam-cutter-chamfer"),
         CutterShape::Drill(_) => key!("cam-cutter-drill"),
@@ -77,7 +78,7 @@ pub fn described(tool: &ToolRecord) -> Phrase {
     };
     Phrase::new(key!("cam-cutter-described"))
         .with("kind", Arg::Phrase(Box::new(Phrase::new(kind))))
-        .with("diameter", Arg::length(shape.diameter().mm))
+        .with("diameter", Arg::length(shape.rated_diameter().mm))
         .with("flutes", Arg::count(shape.flutes()))
 }
 

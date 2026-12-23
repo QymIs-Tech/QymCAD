@@ -40,6 +40,7 @@ impl Size {
             | WorkKind::Derived
             | WorkKind::LegsWeighed
             | WorkKind::CellSwept
+            | WorkKind::TriangleTouched
             | WorkKind::SectionRead
             | WorkKind::LibraryRead
             | WorkKind::KitRead

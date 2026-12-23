@@ -133,24 +133,34 @@ impl Kernel {
 
     /// A session on a budget of `threads`.
     pub(crate) fn with_threads(threads: ThreadCount) -> Kernel {
+        Kernel::started(threads, GeomQuality::Normal)
+    }
+
+    /// A session drawing at `quality`, on a budget of two threads.
+    pub(crate) fn with_quality(quality: GeomQuality) -> Kernel {
+        Kernel::started(ThreadCount::new(2), quality)
+    }
+
+    /// A session of a factory of its own.
+    fn started(threads: ThreadCount, quality: GeomQuality) -> Kernel {
         let pool = ThreadPool::start(threads).expect("a pool of threads");
         let factory =
             OcctFactory::start(&pool.budget(), &DiagnosticSink::silent()).expect("the kernel starts on this machine");
-        Kernel::opened(Arc::new(factory), Arc::new(Table::default()), pool)
+        Kernel::opened(Arc::new(factory), Arc::new(Table::default()), pool, quality)
     }
 
     /// Another session of the same factory and name table, holding nothing, on a pool of two threads of its own: what a
     /// trial of the window builds on, beside the document's session.
     pub(crate) fn beside(&self) -> Kernel {
         let pool = ThreadPool::start(ThreadCount::new(2)).expect("a pool of threads");
-        Kernel::opened(Arc::clone(&self.factory), Arc::clone(&self.table), pool)
+        Kernel::opened(Arc::clone(&self.factory), Arc::clone(&self.table), pool, GeomQuality::Normal)
     }
 
-    /// A session of `factory` on `pool`, naming by `table`.
-    fn opened(factory: Arc<OcctFactory>, table: Arc<Table>, pool: ThreadPool) -> Kernel {
+    /// A session of `factory` on `pool`, naming by `table`, drawing at `quality`.
+    fn opened(factory: Arc<OcctFactory>, table: Arc<Table>, pool: ThreadPool, quality: GeomQuality) -> Kernel {
         let notes = Arc::new(Notes::default());
         let settings = KernelSettings {
-            quality: GeomQuality::Normal,
+            quality,
             threads: pool.budget(),
             diagnostics: DiagnosticSink::new(notes.clone()),
             scratch: PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("occt-scratch"),

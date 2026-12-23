@@ -201,6 +201,7 @@ Triangles in and out: a shape tessellated, the edges of a shape with all the ker
   - `fn drop(&mut self)`
 - `unsafe fn copied<T: Copy>(slice: QymSlice<T>, step: &'static str) -> Result<Vec<T>, Refused>` - The items of a slice of a view, copied out.
 - `pub(crate) fn tessellate(cx: &Context, shape: &Shape, mesh: MeshStep) -> Result<Tessellation, Refused>` - `shape` triangulated at `mesh`: within its deflection of the faces, its angle between neighbouring normals.
+- `pub(crate) fn strays(cx: &Context, shape: &Shape, within: Length) -> Result<Length, Refused>` - How far the triangles `shape` was given last ([`tessellate`]) stray from its faces, as the points they are measured at see it; a point of a free face within `within` is told by an upper bound.
 - `pub(crate) fn edges(cx: &Context, shape: &Shape) -> Result<EdgeList, Refused>` - The edges of `shape` with all the kernel knows of them.
 - `fn edge_of(row: &QymEdgeRow, points: &[QymPoint3], step: &'static str) -> Result<Option<EdgeRow>, Refused>` - One edge row read; `None` for an edge whose curve gave no direction (a curve that throws when a point of it is asked for, kept by the bridge with no line): it is not drawn and not picked, and the rest of the body is.
 - `pub(crate) fn from_mesh(cx: &Context, mesh: &Mesh) -> Result<Shape, Refused>` - `mesh` made a body of its flat faces, sewn; a solid where it closes.
@@ -408,6 +409,12 @@ THE DISPLAY MESH of a body, by the one tessellation rule of the port ([`GeomQual
 - `pub(crate) struct Display` - A shape triangulated and its edges listed, before the faces are named in the mesh.
 - `pub(crate) fn step(cx: &Context, shape: &Shape, quality: GeomQuality) -> Result<MeshStep, Refused>` - The step a display mesh of `shape` is laid at: a share of its loose box diagonal and the angle of `quality`.
 - `pub(crate) fn display(cx: &Context, shape: &Shape, step: MeshStep) -> Result<Display, Refused>` - `shape` triangulated at `step` and its edges listed.
+- `pub(crate) struct Fine` - A shape drawn, and how far its triangles stray from its faces.
+- `const FINE_TRIES: u32` - The most times a shape is tessellated for one length asked: the second, at a step cut by what was measured, held the length on every ball, torus, blend and free face tried but three small balls, which took a third.
+- `const STRAYS_SEEN: f64` - The share of the greatest distance the points a triangle is measured at see at the least: 0.96 was the least met.
+- `const FINE_AIM: f64` - The share of the length asked the step of another try aims at.
+- `const FINE_CUT_MOST: f64` - The least a step is cut to in one try: the distance measured does not fall evenly with the step, and a step cut past need lays triangles by the square root of the cut.
+- `pub(crate) fn display_within(cx: &Context, shape: &Shape, within: Length) -> Result<Fine, Refused>` - `shape` TRIANGULATED WITHIN `within` OF ITS FACES, measured, and its edges listed: laid at the deflection asked, measured, and laid again finer while it strays past.
 - `fn mesh_of(tess: &Tessellation) -> Result<Mesh, Refused>` - The mesh of a tessellation, the surface's normal at every vertex.
 - `fn faces_of<T>(tess: &Tessellation, name: impl Fn(usize, Label) -> Result<T, Refused>) -> Result<Vec<FaceTriangles<T>>, Refused>` - The triangles of each face that has any, named by `name`; a mesh of faces none of which gave a triangle is not tessellated.
 - `pub(crate) fn mesh_edge<T>(row: &EdgeRow, name: T) -> Option<MeshEdge<T>>` - The edge of the display mesh of an edge row named `name`; `None` for an edge with no way at its middle, which OCCT could not sample.
@@ -610,6 +617,7 @@ The requests of the entries that work on held shapes: booleans and copies, blend
 - `pub(crate) struct QymHelicalAsk` - `qym_build_helical`: a helical groove or rib cut from or united with the source, the reliefs and lead-ins cut too.
 - `pub(crate) struct QymFromMeshAsk` - `qym_build_from_mesh`: a mesh made a body of its flat faces, sewn; a solid where it closes.
 - `pub(crate) struct QymTessellateAsk` - `qym_mesh_tessellate`: a shape triangulated at a deflection (the port's one rule, or the export's own).
+- `pub(crate) struct QymStraysAsk` - `qym_mesh_strays`: how far the triangles a shape was given last stray from its faces.
 - `pub(crate) struct QymSliverAsk` - `qym_heal_drop_slivers`: faces narrower than a width taken out of a shape the caller owns, in place.
 - `pub(crate) struct QymBytesAsk` - The bytes of a blob: `qym_blob_read`.
 
@@ -1315,6 +1323,7 @@ The session of one document: the shapes it holds by [`BodyKey`] behind its one l
   - `fn exchanging<'a>(&'a self, call: &'a Call) -> exchange::Exchanging<'a>` - What an exchange of one call works with.
   - `fn refusal(&self, op: OpKind, refused: &Refused) -> KernelRefusal` - The refusal of `op`, its detail noted.
   - `fn built_heard(&self, call: &Call, shapes: &mut HashMap<BodyKey, Shape>, op: &BodyOperation, stop: &dyn Stop) -> Result<door::Finished, KernelRefusal>` - `op` built through the door on a context of its own call hearing `stop`, the copies of bodies it made counted whether it landed or was refused.
+  - `fn drawn_on(&self, cx: &Context, bytes: &ShapeBytes, fineness: Fineness) -> Result<Drawn, KernelRefusal>` - The drawing of the shape of `bytes`, on `cx`, as finely as `fineness` asks.
   - `fn display(&self, cx: &Context, shape: &Shape) -> Result<Built<NameId>, Refused>` - The display mesh of `shape` at the session's quality.
 - `impl KernelSession for OcctSession`
   - `fn quality(&self) -> GeomQuality`
@@ -1323,7 +1332,7 @@ The session of one document: the shapes it holds by [`BodyKey`] behind its one l
   - `fn ask(&self, question: &Question) -> Result<Answer, KernelRefusal>`
   - `fn recognised_kinds(&self, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<RecognisedKinds, KernelRefusal>`
   - `fn mesh(&self, body: BodyKey) -> Result<Built<NameId>, KernelRefusal>`
-  - `fn drawn(&self, shape: &ShapeBytes) -> Result<Drawn, KernelRefusal>`
+  - `fn drawn(&self, shape: &ShapeBytes, fineness: Fineness, stop: &dyn Stop) -> Result<Drawn, KernelRefusal>`
   - `fn drop_body(&mut self, body: BodyKey)`
   - `fn split(&mut self, plan: &ParcelPlan) -> Vec<Parcel>`
   - `fn join(&mut self, done: Vec<Parcel>)`

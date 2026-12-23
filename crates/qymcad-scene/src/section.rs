@@ -132,7 +132,7 @@ pub fn section_caps(scene: &Scene, plane: &SectionPlane) -> Vec<CapMesh> {
     }
     let size = caps
         .iter()
-        .filter_map(|c| crate::bvh::span_of(c.triangles.iter().flat_map(|t| t.corners)))
+        .filter_map(|c| qymcad_mesh::span_of(c.triangles.iter().flat_map(|t| t.corners)))
         .map(|s| {
             let d = s.max - s.min;
             d.x.max(d.y).max(d.z)

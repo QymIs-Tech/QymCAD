@@ -771,6 +771,15 @@ QYM_AT(QymTessellateAsk, deflection, 8);
 QYM_AT(QymTessellateAsk, angle, 16);
 QYM_AT(QymTessellateAsk, fallback, 24);
 
+/// `qym_mesh_strays`: `shape` (Asked), tessellated before; `within` above zero: a point farther from the surface point
+/// at its own parameters than this is measured to the nearest one.
+struct QymStraysAsk {
+    const QymShape* shape;
+    double within;
+};
+QYM_LAYOUT(QymStraysAsk, 16, 8);
+QYM_AT(QymStraysAsk, within, 8);
+
 /// `qym_heal_drop_slivers`: `shape` (Source) owned by the caller and not landed, changed in place.
 struct QymSliverAsk {
     QymShape* shape;

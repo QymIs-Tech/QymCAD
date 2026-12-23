@@ -21,6 +21,9 @@ qymcad-phrase.workspace = true
 qymcad-threads.workspace = true
 qymcad-value.workspace = true
 
+[dev-dependencies]
+proptest.workspace = true
+
 [build-dependencies]
 cc.workspace = true
 

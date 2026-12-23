@@ -58,8 +58,8 @@ pub trait KernelSession: Send {
     fn ask(&self, question: &Question) -> Result<Answer, KernelRefusal>;
 
     /// THE COUNT OF A RECOGNITION AS THE KERNEL BUILDS IT, with nothing landed: the mesh of `ask` recognised in the
-    /// rounds that ask the kernel what each face came to, as [`crate::Work::Recognise`] builds it, and the faces of each
-    /// kind counted; asked of a session holding no body, so a count of seconds holds no lock of a document.
+    /// rounds that ask the kernel what each face came to, as [`crate::Work::Recognise`] builds it, and the faces of
+    /// each kind counted; asked of a session holding no body, so a count of seconds holds no lock of a document.
     ///
     /// # Errors
     ///
@@ -74,14 +74,19 @@ pub trait KernelSession: Send {
     fn mesh(&self, body: BodyKey) -> Result<Built<NameId>, KernelRefusal>;
 
     /// THE DRAWING OF A SHAPE NO DOCUMENT HOLDS: `shape` (bytes [`KernelSession::save_bodies`] wrote) read and
-    /// tessellated at the session's quality, nothing held; asked of a session holding no body, so the drawing of a copy
-    /// holds no lock of a document.
+    /// tessellated as finely as `fineness` asks, nothing held; asked of a session holding no body, so the drawing of a
+    /// copy holds no lock of a document. The same bytes at the same length asked give the same mesh, whatever the
+    /// quality of the session. A shape that takes more steps than the kernel tries comes back with how far it strays
+    /// ([`Drawn::strays`]), past the length asked.
     ///
     /// # Errors
     ///
     /// [`crate::RefusalReason::ShapeBytesUnreadable`] for bytes of another version or damaged ones;
-    /// [`crate::RefusalReason::NotTessellated`] for a shape the kernel could not mesh.
-    fn drawn(&self, shape: &ShapeBytes) -> Result<Drawn, KernelRefusal>;
+    /// [`crate::RefusalReason::NotTessellated`] for a shape the kernel could not mesh, and, asked within a length, for
+    /// one with a face left without triangles: a cutter let down on it would go through the hole;
+    /// [`crate::RefusalReason::NotAboveZero`] for a length that is not above zero; [`crate::RefusalReason::Stopped`]
+    /// when `stop` is asked on the way.
+    fn drawn(&self, shape: &ShapeBytes, fineness: Fineness, stop: &dyn Stop) -> Result<Drawn, KernelRefusal>;
 
     /// Forget a body: its node was deleted or rebuilt under another key. Forgetting a body not held changes nothing.
     fn drop_body(&mut self, body: BodyKey);
@@ -217,6 +222,16 @@ pub struct MeshStep {
     pub deflection: Length,
     /// The largest turn between the normals of neighbouring triangles.
     pub angle: Angle,
+}
+
+/// HOW FINELY A SHAPE NO DOCUMENT HOLDS IS DRAWN ([`KernelSession::drawn`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fineness {
+    /// As the view draws a body of its size: [`GeomQuality::step`] of the session's quality.
+    View,
+    /// No point of a triangle farther from its face than this, measured on the triangles laid: what a cutter is let
+    /// down on. The deflection the kernel is given is a wish - a ball of R20 asked at 0.02 mm strays 0.041.
+    Within(Length),
 }
 
 /// A request to stop, shared with whoever started the work. The kernel asks it between the steps of the door and,

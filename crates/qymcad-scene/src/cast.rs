@@ -8,9 +8,8 @@
 
 use qymcad_doc::{ElementOf, ItemRef, NameId};
 use qymcad_math::{AxisLine, Length, Point3, Relative, Span3, Unit3};
-use qymcad_mesh::{Triangle3, TriangleIndex};
+use qymcad_mesh::{Line, Triangle3, TriangleIndex, Visited};
 
-use crate::bvh::Line;
 use crate::{EdgeKey, Pass, Scene, SceneItem};
 
 /// Where along its line a ray starts.
@@ -44,15 +43,6 @@ impl SceneRay {
         };
         Line { origin: self.line.origin, dir: self.line.direction.get(), from }
     }
-}
-
-/// How much was looked at to answer a question: nodes of the hierarchies walked and triangles or segments tested.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Visited {
-    /// Nodes of the hierarchies, of the scene and of the blocks.
-    pub nodes: u32,
-    /// Triangles or segments tested.
-    pub tests: u32,
 }
 
 /// The nearest surface a ray meets.
@@ -184,7 +174,7 @@ impl Scene {
                 let Some(s) = usize::try_from(segment).ok().and_then(|i| block.segments.get(i)) else { continue };
                 out.visited.tests = out.visited.tests.saturating_add(1);
                 let Some(edge) = usize::try_from(s.edge).ok().and_then(|i| block.edges.get(i)) else { continue };
-                let span = crate::bvh::span_of([s.from, s.to]);
+                let span = qymcad_mesh::span_of([s.from, s.to]);
                 if span.is_some_and(|b| near_here(&b)) {
                     let from = world.point(s.from);
                     let to = world.point(s.to);

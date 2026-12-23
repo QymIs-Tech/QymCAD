@@ -41,6 +41,35 @@ What the kernel hands back for a body: its mesh, its faces as groups of triangle
 - `impl<T: Clone> Built<T>`
   - `pub fn transformed(&self, by: Affine3) -> Result<Built<T>, MeshRefusal>` - The body moved by `by`: the mesh as [`Mesh::transformed`] moves it, every face made again from its triangles (so its area, normal and centroid follow any scale or mirror), every edge as [`MeshEdge::transformed`] moves it.
 
+## `qymcad_mesh::bvh`
+
+The bounding volume hierarchy of the program: over the items of a scene, over the triangles and the edge segments of
+
+- `const LEAF: usize` - The most entries a leaf holds.
+- `pub struct Bvh` - A bounding volume hierarchy over a list of boxes.
+- `struct BvhNode` - One node: its box and what it holds.
+- `enum Content` - What a node holds.
+- `pub struct Line` - A line walked by a ray query: its origin, its direction, and where along it the query starts.
+- `impl Line`
+  - `pub fn moved(self, by: Placement) -> Line` - The line carried by `by`: a rigid placement keeps the length of its direction, so a point at `t` along it is the point at `t` along the line carried.
+- `pub struct Visited` - How much was looked at to answer a question: nodes of the hierarchies walked and triangles or segments tested.
+- `pub struct HighestAsk` - What a walk for the highest starts from and stops at.
+- `struct Waiting` - A node waiting to be walked, and the most anything in it may come to.
+- `struct Slab` - One axis of a box against a line.
+- `struct Range` - A range of a list, being split.
+- `pub fn span_of(points: impl IntoIterator<Item = Point3>) -> Option<Span3>` - The box of some points ([`Box3::of_points`], a point not finite left out); `None` for none.
+- `fn centre(span: &Span3) -> Point3` - The centre of a box.
+- `fn place(n: u32) -> usize` - A `u32` place as an index.
+- `impl Bvh`
+  - `pub fn build(boxes: &[Span3]) -> Bvh` - The hierarchy of `boxes`.
+  - `pub fn bounds(&self) -> Option<Span3>` - The box of everything in it; `None` when it holds nothing.
+  - `pub fn walk_ray(&self, line: &Line, visited: &mut Visited, visit: &mut dyn FnMut(u32, f64, &mut Visited) -> Option<f64>) -> Option<f64>` - Walks the boxes `line` meets, nearer first, and asks `visit` of each entry met; `visit` answers the `t` of a hit it took, and no box starting past the nearest hit taken is walked.
+  - `pub fn walk_near(&self, near: &dyn Fn(&Span3) -> bool, visited: &mut Visited, visit: &mut dyn FnMut(u32))` - Walks every box `near` accepts and hands `visit` every entry of the leaves reached.
+  - `pub fn walk_highest(&self, ask: HighestAsk, most: impl Fn(&Span3) -> f64, mut value: impl FnMut(u32, f64) -> f64) -> Option<f64>` - THE HIGHEST OF THE ENTRIES by `value`, over `ask.over`: `most` answers the most any entry of a box may come to, `value` what an entry comes to given the highest so far (anything not over it is passed over).
+  - `pub fn straightened(self) -> Straightened` - The hierarchy with its entries numbered as its leaves hold them, and the list to lay them by: a leaf of a list laid so is read along it, not across it.
+- `pub fn entry(span: &Span3, line: &Line) -> Option<f64>` - Where `line` enters the box, at or after its start; `None` when it misses it.
+- `pub struct Straightened` - A hierarchy whose entries are numbered in the order of its leaves ([`Bvh::straightened`]).
+
 ## `qymcad_mesh::cylinders`
 
 What a cylindrical face of a mesh, or a rim with nothing selected, says about the cylinder: its radius and how

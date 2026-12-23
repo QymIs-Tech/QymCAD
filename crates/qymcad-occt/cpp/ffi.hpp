@@ -161,6 +161,7 @@ QymStatus qym_build_helical(const QymContext* cx, const QymHelicalAsk* ask, QymS
 QymStatus qym_mesh_tessellate(const QymContext* cx, const QymTessellateAsk* ask, QymMesh** out) noexcept;
 QymStatus qym_mesh_view(const QymMesh* mesh, QymMeshView* view) noexcept;
 QymStatus qym_mesh_free(QymMesh* mesh) noexcept;
+QymStatus qym_mesh_strays(const QymContext* cx, const QymStraysAsk* ask, double* out) noexcept;
 QymStatus qym_edges_list(const QymContext* cx, const QymShape* shape, QymEdges** out) noexcept;
 QymStatus qym_edges_view(const QymEdges* edges, QymEdgesView* view) noexcept;
 QymStatus qym_edges_free(QymEdges* edges) noexcept;

@@ -49,7 +49,7 @@ from stands) and `BlockCache` are owned by the viewport and passed by `&mut`. A 
 - `DrawnSquare`, `DrawnSquare::corners`, `DrawnSquare::meet`, `DrawnPiece`, `PlaneMet`, `plane_met`, `AXIS_HALF` - the one size of a drawn plane or axis, which the pick takes and the drawing lays, and where a line meets it
 - `Scene::cast`, `SceneRay`, `RayStart`, `SurfaceHit`, `Cast` - THE nearest surface a ray meets that the caller keeps, one walk of the hierarchies, with what the face hit belongs to - a body of the CAD or what a workbench lays - when its item offers elements (`SurfaceHit::of`)
 - `Scene::edges_near`, `EdgeProbe`, `ConeReach`, `EdgesNear`, `EdgeNear` - every edge segment within a cone of reach round a ray, for the pick to measure on screen
-- `Visited` - how much a ray query looked at: nodes walked, triangles or segments tested
+- `Visited` (of `qymcad-mesh`) - how much a ray query looked at: nodes walked, triangles or segments tested
 - `scene_bounds`, `BoundsOf` - THE box of what is shown or of the shown part of a selection, for the fit and the framing
 - `Scene::section`, `section_caps`, `CapMesh`, `Scene::cap_look` - the section the scene is cut by, the caps that close the cut from the meshes, and how they look
 - `Scene::edge_source`, `EdgeSource` - what the edges of a scene are laid from: the blocks shown, the sheet of a sketch open; the same, the edges in the frames of their bodies are the same wherever the bodies stand

@@ -318,6 +318,7 @@ The doors of the kernel: the factory that opens a session per document, the sess
   - `pub const fn angle(self) -> Angle` - The largest turn between the normals of two neighbouring triangles of a face: `Draft` 0.5 rad, `Normal` 0.3, `Fine` 0.15.
   - `pub fn step(self, diagonal: Length) -> MeshStep` - THE STEP a body of box diagonal `diagonal` is meshed at: its deflection and the angle of this quality.
 - `pub struct MeshStep` - HOW FINE A MESH IS LAID: the largest distance between a face and its triangles and the largest turn between the normals of two neighbouring triangles.
+- `pub enum Fineness` - HOW FINELY A SHAPE NO DOCUMENT HOLDS IS DRAWN ([`KernelSession::drawn`]).
 - `pub trait Stop` - A request to stop, shared with whoever started the work.
 - `pub struct NeverStop` - A stop that is never asked: for work nobody can cancel (a check, a save).
 - `impl Stop for NeverStop`

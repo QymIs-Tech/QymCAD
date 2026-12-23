@@ -113,8 +113,8 @@ pub(crate) use asks::{
     QymFilletAsk, QymFilletRadius, QymFromMeshAsk, QymGatherAsk, QymHelicalAsk, QymHelixPitch, QymHelixRun,
     QymLegAndAngle, QymMirrorAsk, QymMoveAsk, QymOffsetAsk, QymPatchAsk, QymPatternAsk, QymPlaneAsk, QymPlateJoin,
     QymPushAsk, QymRadiusAlong, QymRadiusAt, QymReferenceFace, QymReplaceAsk, QymScaleAsk, QymShellAsk, QymShellNotes,
-    QymSliverAsk, QymStitchAsk, QymTakeSolidAsk, QymTessellateAsk, QymThickenAsk, QymTiltedChord, QymTrimAsk,
-    QymTwoLegs, QymVertexRadii,
+    QymSliverAsk, QymStitchAsk, QymStraysAsk, QymTakeSolidAsk, QymTessellateAsk, QymThickenAsk, QymTiltedChord,
+    QymTrimAsk, QymTwoLegs, QymVertexRadii,
 };
 pub(crate) use base::{
     QYM_DETAIL_TEXT, QymAxis, QymContext, QymDetail, QymFrame3, QymLabel, QymName, QymOptIndex, QymOptRgb, QymOptShape,
@@ -574,6 +574,9 @@ unsafe extern "C" {
 
     /// Free a tessellation.
     pub(crate) fn qym_mesh_free(mesh: *mut QymMesh) -> QymStatus;
+
+    /// How far the triangles kept by the faces of a shape stray from them, mm: `mesh_strays.cpp`.
+    pub(crate) fn qym_mesh_strays(cx: *const QymContext, ask: *const QymStraysAsk, out: *mut f64) -> QymStatus;
 
     /// The edges of a shape with all the kernel knows of them.
     pub(crate) fn qym_edges_list(cx: *const QymContext, shape: *const QymShape, out: *mut *mut QymEdges) -> QymStatus;

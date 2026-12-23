@@ -19,7 +19,6 @@
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
-#include <ElSLib.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomAdaptor_Surface.hxx>
 #include <Geom2dAPI_Interpolate.hxx>
@@ -257,7 +256,7 @@ private:
         const bool out = f.facing == QymFacing::Out;
         const double up = surf->IsUPeriodic() ? surf->UPeriod() : 0.0;
         const double vp = surf->IsVPeriodic() ? surf->VPeriod() : 0.0;
-        const auto uv_of = [&](const gp_Pnt& p) { return uv_on(ad, p); };
+        const auto uv_of = [&](const gp_Pnt& p) { return qym_uv_on(ad, p); };
         // brought within half a turn of `ref`
         const auto turned_to = [&](gp_Pnt2d q, const gp_Pnt2d& ref) {
             if (up > 0.0) q.SetX(q.X() + up * std::round((ref.X() - q.X()) / up));
@@ -479,18 +478,6 @@ private:
         const GeomAdaptor_Surface& surface;
     };
 
-    /// The parameters of a point on a cylinder, a cone, a sphere or a torus.
-    static gp_Pnt2d uv_on(const GeomAdaptor_Surface& ad, const gp_Pnt& p) {
-        double u = 0.0, v = 0.0;
-        switch (ad.GetType()) {
-            case GeomAbs_Cylinder: ElSLib::Parameters(ad.Cylinder(), p, u, v); break;
-            case GeomAbs_Cone: ElSLib::Parameters(ad.Cone(), p, u, v); break;
-            case GeomAbs_Sphere: ElSLib::Parameters(ad.Sphere(), p, u, v); break;
-            default: ElSLib::Parameters(ad.Torus(), p, u, v); break;
-        }
-        return gp_Pnt2d(u, v);
-    }
-
     /// THE WALK OF A LOOP STARTED AT A CORNER AT THE TURN `ask.zero`: where the loop crosses that turn amid one of its
     /// edges, the edge is cut there by a new corner ([`QymCut`], kept with the face that asks it), and `walk` starts
     /// with the piece after that corner and ends with the piece before it; where a corner of the loop stands at that
@@ -543,7 +530,7 @@ private:
         // the turn of the curve at `t`, brought next to the sample it starts from
         const gp_Pnt2d near = one.uv[cut.sample];
         const auto turn_at = [&](double t) {
-            const gp_Pnt2d q = uv_on(cut.surface, c->Value(t));
+            const gp_Pnt2d q = qym_uv_on(cut.surface, c->Value(t));
             return q.X() + period * std::round((near.X() - q.X()) / period);
         };
         double lo = one.t[cut.sample], hi = one.t[cut.sample + 1];

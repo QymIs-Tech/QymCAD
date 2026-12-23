@@ -743,6 +743,17 @@ pub(crate) struct QymTessellateAsk {
 }
 layout!(QymTessellateAsk, size 32, align 8, shape @ 0, deflection @ 8, angle @ 16, fallback @ 24);
 
+/// `qym_mesh_strays`: how far the triangles a shape was given last stray from its faces.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct QymStraysAsk {
+    /// The shape, tessellated before (input [`super::QymInput::Asked`]).
+    pub(crate) shape: *const QymShape,
+    /// The distance past which a point is measured to the nearest point of its surface, above zero, mm.
+    pub(crate) within: f64,
+}
+layout!(QymStraysAsk, size 16, align 8, shape @ 0, within @ 8);
+
 /// `qym_heal_drop_slivers`: faces narrower than a width taken out of a shape the caller owns, in place.
 #[repr(C)]
 #[derive(Clone, Copy)]

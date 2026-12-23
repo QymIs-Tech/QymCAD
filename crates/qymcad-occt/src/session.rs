@@ -15,10 +15,11 @@ use std::time::Duration;
 
 use qymcad_kernel_port::{
     Answer, BodyBlob, BodyBlobs, BodyKey, BodyOperation, DiagnosticSink, Drawn, ExactFormat, ExactTree, ExchangeError,
-    ExchangeSource, ExportTree, FaceKinds, GeomQuality, InputBody, KernelRefusal, KernelSession, KernelSettings,
-    Landed, LengthUnit, NameId, OpKind, Parcel, ParcelPlan, Question, RecogniseAsk, RecognisedKinds, RefusalReason,
-    ShapeBytes, Stop, TrialOutcome,
+    ExchangeSource, ExportTree, FaceKinds, Fineness, GeomQuality, InputBody, KernelRefusal, KernelSession,
+    KernelSettings, Landed, LengthUnit, NameId, OpKind, Parcel, ParcelPlan, Question, RecogniseAsk, RecognisedKinds,
+    RefusalReason, ShapeBytes, Stop, SurfaceKind, TrialOutcome,
 };
+use qymcad_math::Length;
 use qymcad_mesh::Built;
 use qymcad_threads::{ThreadBudget, ThreadCount, Whole};
 
@@ -185,6 +186,36 @@ impl OcctSession {
         built
     }
 
+    /// The drawing of the shape of `bytes`, on `cx`, as finely as `fineness` asks.
+    fn drawn_on(&self, cx: &Context, bytes: &ShapeBytes, fineness: Fineness) -> Result<Drawn, KernelRefusal> {
+        let read = bridge::read_settled_blob(cx, bytes.bytes())
+            .map_err(|refused| self.refusal(OpKind::LoadBodies, &refused))?;
+        let laid = || -> Result<Drawn, Refused> {
+            let faces = FaceKinds::of(&ask::face_infos(bridge::faces(cx, &read)?));
+            let land::Fine { display, strays } = match fineness {
+                Fineness::View => {
+                    let step = land::step(cx, &read, self.quality)?;
+                    // the triangles of a flat face lie on it
+                    let flat = faces.surfaces().values().all(|kind| *kind == SurfaceKind::Plane);
+                    let strays = if flat { Length::mm(0.0) } else { step.deflection };
+                    land::Fine { display: land::display(cx, &read, step)?, strays }
+                }
+                Fineness::Within(within) => land::display_within(cx, &read, within)?,
+            };
+            // the vertices named as those of a landed body are, the edges ranked with no document: a copy has none
+            let meetings = land::meetings(&display.list);
+            let names = naming::vertices_of_no_document(&meetings);
+            Ok(Drawn {
+                built: Arc::new(land::named(&display)?),
+                lines: land::lines(&display).into(),
+                vertices: land::vertices(&display.list, meetings, &names).into(),
+                faces,
+                strays,
+            })
+        };
+        laid().map_err(|refused| self.refusal(OpKind::Tessellate, &refused))
+    }
+
     /// The display mesh of `shape` at the session's quality.
     fn display(&self, cx: &Context, shape: &Shape) -> Result<Built<NameId>, Refused> {
         let step = land::step(cx, shape, self.quality)?;
@@ -255,32 +286,15 @@ impl KernelSession for OcctSession {
         self.display(&call.cx, shape).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))
     }
 
-    fn drawn(&self, shape: &ShapeBytes) -> Result<Drawn, KernelRefusal> {
+    fn drawn(&self, shape: &ShapeBytes, fineness: Fineness, stop: &dyn Stop) -> Result<Drawn, KernelRefusal> {
         // on one thread, as a count of kinds: a drawing in the background takes no lease of the budget a rebuild waits
         // for
         let cx = Context::new(Lanes::OneThread);
-        let read = bridge::read_settled_blob(&cx, shape.bytes())
-            .map_err(|refused| self.refusal(OpKind::LoadBodies, &refused))?;
-        let step =
-            land::step(&cx, &read, self.quality).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))?;
-        let display = land::display(&cx, &read, step).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))?;
-        let built = land::named(&display).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))?;
-        let rows = bridge::faces(&cx, &read).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))?;
-        let faces = FaceKinds::of(&ask::face_infos(rows));
-        // the triangles of a flat face lie on it
-        let flat = faces.surfaces().values().all(|kind| *kind == qymcad_kernel_port::SurfaceKind::Plane);
-        let strays = if flat { qymcad_math::Length::mm(0.0) } else { step.deflection };
-        // the vertices named as those of a landed body are, the edges ranked with no document: a copy has none
-        let meetings = land::meetings(&display.list);
-        let names = naming::vertices_of_no_document(&meetings);
-        let vertices = land::vertices(&display.list, meetings, &names);
-        Ok(Drawn {
-            built: Arc::new(built),
-            lines: land::lines(&display).into(),
-            vertices: vertices.into(),
-            faces,
-            strays,
-        })
+        let hearing = bridge::Hearing { stop, tally: crate::ffi::QymWorkTally::default() };
+        let heard = cx.hearing(&hearing);
+        let drawn = self.drawn_on(heard.cx(), shape, fineness);
+        hearing.count_here();
+        drawn
     }
 
     fn drop_body(&mut self, body: BodyKey) {

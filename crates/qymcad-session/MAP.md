@@ -118,22 +118,44 @@ The door tools ask without holding the session ([`OpDoor`]): the check of a requ
   - `fn check(&self, request: &OpRequest) -> Option<Refusal>` - The check of a request against the head, the revision it is laid on: an Apply and every step of a gesture lay it over the head, never over the pending revision of a gesture, which holds the draft itself (a size tried while typed, checked against the revision holding it, was refused as held already).
   - `fn preview(&self, request: &OpRequest) -> Preview`
 
+## `qymcad_session::drawings::fine`
+
+The drawings of copies asked within a length of their faces: what a cut over a surface is laid over. The one job
+
+- `const ROUNDS_UNASKED: u64` - How many rounds of asking a drawing may go unasked before it is taken for let go: a frame asks every one it needs, and a tool, a row of the plan and the simulation may ask theirs in frames next to one another.
+- `const TRIANGLES_KEPT: usize` - How many triangles the drawings kept hold together before the oldest unasked is let go: about 120 MB of corners, normals and triangles, the copies of a setup of many parts at two lengths each.
+- `pub(super) struct FineKey` - A shape and the length its drawing is within.
+- `impl FineKey`
+  - `pub(super) fn of(digest: u128, within: Length) -> FineKey` - The key of the shape `digest` within `within`.
+- `enum Stands` - Where a drawing within a length stands, as its keeping reads it.
+- `impl Stands`
+  - `fn triangles(self) -> usize` - The triangles held.
+- `struct FineAsked` - When a drawing was asked last, and where it stands.
+- `pub(super) struct FineSeat` - The drawings within a length, and when each was asked last.
+- `impl FineSeat`
+  - `pub(super) fn answer(&mut self, key: FineKey, wanted: impl FnOnce() -> Wanted) -> ShapeDrawn` - The answer for `wanted` under `key`: what landed, or that it waits.
+  - `pub(super) fn take_unasked(&mut self) -> Vec<JobId>` - THE DRAWINGS NOBODY ASKS FOR LET GO, and the jobs of theirs for the tick to stop: every one waited for by nobody, and of those drawn the ones asked longest ago while all of them hold more than [`TRIANGLES_KEPT`].
+- `fn unasked(asked: &BTreeMap<FineKey, FineAsked>, round: u64) -> Vec<FineKey>` - THE DRAWINGS OF `asked` TO LET GO as the round `round` begins ([`FineSeat::take_unasked`]).
+
 ## `qymcad_session::drawings`
 
 The seat of the drawings of exact shapes no document holds as bodies: the copy of a part an add-on keeps in a side
 
-- `pub(crate) struct DrawingsSeat` - The drawings asked, by the digest of the shape's bytes.
+- `pub(crate) struct DrawingsSeat` - The drawings asked, by the digest of the shape's bytes and how finely it is drawn.
 - `pub(crate) struct ShapeLanded` - A drawing landed: the shape drawn, or the kernel's refusal; the job it ran as tells which shape it answers.
 - `impl ShapeLanded`
   - `pub(crate) fn refused(&self) -> Option<&RefusalReason>` - The kernel's refusal to draw the shape, said to the person once as it lands: a copy missing from the view is told, not left to be guessed.
+- `pub(crate) struct Wanted` - What the job of a drawing is made of.
 - `impl DrawingsSeat`
-  - `pub(crate) fn answer(&mut self, digest: u128, bytes: &Arc<[u8]>) -> ShapeDrawn` - The answer for the shape of `bytes` under `digest`: what landed, or that it waits; a shape never asked is noted as wanted.
-  - `pub(crate) fn start_wanted(&mut self, kernel: &SideKernel, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The drawings wanted and not started, each taken as running, drawn by a session of `kernel` of its own: what the tick starts.
+  - `pub(crate) fn answer(&mut self, side: &SideFile, fineness: Fineness) -> ShapeDrawn` - The answer for the shape of the side file `side` drawn as finely as `fineness` asks: what landed, or that it waits; one never asked is noted as wanted.
+  - `pub(crate) fn start_wanted(&mut self, kernel: &SideKernel, start: &mut dyn FnMut(JobSpec, Box<dyn Job<JobOut>>) -> JobId)` - The drawings wanted and not started, each taken as running, drawn by a session of `kernel` of its own: what the tick starts.
   - `pub(crate) fn wants_any(&self) -> bool` - Whether a drawing waits to be started.
+  - `pub(crate) fn take_unasked(&mut self) -> Vec<JobId>` - The jobs of the drawings nobody asks for any more ([`FineSeat::take_unasked`]): what the tick stops.
   - `pub(crate) fn landed(&mut self, id: JobId, landed: ShapeLanded) -> JobOf` - A drawing landed as the job `id`; [`JobOf::Other`] when no drawing of the seat runs as that job.
   - `pub(crate) fn ended(&mut self, id: JobId) -> JobOf` - The job `id` ended without an answer; [`JobOf::Other`] when no drawing of the seat runs as that job.
-- `pub(crate) fn draw_spec() -> JobSpec` - The spec of a drawing: quiet, run to its end (a drawing is short beside a rebuild and is kept for the document).
-- `fn draw_job(bytes: Arc<[u8]>, kernel: SideKernel) -> Box<dyn Job<JobOut>>` - The job drawing the shape of `bytes` ([`qymcad_kernel_port::KernelSession::drawn`]) on a kernel session of its own that holds no body, so the drawing holds no lock of the document; counted as [`qymcad_math::work::WorkKind::ShapeDrawn`] on the thread that draws it, handed back with the drawing.
+  - `fn settle(&mut self, id: JobId, answer: ShapeDrawn) -> JobOf` - The drawing running as `id` answered.
+- `fn draw_spec(stoppable: Stoppable) -> JobSpec` - The spec of a drawing: quiet; one of the view is run to its end (it is short beside a rebuild and is kept for the document), one within a length is stopped once nobody asks for it.
+- `fn draw_job(wanted: &Wanted, kernel: SideKernel) -> Box<dyn Job<JobOut>>` - The job drawing `wanted` ([`qymcad_kernel_port::KernelSession::drawn`]) on a kernel session of its own that holds no body, so the drawing holds no lock of the document; counted as [`qymcad_math::work::WorkKind::ShapeDrawn`] on the thread that draws it, handed back with the drawing.
 
 ## `qymcad_session::export`
 
@@ -269,7 +291,7 @@ The facts of the latest derived data, as the checks and the writes of the operat
   - `fn pull(&self, ask: PullAsk) -> PullFacts` - The lead of the drag by the one rule of the operations ([`drag_lead`]); a mechanism pulled by the rebuild's pull ([`pull_poses`]); a component nothing holds carried by the pointer's move as it is.
   - `fn surface_kinds(&self, ask: KindsAsk) -> KindFacts` - The count of the session's seat of counts: what landed for the body, its derived revision and the settings, or the count noted for the next tick to start.
   - `fn derived(&self, ask: &qymcad_ops::DeriveAsk<'_>) -> qymcad_ops::DerivedAnswer`
-  - `fn drawn_shape(&self, side: &qymcad_doc::SideFile) -> qymcad_ops::ShapeDrawn`
+  - `fn drawn_shape(&self, side: &qymcad_doc::SideFile, fineness: Fineness) -> qymcad_ops::ShapeDrawn`
   - `fn body_drawn(&self, body: BodyRef) -> qymcad_ops::ShapeDrawn`
   - `fn freedom(&self, component: Id<ComponentRec>) -> Option<u32>` - The rebuild's count over the stack ([`component_freedom`]), remembered per revision in the seat; the facts of a check, with no seat, count it afresh.
   - `fn rule_state(&self, rule: AnyId) -> RuleState`

@@ -208,7 +208,7 @@ pub(crate) struct Turned {
 pub(crate) fn turned(facts: &dyn qymcad_ops::DerivedFacts, laid: &qymcad_tool::BenchLaid) -> Turned {
     let mut turned = Turned { bodies: Vec::new(), waiting: Vec::new() };
     for shape in &laid.shapes {
-        match facts.drawn_shape(&shape.shape) {
+        match facts.drawn_shape(&shape.shape, qymcad_kernel_port::Fineness::View) {
             ShapeDrawn::Drawn(drawn) => turned.bodies.push(LaidBody {
                 item: shape.item,
                 built: Arc::clone(&drawn.built),

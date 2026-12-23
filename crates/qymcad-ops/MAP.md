@@ -634,7 +634,7 @@ The facts of the derived data a check or an apply may read: what the rebuild and
   - `fn edge_facts(&self, _body: BodyRef, _edge: &TopoRef) -> Option<EdgeFacts>`
   - `fn vertex_at(&self, _body: BodyRef, _vertex: &TopoRef) -> Option<Point3>`
   - `fn edges_on_face(&self, _body: BodyRef, _face: NameId) -> Vec<NameId>`
-  - `fn drawn_shape(&self, _side: &qymcad_doc::SideFile) -> ShapeDrawn`
+  - `fn drawn_shape(&self, _side: &qymcad_doc::SideFile, _fineness: Fineness) -> ShapeDrawn`
   - `fn body_drawn(&self, _body: BodyRef) -> ShapeDrawn`
   - `fn derived(&self, _ask: &DeriveAsk<'_>) -> DerivedAnswer`
   - `fn seen_place(&self, _body: BodyRef, _name: NameId) -> Option<PlaceHint>`

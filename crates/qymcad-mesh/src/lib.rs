@@ -16,11 +16,13 @@
 //! - [`Mesh::of_heights`]: a field of heights over a bottom as a closed mesh, what is left of a block cut from above.
 //! - [`Mesh::turned`]: a body turned about Z from its outline as a closed mesh, a cutter drawn with no kernel.
 //! - [`cylinders::analyse`]: what a cylindrical face or a rim says: radius, hole or shaft, which way it runs.
+//! - [`Bvh`]: the one hierarchy of boxes, walked by a ray, by a reach and for the highest.
 //! - [`Weld`], [`weld_distance`]: the one weld of points in space within a distance.
 //! - [`subdiv`]: the subdivision cage and its Bezier patches, which the kernel builds smooth shells from.
 
 mod borders;
 mod built;
+mod bvh;
 mod faces;
 mod heights;
 mod mesh;
@@ -39,6 +41,7 @@ pub mod subdiv;
 
 pub use borders::BorderRun;
 pub use built::{Built, BuiltParts, EdgeCircle, EdgeShape, FaceTriangles, MeshEdge, NamedFace};
+pub use bvh::{Bvh, HighestAsk, Line, Straightened, Visited, entry, span_of};
 pub use faces::{MeshFace, Outline};
 pub use heights::{Floors, HeightField};
 pub use mesh::{Facet, Mesh, MeshRefusal, Triangle, Triangle3, TriangleIndex, VertexIndex};

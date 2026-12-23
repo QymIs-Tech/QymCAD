@@ -31,6 +31,7 @@ mod deletes;
 mod derived_kept;
 mod dirty_key;
 mod drawn_whole;
+mod drawn_within;
 mod edge_sets;
 mod edges;
 mod examples_open_clean;

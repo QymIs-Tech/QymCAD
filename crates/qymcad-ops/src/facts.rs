@@ -13,7 +13,7 @@ use qymcad_doc::{
     AnyId, AttachPoint, BodyRef, ComponentRec, ConnectorAnchor, ConnectorRec, DocState, DocView, EdgeName, Id,
     JointRec, NameId, NameTable, Node, PlaceHint, Refusal, RelationSlot, SecondaryAxis, SideChoice, SketchRec, TopoRef,
 };
-use qymcad_kernel_port::{BodyKind, KernelRefusal, KindCounts, Overlap, Stop, SurfaceKind};
+use qymcad_kernel_port::{BodyKind, Fineness, KernelRefusal, KindCounts, Overlap, Stop, SurfaceKind};
 use qymcad_math::{AxisLine, AxisSpan, Box3, Frame3, Length, Placement, Point2, Point3, Relative, Unit3};
 use qymcad_mesh::{MeshEdge, cylinders::CylinderSide};
 use qymcad_meshfit::RecogniseSettings;
@@ -202,10 +202,10 @@ pub trait DerivedFacts {
     fn surface_kinds(&self, ask: KindsAsk) -> KindFacts;
 
     /// THE DRAWING OF THE EXACT SHAPE `side` - a copy an add-on keeps in a side file of its section - from the one
-    /// seat of drawings the view draws from: what landed for its digest, or [`ShapeDrawn::Waiting`] while a job of
-    /// the next tick draws it; a tool reads the copy the view shows. The facts a check of an operation reads draw
-    /// nothing: [`ShapeDrawn::Unfinished`].
-    fn drawn_shape(&self, side: &qymcad_doc::SideFile) -> ShapeDrawn;
+    /// seat of drawings the view draws from, as finely as `fineness` asks: what landed for its digest and that
+    /// fineness, or [`ShapeDrawn::Waiting`] while a job of the next tick draws it; a tool reads the copy the view shows
+    /// by [`Fineness::View`]. The facts a check of an operation reads draw nothing: [`ShapeDrawn::Unfinished`].
+    fn drawn_shape(&self, side: &qymcad_doc::SideFile, fineness: Fineness) -> ShapeDrawn;
 
     /// THE BODY `body` DRAWN AS A COPY TAKEN OF IT NOW WOULD BE: its mesh, its edges and the kinds of its faces under
     /// the names a copy carries, read off the last rebuild with no kernel and no wait. [`ShapeDrawn::Unfinished`] for a
@@ -742,7 +742,7 @@ impl DerivedFacts for NothingDerived {
         Vec::new()
     }
 
-    fn drawn_shape(&self, _side: &qymcad_doc::SideFile) -> ShapeDrawn {
+    fn drawn_shape(&self, _side: &qymcad_doc::SideFile, _fineness: Fineness) -> ShapeDrawn {
         ShapeDrawn::Unfinished
     }
 

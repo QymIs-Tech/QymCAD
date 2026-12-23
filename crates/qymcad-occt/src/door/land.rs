@@ -31,6 +31,45 @@ pub(crate) fn display(cx: &Context, shape: &Shape, step: MeshStep) -> Result<Dis
     Ok(Display { tess, list })
 }
 
+/// A shape drawn, and how far its triangles stray from its faces.
+pub(crate) struct Fine {
+    /// The drawing.
+    pub(crate) display: Display,
+    /// How far they stray.
+    pub(crate) strays: Length,
+}
+
+/// The most times a shape is tessellated for one length asked: the second, at a step cut by what was measured, held
+/// the length on every ball, torus, blend and free face tried but three small balls, which took a third.
+const FINE_TRIES: u32 = 4;
+/// The share of the greatest distance the points a triangle is measured at see at the least: 0.96 was the least met.
+const STRAYS_SEEN: f64 = 0.95;
+/// The share of the length asked the step of another try aims at.
+const FINE_AIM: f64 = 0.8;
+/// The least a step is cut to in one try: the distance measured does not fall evenly with the step, and a step cut past
+/// need lays triangles by the square root of the cut.
+const FINE_CUT_MOST: f64 = 0.25;
+
+/// `shape` TRIANGULATED WITHIN `within` OF ITS FACES, measured, and its edges listed: laid at the deflection asked,
+/// measured, and laid again finer while it strays past. At the angle of the fine quality whatever the session draws at,
+/// so one shape and one length are one mesh. After the last try it is given as it is, its strays told.
+pub(crate) fn display_within(cx: &Context, shape: &Shape, within: Length) -> Result<Fine, Refused> {
+    let angle = GeomQuality::Fine.angle();
+    let seen = Length::mm(within.mm * STRAYS_SEEN);
+    let mut deflection = within;
+    let mut tries = 1;
+    loop {
+        let tess = bridge::tessellate(cx, shape, MeshStep { deflection, angle })?;
+        let measured = bridge::strays(cx, shape, seen)?;
+        if measured.mm <= seen.mm || tries == FINE_TRIES {
+            let list = bridge::edges(cx, shape)?;
+            return Ok(Fine { display: Display { tess, list }, strays: Length::mm(measured.mm / STRAYS_SEEN) });
+        }
+        deflection = Length::mm(deflection.mm * (FINE_AIM * seen.mm / measured.mm).max(FINE_CUT_MOST));
+        tries += 1;
+    }
+}
+
 /// The mesh of a tessellation, the surface's normal at every vertex.
 fn mesh_of(tess: &Tessellation) -> Result<Mesh, Refused> {
     let step = "mesh/display";

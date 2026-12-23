@@ -99,6 +99,8 @@ pub enum WorkKind {
     SheetMeasured,
     /// An edge of a loop of points sorted into the bands a point is tried against it by.
     EdgeBanded,
+    /// A triangle of a part tried under a cutter dropped onto it.
+    TriangleTouched,
 }
 
 impl WorkKind {
@@ -146,6 +148,7 @@ impl WorkKind {
         WorkKind::PlanRowWalked,
         WorkKind::SheetMeasured,
         WorkKind::EdgeBanded,
+        WorkKind::TriangleTouched,
     ];
 
     fn place(self) -> usize {
@@ -192,12 +195,13 @@ impl WorkKind {
             WorkKind::PlanRowWalked => 39,
             WorkKind::SheetMeasured => 40,
             WorkKind::EdgeBanded => 41,
+            WorkKind::TriangleTouched => 42,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 42;
+const KINDS: usize = 43;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

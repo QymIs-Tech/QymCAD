@@ -1,11 +1,11 @@
 //! THE BLOB ROUND TRIP: a body saved into the one blob version and loaded into another session is the same body - its
-//! volume, its names, its mesh; a body built twice the same way, in two sessions, saves the same bytes (a copy of a body
-//! kept by an add-on is told changed by its bytes alone); damaged bytes load nothing; saved bytes drawn by a session
-//! holding no body are drawn as the body loaded from them is, and nothing is held.
+//! volume, its names, its mesh; a body built twice the same way, in two sessions, saves the same bytes (a copy of a
+//! body kept by an add-on is told changed by its bytes alone); damaged bytes load nothing; saved bytes drawn by a
+//! session holding no body are drawn as the body loaded from them is, and nothing is held.
 
 use qymcad_kernel_port::{
-    Answer, BodyBlob, BodyBlobs, BodyKey, EdgeChoice, FaceKinds, FilletAsk, FilletRadius, Intent, Question, ShapeBytes,
-    Work,
+    Answer, BodyBlob, BodyBlobs, BodyKey, EdgeChoice, FaceKinds, FilletAsk, FilletRadius, Fineness, Intent, NeverStop,
+    Question, ShapeBytes, Work,
 };
 use qymcad_math::{Length, Point3};
 
@@ -43,8 +43,8 @@ fn a_saved_body_loads_as_the_same_body() {
 }
 
 /// A BODY LOADED FROM ITS SAVED BYTES IS SAVED AS THEM, and a blend asked of it in the loading session answers what the
-/// saving session kept: the settled blob is remembered on the body, from its first save on one side and from the bytes it
-/// was loaded from on the other, and the two key alike. A body rounded again after the load saves new bytes.
+/// saving session kept: the settled blob is remembered on the body, from its first save on one side and from the bytes
+/// it was loaded from on the other, and the two key alike. A body rounded again after the load saves new bytes.
 #[test]
 fn a_body_loaded_from_its_bytes_saves_them_and_keys_its_blends_alike() {
     let mut first = Kernel::new();
@@ -164,7 +164,7 @@ fn saved_bytes_are_drawn_as_the_body_loaded_from_them_and_nothing_is_held() {
         loaded.session().load_bodies(&blobs).expect("loaded");
         let held = loaded.session().mesh(key).expect("the mesh of the loaded body");
         let mut drawing = Kernel::new();
-        let drawn = drawing.session().drawn(&blobs.blobs[0].shape).expect("drawn");
+        let drawn = drawing.session().drawn(&blobs.blobs[0].shape, Fineness::View, &NeverStop).expect("drawn");
         assert_eq!(*drawn.built, held, "{row:?}: the drawing is not the mesh of the loaded body");
         assert_eq!(drawn.lines.len(), drawn.built.edges().len(), "{row:?}: an edge has no line");
         assert!(!drawn.built.faces().is_empty(), "{row:?}: nothing drawn");
@@ -199,14 +199,16 @@ fn saved_bytes_are_drawn_as_the_body_loaded_from_them_and_nothing_is_held() {
                 drawn_at(name, edge.edge.end);
             }
         }
-        let again = Kernel::new().session().drawn(&blobs.blobs[0].shape).expect("drawn again");
+        let again =
+            Kernel::new().session().drawn(&blobs.blobs[0].shape, Fineness::View, &NeverStop).expect("drawn again");
         assert_eq!(again.vertices, drawn.vertices, "{row:?}: the same bytes drawn again name their vertices otherwise");
         if row.radius.is_none() {
             assert_eq!(drawn.vertices.len(), 8, "{row:?}: the block drawn has {} vertices", drawn.vertices.len());
         }
         assert!(drawing.session().save_bodies(&[key]).is_err(), "{row:?}: the drawing session holds the body");
     }
-    let refused = Kernel::new().session().drawn(&ShapeBytes::new(b"QYMB but not".to_vec())).expect_err("damaged");
+    let damaged = ShapeBytes::new(b"QYMB but not".to_vec());
+    let refused = Kernel::new().session().drawn(&damaged, Fineness::View, &NeverStop).expect_err("damaged");
     assert_eq!(tag(&refused.reason), "ShapeBytesUnreadable");
 }
 

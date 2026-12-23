@@ -4488,6 +4488,7 @@ name = "qymcad-occt"
 version = "0.2.1"
 dependencies = [
  "cc",
+ "proptest",
  "qymcad-curve2",
  "qymcad-kernel-port",
  "qymcad-math",

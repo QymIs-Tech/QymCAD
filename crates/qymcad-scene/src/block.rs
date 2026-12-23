@@ -1,7 +1,7 @@
 //! The block of one shown item, in the frame of its body: its triangles as the section leaves them, each with the face
 //! it belongs to, its edges laid out and cut alike, its vertices, and a bounding volume hierarchy of the triangles and
-//! the edges, built together. The one job owned here is "the geometry of one item as it is drawn and as it is picked", so
-//! the two cannot differ; the item carries it into the world by where it stands ([`crate::SceneItem::world`]).
+//! the edges, built together. The one job owned here is "the geometry of one item as it is drawn and as it is picked",
+//! so the two cannot differ; the item carries it into the world by where it stands ([`crate::SceneItem::world`]).
 //!
 //! A block depends on the shape of the body and the section read in the frame of the body, and on nothing else: where
 //! the body stands and the look of the item are not in it, so a body moved, a highlight or a step into a subassembly
@@ -13,10 +13,9 @@ use qymcad_doc::{ItemRef, NameId};
 use qymcad_kernel_port::{BodyVertex, EdgeLine};
 use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Placement, Point3, Span3};
-use qymcad_mesh::{Built, Triangle3, TriangleIndex};
+use qymcad_mesh::{Built, Bvh, Triangle3, TriangleIndex, span_of};
 
 use crate::SectionPlane;
-use crate::bvh::{Bvh, span_of};
 use crate::edges::{SceneEdge, place_edges};
 use crate::section::{Clip, clip_triangle};
 use crate::vertex::{SceneVertex, vertices_of};

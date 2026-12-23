@@ -6,6 +6,7 @@
 // helper used by one file stays `static` in it; what stands here is shared, and each declaration says which file
 // defines it.
 
+#include <Adaptor3d_Surface.hxx>
 #include <ChFi3d_WorkDone.hxx>
 #include <Message_ProgressScope.hxx>
 #include <BOPAlgo_Alerts.hxx>
@@ -306,6 +307,19 @@ inline TopoDS_Face qym_plane_face(const gp_Pln& plane, const gp_Pnt& about, doub
     double v = 0.0;
     ElSLib::Parameters(plane, about, u, v);
     return BRepBuilderAPI_MakeFace(plane, u - half, u + half, v - half, v + half).Face();
+}
+
+/// The parameters on `surface` - a cylinder, a cone, a sphere or a torus - of its point nearest to `p`.
+inline gp_Pnt2d qym_uv_on(const Adaptor3d_Surface& surface, const gp_Pnt& p) {
+    double u = 0.0;
+    double v = 0.0;
+    switch (surface.GetType()) {
+        case GeomAbs_Cylinder: ElSLib::Parameters(surface.Cylinder(), p, u, v); break;
+        case GeomAbs_Cone: ElSLib::Parameters(surface.Cone(), p, u, v); break;
+        case GeomAbs_Sphere: ElSLib::Parameters(surface.Sphere(), p, u, v); break;
+        default: ElSLib::Parameters(surface.Torus(), p, u, v); break;
+    }
+    return gp_Pnt2d(u, v);
 }
 
 /// A frame from its record: Z = `x cross y`, X = `x`; false when the axes have no length or are parallel.

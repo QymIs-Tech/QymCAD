@@ -48,7 +48,7 @@ pub(crate) use faces::{
 pub(crate) use handles::Shape;
 pub(crate) use heal::{drop_slivers, fix, pinched};
 pub(crate) use helical::helical;
-pub(crate) use mesh::{EdgeList, EdgeRow, Tessellation, edges, from_mesh, tessellate};
+pub(crate) use mesh::{EdgeList, EdgeRow, Tessellation, edges, from_mesh, strays, tessellate};
 pub(crate) use naming::{
     EdgeOnFace, NamingFacts, OnFace, PieceSide, Relabel, Relabels, facts, piece_sides, relabel, unshare_edges,
 };

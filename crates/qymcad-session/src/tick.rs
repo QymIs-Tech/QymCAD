@@ -269,12 +269,16 @@ impl Session {
     fn drawings_tick(&mut self) {
         let seat = Arc::clone(&self.host.drawings);
         let mut drawings = seat.lock().unwrap_or_else(PoisonError::into_inner);
+        for stale in drawings.take_unasked() {
+            // a drawing that landed meanwhile has nothing to stop
+            let _stopped = self.jobs.stop(stale);
+        }
         if !drawings.wants_any() || !self.host.jobs.rebuilds.is_empty() {
             return;
         }
         let kernel = self.side_kernel();
         let jobs = &mut self.jobs;
-        drawings.start_wanted(&kernel, &mut |job| jobs.spawn(crate::drawings::draw_spec(), job));
+        drawings.start_wanted(&kernel, &mut |spec, job| jobs.spawn(spec, job));
     }
 
     /// Whether a value the add-ons asked derived waits to be started by the next tick.
