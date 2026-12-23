@@ -94,7 +94,8 @@ fn every_fitted_surface_carries_the_numbers_it_was_cut_from() {
     let mut failures = Vec::new();
     for Row { name, soup, anchors } in table {
         let mesh = soup.mesh().expect("a generated mesh");
-        let found = recognise(&mesh, &RecogniseSettings::default(), &Exact, &Counting::never()).expect("a recognition");
+        let found =
+            recognise(&mesh, &RecogniseSettings::default(), &Exact, None, &Counting::never()).expect("a recognition");
         for face in &found.faces {
             match face {
                 RecognisedFace::Surface(face) => {

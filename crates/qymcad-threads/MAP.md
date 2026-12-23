@@ -41,12 +41,14 @@ One call awaited per lane. The one job owned here: the numbering of the calls an
 
 THE scoped parallel map: every parallel work of the program maps its items through here. The one job owned here:
 
+- `const LIGHT_RUNS: usize` - How many runs a thread is given of the light items of [`map_on`]: a run that happens to hold the heavy items leaves the other threads runs to take meanwhile.
 - `pub enum ItemFailed` - An item of a map that has no answer.
 - `struct Numbered` - An item and its place in the list.
 - `type Answer` - The answer of one item, while the map runs: `None` until a thread writes it.
 - `struct Lanes` - What every thread of one map shares: the items not yet taken, the answers so far, and the work.
 - `impl<In, Out, F> Lanes<In, Out, F> where F: Fn(In) -> Out`
   - `fn drain(&self)` - Take items one by one until none is left, writing each answer at its place.
+- `pub fn map_on<In, Out, F>(threads: Option<&ThreadBudget>, items: &[In], least: usize, work: F) -> Vec<Out> where In: Sync, Out: Send, F: Fn(&In) -> Out + Sync` - THE MAP OF MANY ITEMS ON THE THREADS THERE ARE: [`ThreadBudget::map`] over runs of `items`, [`LIGHT_RUNS`] a thread and none shorter than `least`, so items far under the 20 us a thread start is worth are mapped too; the answers in the order of the items.
 - `impl ThreadBudget`
   - `pub fn map<In, Out, F>(&self, items: Vec<In>, work: F) -> Vec<Result<Out, ItemFailed>> where In: Send, Out: Send, F: Fn(In) -> Out + Sync` - `work(item)` for every item, the answers in the order of `items`, whatever thread computed each.
   - `pub fn map_lending<In, Out, F>(&self, items: Vec<In>, work: F) -> Vec<Result<Out, ItemFailed>> where In: Send, Out: Send, F: Fn(In) -> Out + Sync` - [`ThreadBudget::map`] for items that call the kernel: when no permit is held but the caller's own, the map takes every permit - helpers for its items as a map takes them, and the rest lent to the kernel's own pool for as long as the map runs - and the kernel calls of its items run their parallel algorithms on that pool ([`ThreadBudget::try_whole`] grants them).

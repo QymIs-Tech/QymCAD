@@ -270,10 +270,32 @@ impl SparseRows {
     /// The entries summed by place, sorted by column, then row: the order a column-major sparse matrix is built in. The
     /// sort is stable, so values at one place are summed in the order they were pushed, the same bits every time.
     pub(crate) fn summed_by_column(&self) -> Vec<Entry> {
+        if self.entries.is_sorted_by_key(|e| e.row) {
+            return sum_neighbours(by_column(&self.entries, self.shape.columns));
+        }
         let mut parts = self.entries.clone();
         parts.sort_by(|a, b| a.column.cmp(&b.column).then(a.row.cmp(&b.row)));
         sum_neighbours(parts)
     }
+}
+
+/// Entries pushed row by row laid column by column, each column in the order of the rows: the order the stable sort by
+/// column, then row, gives, in two walks. A Jacobian is written row by row, and the fits of a recognition of a mesh
+/// spent an eighth of their time sorting it.
+fn by_column(entries: &[Entry], columns: usize) -> Vec<Entry> {
+    let mut next = vec![0_usize; columns.saturating_add(1)];
+    for e in entries {
+        next[e.column + 1] += 1;
+    }
+    for column in 0..columns {
+        next[column + 1] += next[column];
+    }
+    let mut laid = entries.to_vec();
+    for e in entries {
+        laid[next[e.column]] = *e;
+        next[e.column] += 1;
+    }
+    laid
 }
 
 /// Entries sorted so that one place stands together, each place summed into one entry.
@@ -348,11 +370,21 @@ impl From<DMatrix<f64>> for DenseMatrix {
     }
 }
 
+/// At most this many unknowns are worked in a table of every place, a couple of kilobytes. The fits of a recognition of
+/// a mesh hold five to seven unknowns over two dozen rows: sorting their products took a third of their time, and
+/// ordering their factor for sparsity another quarter.
+pub(crate) const FEW_COLUMNS: usize = 16;
+
+/// The share of the trace the least eigenvalue of a sum of products stands over for its rows to span the space: a ratio
+/// of singular values of a millionth, a thousand times over [`crate::tol::RANK`] and far over the rounding of the sums.
+const HELD_WELL: f64 = 1e-12;
+
 /// The solution `x` of `system x = sides` for every column of `sides`, `system` symmetric positive definite.
 ///
 /// Only the lower triangle of `system` (row >= column) is read: a symmetric matrix is whole there, and the solvers of
 /// the program write only that half. The factor is the sparse Cholesky factor, ordered to keep it sparse, so the cost
-/// follows the non-zeros instead of the cube of the unknowns. Where the sparse factorisation cannot run for a reason
+/// follows the non-zeros instead of the cube of the unknowns; a system of up to [`FEW_COLUMNS`] unknowns, where the
+/// ordering costs more than the factor, is factored dense. Where the sparse factorisation cannot run for a reason
 /// that is not the matrix (allocation, index range), the dense Cholesky factor of the same matrix answers.
 ///
 /// # Errors
@@ -372,12 +404,31 @@ pub fn solve_spd(system: &SparseRows, sides: &DenseMatrix) -> Result<DenseMatrix
         return Ok(DenseMatrix::zeros(sides.shape()));
     }
     let lower: Vec<Entry> = system.summed_by_column().into_iter().filter(|e| e.row >= e.column).collect();
-    let solved = match sparse_cholesky(shape.rows, &lower, sides) {
-        SparseAnswer::Solved(x) => x,
-        SparseAnswer::NotPositiveDefinite => return Err(LinalgRefusal::NotPositiveDefinite),
-        SparseAnswer::CouldNotRun => dense_cholesky(shape.rows, &lower, sides)?,
+    let solved = if shape.rows <= FEW_COLUMNS {
+        dense_cholesky(shape.rows, &lower, sides)?
+    } else {
+        match sparse_cholesky(shape.rows, &lower, sides) {
+            SparseAnswer::Solved(x) => x,
+            SparseAnswer::NotPositiveDefinite => return Err(LinalgRefusal::NotPositiveDefinite),
+            SparseAnswer::CouldNotRun => dense_cholesky(shape.rows, &lower, sides)?,
+        }
     };
     if solved.iter().all(|v| v.is_finite()) { Ok(DenseMatrix { m: solved }) } else { Err(LinalgRefusal::Singular) }
+}
+
+/// Whether the symmetric `lower` (its lower triangle, summed by place) of `n` unknowns holds each of them well: its
+/// least eigenvalue over [`HELD_WELL`] of its trace. The rows whose products it sums then span the whole space.
+pub(crate) fn holds_every_unknown(n: usize, lower: &[Entry]) -> bool {
+    let mut full = DMatrix::zeros(n, n);
+    for e in lower {
+        full[(e.row, e.column)] = e.value;
+        full[(e.column, e.row)] = e.value;
+    }
+    let least = HELD_WELL * full.trace();
+    for unknown in 0..n {
+        full[(unknown, unknown)] -= least;
+    }
+    least > 0.0 && full.cholesky().is_some()
 }
 
 /// What the sparse factorisation gave.

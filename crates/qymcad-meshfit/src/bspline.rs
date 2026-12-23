@@ -10,6 +10,9 @@ use qymcad_math::{Angle, Point3, Unit3, Vec3};
 use crate::geometry::{across, round_count};
 use qymcad_value::real;
 
+/// How far to either side of a place, as a share of the surface, a normal is taken over.
+const NORMAL_STEP: f64 = 1e-3;
+
 /// The degree of the surface in each direction.
 const DEGREE: usize = 3;
 
@@ -35,6 +38,12 @@ const MOST_ASPECT: f64 = 4.0;
 /// x 60 cells, the corners stayed 0.0062 off every surface up to 18 x 18 spans, against a sag of 0.0055. Its weight is
 /// to keep the surface from bowing across a big triangle, not to hold it.
 const AMID_WEIGHT: f64 = 0.05;
+
+/// HOW MUCH NEARER A FINER SURFACE COMES: a cubic spline comes nearer a smooth surface by the fourth power of its
+/// spans, and twice that is allowed for one not yet at that pace. A piece no surface holds - two walls meeting in a
+/// crease - was solved for up to 441 poles before it was told so, which took most of the time of its fit.
+const NEARER_POWER: i32 = 4;
+const NEARER_BY: f64 = 2.0;
 
 /// The smoothing of the poles: a millionth of the fit's weight per point, on the second differences of the poles, so
 /// a pole no point reaches follows its neighbours rather than being left undetermined.
@@ -108,6 +117,12 @@ struct Basis {
     weights: [f64; SUPPORT],
 }
 
+/// The basis functions at a place on a surface, along each direction.
+struct BasisPair {
+    u: Basis,
+    v: Basis,
+}
+
 impl SurfaceSpline {
     /// The knots along `u`, clamped: four zeros, the inner knots, four ones.
     #[must_use]
@@ -154,8 +169,23 @@ impl SurfaceSpline {
     /// The point of the surface at `at`, each parameter clamped into [0, 1].
     #[must_use]
     pub fn at(&self, at: Param) -> Point3 {
-        let along_u = basis(&self.knots_u, self.poles_u, at.u);
-        let along_v = basis(&self.knots_v, self.poles_v, at.v);
+        self.weighed(&BasisPair {
+            u: basis(&self.knots_u, self.poles_u, at.u),
+            v: basis(&self.knots_v, self.poles_v, at.v),
+        })
+    }
+
+    /// The unit normal of the surface at `at`, out of the region it was fitted to; `None` where it has none. By the
+    /// chords [`NORMAL_STEP`] to either side: a cubic parts from its tangent over them by their square.
+    pub(crate) fn normal_at(&self, at: Param) -> Option<Unit3> {
+        let chord_u = self.at(Param { u: at.u + NORMAL_STEP, ..at }) - self.at(Param { u: at.u - NORMAL_STEP, ..at });
+        let chord_v = self.at(Param { v: at.v + NORMAL_STEP, ..at }) - self.at(Param { v: at.v - NORMAL_STEP, ..at });
+        chord_u.cross(chord_v).unit()
+    }
+
+    /// The point of the surface the basis functions `on` weigh.
+    fn weighed(&self, on: &BasisPair) -> Point3 {
+        let BasisPair { u: along_u, v: along_v } = on;
         let mut sum = Vec3::ZERO;
         for (b, weight_v) in along_v.weights.iter().enumerate() {
             for (a, weight_u) in along_u.weights.iter().enumerate() {
@@ -231,23 +261,30 @@ pub(crate) fn fit_held(samples: &Samples<'_>, within: Within) -> Option<SurfaceS
     loop {
         let along_u = round_count(spans * aspect).clamp(1, MOST_SPANS);
         let along_v = round_count(spans / aspect).clamp(1, MOST_SPANS);
-        let surface = solve(samples, &params, Spans { u: along_u, v: along_v }, frame)?;
-        if holds(&surface, samples, &params, within) {
+        let spans_now = Spans { u: along_u, v: along_v };
+        let laid = laid_on(&params, spans_now);
+        let surface = solve(samples, &laid, spans_now, frame)?;
+        let off = worst_off(&surface, samples, &laid, within);
+        if off <= 1.0 {
             return Some(surface);
         }
-        if along_u >= MOST_SPANS && along_v >= MOST_SPANS {
+        // the finest surface still ahead, by the spans it has over this one's: where even it cannot come near enough
+        // the rest is not solved
+        let finer = real(MOST_SPANS) / real(along_u.min(along_v));
+        if (along_u >= MOST_SPANS && along_v >= MOST_SPANS) || off > NEARER_BY * finer.powi(NEARER_POWER) {
             return None;
         }
         spans *= 2.0;
     }
 }
 
-/// Whether every point lies within its distance of `surface`.
-fn holds(surface: &SurfaceSpline, samples: &Samples<'_>, params: &[Param], within: Within) -> bool {
-    samples.points.iter().zip(params).enumerate().all(|(k, (p, at))| {
+/// The most a point lies off `surface`, in its own distances: at one or under it every point is held.
+fn worst_off(surface: &SurfaceSpline, samples: &Samples<'_>, laid: &[BasisPair], within: Within) -> f64 {
+    let off = samples.points.iter().zip(laid).enumerate().map(|(k, (p, on))| {
         let limit = if k < samples.firm { within.firm } else { within.loose };
-        surface.at(*at).distance(*p) <= limit
-    })
+        surface.weighed(on).distance(*p) / limit
+    });
+    off.fold(0.0, f64::max)
 }
 
 /// The spans of a surface along each direction.
@@ -257,10 +294,22 @@ struct Spans {
     v: usize,
 }
 
-/// The least-squares surface of `spans` through the points at `params` - the firm ones at full weight, the rest at
+/// The basis functions of a surface of `spans` at every one of `params`: what its equations are summed from and what its
+/// distance from the points is read by.
+fn laid_on(params: &[Param], spans: Spans) -> Vec<BasisPair> {
+    let knots_u = knots(spans.u);
+    let knots_v = knots(spans.v);
+    let on = |at: &Param| BasisPair {
+        u: basis(&knots_u, spans.u + DEGREE, at.u),
+        v: basis(&knots_v, spans.v + DEGREE, at.v),
+    };
+    params.iter().map(on).collect()
+}
+
+/// The least-squares surface of `spans` through the points laid at `laid` - the firm ones at full weight, the rest at
 /// `AMID_WEIGHT` - kept smooth where the region leaves the square of its parameters empty: the second differences of
 /// the poles along each direction weigh in a little.
-fn solve(samples: &Samples<'_>, params: &[Param], spans: Spans, frame: SplineFrame) -> Option<SurfaceSpline> {
+fn solve(samples: &Samples<'_>, laid: &[BasisPair], spans: Spans, frame: SplineFrame) -> Option<SurfaceSpline> {
     let knots_u = knots(spans.u);
     let knots_v = knots(spans.v);
     let poles_u = spans.u + DEGREE;
@@ -268,24 +317,24 @@ fn solve(samples: &Samples<'_>, params: &[Param], spans: Spans, frame: SplineFra
     let count = poles_u * poles_v;
     let mut normal = vec![0.0; count * count];
     let mut sides = vec![Vec3::ZERO; count];
-    for (index, (point, at)) in samples.points.iter().zip(params).enumerate() {
+    for (index, (point, on)) in samples.points.iter().zip(laid).enumerate() {
         let weight = if index < samples.firm { 1.0 } else { AMID_WEIGHT };
-        let along_u = basis(&knots_u, poles_u, at.u);
-        let along_v = basis(&knots_v, poles_v, at.v);
-        let mut touched = Vec::with_capacity(SUPPORT * SUPPORT);
-        for (row, weight_v) in along_v.weights.iter().enumerate() {
-            for (column, weight_u) in along_u.weights.iter().enumerate() {
-                touched.push(PoleWeight {
-                    pole: (along_v.first + row) * poles_u + along_u.first + column,
-                    weight: weight_u * weight_v,
-                });
+        let BasisPair { u: along_u, v: along_v } = on;
+        // the poles a point touches, four of a row by four rows; the lower triangle takes each pair of rows once
+        let pole = |row: usize| (along_v.first + row) * poles_u + along_u.first;
+        for (k, weight_v) in along_v.weights.iter().enumerate() {
+            for (c, weight_u) in along_u.weights.iter().enumerate() {
+                let pull = weight * weight_u * weight_v;
+                let own = pole(k) + c;
+                for (j, other_v) in along_v.weights.iter().enumerate().take(k + 1) {
+                    let start = own * count + pole(j);
+                    let along = pull * other_v;
+                    for (sum, other_u) in normal[start..start + SUPPORT].iter_mut().zip(&along_u.weights) {
+                        *sum += along * other_u;
+                    }
+                }
+                sides[own] += point.to_vec() * pull;
             }
-        }
-        for first in &touched {
-            for second in &touched {
-                normal[first.pole * count + second.pole] += weight * first.weight * second.weight;
-            }
-            sides[first.pole] += point.to_vec() * (weight * first.weight);
         }
     }
     let lambda = SMOOTHING * real(samples.points.len()) / real(count);
@@ -311,14 +360,8 @@ fn solve(samples: &Samples<'_>, params: &[Param], spans: Spans, frame: SplineFra
     Some(SurfaceSpline { knots_u, knots_v, poles_u, poles_v, poles, frame })
 }
 
-/// A pole and its weight at one point.
-struct PoleWeight {
-    pole: usize,
-    weight: f64,
-}
-
-/// The poles solving the normal equations `normal x = sides` (`normal` dense, square, row by row) by the program's one
-/// sparse Cholesky solve.
+/// The poles solving the normal equations `normal x = sides` (`normal` dense, square, row by row, its lower triangle
+/// read) by the program's one sparse Cholesky solve.
 fn solve_poles(normal: &[f64], sides: &[Vec3]) -> Option<Vec<Point3>> {
     let count = sides.len();
     let mut system = SparseRows::new(Shape { rows: count, columns: count });

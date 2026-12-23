@@ -9,6 +9,10 @@ use std::thread::Builder;
 use crate::ThreadBudget;
 use crate::permits::{Permit, Shared};
 
+/// How many runs a thread is given of the light items of [`map_on`]: a run that happens to hold the
+/// heavy items leaves the other threads runs to take meanwhile.
+const LIGHT_RUNS: usize = 4;
+
 /// An item of a map that has no answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemFailed {
@@ -61,6 +65,29 @@ where
             }
         }
     }
+}
+
+/// THE MAP OF MANY ITEMS ON THE THREADS THERE ARE: [`ThreadBudget::map`] over runs of `items`, [`LIGHT_RUNS`] a thread
+/// and none shorter than `least`, so items far under the 20 us a thread start is worth are mapped too; the answers in
+/// the order of the items. With no `threads`, and with fewer items than two runs hold, the calling thread works them
+/// all. A run one of whose items unwound is worked again on the calling thread, where the item unwinds as it does
+/// alone.
+#[must_use]
+pub fn map_on<In, Out, F>(threads: Option<&ThreadBudget>, items: &[In], least: usize, work: F) -> Vec<Out>
+where
+    In: Sync,
+    Out: Send,
+    F: Fn(&In) -> Out + Sync,
+{
+    let runs = threads.map_or(1, |threads| threads.threads().get()).saturating_mul(LIGHT_RUNS).max(1);
+    let long = items.len().div_ceil(runs).max(least).max(1);
+    let Some(threads) = threads.filter(|_| items.len() >= long.saturating_mul(2)) else {
+        return items.iter().map(work).collect();
+    };
+    let worked = |run: &[In]| run.iter().map(&work).collect::<Vec<Out>>();
+    let answers = threads.map(items.chunks(long).collect(), worked);
+    let answers = answers.into_iter().zip(items.chunks(long));
+    answers.flat_map(|(answer, run)| answer.unwrap_or_else(|_| worked(run))).collect()
 }
 
 impl ThreadBudget {

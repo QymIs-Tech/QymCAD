@@ -15,6 +15,13 @@ struct Region {
     surface: Option<Surface>,
 }
 
+/// A region as it is read: its triangles and its surface.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RegionView<'a> {
+    pub(crate) tris: &'a [usize],
+    pub(crate) surface: Option<&'a Surface>,
+}
+
 /// Two regions joined: `into` takes every triangle of `from`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Merge {
@@ -63,6 +70,16 @@ impl Partition {
     /// The surface of region `r`.
     pub(crate) fn surface(&self, r: usize) -> Option<&Surface> {
         self.regions.get(r).and_then(|region| region.surface.as_ref())
+    }
+
+    /// Region `r`: its triangles and its surface.
+    pub(crate) fn region(&self, r: usize) -> RegionView<'_> {
+        RegionView { tris: self.tris(r), surface: self.surface(r) }
+    }
+
+    /// Whether region `r` is a wall fitted by a spline.
+    pub(crate) fn walled(&self, r: usize) -> bool {
+        matches!(self.surface(r), Some(Surface::Spline(_)))
     }
 
     /// Region `r` given surface `surface`.

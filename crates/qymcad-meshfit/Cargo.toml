@@ -11,13 +11,18 @@ license.workspace = true
 # `recognise` (the build and the count before it) and `classify` (the split alone). It knows no kernel: the kernel turns a `Recognition` into
 # faces. `qymcad-kernel-port` is taken for its `Stop`, so the kernel hands its own stop straight through, and for the
 # `KindCounts` a recognition answers the kernel's count with;
+# `qymcad-threads` is taken for its map: the growths, the joins and the walls of a large mesh are tried side by side;
 # `qymcad-value` is taken for its one float -> integer conversion (`grid_cell`), for counts read off lengths.
 [dependencies]
 qymcad-math.workspace = true
 qymcad-kernel-port.workspace = true
 qymcad-mesh.workspace = true
 qymcad-phrase.workspace = true
+qymcad-threads.workspace = true
 qymcad-value.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
 
 [lints]
 workspace = true

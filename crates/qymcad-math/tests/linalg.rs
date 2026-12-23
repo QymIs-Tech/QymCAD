@@ -44,6 +44,39 @@ fn columns_of(sides: &[Vec<f64>]) -> DenseMatrix {
     DenseMatrix::from_rows(&rows).unwrap_or_else(|| DenseMatrix::zeros(Shape::default()))
 }
 
+/// A system of `n` unknowns, each tied to the next two and held firmly by itself, and a solution of whole numbers.
+fn banded(n: usize) -> SpdCase {
+    let place = |row: usize, column: usize| match row.abs_diff(column) {
+        0 => 6.0,
+        1 => -2.0,
+        2 => 1.0,
+        _ => 0.0,
+    };
+    let system: Vec<Vec<f64>> = (0..n).map(|row| (0..n).map(|column| place(row, column)).collect()).collect();
+    let solution: Vec<f64> = (0..n).map(|k| if k % 3 == 0 { -2.0 } else { 1.0 }).collect();
+    let side = system.iter().map(|row| row.iter().zip(&solution).map(|(a, x)| a * x).sum()).collect();
+    SpdCase { name: "banded", system, sides: vec![side], expected: vec![solution] }
+}
+
+/// The dense factor of few unknowns and the sparse one of many answer alike on either side of where one takes over.
+#[test]
+fn a_system_is_solved_alike_by_the_dense_factor_and_by_the_sparse() {
+    for n in 14..=18 {
+        let case = banded(n);
+        let x = linalg::solve_spd(&sparse(&case.system), &columns_of(&case.sides)).expect("a firm system");
+        let worst = worst_difference(&x, &case.expected);
+        assert!(worst < 1e-12, "{n} unknowns: off by {worst:e}");
+        // one unknown held by nothing
+        let mut loose = case.system.clone();
+        loose[n - 1].fill(0.0);
+        for row in &mut loose {
+            row[n - 1] = 0.0;
+        }
+        let refused = linalg::solve_spd(&sparse(&loose), &columns_of(&case.sides));
+        assert!(refused.is_err(), "{n} unknowns, one held by nothing: {refused:?}");
+    }
+}
+
 #[test]
 fn solve_spd_solves_known_systems() {
     let cases = [

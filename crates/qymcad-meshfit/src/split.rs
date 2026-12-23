@@ -9,15 +9,15 @@
 //! on one surface are joined - that is how a torus comes together from its bands - and what is left lying on a larger
 //! neighbour's surface joins it; screws, coils, free forms and walls are gathered from their mosaics.
 
+use crate::borders::shortened;
 use crate::grower::{Grower, Grown};
-use crate::joins::{absorb, merge};
+use crate::joins::{absorb, merge, merge_walls};
 use crate::partition::Partition;
-use crate::prep::Prepared;
 use crate::surface::Kind;
 use crate::tiles::{coiled, free_form};
 use crate::turning::{coaxial, helical};
 use crate::walls::{apart, free_walls, unwind};
-use crate::{Stop, Stopped, Tolerance, heard};
+use crate::{Stop, Stopped, heard};
 
 /// How much more area a more involved surface must cover than a simpler one to be taken instead. Corners are all that
 /// is checked, and a plane face of two triangles has only four: measured on a rounded bar, a 114 mm cylinder through
@@ -29,27 +29,28 @@ const SIMPLER_WINS: f64 = 1.5;
 /// area by rounding only.
 const WIDER_BY: f64 = 1e-9;
 
-/// Splits `p` into regions. Every triangle ends in exactly one. `stop` is asked before every seed and at every region
+/// Splits the mesh of `g` into regions. Every triangle ends in exactly one. `stop` is asked before every seed and at every region
 /// of every later phase.
-pub(crate) fn regions(p: &Prepared, tol: &Tolerance, stop: &dyn Stop) -> Result<Partition, Stopped> {
-    let g = Grower::new(p, tol);
-    let mut part = seeded(&g, stop)?;
-    merge(&g, &mut part, stop)?;
-    absorb(&g, &mut part, stop)?;
-    coaxial(&g, &mut part, stop)?;
+pub(crate) fn regions(g: &Grower<'_>, stop: &dyn Stop) -> Result<Partition, Stopped> {
+    let mut part = seeded(g, stop)?;
+    merge(g, &mut part, stop)?;
+    absorb(g, &mut part, stop)?;
+    coaxial(g, &mut part, stop)?;
     // THE PIECES TURNED ABOUT ONE AXIS ARE JOINED BY A FIT OF THEIR UNION, not by the axis they were turned about:
     // that axis is some one region's, and measured under a sphere set 0.1 mm off a cylinder's axis it stood 0.0009 mm
     // off the true one, so the four pieces of the wall took radii from 9.9993 to 10.0007 and none lay on another's
-    merge(&g, &mut part, stop)?;
-    absorb(&g, &mut part, stop)?;
-    helical(&g, &mut part, stop)?;
-    absorb(&g, &mut part, stop)?;
-    slivers(&g, &mut part, stop)?;
-    coiled(&g, &mut part, stop)?;
-    free_form(&g, &mut part, stop)?;
-    unwind(&g, &mut part, stop)?;
-    free_walls(&g, &mut part, stop)?;
-    apart(&g, &part, stop)
+    merge(g, &mut part, stop)?;
+    absorb(g, &mut part, stop)?;
+    helical(g, &mut part, stop)?;
+    absorb(g, &mut part, stop)?;
+    slivers(g, &mut part, stop)?;
+    coiled(g, &mut part, stop)?;
+    free_form(g, &mut part, stop)?;
+    unwind(g, &mut part, stop)?;
+    free_walls(g, &mut part, stop)?;
+    merge_walls(g, &mut part, stop)?;
+    shortened(g, &mut part, stop)?;
+    apart(g, &part, stop)
 }
 
 /// The regions grown from seeds, the largest triangles first: a plane face is often a couple of large triangles, and
@@ -82,7 +83,7 @@ struct Covered {
 
 /// The widest region a seed grows of each kind, a more involved kind taken only where it covers [`SIMPLER_WINS`]
 /// times the area.
-fn best_from(g: &Grower<'_>, seed: usize, part: &Partition, area: &[f64]) -> Option<Grown> {
+pub(crate) fn best_from(g: &Grower<'_>, seed: usize, part: &Partition, area: &[f64]) -> Option<Grown> {
     let mut best: Option<Covered> = None;
     for kind in [Kind::Plane, Kind::Cylinder, Kind::Cone, Kind::Sphere] {
         let mut widest: Option<Covered> = None;

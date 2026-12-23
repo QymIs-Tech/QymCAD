@@ -2,15 +2,16 @@
 //! and what every phase reads of the prepared mesh through the tolerance: a corner, a normal, whether a triangle lies
 //! on a surface, whether an edge is sharp, and the one flood over the triangles.
 
-use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::OnceLock;
 
 use qymcad_math::{AxisLine, Plane, Point3, Unit3, Vec3, fit};
+use qymcad_threads::{ThreadBudget, map_on};
 
 use crate::Tolerance;
 use crate::fits::{CYLINDER_REFINE_FROM, fit_cone, fit_cylinder, fit_plane, fit_sphere, fit_torus};
 use crate::partition::Partition;
-use crate::prep::{Across, Prepared, Shape};
+use crate::prep::{Across, Prepared, Shape, chord_deflection, longest_side};
 use crate::refine::SHORT_REFINE_TO;
 use crate::surface::{Kind, Surface};
 
@@ -48,12 +49,29 @@ pub(crate) struct PatchReach {
     pub(crate) rings: usize,
 }
 
+/// A mesh of fewer triangles is worked on one thread: its tries last some microseconds each, less than a thread takes
+/// to start.
+const SPREAD_FROM: usize = 2_000;
+
+/// How many tries [`Grower::first`] makes side by side before it looks whether one of them gave an answer.
+const SIDE_BY_SIDE: usize = 8;
+
 /// The prepared mesh read through a tolerance.
 pub(crate) struct Grower<'a> {
     pub(crate) p: &'a Prepared,
     pub(crate) tol: &'a Tolerance,
+    /// How far a triangle of the mesh stands off the surface it was cut from ([`chord_deflection`]).
+    pub(crate) sag: f64,
     cos_sharp: f64,
     cos_angle: f64,
+    /// The threads the tries are spread over; none for a mesh of under [`SPREAD_FROM`] triangles.
+    threads: Option<&'a ThreadBudget>,
+}
+
+/// The first of the items a try gave an answer for, by its place, and the answer.
+pub(crate) struct First<Out> {
+    pub(crate) at: usize,
+    pub(crate) out: Out,
 }
 
 /// A region grown from a seed, and its surface.
@@ -75,13 +93,13 @@ pub(crate) struct Sample<'t> {
     tris: &'t [usize],
     pub(crate) points: Vec<Point3>,
     pub(crate) normals: Vec<Unit3>,
-    lines: OnceCell<Vec<AxisLine>>,
+    lines: OnceLock<Vec<AxisLine>>,
 }
 
 impl<'t> Sample<'t> {
     pub(crate) fn of(g: &Grower<'_>, tris: &'t [usize]) -> Sample<'t> {
         let normals = tris.iter().filter(|&&t| !g.sliver(t)).map(|&t| g.p.normals[t]).collect();
-        Sample { tris, points: g.corners_of(tris), normals, lines: OnceCell::new() }
+        Sample { tris, points: g.corners_of(tris), normals, lines: OnceLock::new() }
     }
 
     /// Every corner with its normal: the line a surface of revolution's axis must meet.
@@ -91,8 +109,30 @@ impl<'t> Sample<'t> {
 }
 
 impl<'a> Grower<'a> {
-    pub(crate) fn new(p: &'a Prepared, tol: &'a Tolerance) -> Grower<'a> {
-        Grower { p, tol, cos_sharp: tol.sharp.cos(), cos_angle: tol.angle.cos() }
+    pub(crate) fn new(p: &'a Prepared, tol: &'a Tolerance, threads: Option<&'a ThreadBudget>) -> Grower<'a> {
+        let threads = threads.filter(|_| p.triangles.len() >= SPREAD_FROM);
+        let sag = chord_deflection(p, tol.sharp);
+        Grower { p, tol, sag, cos_sharp: tol.sharp.cos(), cos_angle: tol.angle.cos(), threads }
+    }
+
+    /// `tried` of every one of `items`, side by side on the threads there are, in the order of the items: for tries
+    /// that only read the regions, so what is found is the same on any number of threads.
+    pub(crate) fn each<In: Sync, Out: Send>(&self, items: &[In], tried: impl Fn(&In) -> Out + Sync) -> Vec<Out> {
+        map_on(self.threads, items, 1, tried)
+    }
+
+    /// The first of `items`, in their order, that `tried` answers for: [`SIDE_BY_SIDE`] tried at once where there are
+    /// threads, one by one on one, and none tried after a run of them that holds an answer.
+    pub(crate) fn first<In: Sync, Out: Send>(
+        &self,
+        items: &[In],
+        tried: impl Fn(&In) -> Option<Out> + Sync,
+    ) -> Option<First<Out>> {
+        let run = if self.threads.is_some() { SIDE_BY_SIDE } else { 1 };
+        items.chunks(run).enumerate().find_map(|(place, run_of)| {
+            let mut came = self.each(run_of, &tried).into_iter().enumerate();
+            came.find_map(|(k, out)| Some(First { at: place * run + k, out: out? }))
+        })
     }
 
     /// The number of triangles.
@@ -144,8 +184,8 @@ impl<'a> Grower<'a> {
         let first = self.corners(t)[0];
         let second = self.corners(t)[1];
         let third = self.corners(t)[2];
-        let longest = first.distance(second).max(second.distance(third)).max(third.distance(first));
-        let least_height = (second - first).cross(third - first).length() / longest.max(f64::MIN_POSITIVE);
+        let least_height =
+            (second - first).cross(third - first).length() / longest_side(self.corners(t)).max(f64::MIN_POSITIVE);
         least_height * (self.tol.angle.sin() / self.tol.angle.cos()) >= 2.0 * self.tol.distance
     }
 
@@ -161,6 +201,12 @@ impl<'a> Grower<'a> {
     pub(crate) fn fits(&self, t: usize, s: &Surface) -> bool {
         let agrees = |q: Point3| s.normal_at(q).is_some_and(|n| n.get().dot(self.normal(t)).abs() >= self.cos_angle);
         self.corners_on(t, s) && (self.sliver(t) || agrees(self.circumcentre(t)) || agrees(self.centroid(t)))
+    }
+
+    /// Whether the normal of triangle `t` stands within the angle of `normal`, or tells nothing
+    /// ([`Grower::normal_trusted`]).
+    pub(crate) fn faces(&self, t: usize, normal: Unit3) -> bool {
+        !self.normal_trusted(t) || self.normal(t).dot(normal.get()) >= self.cos_angle
     }
 
     fn circumcentre(&self, t: usize) -> Point3 {

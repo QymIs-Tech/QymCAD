@@ -28,7 +28,7 @@ fn the_preview_counts_the_kinds_the_build_makes_faces_of() {
         let mesh = specimen.soup.mesh().expect("a generated mesh");
         for (index, setting) in settings().iter().enumerate() {
             let shown = classify(&mesh, setting, &Counting::never()).expect("a classification");
-            let built = recognise(&mesh, setting, &Exact, &Counting::never()).expect("a recognition");
+            let built = recognise(&mesh, setting, &Exact, None, &Counting::never()).expect("a recognition");
             let kinds = [
                 SurfaceKind::Plane,
                 SurfaceKind::Cylinder,

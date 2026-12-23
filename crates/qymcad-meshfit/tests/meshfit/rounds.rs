@@ -1,5 +1,5 @@
 //! The rounds a recognition is built in, driven by trials that say what a kernel would: a face that is not built goes
-//! to a free form and then to the mesh; a face at an unsewn side goes to the mesh where that sews more; a round that
+//! to smooth walls and then to the mesh; a face at an unsewn side goes to the mesh where that sews more; a round that
 //! sews no more is not taken.
 
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -9,7 +9,9 @@ use qymcad_meshfit::{
     FaceBuild, FaceTrial, FaceTrialReport, FaceTried, RecogniseSettings, RecognisedFace, Recognition, Stop,
     SurfaceKind, recognise,
 };
+use qymcad_threads::{ThreadBudget, ThreadCount, ThreadPool};
 
+use crate::shapes::sheet;
 use crate::specimens::{Counting, cylinder};
 
 /// What a trial says of a face that is not a plane.
@@ -17,6 +19,8 @@ use crate::specimens::{Counting, cylinder};
 enum Verdict {
     /// Not built.
     Fails,
+    /// Not built on a cylinder, a cone, a sphere or a torus; built on a fitted wall.
+    FailsOnPrimitives,
     /// Built on its region, one side unsewn.
     Unsewn,
     /// Built on its region, five sides unsewn, whatever becomes of it - and five on every face left as mesh too.
@@ -46,7 +50,10 @@ impl FaceTrial for Judging {
                     FaceTried { build: FaceBuild::Built { area: face.region_area }, unsewn: 0 }
                 }
                 RecognisedFace::Surface(face) => match self.verdict {
-                    Verdict::Fails => FaceTried { build: FaceBuild::Failed, unsewn: 0 },
+                    Verdict::FailsOnPrimitives if face.surface.kind() == SurfaceKind::Free => {
+                        FaceTried { build: FaceBuild::Built { area: face.region_area }, unsewn: 0 }
+                    }
+                    Verdict::Fails | Verdict::FailsOnPrimitives => FaceTried { build: FaceBuild::Failed, unsewn: 0 },
                     Verdict::Unsewn => FaceTried { build: FaceBuild::Built { area: face.region_area }, unsewn: 1 },
                     Verdict::NeverCloses => FaceTried { build: FaceBuild::Built { area: face.region_area }, unsewn: 5 },
                 },
@@ -91,9 +98,15 @@ fn the_rounds_take_back_what_the_trial_refuses_and_keep_what_it_cannot_mend() {
     let mesh = cylinder(0.1).mesh().expect("a generated mesh");
     let walls = |cylinder: u32, mesh: u32| KindCounts { plane: 2, cylinder, mesh, ..KindCounts::default() };
     let table = [
-        // failed: the wall is offered a free form, which no one surface over a whole turn holds, so it is left as mesh;
-        // a second look finds nothing wrong
-        Row { verdict: Verdict::Fails, expected: walls(0, 1), rounds: 2 },
+        // failed on the cylinder: no one surface holds a whole turn, so it is cut into walls that face one way - and
+        // not a triangle of it is left as mesh
+        Row {
+            verdict: Verdict::FailsOnPrimitives,
+            expected: KindCounts { plane: 2, free: 4, ..KindCounts::default() },
+            rounds: 2,
+        },
+        // failed on every wall too: each is halved until it is too small, then left as mesh
+        Row { verdict: Verdict::Fails, expected: walls(0, 5), rounds: 4 },
         // unsewn: the wall goes back to the mesh, which sews; a second look finds every side met
         Row { verdict: Verdict::Unsewn, expected: walls(0, 1), rounds: 2 },
         // never closing: taking the wall back sews no more, so it stays
@@ -102,7 +115,8 @@ fn the_rounds_take_back_what_the_trial_refuses_and_keep_what_it_cannot_mend() {
     let mut failures = Vec::new();
     for row in table {
         let trial = Judging::new(row.verdict);
-        let found = recognise(&mesh, &RecogniseSettings::default(), &trial, &Counting::never()).expect("a recognition");
+        let found =
+            recognise(&mesh, &RecogniseSettings::default(), &trial, None, &Counting::never()).expect("a recognition");
         let got = kinds(&found);
         if got != row.expected {
             failures.push(format!("{:?}: came to {got:?}, expected {:?}", row.verdict, row.expected));
@@ -113,4 +127,38 @@ fn the_rounds_take_back_what_the_trial_refuses_and_keep_what_it_cannot_mend() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A WALL REFUSED TO THE LAST IS LEFT AS MESH, however many triangles it has: a wave of 9 800 triangles whose every face
+/// fails is halved round after round, and what the last of them leaves on a surface the kernel makes no face of goes
+/// back to its triangles, so the body closes without it.
+#[test]
+fn a_dense_wall_refused_in_every_round_is_left_as_mesh_whole() {
+    let mesh = sheet(30.0, 70, &|p| 2.0 * (p.x / 8.0).sin() * (p.y / 10.0).cos()).mesh().expect("a generated mesh");
+    let trial = Judging::new(Verdict::Fails);
+    let found = recognise(&mesh, &RecogniseSettings::default(), &trial, None, &Counting::never()).expect("recognised");
+    let got = kinds(&found);
+    assert!(got.mesh > 0 && got.mesh == qymcad_value::count32(found.faces.len()), "came to {got:?}");
+    let rounds = trial.rounds.load(Ordering::SeqCst);
+    assert!(rounds <= 8, "asked {rounds} times: six rounds of walls, the first and the last");
+}
+
+/// THE SAME FACES ON ANY NUMBER OF THREADS: a wave and a rounded bar, walls that fail cut again, recognised on the calling
+/// thread and on budgets of 1, 2 and 8.
+#[test]
+fn a_mesh_is_recognised_alike_on_any_number_of_threads() {
+    let wave = sheet(30.0, 70, &|p| 2.0 * (p.x / 8.0).sin() * (p.y / 10.0).cos());
+    for soup in [wave, crate::shapes::rounded_bar(0.002)] {
+        let mesh = soup.mesh().expect("a generated mesh");
+        assert!(mesh.triangles().len() > 2_000, "GUARD: a mesh large enough to be spread");
+        let on = |threads: Option<&ThreadBudget>| {
+            let trial = Judging::new(Verdict::FailsOnPrimitives);
+            recognise(&mesh, &RecogniseSettings::default(), &trial, threads, &Counting::never()).expect("recognised")
+        };
+        let alone = on(None);
+        for threads in [1, 2, 8] {
+            let pool = ThreadPool::start(ThreadCount::new(threads)).expect("a pool");
+            assert!(on(Some(&pool.budget())) == alone, "other faces on {threads} threads");
+        }
+    }
 }

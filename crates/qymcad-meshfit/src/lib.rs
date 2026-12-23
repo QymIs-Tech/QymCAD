@@ -6,8 +6,8 @@
 //! - [`recognise`]: the whole chain. The mesh is prepared (corners welded, slivers mended or dropped, every triangle
 //!   wound outward, holes found), split into regions each lying on one surface, the corners and edges where the
 //!   regions meet are found and placed on the surfaces, and every edge is given the curve it runs along. Then the
-//!   faces are tried by the kernel ([`FaceTrial`]) in rounds, and a region whose face fails becomes a free form or
-//!   mesh. The result, a [`Recognition`], is plain data: the kernel turns it into faces and sews them.
+//!   faces are tried by the kernel ([`FaceTrial`]) in rounds, and a region whose face fails is cut into smooth walls,
+//!   then left as mesh. The result, a [`Recognition`], is plain data: the kernel turns it into faces and sews them.
 //! - [`classify`]: the same split without the edges, triangle by triangle, for a person to see what a mesh is before
 //!   a body is built from it, before the kernel's trial.
 //! - [`prepare_report`]: the preparation alone, for the open borders the renderer draws.
@@ -16,6 +16,7 @@
 //! within one region of being told.
 
 mod assemble;
+mod borders;
 mod boundary;
 mod bspline;
 mod curve;
@@ -23,11 +24,13 @@ mod fits;
 mod geometry;
 mod grower;
 mod joins;
+mod least_cut;
 mod partition;
 mod prep;
 mod records;
 mod refine;
 mod rounds;
+mod sample;
 mod split;
 mod surface;
 mod tiles;
@@ -44,9 +47,11 @@ pub use records::{
 
 use core::f64::consts::{FRAC_PI_6, PI};
 
+use grower::Grower;
 use qymcad_math::{Angle, Length, Relative};
 use qymcad_mesh::Mesh;
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
+use qymcad_threads::ThreadBudget;
 
 /// Asked by every phase of a recognition whether the work is still wanted: the kernel port's one stop, so the kernel
 /// hands its own straight through.
@@ -86,6 +91,12 @@ pub enum RecogniseRefusal {
         /// How many triangles were dropped.
         dropped: u32,
     },
+    /// The mesh is a free form - a relief, a scan, a carving - and no part made of surfaces: it splits into more
+    /// regions than a body holds faces.
+    FreeForm {
+        /// About how many regions it splits into.
+        regions: u32,
+    },
 }
 
 impl From<Stopped> for RecogniseRefusal {
@@ -101,16 +112,35 @@ impl Said for RecogniseRefusal {
             RecogniseRefusal::NothingLeft { dropped } => {
                 Phrase::new(key!("meshfit-nothing-left")).with("dropped", Arg::count(dropped))
             }
+            RecogniseRefusal::FreeForm { regions } => {
+                Phrase::new(key!("meshfit-free-form")).with("regions", Arg::count(regions))
+            }
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
             RecogniseRefusal::Stopped => Tone::Info,
-            RecogniseRefusal::NothingLeft { .. } => Tone::Refusal,
+            RecogniseRefusal::NothingLeft { .. } | RecogniseRefusal::FreeForm { .. } => Tone::Refusal,
         }
     }
 }
+
+/// The most regions a mesh is recognised with. A body of more faces is slow in everything done with it afterwards, and
+/// a mesh that splits so is a free form cut into patches of a few triangles, no part. Measured: a relief of 176 807
+/// triangles splits into 11 393 regions, 15 triangles each, and took 70 s to give a body of no use; a smooth handle of
+/// 19 914 triangles into 146.
+pub const MOST_REGIONS: u32 = 5_000;
+
+/// The most regions foreseen from a few seeds, before their joining, that the splitting is begun with. The seeds cut a
+/// smooth wall into strips the later phases join: a smooth handle of 21 234 triangles is foreseen 1 500 to 2 900 regions
+/// and comes to 88, a relief of 176 391 is foreseen 37 626.
+const MOST_SEEDED: u32 = 10_000;
+
+/// Past [`MOST_REGIONS`] foreseen, how few triangles a region may hold in the mean and the splitting still be begun: the
+/// strips of the smooth handle hold seven to fourteen and are joined, the patches of a rough relief one or two and are
+/// not.
+const LEAST_SEEDED: u32 = 4;
 
 /// A hundred-thousandth of the diagonal: 0.00046 mm on a 46 mm bar. A mesh from CAD puts its corners on the surface
 /// to 1e-10, and a text STL rounds them to six digits - 2e-4 mm on that bar - so this is room enough for both. It is
@@ -207,21 +237,24 @@ impl Tolerance {
 pub fn classify(mesh: &Mesh, settings: &RecogniseSettings, stop: &dyn Stop) -> Result<Classification, Stopped> {
     let tolerance = settings.tolerance(mesh);
     let prepared = prep::prepare(mesh, stop)?;
-    let partition = split::regions(&prepared, &tolerance, stop)?;
+    let partition = split::regions(&Grower::new(&prepared, &tolerance, None), stop)?;
     Ok(records::classification(mesh.triangles().len(), &prepared, &partition))
 }
 
 /// The exact surfaces `mesh` was made from: faces, the edges they meet along with their curves, and the corners -
-/// built in rounds that ask `trial` what the faces came to (see [`FaceTrial`]).
+/// built in rounds that ask `trial` what the faces came to (see [`FaceTrial`]). The regions of a large mesh are tried
+/// for on `threads`, and are the same on any number of them.
 ///
 /// # Errors
 ///
 /// [`RecogniseRefusal::Stopped`] when `stop` said so; [`RecogniseRefusal::NothingLeft`] when no triangle survives
-/// the preparation.
+/// the preparation; [`RecogniseRefusal::FreeForm`] when the mesh splits into more than [`MOST_REGIONS`] regions, told
+/// from a few hundred of them before the rest is looked for.
 pub fn recognise(
     mesh: &Mesh,
     settings: &RecogniseSettings,
     trial: &dyn FaceTrial,
+    threads: Option<&ThreadBudget>,
     stop: &dyn Stop,
 ) -> Result<Recognition, RecogniseRefusal> {
     let tolerance = settings.tolerance(mesh);
@@ -229,10 +262,18 @@ pub fn recognise(
     if prepared.triangles.is_empty() {
         return Err(RecogniseRefusal::NothingLeft { dropped: prepared.report.dropped });
     }
-    let partition = split::regions(&prepared, &tolerance, stop)?;
-    let bounds = boundary::boundaries(&prepared, &partition, stop)?;
-    let fixed = rounds::Fixed { prepared: &prepared, bounds: &bounds, tol: &tolerance };
-    Ok(rounds::built(&fixed, partition, trial, stop)?)
+    let grower = Grower::new(&prepared, &tolerance, threads);
+    let foreseen = sample::regions_foreseen(&grower, stop)?;
+    let few = qymcad_value::count32(grower.count()) / LEAST_SEEDED < foreseen.at_least;
+    if foreseen.at_least > MOST_SEEDED || (foreseen.at_least > MOST_REGIONS && few) {
+        return Err(RecogniseRefusal::FreeForm { regions: foreseen.about });
+    }
+    let partition = split::regions(&grower, stop)?;
+    let regions = qymcad_value::count32(partition.ids().count());
+    if regions > MOST_REGIONS {
+        return Err(RecogniseRefusal::FreeForm { regions });
+    }
+    Ok(rounds::built(&grower, partition, trial, stop)?)
 }
 
 /// What preparing `mesh` finds - its borders, the triangles dropped, the sides three triangles share, the windings

@@ -10,6 +10,7 @@ Every thread the program starts and the one budget they compute under. It makes 
 - `ThreadCount::new`, `ThreadCount::all_but_one`, `ThreadCount::ONE` - the number of threads the program may keep busy, from the settings or from the cores of the machine
 - `ThreadPool::start`, `ThreadPool::budget`, `ThreadPool::close` - the pool made once, its handle handed down, the end of the program closing it
 - `ThreadBudget::map` - THE scoped parallel map: `work(item)` for every item, the answers in the order of the items, an unwound item answering `ItemFailed::Panicked`
+- `map_on` - the map of a list on the threads there are, the caller's own where none are given: light items cut into runs worth a thread, a run that unwound worked again on the caller
 - `ThreadBudget::map_lending` - the map of items that call the kernel: the permits its items leave free lent to the kernel's own pool while it runs
 - `ThreadBudget::occt_share`, `ThreadBudget::try_whole`, `ThreadBudget::whole_within`, `Whole`, `WholeLease` - the size of the kernel's own pool and the lease of the whole budget its parallel algorithms run under, taken now or waited for a while (a build waits a frame of the view for it)
 - `ThreadBudget::run` - one task on a worker of the pool, in the order tasks were started, answered by a `Ticket`

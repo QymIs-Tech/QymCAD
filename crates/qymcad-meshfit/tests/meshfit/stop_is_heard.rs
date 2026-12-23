@@ -34,15 +34,15 @@ fn a_recognition_told_to_stop_at_any_question_stops_there() {
     for Row { name, soup } in [Row { name: "cylinder", soup: cylinder(0.1) }, Row { name: "torus", soup: torus(0.1) }] {
         let mesh = soup.mesh().expect("a generated mesh");
         let whole = Counting::never();
-        let found =
-            recognise(&mesh, &RecogniseSettings::default(), &Exact, &whole).expect("a recognition never told to stop");
+        let found = recognise(&mesh, &RecogniseSettings::default(), &Exact, None, &whole)
+            .expect("a recognition never told to stop");
         let asked = whole.asks();
         if asked < found.faces.len() {
             failures.push(format!("{name}: {asked} questions for {} faces", found.faces.len()));
         }
         for at in tries(asked) {
             let stop = Counting::at(at);
-            let result = recognise(&mesh, &RecogniseSettings::default(), &Exact, &stop);
+            let result = recognise(&mesh, &RecogniseSettings::default(), &Exact, None, &stop);
             if result.as_ref().err() != Some(&RecogniseRefusal::Stopped) {
                 failures.push(format!("{name}: told to stop at question {at}, it came back with {result:?}"));
             }

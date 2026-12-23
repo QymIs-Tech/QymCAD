@@ -8,8 +8,11 @@ slivers mended or dropped, every triangle wound outward, holes found), split int
 a plane, cylinder, cone, sphere or torus, a screw surface (a thread's flank, an auger's flight, a spring's wire) or a
 smooth wall fitted by one bicubic B-spline - and the corners and edges where the regions meet are placed on the
 surfaces, every edge given its curve (line, circle, ellipse or the points it runs through). A free form gathered
-from a mosaic is that one spline wherever the spline holds it. The faces are tried by the kernel through the
-`FaceTrial` trait in rounds, and a region whose face fails becomes a free form or stays a mesh. The result, a
+from a mosaic is that one spline wherever the spline holds it. The pieces of one smooth wall are joined where one
+spline holds them, and the border of two walls meeting smoothly is drawn as short as it can be. The faces are tried by
+the kernel through the `FaceTrial` trait in rounds, and a region whose face fails is cut into smooth walls, and only
+what no wall holds stays a mesh. The regions of a large mesh are tried for side by side on the threads given, and are
+the same on any number of them. The result, a
 `Recognition`, is plain data the kernel turns into faces and sews. The same split without the edges, `classify`, is
 the preview: the kind of surface of every triangle and the count of regions of each kind; the count of a
 `Recognition` after its rounds (`Recognition::kinds`) is what the kernel builds. Both are
@@ -21,6 +24,8 @@ Levenberg-Marquardt, the sparse Cholesky solve).
 Recognising:
 - `recognise`, `RecogniseRefusal` - the whole chain: prepare, split, find corners and edges, try faces in rounds, give a
   `Recognition`
+- `MOST_REGIONS`, `RecogniseRefusal::FreeForm` - the most surfaces a mesh is split into; past them it is a relief or a
+  scan, foreseen from a sample of its triangles before it is split
 - `classify`, `Classification`, `TriangleKind`, `regions_of`, `SurfaceKind` - the same split without the edges,
   triangle by triangle, the split its contract reads; the count of a kind in a `KindCounts` of `qymcad-kernel-port`
 - `Recognition::kinds` - the faces of each kind after the rounds and the triangles left as mesh
@@ -46,6 +51,6 @@ What the kernel tries and builds:
 
 ## Must not
 - call the kernel itself: it asks through `FaceTrial` and receives a `Recognition` as plain data
-- use more than the `Stop` and the budget it is given: no thread started here
+- start a thread: the tries are mapped over the `ThreadBudget` it is given (`qymcad_threads::map_on`)
 - depend on egui, eframe, wgpu, `qymcad-words` or `qymcad-occt`
 - depend on a crate of a higher layer

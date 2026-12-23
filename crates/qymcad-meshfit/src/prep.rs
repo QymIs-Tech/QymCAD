@@ -254,10 +254,16 @@ fn distinct(mesh: &Mesh, welded: &Welded, weld: f64) -> Soup {
 
 /// A triangle whose height over its longest side is below the weld distance has no normal worth trusting.
 fn flat(points: &[Point3], corners: [usize; 3], weld: f64) -> bool {
-    let [first, second, third] = corners.map(|i| points[i]);
+    let corners = corners.map(|i| points[i]);
+    let [first, second, third] = corners;
     let twice_area = (second - first).cross(third - first).length();
-    let longest = first.distance(second).max(second.distance(third)).max(third.distance(first));
-    twice_area < weld * longest
+    twice_area < weld * longest_side(corners)
+}
+
+/// The length of the longest side of a triangle.
+pub(crate) fn longest_side(corners: [Point3; 3]) -> f64 {
+    let [first, second, third] = corners;
+    first.distance(second).max(second.distance(third)).max(third.distance(first))
 }
 
 /// A flat triangle goes only where it hangs loose: a side of it no other triangle shares, or shares with more than

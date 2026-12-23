@@ -57,7 +57,8 @@ fn a_corrupted_mesh_is_prepared_into_finite_regions_and_said_what_was_found() {
     let mut failures = Vec::new();
     for row in rows() {
         let mesh = row.soup.mesh().expect("the rows keep every corner finite");
-        let found = recognise(&mesh, &RecogniseSettings::default(), &Exact, &Counting::never()).expect("a recognition");
+        let found =
+            recognise(&mesh, &RecogniseSettings::default(), &Exact, None, &Counting::never()).expect("a recognition");
         let report = &found.prepared;
         if report.dropped != row.dropped {
             failures.push(format!("{}: dropped {} triangles, expected {}", row.name, report.dropped, row.dropped));
@@ -99,6 +100,6 @@ fn a_mesh_of_collapsed_triangles_is_refused_with_the_count() {
     let mut soup = cuboid(1);
     soup.triangles = vec![[0, 0, 1], [2, 2, 2]];
     let mesh = soup.mesh().expect("indices in range");
-    let refused = recognise(&mesh, &RecogniseSettings::default(), &Exact, &Counting::never());
+    let refused = recognise(&mesh, &RecogniseSettings::default(), &Exact, None, &Counting::never());
     assert_eq!(refused.err(), Some(RecogniseRefusal::NothingLeft { dropped: 2 }));
 }

@@ -661,7 +661,7 @@ pub(crate) fn radially_noisy(mut soup: Soup, amount: f64) -> Soup {
 /// The mesh of `soup` recognised at `settings`, every face built as its region says.
 pub(crate) fn recognised(soup: &Soup, settings: &RecogniseSettings) -> Result<Recognition, String> {
     let mesh = soup.mesh().map_err(|refusal| format!("no mesh: {refusal:?}"))?;
-    recognise(&mesh, settings, &Exact, &Counting::never()).map_err(|refusal| format!("refused: {refusal:?}"))
+    recognise(&mesh, settings, &Exact, None, &Counting::never()).map_err(|refusal| format!("refused: {refusal:?}"))
 }
 
 /// The mesh of `soup` classified at `settings`.

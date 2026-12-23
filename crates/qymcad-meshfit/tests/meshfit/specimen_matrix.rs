@@ -32,7 +32,7 @@ fn every_specimen_is_recognised_as_the_faces_it_was_cut_from() {
     let mut failures = Vec::new();
     for specimen in matrix() {
         let mesh = specimen.soup.mesh().expect("a generated mesh");
-        match recognise(&mesh, &RecogniseSettings::default(), &Exact, &Counting::never()) {
+        match recognise(&mesh, &RecogniseSettings::default(), &Exact, None, &Counting::never()) {
             Ok(found) => {
                 let got = counted(&found.faces);
                 if got != specimen.expected {
@@ -55,7 +55,8 @@ fn every_edge_of_a_closed_specimen_is_used_once_from_each_side() {
     let mut failures = Vec::new();
     for specimen in matrix() {
         let mesh = specimen.soup.mesh().expect("a generated mesh");
-        let found = recognise(&mesh, &RecogniseSettings::default(), &Exact, &Counting::never()).expect("a recognition");
+        let found =
+            recognise(&mesh, &RecogniseSettings::default(), &Exact, None, &Counting::never()).expect("a recognition");
         let mut uses = vec![0_u32; found.edges.len()];
         for face in &found.faces {
             if let RecognisedFace::Surface(face) = face {

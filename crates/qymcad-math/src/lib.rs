@@ -40,7 +40,7 @@ pub mod work;
 pub use best::{Best, Wanted};
 pub use bounds::{Box2, Box3, Span2, Span3};
 pub use colour::Rgb;
-pub use digest::{Bits128, Fnv64, Fnv128};
+pub use digest::{Bits128, Fnv64, Fnv128, digest_of_file, spread};
 pub use frame::{AxisLine, AxisSpan, Frame3, FrameAxes, Plane, SeatRule};
 pub use golden::{Bracket, Tried, golden_least};
 pub use groups::{Groups, Joined};

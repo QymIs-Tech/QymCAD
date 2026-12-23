@@ -22,6 +22,15 @@ The recognition handed out: every region a face, every edge with its curve, as p
 - `fn screw_record(screw: ScrewShape) -> Screw`
 - `fn record_of(p: &Prepared, tris: &[usize], surface: &Surface) -> Option<RecognisedSurface>` - A surface as a record, trimmed to its region where it is a screw surface; `None` for a cylinder too thin to be one.
 
+## `qymcad_meshfit::borders`
+
+THE BORDERS OF THE SMOOTH WALLS DRAWN SHORT ([`shortened`]): where two regions meet smoothly the triangles beside their border
+
+- `const STAYS: f64` - How long a border every triangle has with the region holding it, as a share of the way round it: a triangle cut off from both, and one either border is as short with, stays where it is.
+- `struct Beside` - Two regions side by side, the lower place first.
+- `pub(crate) fn shortened(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped>` - THE BORDER OF EVERY TWO REGIONS MEETING SMOOTHLY, one of them a wall fitted by a spline, as short as it can be among the triangles lying on the surfaces of both; a region lying whole on its neighbour joins it.
+- `fn shorten(g: &Grower<'_>, part: &mut Partition, pair: Beside)` - The border of `pair` drawn short.
+
 ## `qymcad_meshfit::boundary`
 
 Where regions meet: the corners and the edges of the faces a mesh was split into, before any curve is fitted to
@@ -53,6 +62,7 @@ Where regions meet: the corners and the edges of the faces a mesh was split into
 
 A free form fitted to the points of a region: one bicubic B-spline surface over the whole region, as a smooth wall
 
+- `const NORMAL_STEP: f64` - How far to either side of a place, as a share of the surface, a normal is taken over.
 - `const DEGREE: usize` - The degree of the surface in each direction.
 - `const SUPPORT: usize` - The basis functions not zero at a parameter: one more than the degree.
 - `const MOST_SPANS: usize` - The most spans a direction is given: 21 poles across, 441 in all - past that a region is not one smooth wall, and the solve grows as the cube of the poles.
@@ -60,6 +70,8 @@ A free form fitted to the points of a region: one bicubic B-spline surface over 
 - `const FEWEST_POINTS: usize` - The fewest points a surface of one span (16 poles) is fitted to.
 - `const MOST_ASPECT: f64` - How far one direction of the flattened region may outrun the other in giving spans: four times.
 - `const AMID_WEIGHT: f64` - How much a point amid a triangle weighs against a corner.
+- `const NEARER_POWER: i32` - HOW MUCH NEARER A FINER SURFACE COMES: a cubic spline comes nearer a smooth surface by the fourth power of its spans, and twice that is allowed for one not yet at that pace.
+- `const NEARER_BY: f64`
 - `const SMOOTHING: f64` - The smoothing of the poles: a millionth of the fit's weight per point, on the second differences of the poles, so a pole no point reaches follows its neighbours rather than being left undetermined.
 - `const LEAST_EXTENT: f64` - The least extent of a flattened region along an axis, so a region with no width still divides.
 - `pub struct Param` - A place on a [`SurfaceSpline`]: both numbers in [0, 1] over the region it was fitted to.
@@ -69,6 +81,7 @@ A free form fitted to the points of a region: one bicubic B-spline surface over 
   - `pub fn param_of(self, q: Point3) -> Param` - Where point `q` lies in the parameters of a surface laid in this frame.
 - `pub struct SurfaceSpline` - A bicubic B-spline surface: clamped uniform knots in each direction, the poles row by row (`poles_u` of them along `u` in a row, `poles_v` rows), as the kernel's B-spline surface takes them.
 - `struct Basis` - The weights of the basis functions not zero at a parameter, and the first pole they weigh.
+- `struct BasisPair` - The basis functions at a place on a surface, along each direction.
 - `impl SurfaceSpline`
   - `pub fn knots_u(&self) -> &[f64]` - The knots along `u`, clamped: four zeros, the inner knots, four ones.
   - `pub fn knots_v(&self) -> &[f64]` - The knots along `v`.
@@ -78,16 +91,18 @@ A free form fitted to the points of a region: one bicubic B-spline surface over 
   - `pub fn frame(&self) -> SplineFrame` - How the region was laid flat.
   - `pub fn param_of(&self, q: Point3) -> Param` - Where point `q` of the region lies in the parameters of the surface.
   - `pub fn at(&self, at: Param) -> Point3` - The point of the surface at `at`, each parameter clamped into [0, 1].
+  - `pub(crate) fn normal_at(&self, at: Param) -> Option<Unit3>` - The unit normal of the surface at `at`, out of the region it was fitted to; `None` where it has none.
+  - `fn weighed(&self, on: &BasisPair) -> Point3` - The point of the surface the basis functions `on` weigh.
 - `fn knots(spans: usize) -> Vec<f64>` - Clamped uniform knots for `spans` spans: `SUPPORT` zeros, the inner knots, `SUPPORT` ones.
 - `fn basis(knots: &[f64], poles: usize, t: f64) -> Basis` - The basis functions not zero at `t` ([`qymcad_math::basis::functions`]), `t` clamped into [0, 1].
 - `pub(crate) struct Samples` - The points a wall is fitted through, with the normal at each, and how many of them (the first) are corners held firmly.
 - `pub(crate) struct Within` - How near the surface the points must lie: the firm ones within `firm`, the rest within `loose`.
 - `pub(crate) fn fit_held(samples: &Samples<'_>, within: Within) -> Option<SurfaceSpline>` - THE FREE FORM THROUGH THE SAMPLES, every firm point within `within.firm` of it and every other within `within.loose`; `None` where the points do not lie flat enough to be laid on one plane, or no surface of up to `MOST_SPANS` spans holds them.
-- `fn holds(surface: &SurfaceSpline, samples: &Samples<'_>, params: &[Param], within: Within) -> bool` - Whether every point lies within its distance of `surface`.
+- `fn worst_off(surface: &SurfaceSpline, samples: &Samples<'_>, laid: &[BasisPair], within: Within) -> f64` - The most a point lies off `surface`, in its own distances: at one or under it every point is held.
 - `struct Spans` - The spans of a surface along each direction.
-- `fn solve(samples: &Samples<'_>, params: &[Param], spans: Spans, frame: SplineFrame) -> Option<SurfaceSpline>` - The least-squares surface of `spans` through the points at `params` - the firm ones at full weight, the rest at `AMID_WEIGHT` - kept smooth where the region leaves the square of its parameters empty: the second differences of the poles along each direction weigh in a little.
-- `struct PoleWeight` - A pole and its weight at one point.
-- `fn solve_poles(normal: &[f64], sides: &[Vec3]) -> Option<Vec<Point3>>` - The poles solving the normal equations `normal x = sides` (`normal` dense, square, row by row) by the program's one sparse Cholesky solve.
+- `fn laid_on(params: &[Param], spans: Spans) -> Vec<BasisPair>` - The basis functions of a surface of `spans` at every one of `params`: what its equations are summed from and what its distance from the points is read by.
+- `fn solve(samples: &Samples<'_>, laid: &[BasisPair], spans: Spans, frame: SplineFrame) -> Option<SurfaceSpline>` - The least-squares surface of `spans` through the points laid at `laid` - the firm ones at full weight, the rest at `AMID_WEIGHT` - kept smooth where the region leaves the square of its parameters empty: the second differences of the poles along each direction weigh in a little.
+- `fn solve_poles(normal: &[f64], sides: &[Vec3]) -> Option<Vec<Point3>>` - The poles solving the normal equations `normal x = sides` (`normal` dense, square, row by row, its lower triangle read) by the program's one sparse Cholesky solve.
 
 ## `qymcad_meshfit::curve`
 
@@ -202,7 +217,10 @@ A region grown from a seed over the neighbours that lie on its surface, with the
 - `const ROUND_RINGS: usize` - HOW MANY RINGS OF NEIGHBOURS THE WIDEST PATCH OF A CONE OR A TORUS TAKES. The axis is the line the corner normals meet, and the corners of a narrow patch give lines nearly parallel: measured on a cone cut short, R10 to R4 over 20 as one band of 64 triangles, the patch three rings out gave an axis 4 deg off, which the refine gave up on, and a sphere through both rims took the wall; six rings out gave 15 lines, the axis 2 deg off, refined onto the cone.
 - `const NO_CIRCLE: f64` - A triangle smaller than this, squared doubled area, has no circle through its corners: its centroid stands in.
 - `pub(crate) struct PatchReach` - Where [`Grower::patch`] grows from and how many rings of neighbours it takes.
+- `const SPREAD_FROM: usize` - A mesh of fewer triangles is worked on one thread: its tries last some microseconds each, less than a thread takes to start.
+- `const SIDE_BY_SIDE: usize` - How many tries [`Grower::first`] makes side by side before it looks whether one of them gave an answer.
 - `pub(crate) struct Grower` - The prepared mesh read through a tolerance.
+- `pub(crate) struct First` - The first of the items a try gave an answer for, by its place, and the answer.
 - `pub(crate) struct Grown` - A region grown from a seed, and its surface.
 - `struct Growing` - The region while it grows: its triangles in order, and the same as a set.
 - `pub(crate) struct Sample` - What every fit of a set of triangles reads, gathered once: the distinct corners, the triangles' normals, and - only when a cone or a torus asks - each corner with its normal averaged round it, as a line.
@@ -210,7 +228,9 @@ A region grown from a seed over the neighbours that lie on its surface, with the
   - `pub(crate) fn of(g: &Grower<'_>, tris: &'t [usize]) -> Sample<'t>`
   - `pub(crate) fn lines(&self, g: &Grower<'_>) -> &[AxisLine]` - Every corner with its normal: the line a surface of revolution's axis must meet.
 - `impl<'a> Grower<'a>`
-  - `pub(crate) fn new(p: &'a Prepared, tol: &'a Tolerance) -> Grower<'a>`
+  - `pub(crate) fn new(p: &'a Prepared, tol: &'a Tolerance, threads: Option<&'a ThreadBudget>) -> Grower<'a>`
+  - `pub(crate) fn each<In: Sync, Out: Send>(&self, items: &[In], tried: impl Fn(&In) -> Out + Sync) -> Vec<Out>` - `tried` of every one of `items`, side by side on the threads there are, in the order of the items: for tries that only read the regions, so what is found is the same on any number of threads.
+  - `pub(crate) fn first<In: Sync, Out: Send>(&self, items: &[In], tried: impl Fn(&In) -> Option<Out> + Sync) -> Option<First<Out>>` - The first of `items`, in their order, that `tried` answers for: [`SIDE_BY_SIDE`] tried at once where there are threads, one by one on one, and none tried after a run of them that holds an answer.
   - `pub(crate) fn count(&self) -> usize` - The number of triangles.
   - `pub(crate) fn corners(&self, t: usize) -> [Point3; 3]`
   - `pub(crate) fn centroid(&self, t: usize) -> Point3`
@@ -222,6 +242,7 @@ A region grown from a seed over the neighbours that lie on its surface, with the
   - `pub(crate) fn corners_on(&self, t: usize, s: &Surface) -> bool` - Whether every corner of `t` lies within the distance of `s`.
   - `pub(crate) fn normal_trusted(&self, t: usize) -> bool` - Whether triangle `t` is wide enough for its normal to mean something: corners moved within the distance tolerance turn it by up to `atan(2 x tolerance / h)`, `h` its least height, and that stays within the angle tolerance.
   - `pub(crate) fn fits(&self, t: usize, s: &Surface) -> bool` - Whether triangle `t` lies on `s`: its corners within the distance, its normal within the angle of the surface's normal (either way round: a hole's wall faces its axis).
+  - `pub(crate) fn faces(&self, t: usize, normal: Unit3) -> bool` - Whether the normal of triangle `t` stands within the angle of `normal`, or tells nothing ([`Grower::normal_trusted`]).
   - `fn circumcentre(&self, t: usize) -> Point3`
   - `pub(crate) fn patch(&self, reach: PatchReach, part: &Partition) -> Vec<usize>` - The seed and its neighbours `rings` out that belong to no region yet, are no slivers and are not across a sharp edge.
   - `pub(crate) fn guesses(&self, seed: usize, kind: Kind, part: &Partition) -> Vec<Surface>` - The surfaces of `kind` a seed may lie on, each to be grown and the widest kept.
@@ -240,14 +261,34 @@ Regions joined after they were grown: neighbours whose union lies on one surface
 
 - `pub(crate) const MERGE_FROM: usize` - How few triangles a region may have and still be joined.
 - `const ALIKE_WITHIN: f64` - Two surfaces bend alike when their radii are within this factor: the radii of two bands of one torus - a cylinder's and a sphere's - differ by a hundredth, of an organic mesh's neighbours by anything.
+- `const STRIP_OF_WALL: Angle` - How far the normals of a region on a primitive may spread, from their mean, for a wall beside it to take it in: a strip of a wall turns through 10 to 20 deg of its cylinder, and a rounding that turns farther is a face of its own.
 - `struct SurfacePair` - Two regions' surfaces, either missing, compared by [`alike`].
 - `fn alike(pair: SurfacePair<'_>) -> bool` - Whether two surfaces bend alike.
 - `fn curved(part: &Partition, r: usize) -> bool` - Whether region `r` is a curved region large enough to be joined.
 - `pub(crate) fn merge(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped>` - REGIONS THAT LIE ON ONE SURFACE TOGETHER BECOME ONE.
-- `fn try_join(g: &Grower<'_>, part: &mut Partition, merge: Merge) -> bool` - Region `b` joined to region `a` where their union lies on one surface: at once where `b` lies on `a`'s surface already (once a torus stands from its first bands the rest of them do, and refitting the union for each cost 6 ms a band), else on a refit of the union of `a`'s kind, `b`'s kind, a cone or a torus.
+- `fn one_surface(g: &Grower<'_>, part: &Partition, merge: Merge) -> Option<Surface>` - The one surface regions `a` and `b` lie on together: `a`'s own where `b` lies on it already (once a torus stands from its first bands the rest of them do, and refitting the union for each cost 6 ms a band), else a refit of the union of `a`'s kind, `b`'s kind, a cone or a torus.
+- `pub(crate) fn merge_walls(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped>` - THE PIECES OF ONE SMOOTH WALL BECOME ONE where one fitted surface holds them: a wall halved until its parts held, or a strip of a cylinder beside a wall the mosaic was too small to take in.
 - `pub(crate) fn neighbours(g: &Grower<'_>, part: &Partition, r: usize, takes: &dyn Fn(usize) -> bool) -> Vec<usize>` - The regions across a side that is not sharp from region `r`, each once in the order met, that `takes` says yes to.
 - `pub(crate) fn absorb(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped>` - A REGION LYING WHOLLY ON A LARGER NEIGHBOUR'S SURFACE joins it, the smallest first.
 - `fn absorb_once(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<bool, Stopped>` - One pass of [`absorb`], the smallest regions first; whether anything joined.
+
+## `qymcad_meshfit::least_cut`
+
+THE SHORTEST BORDER BETWEEN TWO SIDES over places either side may hold: the least cut of a graph, by the greatest
+
+- `pub(crate) struct Link` - Two places side by side, and how long the border between them is where they fall on different sides.
+- `pub(crate) struct Held` - How long a border a place has with what each side holds for good.
+- `pub(crate) enum Side` - The side a place falls on.
+- `const NONE_LEFT: f64` - What is left of a flow under this share of the longest link is none: the rounding of the sums.
+- `struct Way` - A way from a place to another and the room left in it; the way back is the next odd or even one.
+- `struct Flow` - The graph of the ways: the places, then the first side, then the second.
+- `pub(crate) fn sides(held: &[Held], links: &[Link]) -> Vec<Side>` - The side of every one of the places `held`, the border between the sides - over `links` and the borders `held` - as short as it can be.
+- `impl Flow`
+  - `fn of(held: &[Held], links: &[Link]) -> Flow`
+  - `fn join(&mut self, link: Link)` - The two ways of a link, each the way back of the other.
+  - `fn open(&self, place: usize) -> impl Iterator<Item = usize> + '_` - The ways out of `place` with room left, by their numbers.
+  - `fn reached(&self) -> Vec<Option<usize>>` - How far every place stands from the first side by ways with room; none for a place not reached.
+  - `fn fill(&mut self, level: &[Option<usize>])` - The greatest flow over the ways going one level up at a time: a way is walked from the first side as far as it goes, filled when it comes to the second, stepped back from a place with no way on.
 
 ## `qymcad_meshfit`
 
@@ -264,6 +305,9 @@ Mesh recognition: a triangle mesh in, the exact surfaces it was made from out.
 - `impl Said for RecogniseRefusal`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
+- `pub const MOST_REGIONS: u32` - The most regions a mesh is recognised with.
+- `const MOST_SEEDED: u32` - The most regions foreseen from a few seeds, before their joining, that the splitting is begun with.
+- `const LEAST_SEEDED: u32` - Past [`MOST_REGIONS`] foreseen, how few triangles a region may hold in the mean and the splitting still be begun: the strips of the smooth handle hold seven to fourteen and are joined, the patches of a rough relief one or two and are not.
 - `const DISTANCE_SHARE: Relative` - A hundred-thousandth of the diagonal: 0.00046 mm on a 46 mm bar.
 - `const DISTANCE_FLOOR: Length` - The least distance tolerance, for a mesh of no size: a hundred times the finest point the program keeps apart.
 - `const NORMAL_TURN: Angle` - How far a triangle's normal may turn from the surface's: a guard against a folded triangle, not what tells faces apart (the distance does that).
@@ -279,7 +323,7 @@ Mesh recognition: a triangle mesh in, the exact surfaces it was made from out.
   - `pub fn angle(&self) -> Angle` - How far a triangle's normal may turn from the surface's.
   - `pub fn sharp(&self) -> Angle` - An edge sharper than this is never crossed.
 - `pub fn classify(mesh: &Mesh, settings: &RecogniseSettings, stop: &dyn Stop) -> Result<Classification, Stopped>` - What `mesh` is found to be, triangle by triangle: the kind of surface the region of each triangle lies on, and how many regions of each kind there are.
-- `pub fn recognise(mesh: &Mesh, settings: &RecogniseSettings, trial: &dyn FaceTrial, stop: &dyn Stop) -> Result<Recognition, RecogniseRefusal>` - The exact surfaces `mesh` was made from: faces, the edges they meet along with their curves, and the corners - built in rounds that ask `trial` what the faces came to (see [`FaceTrial`]).
+- `pub fn recognise(mesh: &Mesh, settings: &RecogniseSettings, trial: &dyn FaceTrial, threads: Option<&ThreadBudget>, stop: &dyn Stop) -> Result<Recognition, RecogniseRefusal>` - The exact surfaces `mesh` was made from: faces, the edges they meet along with their curves, and the corners - built in rounds that ask `trial` what the faces came to (see [`FaceTrial`]).
 - `pub fn prepare_report(mesh: &Mesh) -> PreparedReport` - What preparing `mesh` finds - its borders, the triangles dropped, the sides three triangles share, the windings turned, the chord deflection it was made with - without splitting it: the renderer's door to the open borders of a mesh.
 - `pub(crate) fn heard(stop: &dyn Stop) -> Result<(), Stopped>` - `Err(Stopped)` once `stop` says so: the one way a phase asks.
 
@@ -288,6 +332,7 @@ Mesh recognition: a triangle mesh in, the exact surfaces it was made from out.
 Which region every triangle belongs to, and what each region holds: one type, so the two can never disagree.
 
 - `struct Region` - The triangles of one region and the surface they lie on; `None` where no surface was found.
+- `pub(crate) struct RegionView` - A region as it is read: its triangles and its surface.
 - `pub(crate) struct Merge` - Two regions joined: `into` takes every triangle of `from`.
 - `pub(crate) struct Partition` - The regions of a prepared mesh, and the owner of every triangle.
 - `impl Partition`
@@ -298,6 +343,8 @@ Which region every triangle belongs to, and what each region holds: one type, so
   - `pub(crate) fn tris(&self, r: usize) -> &[usize]` - The triangles of region `r`.
   - `pub(crate) fn size(&self, r: usize) -> usize` - The number of triangles of region `r`.
   - `pub(crate) fn surface(&self, r: usize) -> Option<&Surface>` - The surface of region `r`.
+  - `pub(crate) fn region(&self, r: usize) -> RegionView<'_>` - Region `r`: its triangles and its surface.
+  - `pub(crate) fn walled(&self, r: usize) -> bool` - Whether region `r` is a wall fitted by a spline.
   - `pub(crate) fn set_surface(&mut self, r: usize, surface: Option<Surface>)` - Region `r` given surface `surface`.
   - `pub(crate) fn add(&mut self, tris: &[usize], surface: Option<Surface>) -> usize` - A new region of `tris` on `surface`, the triangles taken from whatever regions held them.
   - `pub(crate) fn gather(&mut self, into: usize, tris: &[usize])` - Region `into` takes `tris`, from whatever regions held them, after its own; its surface stays.
@@ -339,6 +386,7 @@ Preparing a mesh for recognition. Meshes come from scanners, print programs and 
 - `fn weld_corners(corners: &[Point3], distance: f64) -> Welded` - Joins corners closer than `distance` by the program's one weld of points in space ([`Weld`]).
 - `fn distinct(mesh: &Mesh, welded: &Welded, weld: f64) -> Soup` - The triangles with three distinct welded corners, each once; a triangle whose height over its longest side is under the weld distance is marked flat.
 - `fn flat(points: &[Point3], corners: [usize; 3], weld: f64) -> bool` - A triangle whose height over its longest side is below the weld distance has no normal worth trusting.
+- `pub(crate) fn longest_side(corners: [Point3; 3]) -> f64` - The length of the longest side of a triangle.
 - `fn drop_loose(soup: &mut Soup)` - A flat triangle goes only where it hangs loose: a side of it no other triangle shares, or shares with more than one.
 - `fn mend(soup: &mut Soup, points: &[Point3])` - A FLAT TRIANGLE CLOSING A SEAM IS MENDED, NOT KEPT: the triangle across its longest side is split at its middle corner and the flat one goes.
 - `fn compact(soup: &mut Soup, points: &[Point3]) -> Vec<Point3>` - Only the corners a triangle still uses stay, numbered in the order the triangles first reach them.
@@ -458,16 +506,24 @@ The rounds a recognition is built in: the faces are tried by the kernel ([`FaceT
 
 - `const AREA_TAKEN_LEAST: f64` - A face that took between nine tenths and eleven tenths of its region's area took its own piece of the surface.
 - `const AREA_TAKEN_MOST: f64`
-- `const AREA_ROUNDS: usize` - TAKEN BACK UNTIL NOTHING IS LEFT WRONG, for at most six rounds.
+- `const AREA_ROUNDS: usize` - TAKEN BACK UNTIL NOTHING IS LEFT WRONG, cut into smooth walls for at most six rounds; what is wrong after them is left as mesh.
 - `const CLOSING_ROUNDS: usize` - WHERE THE SHELL STILL DID NOT CLOSE, the regions at its unsewn sides go back to the mesh, round by round while fewer sides stay unsewn, for at most eight rounds.
-- `pub(crate) struct Fixed` - What stays the same through the rounds: the prepared mesh, the corners and edges, the tolerance.
-- `fn described(fixed: &Fixed<'_>, part: &Partition, stop: &dyn Stop) -> Result<Recognition, Stopped>` - The recognition of `part`: its curves traced again on its surfaces, and its faces made.
+- `fn described(g: &Grower<'_>, part: &Partition, stop: &dyn Stop) -> Result<Recognition, Stopped>` - The recognition of `part`: its corners and edges found, their curves traced on its surfaces, and its faces made.
 - `fn took_its_own(report: &FaceTrialReport, r: usize, region_area: f64) -> bool` - Whether the face of region `r` took its own piece of its surface.
-- `pub(crate) fn built(fixed: &Fixed<'_>, start: Partition, trial: &dyn FaceTrial, stop: &dyn Stop) -> Result<Recognition, Stopped>` - The recognition built in rounds from the regions `start`, asking `trial` what each round's faces came to.
-- `struct Asked` - What the rounds are built with: the fixed inputs, the kernel's trial of the faces, and the stop.
+- `pub(crate) fn built(g: &Grower<'_>, start: Partition, trial: &dyn FaceTrial, stop: &dyn Stop) -> Result<Recognition, Stopped>` - The recognition built in rounds from the regions `start`, asking `trial` what each round's faces came to.
+- `struct Asked` - What the rounds are built with: the mesh and its tolerance, the kernel's trial of the faces, and the stop.
 - `struct Round` - Where the rounds stand: the regions kept, the recognition they make, and what the kernel made of its faces.
-- `fn free_forms_for_wrong_faces(round: &mut Round, asked: Asked<'_>) -> Result<(), Stopped>` - The rounds of the area: a region whose face took a wrong share of its triangles' area gets a free form, then mesh.
-- `fn unsewn_back_to_mesh(round: &mut Round, asked: Asked<'_>) -> Result<(), Stopped>` - The closing rounds: the regions at the unsewn sides of the shell go back to the mesh while fewer sides stay unsewn.
+- `fn walls_for_wrong_faces(round: &mut Round, asked: Asked<'_>) -> Result<(), Stopped>` - The rounds of the area: a region whose face took a wrong share of its triangles' area is cut into smooth walls, and what no wall holds, or is wrong still after the last of them, is mesh.
+- `fn unsewn_back_to_mesh(round: &mut Round, asked: Asked<'_>) -> Result<(), Stopped>` - The closing rounds: the regions at the unsewn sides of the shell, and those no face was made on, go back to the mesh while fewer sides stay unsewn.
+
+## `qymcad_meshfit::sample`
+
+How many regions a mesh splits into, foreseen from a few of its triangles: what tells a free form from a part before
+
+- `const ASKED: usize` - How many triangles are asked, evenly over the mesh.
+- `const ERRORS_UNDER: f64` - How many errors of the mean the least number of regions stands under the number foreseen: of the numbers told so, one in forty is too high by chance.
+- `pub(crate) struct Foreseen` - The regions a mesh splits into, as a few of its triangles tell it.
+- `pub(crate) fn regions_foreseen(g: &Grower<'_>, stop: &dyn Stop) -> Result<Foreseen, Stopped>` - About how many regions the mesh of `g` splits into.
 
 ## `qymcad_meshfit::split`
 
@@ -475,10 +531,10 @@ A prepared mesh split into regions, each lying on one surface: THE order of the 
 
 - `const SIMPLER_WINS: f64` - How much more area a more involved surface must cover than a simpler one to be taken instead.
 - `const WIDER_BY: f64` - A surface grown wider by less than this share is no wider: two guesses growing over the same triangles differ in area by rounding only.
-- `pub(crate) fn regions(p: &Prepared, tol: &Tolerance, stop: &dyn Stop) -> Result<Partition, Stopped>` - Splits `p` into regions.
+- `pub(crate) fn regions(g: &Grower<'_>, stop: &dyn Stop) -> Result<Partition, Stopped>` - Splits the mesh of `g` into regions.
 - `fn seeded(g: &Grower<'_>, stop: &dyn Stop) -> Result<Partition, Stopped>` - The regions grown from seeds, the largest triangles first: a plane face is often a couple of large triangles, and a surface is guessed best where it is sampled widest.
 - `struct Covered` - A grown region with the area it covers.
-- `fn best_from(g: &Grower<'_>, seed: usize, part: &Partition, area: &[f64]) -> Option<Grown>` - The widest region a seed grows of each kind, a more involved kind taken only where it covers [`SIMPLER_WINS`] times the area.
+- `pub(crate) fn best_from(g: &Grower<'_>, seed: usize, part: &Partition, area: &[f64]) -> Option<Grown>` - The widest region a seed grows of each kind, a more involved kind taken only where it covers [`SIMPLER_WINS`] times the area.
 - `fn slivers(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped>` - A SLIVER HAS NO NORMAL TO AGREE WITH: it joins a neighbouring region whose surface its corners lie on, or stands alone, unrecognised.
 
 ## `qymcad_meshfit::surface`
@@ -626,12 +682,19 @@ Regions reshaped as a whole: smooth walls fitted by one B-spline ([`free_walls`]
 - `const ON_WALL_WITHIN: f64` - How many distance tolerances a crumb's corner may lie off a wall it joins.
 - `enum Wall` - What making a piece one wall came to.
 - `pub(crate) fn free_walls(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped>` - A SMOOTH WALL IS ONE SURFACE, NOT A MOSAIC. Where no primitive lies on a smooth wall, the seeds grow each of them over a strip of it: measured on a 178 032-triangle mesh of a smooth handle, 1 887 strips of cylinders and 1 061 regions of none, the body built of 54 825 faces in 530 s.
+- `struct Walled` - A piece no further cut, and the wall that holds it; `None` where it is too small to be halved and none does.
+- `fn cut_until_held(g: &Grower<'_>, pieces: Vec<Vec<usize>>, fit: &(dyn Fn(&[usize]) -> Wall + Sync), stop: &dyn Stop) -> Result<Vec<Walled>, Stopped>` - `pieces` fitted by `fit`, a piece not held halved until each part holds or is too small to be worth a surface of its own.
+- `pub(crate) fn in_walls(g: &Grower<'_>, part: &mut Partition, r: usize, stop: &dyn Stop) -> Result<(), Stopped>` - REGION `r` CUT INTO SMOOTH WALLS where no face could be made on it whole: one wall where one surface holds it, else the pieces of it that face one way, each halved until one surface holds it.
 - `fn grow_piece(g: &Grower<'_>, seed: usize, within: &[bool], taken: &mut [bool]) -> Vec<usize>` - PIECES OF A WALL THAT FACE ONE WAY, grown from `seed` over sides that are not sharp, among the triangles `within` and not `taken` yet, while each faces within [`WALL_TURN`] of the mean so far.
-- `fn into_wall(g: &Grower<'_>, part: &mut Partition, piece: &[usize], sag: f64) -> Wall` - `piece` made one region on one fitted wall, where it is a mosaic of two tiles or more and one surface holds it.
+- `fn wall_of_mosaic(g: &Grower<'_>, part: &Partition, piece: &[usize]) -> Wall` - The one fitted wall of `piece`, where it is a mosaic of two tiles or more and one surface holds it.
 - `fn a_mosaic(g: &Grower<'_>, part: &Partition, piece: &[usize], tiles: &HashSet<usize>) -> bool` - A MOSAIC OF STRIPS, however alike they bend: [`MOSAIC_FROM`] tiles or more, half the piece or more on curved tiles each turning through a narrow arc.
-- `pub(crate) fn wall_surface(g: &Grower<'_>, piece: &[usize], sag: f64) -> Option<SurfaceSpline>` - THE ONE B-SPLINE SURFACE holding `piece`: through the corners of its triangles within the tolerance and the mesh's sag `sag`, and through points across them within twice the sag - a big flat triangle has corners only at its ends, and a surface through the corners alone bulged between them (measured on a cube with a dent in its top, 37 mm^3 of a flat face gone; held at the middles too, 69 mm^3 by bowing between them).
+- `pub(crate) fn narrow(g: &Grower<'_>, region: RegionView<'_>, half_spread: Angle) -> bool` - Whether `region` is a strip of a curved surface, its normals within `half_spread` of their mean.
+- `pub(crate) fn wall_surface(g: &Grower<'_>, piece: &[usize]) -> Option<SurfaceSpline>` - THE ONE B-SPLINE SURFACE holding `piece`: through the corners of its triangles within the tolerance and the mesh's sag, and through points across them within twice the sag - a big flat triangle has corners only at its ends, and a surface through the corners alone bulged between them (measured on a cube with a dent in its top, 37 mm^3 of a flat face gone; held at the middles too, 69 mm^3 by bowing between them).
+- `fn steps_across(g: &Grower<'_>, t: usize, step: f64) -> usize` - How many steps of `step` the longest side of triangle `t` takes, one to [`MOST_SAMPLES_ON_A_SIDE`].
+- `fn amid(corners: [Point3; 3], sides: usize) -> Vec<Point3>` - The points across a triangle laid `sides` to a side, its corners left out; its middle alone for one to a side.
 - `fn halves(g: &Grower<'_>, piece: &[usize]) -> [Vec<usize>; 2]` - `piece` cut in two across its longest extent, laid flat on the plane square to its mean normal: the triangles whose middles fall below the median go one way, the rest the other.
 - `pub(crate) fn unwind(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped>` - A FACE MAY NOT WIND ROUND ITS AXIS. The crest of a thread is its cylinder less a groove wound round it, and a face bounded so is beyond the kernel: measured on an M10 x 1.5 along 6 mm of a rod of 12, the face built on the crest's cylinder took 101 of its 212 mm^2.
 - `fn winds(g: &Grower<'_>, part: &Partition, r: usize, angle: &dyn Fn(Point3) -> f64) -> bool` - Whether a loop of region `r`'s border follows its axis round by a turn more than it ends up turned.
 - `pub(crate) fn apart(g: &Grower<'_>, part: &Partition, stop: &dyn Stop) -> Result<Partition, Stopped>` - EVERY REGION IN ONE PIECE: a region whose triangles fall apart - the pieces of one cylinder joined across a slot, the parts of a wall on either side of a hole - becomes one region per piece, each on the same surface.
-- `fn on_wall(g: &Grower<'_>, t: usize, wall: &SurfaceSpline) -> bool` - Whether every corner of `t` lies on a fitted wall, within the square it was fitted over and near the surface.
+- `pub(crate) fn on_wall(g: &Grower<'_>, t: usize, wall: &SurfaceSpline, within: f64) -> bool` - Whether every corner of `t` lies on a fitted wall, within the square it was fitted over and `within` mm of it.
+- `pub(crate) fn lies(g: &Grower<'_>, t: usize, s: &Surface) -> bool` - Whether triangle `t` may be a triangle of a region on `s`.

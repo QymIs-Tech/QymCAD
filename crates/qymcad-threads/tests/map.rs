@@ -82,3 +82,33 @@ fn every_failure_of_the_budget_has_its_key_and_is_an_error() {
     keys.dedup();
     assert_eq!(keys.len(), failures.len(), "two failures share a key");
 }
+
+#[test]
+fn light_items_are_answered_in_their_order_whatever_the_budget_the_count_and_the_shortest_run() {
+    for threads in [1, 3, 8] {
+        let pool = ThreadPool::start(ThreadCount::new(threads)).unwrap();
+        let budget = pool.budget();
+        for count in [0_u64, 1, 15, 16, 31, 32, 33, 1000] {
+            let items: Vec<u64> = (0..count).collect();
+            let expected: Vec<u64> = items.iter().map(|value| value * value + 1).collect();
+            for least in [0, 1, 16, 5000] {
+                let answers = qymcad_threads::map_on(Some(&budget), &items, least, |value| value * value + 1);
+                assert_eq!(answers, expected, "{count} items in runs of {least} on a budget of {threads}");
+            }
+        }
+        assert_eq!(pool.close(PATIENCE), Closed::AllJoined);
+    }
+}
+
+#[test]
+fn a_long_list_of_light_items_is_worked_on_more_than_the_calling_thread() {
+    let pool = ThreadPool::start(ThreadCount::new(4)).unwrap();
+    let items: Vec<u64> = (0..400).collect();
+    let on = qymcad_threads::map_on(Some(&pool.budget()), &items, 1, |value| {
+        let _done = uneven(*value);
+        std::thread::current().id()
+    });
+    let threads: std::collections::HashSet<_> = on.into_iter().collect();
+    assert!(threads.len() > 1, "every item was worked on one thread");
+    assert_eq!(pool.close(PATIENCE), Closed::AllJoined);
+}

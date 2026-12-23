@@ -15,7 +15,7 @@
 use qymcad_phrase::{Phrase, Said, Tone, key};
 
 use crate::Relative;
-use crate::linalg::{self, DenseMatrix, Entry, LinalgRefusal, Shape, SparseRows};
+use crate::linalg::{self, DenseMatrix, Entry, FEW_COLUMNS, LinalgRefusal, Shape, SparseRows};
 
 mod pivoted;
 
@@ -436,6 +436,13 @@ impl<'p> Run<'p> {
         let step = damped_step(&normal, &damped).map_err(refusal_of)?;
         match damping {
             Damping::Uniform { .. } | Damping::Pivoted(_) => Ok(step),
+            // a step over rows that hold every unknown lies in their space whole: no decomposition to find its part
+            Damping::Curvature { .. }
+                if self.expected.columns <= FEW_COLUMNS
+                    && linalg::holds_every_unknown(self.expected.columns, &normal.lower) =>
+            {
+                Ok(step)
+            }
             Damping::Curvature { .. } => linalg::row_space_part(&jacobian, &step).map_err(refusal_of),
         }
     }
@@ -474,8 +481,8 @@ fn sum_of_squares(r: &[f64]) -> f64 {
     r.iter().map(|v| v * v).sum()
 }
 
-/// `J^T J` (its lower triangle, summed by place) and `J^T r`. Every product is pushed in row order and summed by a
-/// stable sort, so the sums are the same bits on every run.
+/// `J^T J` (its lower triangle, summed by place) and `J^T r`. Every product is summed in row order, so the sums are the
+/// same bits on every run.
 fn normal_equations(jacobian: &SparseRows, residuals: &[f64]) -> Normal {
     let columns = jacobian.shape().columns;
     let mut by_row = jacobian.entries().to_vec();
@@ -484,20 +491,43 @@ fn normal_equations(jacobian: &SparseRows, residuals: &[f64]) -> Normal {
     for entry in &by_row {
         gradient[entry.column] += entry.value * residuals[entry.row];
     }
-    let mut products = SparseRows::new(Shape { rows: columns, columns });
-    for of_row in by_row.chunk_by(|a, b| a.row == b.row) {
-        for left in of_row {
-            for right in of_row.iter().filter(|right| right.column <= left.column) {
-                products.push(Entry { row: left.column, column: right.column, value: left.value * right.value });
-            }
-        }
-    }
-    let lower = products.summed_by_column();
+    let lower =
+        if columns <= FEW_COLUMNS { summed_in_a_table(&by_row, columns) } else { summed_by_a_sort(&by_row, columns) };
     let mut diagonal = vec![0.0; columns];
     for entry in lower.iter().filter(|entry| entry.row == entry.column) {
         diagonal[entry.row] = entry.value;
     }
     Normal { lower, diagonal, gradient }
+}
+
+/// Hands `take` every product of two entries of one row, the lower triangle of `J^T J`, row after row.
+fn products(by_row: &[Entry], mut take: impl FnMut(Entry)) {
+    for of_row in by_row.chunk_by(|a, b| a.row == b.row) {
+        for left in of_row {
+            for right in of_row.iter().filter(|right| right.column <= left.column) {
+                take(Entry { row: left.column, column: right.column, value: left.value * right.value });
+            }
+        }
+    }
+}
+
+/// The products summed by place through a sort, for a system of many unknowns, most places of it empty.
+fn summed_by_a_sort(by_row: &[Entry], columns: usize) -> Vec<Entry> {
+    let mut sum = SparseRows::new(Shape { rows: columns, columns });
+    products(by_row, |product| sum.push(product));
+    sum.summed_by_column()
+}
+
+/// The products summed by place in a table of every place, for a system of few unknowns: the same sums in the same
+/// order as [`summed_by_a_sort`] gives.
+fn summed_in_a_table(by_row: &[Entry], columns: usize) -> Vec<Entry> {
+    let mut table: Vec<Option<f64>> = vec![None; columns * columns];
+    products(by_row, |product| {
+        let place = &mut table[product.column * columns + product.row];
+        *place = Some(place.map_or(product.value, |sum| sum + product.value));
+    });
+    let filled = table.iter().enumerate();
+    filled.filter_map(|(at, sum)| sum.map(|value| Entry { row: at % columns, column: at / columns, value })).collect()
 }
 
 /// The solution of the damped normal equations over the unknowns some row holds (damped diagonal above

@@ -50,8 +50,10 @@ Axis-aligned boxes in the plane and in space. An empty box is a state of its own
   - `pub fn centre(self) -> Option<Point2>` - The centre, or `None` for an empty box.
   - `pub fn of_points(points: impl IntoIterator<Item = Point2>) -> Box2` - The smallest box holding every point; `Empty` for no points.
   - `pub fn with(self, p: Point2) -> Box2` - The box grown to hold `p`.
+  - `pub fn union(self, other: Box2) -> Box2` - The box grown to hold another box.
   - `pub fn size(self) -> Vec2` - The size along each axis; zero for an empty box.
   - `pub fn grown(self, margin: Length) -> Box2` - THE BOX GROWN BY `margin` ON EVERY SIDE; an empty one stays empty.
+  - `pub fn distance(self, p: Point2) -> f64` - How far `p` stands from the box: nought inside it and on its border, infinite for an empty box.
   - `pub fn meets(self, other: Box2) -> bool` - True when the two boxes share at least one point.
 - `impl Box3`
   - `pub fn placed(self, by: Placement) -> Box3` - THE BOX THIS ONE TAKES ONCE CARRIED BY `by`: the box of its eight corners carried - as tight as this one for a placement that only moves along, a little wider for one that turns.
@@ -91,6 +93,11 @@ THE ONE HASH OF BYTES whose value is written down, and how 128 bits of it are wr
   - `pub fn value(self) -> u128` - The hash of what was fed.
 - `impl Default for Fnv128`
   - `fn default() -> Fnv128`
+- `const SPREAD_FIRST: u128` - The two odd multipliers of [`spread`]: the 128-bit multiplier and increment of the PCG generator, each odd.
+- `const SPREAD_SECOND: u128`
+- `pub fn spread(bits: u128) -> u128` - A HASH SPREAD OVER ALL ITS BITS: xor-shifts and odd multiplies, each a bijection of the 128 bits, make every bit of the result depend on every bit of `bits`.
+- `const WORD: usize` - The bytes [`digest_of_file`] takes at one step.
+- `pub fn digest_of_file(bytes: &[u8]) -> u128` - THE DIGEST OF A WHOLE FILE held in memory: sixteen bytes at a step, each step a bijection of the state, so a file of hundreds of megabytes is digested in the time it is read from memory in.
 - `pub struct Bits128` - 128 bits as two halves of 64: how a key or a digest of 128 bits is written into a file whose format holds no integer of 128 bits (RON as the workspace builds it, the cache of the derived data).
 - `impl Bits128`
   - `pub fn of(bits: u128) -> Bits128` - The halves of `bits`.
@@ -269,6 +276,7 @@ The only linear algebra of the program: [`solve_spd`] (sparse Cholesky), [`least
   - `pub fn is_finite(&self) -> bool` - True when every value is finite.
   - `pub fn to_dense(&self) -> DenseMatrix` - The matrix as a dense one, entries at one place summed in the order they were pushed.
   - `pub(crate) fn summed_by_column(&self) -> Vec<Entry>` - The entries summed by place, sorted by column, then row: the order a column-major sparse matrix is built in.
+- `fn by_column(entries: &[Entry], columns: usize) -> Vec<Entry>` - Entries pushed row by row laid column by column, each column in the order of the rows: the order the stable sort by column, then row, gives, in two walks.
 - `fn sum_neighbours(sorted: Vec<Entry>) -> Vec<Entry>` - Entries sorted so that one place stands together, each place summed into one entry.
 - `impl DenseMatrix`
   - `pub fn zeros(shape: Shape) -> DenseMatrix` - A matrix of zeros.
@@ -281,7 +289,10 @@ The only linear algebra of the program: [`solve_spd`] (sparse Cholesky), [`least
   - `pub fn as_nalgebra(&self) -> &DMatrix<f64>` - The matrix as `nalgebra` holds it.
 - `impl From<DMatrix<f64>> for DenseMatrix`
   - `fn from(m: DMatrix<f64>) -> DenseMatrix`
+- `pub(crate) const FEW_COLUMNS: usize` - At most this many unknowns are worked in a table of every place, a couple of kilobytes.
+- `const HELD_WELL: f64` - The share of the trace the least eigenvalue of a sum of products stands over for its rows to span the space: a ratio of singular values of a millionth, a thousand times over [`crate::tol::RANK`] and far over the rounding of the sums.
 - `pub fn solve_spd(system: &SparseRows, sides: &DenseMatrix) -> Result<DenseMatrix, LinalgRefusal>` - The solution `x` of `system x = sides` for every column of `sides`, `system` symmetric positive definite.
+- `pub(crate) fn holds_every_unknown(n: usize, lower: &[Entry]) -> bool` - Whether the symmetric `lower` (its lower triangle, summed by place) of `n` unknowns holds each of them well: its least eigenvalue over [`HELD_WELL`] of its trace.
 - `enum SparseAnswer` - What the sparse factorisation gave.
 - `fn sparse_cholesky(n: usize, lower: &[Entry], sides: &DenseMatrix) -> SparseAnswer`
 - `fn dense_cholesky(n: usize, lower: &[Entry], sides: &DenseMatrix) -> Result<DMatrix<f64>, LinalgRefusal>`
@@ -371,6 +382,9 @@ The one Levenberg-Marquardt engine of the program, shared by the sketch solver (
 - `fn refusal_of(refusal: LinalgRefusal) -> StepRefusal`
 - `fn sum_of_squares(r: &[f64]) -> f64`
 - `fn normal_equations(jacobian: &SparseRows, residuals: &[f64]) -> Normal` - `J^T J` (its lower triangle, summed by place) and `J^T r`.
+- `fn products(by_row: &[Entry], mut take: impl FnMut(Entry))` - Hands `take` every product of two entries of one row, the lower triangle of `J^T J`, row after row.
+- `fn summed_by_a_sort(by_row: &[Entry], columns: usize) -> Vec<Entry>` - The products summed by place through a sort, for a system of many unknowns, most places of it empty.
+- `fn summed_in_a_table(by_row: &[Entry], columns: usize) -> Vec<Entry>` - The products summed by place in a table of every place, for a system of few unknowns: the same sums in the same order as [`summed_by_a_sort`] gives.
 - `fn damped_step(normal: &Normal, damped: &[f64]) -> Result<Vec<f64>, LinalgRefusal>` - The solution of the damped normal equations over the unknowns some row holds (damped diagonal above [`EMPTY_COLUMN`]); the others do not move.
 
 ## `qymcad_math::measure`
