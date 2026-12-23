@@ -91,7 +91,8 @@ fn fault_of(row: &Row, pace: Pace) -> Option<String> {
         }
     }
     let said = driver.harness().told_count();
-    driver.click_aim(&Aim::Sheet(row.label)).expect("the label");
+    // the box of the tool may stand over the place: it is dragged off, as a person drags it
+    driver.click_past_box(&Aim::Sheet(row.label)).expect("the label");
     let label_refused = if row.label_taken { refused(&driver, said, key!("tool-pick-not-taken")) } else { 0 };
     driver.enter().expect("Enter");
     driver.settle().expect("settled");
