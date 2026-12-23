@@ -71,7 +71,7 @@ pub use found::{FieldWidth, FoundName, FoundRow, Kept, SearchField, kept_rows};
 pub use frame::{
     BarLook, BoxLook, BoxPlacing, CLEARANCE, FIELD_WIDTH, FIRST_SIZE, HandleOnScreen, Laid, Laying, NoPressTips,
     NoToolIcons, PlateLook, PressTips, RestChip, Side, SlotSpot, Spot, Tally, ToolFrameState, ToolIcons, draw_bar,
-    draw_box, draw_plate, draw_rest_bar, place_box, plate_words, shape_spot, tool_keys,
+    draw_box, draw_plate, draw_rest_bar, place_box, plate_words, shape_spot, stood_by, tool_keys,
 };
 pub use icon::{
     ButtonIcon, ButtonState, ButtonTip, CommandTip, IconButton, ThemeIcon, faded, glyph_words, icon_button,

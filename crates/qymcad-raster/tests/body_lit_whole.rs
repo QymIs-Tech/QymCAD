@@ -9,13 +9,15 @@ use qymcad_kernel_port::NodeKey;
 use qymcad_math::work::{WorkKind, counted};
 use qymcad_math::{Placement, Point3};
 use qymcad_raster::{
-    Canvas, Cover, CpuRenderer, DrawResult, EdgeLook, FaceLook, FloorLook, FrameInput, Grid, LayAsk, MarksAsked,
-    NoLetters, Overlay, OverlayList, OverlayRole, Picture, PixelSize, Renderer, lay_overlays,
+    Anchor, Canvas, Cover, CpuRenderer, Dash, DrawResult, EdgeLook, FaceLook, FloorLook, FrameInput, GlyphPiece,
+    GlyphShape, Grid, LaidMark, LayAsk, MarksAsked, NoLetters, OverDepth, Overlay, OverlayList, OverlayRole, Picture,
+    PixelSize, Renderer, Space, Stroke, lay_overlays,
 };
 use qymcad_rebuild::drawn_mesh;
 use qymcad_scene::{LaidBody, LaidLook, Scene};
 use qymcad_settings::{FaceShading, GhostAlpha};
 use qymcad_threads::{ThreadCount, ThreadPool};
+use qymcad_view::{ScreenPoint, ScreenVec};
 
 #[path = "../../qymcad-mesh/tests/common/cube.rs"]
 mod cube;
@@ -136,4 +138,64 @@ fn a_painter_of_the_top_is_given_none_of_the_marks_a_body_may_hide() {
     };
     assert!(laid(MarksAsked::All) > 0, "GUARD: the faces are filled");
     assert_eq!(laid(MarksAsked::OnTop), 0, "the fill of faces behind the depth of the model was laid for the top");
+}
+
+/// EVERY PART OF THE MARKS IS EXACTLY ITS SHARE OF ALL OF THEM: over a list of a line a body hides, a line on top, a
+/// line of the screen, faces, a cross and a caption, every member of [`MarksAsked`] lays the marks of `All` that are
+/// its own, in their order, and the captions alone lay one mark. A line of 9 points projects 9.
+#[test]
+fn every_part_of_the_marks_is_its_share_of_all_of_them() {
+    let Laid { scene, faces } = laid_box(4);
+    let camera = camera(Point3 { x: 5.0, y: 5.0, z: 5.0 }, PIXELS);
+    let palette = qymcad_scheme::dark();
+    let line = |depth: OverDepth| Overlay::Lines {
+        space: Space::World,
+        points: (0..9_u32).map(|k| Point3 { x: f64::from(k), y: 0.0, z: 20.0 }).collect(),
+        role: OverlayRole::Preview,
+        stroke: Stroke { width: 1.0, dash: Dash::Solid, depth },
+    };
+    let middle = Anchor::World { at: Point3 { x: 5.0, y: 5.0, z: 20.0 }, shift: ScreenVec { x: 0.0, y: 0.0 } };
+    let mut overlays = fill_of(faces);
+    let rounded = GlyphShape {
+        pieces: vec![GlyphPiece::Line {
+            points: vec![ScreenVec { x: 0.0, y: 0.0 }, ScreenVec { x: 9.0, y: 0.0 }],
+            width: 1.0,
+        }],
+    };
+    overlays.items.extend([
+        line(OverDepth::Hidden),
+        line(OverDepth::OnTop),
+        Overlay::ScreenLines {
+            points: vec![ScreenPoint { x: 1.0, y: 1.0 }, ScreenPoint { x: 30.0, y: 20.0 }],
+            role: OverlayRole::Preview,
+            stroke: Stroke { width: 1.0, dash: Dash::Solid, depth: OverDepth::OnTop },
+        },
+        Overlay::Glyph { at: middle, glyph: Arc::new(rounded), role: OverlayRole::Preview },
+        Overlay::words(middle, "todo", OverlayRole::Preview),
+    ]);
+    let laid = |overlays: &OverlayList, marks: MarksAsked| {
+        let ask = LayAsk { overlays, scene: &scene, camera: &camera, palette: &palette, px_per_point: 1.0, marks };
+        counted(|| lay_overlays(&ask).marks)
+    };
+    let all = laid(&overlays, MarksAsked::All).answer;
+    let caption = |mark: &LaidMark| matches!(mark, LaidMark::Text(_));
+    for asked in [MarksAsked::All, MarksAsked::OnTop, MarksAsked::Hidden, MarksAsked::Captions] {
+        let own = |mark: &&LaidMark| match asked {
+            MarksAsked::All => true,
+            MarksAsked::OnTop => caption(mark) || mark.depth() == OverDepth::OnTop,
+            MarksAsked::Hidden => !caption(mark) && mark.depth() == OverDepth::Hidden,
+            MarksAsked::Captions => caption(mark),
+        };
+        let wanted: Vec<&LaidMark> = all.iter().filter(own).collect();
+        assert!(!wanted.is_empty(), "GUARD: {asked:?} has marks of its own");
+        let got = laid(&overlays, asked);
+        assert_eq!(format!("{:?}", got.answer), format!("{wanted:?}"), "{asked:?}");
+        if asked == MarksAsked::Captions {
+            assert_eq!(got.work.of(WorkKind::MarkLaid), 1, "the captions alone laid more than the one caption");
+        }
+    }
+    let mut one = OverlayList::new();
+    one.items.push(line(OverDepth::OnTop));
+    let projected = laid(&one, MarksAsked::All).work.of(WorkKind::PointProjected);
+    assert_eq!(projected, 9, "a joint of a line of 9 points is projected once");
 }

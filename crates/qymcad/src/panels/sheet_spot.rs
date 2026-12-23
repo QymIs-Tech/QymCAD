@@ -7,7 +7,7 @@
 //! Reported behaviour: the box of the length of a line just drawn stood in the corner of the view, far from the line.
 
 use qymcad_doc::{AnyId, DocView, EntityRec, Id, SketchRec};
-use qymcad_math::{Length, Point2, Span2};
+use qymcad_math::{Length, Point2};
 use qymcad_pick::{ElementRole, HitLayout, HitShape, Showing};
 use qymcad_scene::SceneSketch;
 use qymcad_ui::Spot;
@@ -41,8 +41,7 @@ pub(crate) fn laid_spot(layouts: &[&dyn HitLayout], record: AnyId) -> Option<Spo
 /// nothing shown on the sheet.
 pub(crate) fn sheet_spot(doc: DocView<'_>, sketch: &SceneSketch, camera: &Camera, record: AnyId) -> Option<Spot> {
     let on_sheet: Vec<Point2> = if let AnyId::Text(text) = record {
-        let Span2 { min, max } = sketch.texts.iter().find(|shown| shown.id == text)?.bounds;
-        vec![min, Point2 { x: max.x, y: min.y }, max, Point2 { x: min.x, y: max.y }]
+        sketch.texts.iter().find(|shown| shown.id == text)?.bounds.corners().to_vec()
     } else {
         let curves = curves_of(doc.sketch(sketch.sketch)?, record)?;
         sketch

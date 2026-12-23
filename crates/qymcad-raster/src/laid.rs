@@ -8,19 +8,19 @@
 
 use std::borrow::Cow;
 
+use qymcad_doc::{ContourRec, Id};
 use qymcad_math::work::{WorkKind, did};
-use qymcad_math::{Angle, Frame3, Point3, Rgb};
+use qymcad_math::{Angle, Frame3, Placement, Point3, Rgb};
 use qymcad_mesh::Triangle3;
 use qymcad_phrase::Phrase;
-use qymcad_scene::{DrawnPiece, Scene};
+use qymcad_scene::{DrawnPiece, Scene, SceneSketch};
 use qymcad_scheme::Palette;
 use qymcad_view::{Camera, Facing, ScreenPoint, ScreenVec};
 
 use crate::grid::PixelGrid;
 use crate::light::role_colour;
 use crate::lit::{FacesOf, lit_by_paint};
-use crate::prepare::Projector;
-use crate::region::region_triangles;
+use crate::prepare::{Lifted, Projector};
 use crate::{Anchor, Cover, Dash, GlyphPiece, OverDepth, Overlay, OverlayList, OverlayRole, RegionFill, Space};
 
 /// A layout may hand over marks that are layouts again; past this depth they are not followed, so a layout that
@@ -57,14 +57,40 @@ pub enum MarksAsked {
     All,
     /// Those drawn over everything and the captions.
     OnTop,
+    /// Those a body may hide: the window paints the rest over the picture.
+    Hidden,
+    /// The captions alone: the picture holds the rest.
+    Captions,
 }
 
 impl MarksAsked {
-    /// Whether a mark of `depth` is laid.
+    /// Whether a mark of `depth` that is no caption is laid.
     fn lays(self, depth: OverDepth) -> bool {
-        match (self, depth) {
-            (MarksAsked::All, OverDepth::Hidden | OverDepth::OnTop) | (MarksAsked::OnTop, OverDepth::OnTop) => true,
-            (MarksAsked::OnTop, OverDepth::Hidden) => false,
+        match self {
+            MarksAsked::All => true,
+            MarksAsked::OnTop => depth == OverDepth::OnTop,
+            MarksAsked::Hidden => depth == OverDepth::Hidden,
+            MarksAsked::Captions => false,
+        }
+    }
+
+    /// Whether the marks of `overlay` are laid; a layout is gone into, its marks asked one by one.
+    fn wants(self, overlay: &Overlay) -> bool {
+        match overlay {
+            Overlay::Lines { stroke, .. } => self.lays(stroke.depth),
+            Overlay::Triangles { depth, .. } => self.lays(*depth),
+            Overlay::Faces { .. } => self.lays(OverDepth::Hidden),
+            Overlay::ScreenLines { .. } | Overlay::Region { .. } | Overlay::Glyph { .. } => self.lays(OverDepth::OnTop),
+            Overlay::Text { .. } => self.lays_captions(),
+            Overlay::Layout { .. } => true,
+        }
+    }
+
+    /// Whether a caption is laid.
+    fn lays_captions(self) -> bool {
+        match self {
+            MarksAsked::All | MarksAsked::OnTop | MarksAsked::Captions => true,
+            MarksAsked::Hidden => false,
         }
     }
 }
@@ -237,20 +263,12 @@ struct TrianglesLook {
 fn fill_triangles(work: &Work<'_>, triangles: &[Triangle3], look: TrianglesLook, marks: &mut Vec<LaidMark>) {
     let fill =
         Fill { colour: role_colour(look.role, work.ask.palette), cover: Cover::share(look.cover), depth: look.depth };
-    match look.space {
-        Space::World => {
-            for triangle in triangles {
-                fill_one(work, *triangle, fill, marks);
-            }
-        }
-        Space::Item(_) | Space::Sheet(_) | Space::Sketch(_) => {
-            for triangle in triangles {
-                let Some(placed) = placed(work.ask.scene, look.space, &triangle.corners) else { continue };
-                if let [a, b, c] = placed[..] {
-                    fill_one(work, Triangle3 { corners: [a, b, c] }, fill, marks);
-                }
-            }
-        }
+    let Some(carrier) = Carrier::of(work.ask.scene, look.space) else { return };
+    if look.space != Space::World {
+        did(WorkKind::PointCarried, 3 * triangles.len());
+    }
+    for triangle in triangles {
+        fill_one(work, Triangle3 { corners: triangle.corners.map(|p| carrier.point(p)) }, fill, marks);
     }
 }
 
@@ -296,12 +314,13 @@ enum Counted {
 
 /// The marks of one overlay, by its kind.
 fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays) -> Counted {
+    if !work.ask.marks.wants(overlay) {
+        return Counted::ByItsMarks;
+    }
     let palette = work.ask.palette;
     match overlay {
         Overlay::Lines { space, points, role, stroke } => {
-            if work.ask.marks.lays(stroke.depth)
-                && let Some(world) = placed(work.ask.scene, *space, points)
-            {
+            if let Some(world) = placed(work.ask.scene, *space, points) {
                 let pen = Pen { colour: role_colour(*role, palette), width: stroke.width, dash: stroke.dash };
                 world_lines(work, &world, pen, stroke.depth, &mut laid.marks);
             }
@@ -313,19 +332,16 @@ fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOver
         Overlay::Faces { item, faces, role, cover } => {
             let fill =
                 Fill { colour: role_colour(*role, palette), cover: Cover::share(*cover), depth: OverDepth::Hidden };
-            if work.ask.marks.lays(fill.depth) {
-                fill_faces(work, Shaded { item: *item, faces, fill }, &mut laid.marks);
-            }
+            fill_faces(work, Shaded { item: *item, faces, fill }, &mut laid.marks);
         }
         Overlay::Triangles { space, triangles, role, cover, depth } => {
             let look = TrianglesLook { space: *space, role: *role, cover: *cover, depth: *depth };
-            if work.ask.marks.lays(look.depth) {
-                fill_triangles(work, triangles, look, &mut laid.marks);
-            }
+            fill_triangles(work, triangles, look, &mut laid.marks);
         }
         Overlay::Region { sketch, contour, fill } => {
-            let region = crate::region::RegionOf { sketch: *sketch, contour: *contour };
-            fill_region(work, region, *fill, &mut laid.marks);
+            if let Some(shown) = work.ask.scene.sketch(*sketch) {
+                fill_region(work, FilledRegion { shown, contour: *contour, fill: *fill }, &mut laid.marks);
+            }
         }
         Overlay::Glyph { at, glyph, role } => {
             if let Some(centre) = anchored(work, *at) {
@@ -381,21 +397,31 @@ fn fill_faces(work: &Work<'_>, shaded: Shaded<'_>, marks: &mut Vec<LaidMark>) {
     }
 }
 
-/// The triangles of a region of a sketch in front of the camera, filled on top.
-fn fill_region(work: &Work<'_>, region: crate::region::RegionOf, fill: RegionFill, marks: &mut Vec<LaidMark>) {
+/// A region of a sketch shown and how it is filled.
+#[derive(Clone, Copy)]
+struct FilledRegion<'a> {
+    shown: &'a SceneSketch,
+    contour: Id<ContourRec>,
+    fill: RegionFill,
+}
+
+/// The triangles of a region of a sketch ([`SceneSketch::region`]) in front of the camera, filled on top.
+fn fill_region(work: &Work<'_>, region: FilledRegion<'_>, marks: &mut Vec<LaidMark>) {
+    let FilledRegion { shown, contour, fill } = region;
     let look = region_look(fill);
     let colour = role_colour(look.role, work.ask.palette);
     let camera = work.ask.camera;
     let sag = qymcad_math::tol::sag_on_screen(camera.scale.px_per_mm);
-    for triangle in region_triangles(work.ask.scene, region, sag) {
-        if !triangle.corners.iter().all(|c| work.projector.in_front(*c)) {
+    for piece in shown.region(contour, sag).iter() {
+        let lifted = piece.corners.map(|corner| shown.lift(corner));
+        if !lifted.iter().all(|c| work.projector.in_front(*c)) {
             continue;
         }
         let corner = |p: Point3| {
             let projected = work.projector.lens.project(p);
             MarkPoint { at: projected.screen, depth: work.projector.lens.depth_ndc(projected.depth) }
         };
-        let corners = triangle.corners.map(corner);
+        let corners = lifted.map(corner);
         marks.push(LaidMark::Fill(MarkFill { corners, colour, cover: look.cover, depth: OverDepth::OnTop }));
     }
 }
@@ -426,23 +452,43 @@ struct Pen {
 /// The points of a polyline in the world: those given there as they stand, the others carried, each counted as
 /// [`WorkKind::PointCarried`]; `None` for an item the scene does not show.
 fn placed<'p>(scene: &Scene, space: Space, points: &'p [Point3]) -> Option<Cow<'p, [Point3]>> {
-    let carried: Vec<Point3> = match space {
-        Space::World => return Some(Cow::Borrowed(points)),
-        Space::Item(item) => {
-            let world = scene.item(item)?.world();
-            points.iter().map(|p| world.point(*p)).collect()
-        }
-        Space::Sheet(frame) => on_sheet(frame, points),
-        Space::Sketch(sketch) => on_sheet(scene.sketch(sketch)?.frame, points),
-    };
+    if space == Space::World {
+        return Some(Cow::Borrowed(points));
+    }
+    let carrier = Carrier::of(scene, space)?;
     did(WorkKind::PointCarried, points.len());
-    Some(Cow::Owned(carried))
+    Some(Cow::Owned(points.iter().map(|p| carrier.point(*p)).collect()))
 }
 
-/// Points of a plane (`x`, `y` along its axes, `z` along its normal) in the world.
-fn on_sheet(frame: Frame3, points: &[Point3]) -> Vec<Point3> {
-    let normal = frame.normal().get();
-    points.iter().map(|p| frame.lift(p.flat()) + normal * p.z).collect()
+/// How points given in a space are carried to the world.
+enum Carrier {
+    /// They are given there.
+    AsGiven,
+    /// With the item they are given in.
+    ByItem(Placement),
+    /// `x`, `y` along the axes of a plane, `z` along its normal.
+    OnSheet(Frame3),
+}
+
+impl Carrier {
+    /// The carrier of `space`; `None` for an item or a sketch the scene does not show.
+    fn of(scene: &Scene, space: Space) -> Option<Carrier> {
+        Some(match space {
+            Space::World => Carrier::AsGiven,
+            Space::Item(item) => Carrier::ByItem(scene.item(item)?.world()),
+            Space::Sheet(frame) => Carrier::OnSheet(frame),
+            Space::Sketch(sketch) => Carrier::OnSheet(scene.sketch(sketch)?.frame),
+        })
+    }
+
+    /// Where `p` stands in the world.
+    fn point(&self, p: Point3) -> Point3 {
+        match self {
+            Carrier::AsGiven => p,
+            Carrier::ByItem(world) => world.point(p),
+            Carrier::OnSheet(frame) => frame.lift(p.flat()) + frame.normal().get() * p.z,
+        }
+    }
 }
 
 /// Where a piece starting `along` points into its polyline stands in the dashes.
@@ -453,14 +499,29 @@ fn dash_at(dash: Dash, along: f64) -> MarkDash {
     }
 }
 
+/// The end of the piece of a line laid last.
+#[derive(Clone, Copy)]
+struct Ended {
+    at: Point3,
+    lifted: Lifted,
+}
+
 /// A polyline in the world as pieces of lines on the screen, cut at the near plane, the dashes running on along it.
 fn world_lines(work: &Work<'_>, points: &[Point3], pen: Pen, depth: OverDepth, out: &mut Vec<LaidMark>) {
     let mut along = 0.0_f64;
+    // the end of a piece is where the next begins: projected once
+    let mut ended: Option<Ended> = None;
+    let lifted = |at: Point3| {
+        did(WorkKind::PointProjected, 1);
+        Ended { at, lifted: work.projector.lifted(at) }
+    };
     for pair in points.windows(2) {
         let (Some(from), Some(to)) = (pair.first(), pair.get(1)) else { continue };
         let Some(kept) = work.projector.clip_segment(DrawnPiece { from: *from, to: *to }) else { continue };
-        let a = work.projector.lifted(kept.from);
-        let b = work.projector.lifted(kept.to);
+        let a = ended.filter(|last| last.at == kept.from).unwrap_or_else(|| lifted(kept.from)).lifted;
+        let end = lifted(kept.to);
+        ended = Some(end);
+        let b = end.lifted;
         out.push(LaidMark::Line(MarkLine {
             from: MarkPoint { at: a.screen, depth: a.z },
             to: MarkPoint { at: b.screen, depth: b.z },

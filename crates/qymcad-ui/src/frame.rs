@@ -44,6 +44,7 @@ pub use boxed::{BoxLook, FIELD_WIDTH, draw_box};
 pub use keys::tool_keys;
 pub use place::{
     BoxPlacing, CLEARANCE, FIRST_SIZE, HandleOnScreen, Laid, Laying, Side, SlotSpot, Spot, place_box, shape_spot,
+    stood_by,
 };
 pub use plate::{PlateLook, draw_plate, plate_words};
 

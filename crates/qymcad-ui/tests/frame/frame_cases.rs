@@ -11,6 +11,9 @@ use qymcad_ui::colour;
 
 use super::*;
 
+#[path = "stood_by.rs"]
+mod stood_by;
+
 /// TAB GOES ON TO THE NEXT FIELD AND THE FIRST KEEPS ITS VALUE: 35 typed into the width, Tab, 7 typed - the width
 /// holds 35 and the depth 7.
 #[test]

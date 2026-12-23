@@ -214,10 +214,12 @@ What a scene is made from: the revision of the document and its derived data, an
   - `fn laid(self, sketch: &SketchRec) -> LaidCurves<'a>` - The curves laid over the stored points of `sketch`.
 - `impl SketchCurves for DocCurves<'_>`
   - `fn curve(&self, sketch: &SketchRec, entity: &EntityRec) -> Option<Curve>`
+  - `fn laid_already(&self, sketch: &SketchRec) -> Option<Arc<ArrangedCurves>>`
   - `fn outlines(&self, sketch: &SketchRec, closed: &[&ContourRec]) -> Vec<Option<Contour<Id<EntityRec>>>>`
 - `pub struct NoCurves` - A door that reads no curve: sketches are placed and shown with no curves and no contours.
 - `impl SketchCurves for NoCurves`
   - `fn curve(&self, _sketch: &SketchRec, _entity: &EntityRec) -> Option<Curve>`
+  - `fn laid_already(&self, _sketch: &SketchRec) -> Option<Arc<ArrangedCurves>>`
   - `fn outlines(&self, _sketch: &SketchRec, closed: &[&ContourRec]) -> Vec<Option<Contour<Id<EntityRec>>>>`
 
 ## `qymcad_scene::laid`
@@ -271,6 +273,23 @@ How a shown item looks: its colour, whether it is painted as selected, which pas
 - `fn look_pass(standing: Standing, pass: Pass) -> Pass` - The pass an item is drawn in: a neighbour or an item asked to be a ghost is drawn see-through.
 - `pub(crate) struct BodyOf` - A body of the scene, as a look asked of an item is matched against it.
 - `pub(crate) fn covers_body(asked: ItemRef, of: BodyOf<'_>) -> bool` - Whether a looked-at item names the body `of`: the item itself, the body, its node, or a component it stands in, so a component lights its whole subtree.
+
+## `qymcad_scene::region`
+
+THE REGIONS OF THE CONTOURS OF A SKETCH SHOWN, IN TRIANGLES: a closed contour less the contours standing directly
+
+- `pub struct RegionPiece` - A triangle of a region, in the coordinates of its sketch.
+- `pub(crate) struct RegionsCut` - The regions cut so far of the contours of one sketch shown, each at the sag it was asked with last.
+- `struct CutAt` - A region cut at one sag, by the bits of the sag.
+- `impl Clone for RegionsCut`
+  - `fn clone(&self) -> RegionsCut`
+- `impl PartialEq for RegionsCut`
+  - `fn eq(&self, _other: &RegionsCut) -> bool` - What was cut so far is no part of what a sketch shows.
+- `impl fmt::Debug for RegionsCut`
+  - `fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result`
+- `impl SceneSketch`
+  - `pub fn region(&self, contour: Id<ContourRec>, sag: Length) -> Arc<[RegionPiece]>` - THE TRIANGLES OF THE REGION of `contour`, its outlines laid within `sag`, in the coordinates of the sketch; none when the contour is not shown, or when the rings of the region cross or touch (the triangulation refuses them, and a fill of crossing rings would say a region that is not there).
+  - `fn region_cut(&self, contour: Id<ContourRec>, sag: Length) -> Vec<RegionPiece>` - The region of `contour` cut anew.
 
 ## `qymcad_scene::scene`
 
@@ -332,6 +351,7 @@ THE SCENE: what is shown, as one value every reader takes (the renderers, the pi
 - `fn placed_datum(place: DatumPlace, world: Placement) -> DatumPlace` - A datum's place, from the frame of its part into the world.
 - `pub enum BoundsOf` - Which items a box is asked of.
 - `fn bounded_items<'a>(scene: &'a Scene, which: BoundsOf<'a>) -> impl Iterator<Item = &'a SceneItem>` - The bodies `which` bounds.
+- `fn drawn_span(sketch: &SceneSketch) -> Option<Span3>` - The box of what is drawn in `sketch`; `None` for one that holds nothing drawn.
 - `pub fn scene_bounds(scene: &Scene, which: BoundsOf<'_>) -> Option<Span3>` - THE BOX OF WHAT IS SHOWN, or of the shown part of a selection; `None` when it holds nothing.
 
 ## `qymcad_scene::section`

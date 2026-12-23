@@ -80,7 +80,7 @@ Captions lettered by the interface:
 
 The one layout of the overlays:
 - `lay_overlays`, `LayAsk`, `LaidOverlays`, `MarksAsked` - a display list laid out for a camera, a scene and a palette
-  into marks in logical points, in its order, all of them or those over everything alone; what the card and the window's
+  into marks in logical points, in its order, those `MarksAsked` names (all, those over everything, the hidden, the captions); what the card and the window's
   painter draw from
 - `light_whole`, `PaintLit` - a heavy body every face of which is filled lit by the colours of its blocks, with no mark
 - `LaidMark`, `LaidMark::depth`, `MarkPoint`, `MarkLine`, `MarkDash`, `MarkFill`, `MarkDisc`, `DiscShape`,

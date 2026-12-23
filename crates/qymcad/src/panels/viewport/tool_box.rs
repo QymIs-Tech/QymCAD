@@ -163,6 +163,7 @@ fn slot_spots(tool: &ToolView<'_>, spots: &FrameSpots<'_>, lay: &SlotLay<'_>) ->
     tool.spec
         .slots
         .iter()
+        .filter(|slot| qymcad_ui::stood_by(tool.spec, &slot.key))
         .filter_map(|slot| {
             let values = tool.state.values(&slot.key);
             let picked: Vec<Picked> = qymcad_viewport::items_of(values);

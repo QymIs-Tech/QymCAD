@@ -575,7 +575,8 @@ impl Panel<Ask> for BenchBar {
         }
         let mut asks = Vec::new();
         let held = crate::program::tool::held_records(&program.hand.tools);
-        let buttons = ButtonsOf { size: geometry.button, held: &held };
+        let switches = world.path_switches();
+        let buttons = ButtonsOf { size: geometry.button, held: &held, switches: &switches };
         for place in &plan.on_bar {
             if let Some(command) = commands.get(place.item)
                 && let Some(ask) = placed_button(ui, place.rect, |ui| command_button(ui, program, command, &buttons))
@@ -591,7 +592,7 @@ impl Panel<Ask> for BenchBar {
             // "More" is lit while a command standing in it is in hand, and says what it holds under the pointer
             let rest: Vec<&CommandId> =
                 plan.in_more.iter().filter_map(|at| commands.get(*at).copied()).chain(arranged.more.iter()).collect();
-            let lit = rest.iter().any(|command| program.lit(command) == Lit::On);
+            let lit = rest.iter().any(|command| program.lit(command, &switches) == Lit::On);
             let hint = world.words.say_key(key!("bar-more-hint"));
             let _more = ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                 ui.spacing_mut().button_padding = egui::vec2(0.0, 0.0);
@@ -662,6 +663,8 @@ pub(crate) struct ButtonsOf<'a> {
     pub(crate) size: f32,
     /// What the tool in hand holds.
     pub(crate) held: &'a crate::program::tool::Holding,
+    /// The switches of the path bar, gathered once for the buttons of a panel.
+    pub(crate) switches: &'a qymcad_tool::PathSwitches,
 }
 
 /// A BUTTON OF A COMMAND: its icon, its name as the name the accessibility tree reads; under the pointer its name, what
@@ -678,11 +681,12 @@ pub(crate) fn command_button(
     let named = Phrase::of_key(row.name.clone());
     let name = world.words.say(&named);
     let hint = Phrase::of_key(row.hint.clone());
-    let lacks = program.lacks(command, bar.held);
+    let lit = program.lit(command, bar.switches);
+    let lacks = program.lacks(command, bar.held, lit);
     let palette = &world.looks.palette;
     let tip = ButtonTip::Command(CommandTip { name: &named, hint: &hint, lacks: lacks.as_ref(), palette });
     let icon = world.looks.icon(&row.icon).unwrap_or(ButtonIcon::Glyph(ph::SQUARE));
-    let state = if program.lit(command) == Lit::On {
+    let state = if lit == Lit::On {
         ButtonState::Selected
     } else if lacks.is_some() {
         ButtonState::Lacking

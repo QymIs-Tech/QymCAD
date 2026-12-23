@@ -55,6 +55,7 @@ THE camera of the 3D view and all of its projection math: where a model point la
 - `pub fn scene_extent(bounds: Box3) -> SceneExtent` - The scene's bounding sphere from its box: the extent [`Camera::scene`] is set from.
 - `pub struct Lens` - The camera worked out for projecting many points ([`Camera::lens`]): what [`Camera::project`] and [`Camera::facing_triangle`] read, read once.
 - `impl Lens`
+  - `pub fn eye(&self) -> Option<Point3>` - Where the eye stands: [`Camera::eye`], worked out once.
   - `pub fn forward(&self) -> Unit3` - Into the screen, from the eye to the centre.
   - `pub fn depth_ndc(&self, depth: Depth) -> f32` - The number the depth buffer holds for `depth`: [`Camera::depth_ndc`].
   - `pub fn project(&self, p: Point3) -> Projected` - Where a model point lands on screen and how deep it lies: the projection of [`Camera::project`].

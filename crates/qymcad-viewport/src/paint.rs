@@ -86,7 +86,8 @@ pub(crate) fn paint_overlays(ask: &PaintAsk<'_>, list: &OverlayList) {
         px_per_point: ask.px_per_point,
         marks: match ask.which {
             Which::All => MarksAsked::All,
-            Which::OnTop | Which::Captions => MarksAsked::OnTop,
+            Which::OnTop => MarksAsked::OnTop,
+            Which::Captions => MarksAsked::Captions,
         },
     });
     paint_marks(ask, &laid);

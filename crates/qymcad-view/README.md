@@ -28,7 +28,7 @@ unprojects, moves the camera or reads the mouse as navigation comes here.
 - `Camera::points_per_mm`, `Camera::screen_arrow`, `ArrowAt`, `ScreenArrow` - THE arrow of a constant size on the
   screen at a point of the world, foreshortened as it turns to the eye and not laid along the sight: the handles of a
   tool, the zero of a setup; the scale of the screen at the depth of a point
-- `Camera::lens`, `Lens`, `Lens::project`, `Lens::facing_triangle`, `Lens::depth_ndc`, `Lens::forward` - the camera worked out once for projecting many points (a mesh, the overlays): the same projection, depth number and back-face rule
+- `Camera::lens`, `Lens`, `Lens::project`, `Lens::facing_triangle`, `Lens::depth_ndc`, `Lens::forward`, `Lens::eye` - the camera worked out once for projecting many points (a mesh, the overlays): the same projection, depth number and back-face rule
 - `Camera::ray`, `Ray`, `Ray::at`, `Camera::on_ray_at_depth` - the ray of sight under a screen point, and the point at a depth along it
 - `Camera::facing_triangle`, `Facing` - THE back-face rule the pick, the CPU raster and the graphics card all follow
 - `Camera::depth_ndc`, `Camera::near`, `Camera::eye`, `Camera::inv_d_eye` - the reversed depth number, the near plane, where the eye stands and its inverse distance

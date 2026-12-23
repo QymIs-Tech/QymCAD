@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use qymcad_doc::{AnyId, BasePlane, BodyRef, ComponentRec, ElementOf, Id, ItemRef, NameId, SketchRec, world_by};
 use qymcad_kernel_port::{FaceKinds, SurfaceKind};
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Box3, Frame3, Length, Placement, Span3, tol};
 use qymcad_mesh::{Built, Bvh, span_of};
 use qymcad_rebuild::{DatumPlace, Sheetness};
@@ -361,7 +362,7 @@ impl Scene {
     #[must_use]
     pub fn edge(&self, key: EdgeKey) -> Option<SceneEdge> {
         let item = self.item(key.item)?;
-        qymcad_math::work::did(qymcad_math::work::WorkKind::EdgeSought, 1);
+        did(WorkKind::EdgeSought, 1);
         let at = item.block.edge_at.get(&key.name)?;
         item.block.edges.get(*at).map(|edge| edge.on(key.item, item.world))
     }
@@ -618,6 +619,27 @@ fn bounded_items<'a>(scene: &'a Scene, which: BoundsOf<'a>) -> impl Iterator<Ite
     })
 }
 
+/// The box of what is drawn in `sketch`; `None` for one that holds nothing drawn.
+fn drawn_span(sketch: &SceneSketch) -> Option<Span3> {
+    let texts = sketch.texts.iter().flat_map(|t| [t.bounds.min, t.bounds.max]);
+    // The origin stands at the plane's foot whatever is drawn; framing a sketch frames what was drawn.
+    let points = sketch.points.iter().filter(|p| p.role == SketchPointRole::Drawn).map(|p| p.at);
+    let mut drawn = span_of(texts.chain(points).map(|p| sketch.lift(p)));
+    for shown in &sketch.curves {
+        // a curve that cannot leave the box so far does not move it: a drawing of 3 236 curves was laid whole twice a
+        // frame for the few at its rim
+        let Some(corners) = shown.curve.held_in().corners() else { continue };
+        let reach = span_of(corners.into_iter().map(|p| sketch.lift(p)));
+        if drawn.zip(reach).is_some_and(|(drawn, reach)| drawn.holds(reach)) {
+            continue;
+        }
+        did(WorkKind::CurveBounded, 1);
+        let laid = span_of(shown.curve.polyline(tol::SAG_MAX).into_iter().map(|p| sketch.lift(p)));
+        drawn = drawn.zip(laid).map(|(drawn, laid)| drawn.union(laid)).or(drawn).or(laid);
+    }
+    drawn
+}
+
 /// THE BOX OF WHAT IS SHOWN, or of the shown part of a selection; `None` when it holds nothing.
 #[must_use]
 pub fn scene_bounds(scene: &Scene, which: BoundsOf<'_>) -> Option<Span3> {
@@ -637,11 +659,7 @@ pub fn scene_bounds(scene: &Scene, which: BoundsOf<'_>) -> Option<Span3> {
         grow(item.bounds());
     }
     for sketch in scene.sketches.iter().filter(|s| named(ItemRef::Record(AnyId::Sketch(s.sketch)))) {
-        let curves = sketch.curves.iter().flat_map(|c| c.curve.polyline(tol::SAG_MAX));
-        let texts = sketch.texts.iter().flat_map(|t| [t.bounds.min, t.bounds.max]);
-        // The origin stands at the plane's foot whatever is drawn; framing a sketch frames what was drawn.
-        let points = sketch.points.iter().filter(|p| p.role == SketchPointRole::Drawn).map(|p| p.at);
-        grow(span_of(curves.chain(texts).chain(points).map(|p| sketch.lift(p))));
+        grow(drawn_span(sketch));
     }
     // A datum frames only when it is what is selected: the origin of a part and its planes stand at a point whatever is
     // built, and an empty part framed on them opened the view at a point blown up to fill it (0.55 of the view's side

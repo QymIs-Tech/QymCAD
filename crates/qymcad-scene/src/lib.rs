@@ -43,6 +43,7 @@ mod gpu;
 mod input;
 mod laid;
 mod look;
+mod region;
 mod scene;
 mod section;
 mod sent;
@@ -67,6 +68,7 @@ pub use input::{
 pub use laid::{LaidBody, LaidLook, LaidPlate, Pickable, PlateFramed};
 pub use look::{FaceColours, Fill, Look, LookRow, Paint, Pass};
 pub use qymcad_mesh::Visited;
+pub use region::RegionPiece;
 pub use scene::{BoundsOf, EdgeSource, Scene, SceneDatum, SceneItem, part_scene, scene_bounds, scene_of};
 pub use section::{CapMesh, section_caps};
 pub use sent::{HeldPieces, Sending};

@@ -399,6 +399,7 @@ WHERE THE BOX OF A TOOL STANDS: one rule for every box at the geometry. A tool s
 - `impl StandBy`
   - `fn at(spot: Spot, by: ByKind) -> StandBy` - Standing by `spot`, the zoom holding it.
 - `pub(crate) fn spot_of(place: &BoxPlace, placing: &BoxPlacing<'_>) -> StandBy` - What a box of `place` stands by in this frame.
+- `pub fn stood_by(spec: &ToolSpec, slot: &SlotKey) -> bool` - WHETHER A BOX OR A FIELD OF THE TOOL OF `spec` MAY STAND BY WHAT `slot` HOLDS: a slot nothing stands by needs no place on the screen.
 - `fn picks_spot(placing: &BoxPlacing<'_>) -> Option<Spot>` - What a box by the picks stands by: the top right corner of all of them, the box reading as theirs, beside them.
 - `pub fn shape_spot(shape: &HitShape) -> Option<Spot>` - What a box by a drawn shape stands by (a handle, the caption of a dimension): the tip of an arrow, clear of the whole arrow; the right of a ring, of a box or of a turned caption, clear of it; a dot itself, clear of the square of a point.
 - `fn beside(rect: Rect) -> Option<Spot>` - The spot beside a shape that takes `rect`: the middle of its right side, clear of all of it.

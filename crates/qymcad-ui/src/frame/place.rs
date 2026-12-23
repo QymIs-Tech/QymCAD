@@ -11,7 +11,7 @@
 
 use egui::{Pos2, Rect, Vec2, pos2, vec2};
 use qymcad_pick::HitShape;
-use qymcad_tool::{BoxPlace, HandleKey, SlotKey};
+use qymcad_tool::{BoxPlace, FieldAnchor, HandleKey, SlotKey, ToolSpec};
 
 use crate::edge::{pos_of, rect_of};
 
@@ -362,6 +362,21 @@ pub(crate) fn spot_of(place: &BoxPlace, placing: &BoxPlacing<'_>) -> StandBy {
         BoxPlace::ViewCorner => StandBy::at(corner, ByKind::Corner),
         BoxPlace::OnSheet => StandBy::at(placing.sheet.unwrap_or(corner), ByKind::Sheet),
     }
+}
+
+/// WHETHER A BOX OR A FIELD OF THE TOOL OF `spec` MAY STAND BY WHAT `slot` HOLDS: a slot nothing stands by needs no
+/// place on the screen. The picks of every slot are one place for a box by the picks, and for one by a handle not
+/// laid. Reported behaviour: a drawing selected whole and dragged was laid again every frame for a box that stands
+/// elsewhere.
+#[must_use]
+pub fn stood_by(spec: &ToolSpec, slot: &SlotKey) -> bool {
+    let fields = spec.fields.iter().any(|field| matches!(&field.anchor, FieldAnchor::AtSlot(at) if at == slot));
+    fields
+        || match &spec.box_place {
+            BoxPlace::BySlot(by) => by == slot,
+            BoxPlace::ByPicks | BoxPlace::ByHandle(_) => !spec.fields.is_empty(),
+            BoxPlace::ViewCorner | BoxPlace::OnSheet => false,
+        }
 }
 
 /// What a box by the picks stands by: the top right corner of all of them, the box reading as theirs, beside them.

@@ -31,6 +31,9 @@ proptest.workspace = true
 qymcad-jobs.workspace = true
 qymcad-home.workspace = true
 qymcad-occt.workspace = true
+# the pick over a scene (tests/scene/outlines.rs)
+qymcad-pick.workspace = true
+qymcad-select.workspace = true
 qymcad-session.workspace = true
 qymcad-view.workspace = true
 

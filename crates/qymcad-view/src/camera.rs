@@ -355,6 +355,12 @@ pub struct Lens {
 }
 
 impl Lens {
+    /// Where the eye stands: [`Camera::eye`], worked out once.
+    #[must_use]
+    pub fn eye(&self) -> Option<Point3> {
+        self.eye
+    }
+
     /// Into the screen, from the eye to the centre.
     #[must_use]
     pub fn forward(&self) -> Unit3 {

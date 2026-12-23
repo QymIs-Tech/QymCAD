@@ -173,7 +173,9 @@ THE OVERLAYS LAID OUT: every item of a display list placed by the camera into ma
 - `pub struct LayAsk` - What the overlays are laid out for.
 - `pub enum MarksAsked` - WHICH MARKS A PAINTER ASKS FOR: the marks it does not paint are not projected for it.
 - `impl MarksAsked`
-  - `fn lays(self, depth: OverDepth) -> bool` - Whether a mark of `depth` is laid.
+  - `fn lays(self, depth: OverDepth) -> bool` - Whether a mark of `depth` that is no caption is laid.
+  - `fn wants(self, overlay: &Overlay) -> bool` - Whether the marks of `overlay` are laid; a layout is gone into, its marks asked one by one.
+  - `fn lays_captions(self) -> bool` - Whether a caption is laid.
 - `pub struct LaidOverlays` - The marks of a display list, in its order, and how many of its overlays laid something.
 - `pub enum LaidMark` - One mark of the overlays, in logical points of the screen.
 - `impl LaidMark`
@@ -196,13 +198,18 @@ THE OVERLAYS LAID OUT: every item of a display list placed by the camera into ma
 - `fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays) -> Counted` - The marks of one overlay, by its kind.
 - `struct Shaded` - Faces of an item shaded: the item, the faces, and the fill they take.
 - `fn fill_faces(work: &Work<'_>, shaded: Shaded<'_>, marks: &mut Vec<LaidMark>)` - The triangles of the faces of an item shown, filled; none for a heavy body filled whole, lit by its paint ([`crate::light_whole`]).
-- `fn fill_region(work: &Work<'_>, region: crate::region::RegionOf, fill: RegionFill, marks: &mut Vec<LaidMark>)` - The triangles of a region of a sketch in front of the camera, filled on top.
+- `struct FilledRegion` - A region of a sketch shown and how it is filled.
+- `fn fill_region(work: &Work<'_>, region: FilledRegion<'_>, marks: &mut Vec<LaidMark>)` - The triangles of a region of a sketch ([`SceneSketch::region`]) in front of the camera, filled on top.
 - `struct RegionLook` - How the fill of a region is drawn.
 - `fn region_look(fill: RegionFill) -> RegionLook` - THE LOOK OF A FILL OF A REGION: a profile picked in the colour of a profile at 110 of 255, the region a click would take in the colour of a contour under the pointer at 90 of 255, as the sketcher filled them.
 - `struct Pen` - How a polyline is drawn.
 - `fn placed<'p>(scene: &Scene, space: Space, points: &'p [Point3]) -> Option<Cow<'p, [Point3]>>` - The points of a polyline in the world: those given there as they stand, the others carried, each counted as [`WorkKind::PointCarried`]; `None` for an item the scene does not show.
-- `fn on_sheet(frame: Frame3, points: &[Point3]) -> Vec<Point3>` - Points of a plane (`x`, `y` along its axes, `z` along its normal) in the world.
+- `enum Carrier` - How points given in a space are carried to the world.
+- `impl Carrier`
+  - `fn of(scene: &Scene, space: Space) -> Option<Carrier>` - The carrier of `space`; `None` for an item or a sketch the scene does not show.
+  - `fn point(&self, p: Point3) -> Point3` - Where `p` stands in the world.
 - `fn dash_at(dash: Dash, along: f64) -> MarkDash` - Where a piece starting `along` points into its polyline stands in the dashes.
+- `struct Ended` - The end of the piece of a line laid last.
 - `fn world_lines(work: &Work<'_>, points: &[Point3], pen: Pen, depth: OverDepth, out: &mut Vec<LaidMark>)` - A polyline in the world as pieces of lines on the screen, cut at the near plane, the dashes running on along it.
 - `fn screen_lines(points: &[ScreenPoint], pen: Pen, out: &mut Vec<LaidMark>)` - A polyline on the screen as pieces of lines over everything.
 - `fn anchored(work: &Work<'_>, at: Anchor) -> Option<ScreenPoint>` - Where an anchor lands on the screen; `None` behind the eye or on an item not shown.
@@ -428,14 +435,6 @@ Why a picture was not made, and how that is told to the person: a key per varian
 - `impl Said for PictureRefused`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-
-## `qymcad_raster::region`
-
-THE REGION OF A CONTOUR OF A SKETCH, in triangles: a closed contour of a sketch shown less the contours standing
-
-- `pub(crate) struct RegionTriangle` - A triangle of a region in the world.
-- `pub(crate) struct RegionOf` - A closed contour of a sketch, the region a fill lays.
-- `pub(crate) fn region_triangles(scene: &Scene, region: RegionOf, sag: qymcad_math::Length) -> Vec<RegionTriangle>` - THE TRIANGLES OF THE REGION of `contour` of `sketch` in the world; none when the sketch or the contour is not shown, or when the rings of the region cross or touch (the triangulation refuses them, and a fill of crossing rings would say a region that is not there).
 
 ## `qymcad_raster::veil`
 

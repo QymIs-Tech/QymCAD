@@ -60,6 +60,7 @@ of a list by dragging (`RowCarry`); and the one search over rows drawn as a tree
 - the plate in the corner of the view with what the tool says and the legend of its colours (`Derived::legend`)
 - `draw_rest_bar`, `RestChip` - the bar of a workbench with nothing in hand (`RestBar`), with the switches of the workbench it holds (construction of the sketch), answering the switch set
 - `draw_box`, `BoxLook`, `BoxPlacing`, `Spot`, `SlotSpot`, `HandleOnScreen`, `ToolFrameState`, `ToolFrameState::new`, `ToolFrameState::box_spot` - the box of the tool in hand at the geometry, laid beside what it stands by and clear of the handles and of the fields at the geometry (with no such room, clear of the handles, the fields stepping aside), holding the options of the tool, each on a line of its own, over its values where `BoxLook` carries them; the point a zoom holds still while it stands
+- `stood_by` - whether a box or a field may stand by a slot, asked before the slot is laid
 - `shape_spot` - what a box by a drawn shape stands by and keeps clear of: a handle of the tool (a ball by the square of a point), the caption of a dimension laid over the view
 - `draw_plate`, `PlateLook` - the plate of the tool's words in the lower left corner of the view; where it stands is kept in the `ToolFrameState`, and the boxes of `draw_box` keep off it
 - `tool_keys` - Enter and Esc of the tool in hand while no widget holds the keyboard (the focus of the frame, given by the caller)

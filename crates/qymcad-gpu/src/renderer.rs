@@ -436,7 +436,7 @@ impl Renderer for GpuRenderer {
             camera: input.camera,
             palette: input.palette,
             px_per_point: grid.mean(),
-            marks: MarksAsked::All,
+            marks: MarksAsked::Hidden,
         });
         let marks = self.marks.write(&self.gpu, &MarkAsk { laid: &laid, camera: input.camera, grid });
         let work = Work {

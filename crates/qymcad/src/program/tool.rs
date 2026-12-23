@@ -425,10 +425,10 @@ impl Program {
     }
 
     /// WHY THE COMMAND `command` MAY NOT RUN NOW ([`qymcad_tool::Commands::lacks`]), said on its button before it is
-    /// pressed; `None` for one that may, and for a lit one, whose press puts its tool down. `held` is what the tool in
-    /// hand holds ([`held_records`]), read once for all the buttons of a bar.
-    pub(crate) fn lacks(&self, command: &CommandId, held: &Holding) -> Option<Notice> {
-        if self.lit(command) == Lit::On {
+    /// pressed; `None` for one that may, and for one `lit` ([`Program::lit`]), whose press puts its tool down. `held` is
+    /// what the tool in hand holds ([`held_records`]), read once for all the buttons of a bar.
+    pub(crate) fn lacks(&self, command: &CommandId, held: &Holding, lit: Lit) -> Option<Notice> {
+        if lit == Lit::On {
             return None;
         }
         let registry = &self.world.registry;
@@ -436,9 +436,9 @@ impl Program {
         lacks.map(|refusal| Notice::of(&refusal))
     }
 
-    /// Whether the command `command` is lit: its tool in hand.
-    pub(crate) fn lit(&self, command: &CommandId) -> Lit {
-        self.world.registry.commands().lit(command, &self.hand.tools, &self.world.path_switches())
+    /// Whether the command `command` is lit, the switches of the path bar standing as `switches`: its tool in hand.
+    pub(crate) fn lit(&self, command: &CommandId, switches: &qymcad_tool::PathSwitches) -> Lit {
+        self.world.registry.commands().lit(command, &self.hand.tools, switches)
     }
 }
 
@@ -449,7 +449,8 @@ pub(crate) fn plate_hint(program: &Program, bench: &WorkbenchId) -> Option<Notic
     if program.world.registry.tool_hint(bench) == ToolHint::Own {
         return None;
     }
-    let row = program.world.registry.commands().rows().find(|row| program.lit(&row.id) == Lit::On)?;
+    let switches = program.world.path_switches();
+    let row = program.world.registry.commands().rows().find(|row| program.lit(&row.id, &switches) == Lit::On)?;
     Some(Notice { tone: Tone::Info, phrase: Phrase::of_key(row.hint.clone()) })
 }
 

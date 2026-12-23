@@ -178,10 +178,9 @@ impl Lit<'_> {
             }
             SketchHit::Text(id) => {
                 let text = sketch.texts.iter().find(|t| t.id == id)?;
-                let b = text.bounds;
-                let corners =
-                    [b.min, Point2 { x: b.max.x, y: b.min.y }, b.max, Point2 { x: b.min.x, y: b.max.y }, b.min];
-                Some(on_sheet(sketch, &corners, self.role, lit_line))
+                let corners = text.bounds.corners();
+                let round: Vec<Point2> = corners.iter().chain(corners.first()).copied().collect();
+                Some(on_sheet(sketch, &round, self.role, lit_line))
             }
             SketchHit::Note(_) | SketchHit::Dimension(_) | SketchHit::Badge(_) | SketchHit::Handle { .. } => None,
             // an axis under the pointer lights along its line, as a curve does. Reported behaviour: the axes did not

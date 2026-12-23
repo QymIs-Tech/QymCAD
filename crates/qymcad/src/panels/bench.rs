@@ -387,7 +387,8 @@ impl Card<Ask> for DeclaredCardHost {
             .map(|row| row.id.clone())
             .collect();
         if !buttons.is_empty() {
-            let row = super::bars::ButtonsOf { size: super::BUTTON, held: &held };
+            let switches = program.world.path_switches();
+            let row = super::bars::ButtonsOf { size: super::BUTTON, held: &held, switches: &switches };
             let _row = ui.horizontal_wrapped(|ui| {
                 for command in &buttons {
                     if let Some(ask) = super::bars::command_button(ui, program, command, &row) {

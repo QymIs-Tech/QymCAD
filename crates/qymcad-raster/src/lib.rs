@@ -46,7 +46,6 @@ mod overlay_marks;
 mod picture;
 mod prepare;
 mod refused;
-mod region;
 mod veil;
 mod view;
 

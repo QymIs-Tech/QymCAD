@@ -18,6 +18,7 @@ use qymcad_scheme::Role;
 
 use crate::datum::{PlaneMet, plane_met};
 use crate::look::{asked, look_of};
+use crate::region::RegionsCut;
 use crate::shown::Rules;
 use crate::{Look, Shown};
 
@@ -43,6 +44,8 @@ pub struct SceneSketch {
     pub guides: AxisGuides,
     /// How it looks.
     pub look: Look,
+    /// The regions of its contours cut into triangles so far ([`SceneSketch::region`]).
+    pub(crate) regions: RegionsCut,
 }
 
 /// The guides of the frame of a sketch, the points the axes of its sheet run through from the anchor: no points a
@@ -206,11 +209,15 @@ pub(crate) fn sketches_of(rules: &Rules<'_>) -> Vec<SceneSketch> {
         let wanted = asked(input.tool_looks, &|asked| {
             asked == item || matches!(asked, ItemRef::Record(AnyId::Component(c)) if above.contains(&c))
         });
+        let already = input.curves.laid_already(sketch);
+        let mut laid = already.iter().flat_map(|arranged| &arranged.curves).peekable();
         let curves = sketch
             .entities
             .iter()
             .filter_map(|e| {
-                input.curves.curve(sketch, e).map(|curve| SceneCurve {
+                // both run in the order of the records; a construction aid is no geometry curve and is laid here
+                let known = laid.next_if(|curve| curve.tag == e.id).map(|laid| laid.curve.clone());
+                known.or_else(|| input.curves.curve(sketch, e)).map(|curve| SceneCurve {
                     entity: e.id,
                     usage: e.usage,
                     source: if qymcad_ops::curve_follows_body(sketch, e.id) {
@@ -236,6 +243,7 @@ pub(crate) fn sketches_of(rules: &Rules<'_>) -> Vec<SceneSketch> {
             texts: texts_of(sketch, &places),
             guides: AxisGuides::of(sketch),
             look,
+            regions: RegionsCut::default(),
         });
     }
     out
