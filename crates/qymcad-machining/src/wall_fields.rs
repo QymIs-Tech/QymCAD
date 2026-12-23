@@ -20,7 +20,7 @@ use crate::swept::OffWalls;
 use crate::tool_parts::{BoxField, TickWords, field_range, put_field, switch_on, tick, with_number, with_switch};
 
 /// The switch of conventional milling; off, climb.
-const CONVENTIONAL: &str = "conventional";
+pub(crate) const CONVENTIONAL: &str = "conventional";
 /// Its words.
 const CONVENTIONAL_WORDS: TickWords = TickWords { word: key!("cam-conventional"), hint: key!("cam-conventional-hint") };
 /// The switch of a pocket that goes round the windows in the face it clears; off, it passes over them.
@@ -32,7 +32,7 @@ const FINISHING: &str = "finishing";
 /// Its words.
 const FINISHING_WORDS: TickWords = TickWords { word: key!("cam-finishing"), hint: key!("cam-finishing-hint") };
 /// The field of the stock left on the walls.
-const STOCK: &str = "stock-to-leave";
+pub(crate) const STOCK: &str = "stock-to-leave";
 /// The field of what the finishing pass takes.
 const FINISH: &str = "finish-stock";
 /// The field of how far under its bottom a contour or a slot goes.
@@ -293,7 +293,8 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
                 None => state,
             };
         }
-        OperationKind::Face(_)
+        OperationKind::Surface(_)
+        | OperationKind::Face(_)
         | OperationKind::Drill(_)
         | OperationKind::Bore(_)
         | OperationKind::Thread(_)
@@ -335,7 +336,8 @@ pub(crate) fn off_walls(kind: &OperationKind) -> OffWalls {
         OperationKind::Pocket(record) => of(record.stock_to_leave, record.finish),
         OperationKind::Flats(record) => of(record.stock_to_leave, None),
         OperationKind::Bore(record) => of(Length::mm(0.0), record.finish),
-        OperationKind::Face(_)
+        OperationKind::Surface(_)
+        | OperationKind::Face(_)
         | OperationKind::Thread(_)
         | OperationKind::Slot(_)
         | OperationKind::Drill(_)

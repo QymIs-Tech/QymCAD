@@ -8,7 +8,7 @@ use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use qymcad_cam::{Before, OperationId};
-use qymcad_doc::{Refusal, ValueInput};
+use qymcad_doc::{Refusal, Section, ValueInput};
 use qymcad_math::{Angle, tol};
 use qymcad_notice::Notice;
 use qymcad_ops::DerivedFacts;
@@ -32,6 +32,7 @@ use crate::op_bar::{Going, OpBar};
 use crate::op_rates::Rates;
 use crate::path_view::{PathFound, PathSaid, draft_seen};
 use crate::section::told;
+use crate::setup_bodies::BodiesOf;
 
 /// How long Apply of a tool of the Machining may take in its contract, and one frame: one step of the document's
 /// section takes well under 10 s, a frame of the preview under 2 s, on the machine that runs the contracts.
@@ -238,9 +239,18 @@ pub(crate) struct Drafted<A> {
     pub(crate) asked: A,
     /// The section as the document holds it.
     pub(crate) held: Arc<qymcad_cam::CamSection>,
+    /// The section as the document keeps it, with the copies of the parts; `None` for a document that holds none.
+    pub(crate) sides: Option<Section>,
     /// Where it stands in the plan of its setup: before the operation a request to change names, at the end for one
     /// added.
     pub(crate) before: Before,
+}
+
+impl<A> Drafted<A> {
+    /// Where the parts of what it asks are read from.
+    pub(crate) fn of(&self) -> BodiesOf<'_> {
+        BodiesOf { held: &self.held, sides: self.sides.as_ref() }
+    }
 }
 
 /// WHAT THE REQUEST `draft` OF A TOOL ASKS, read by `asked` off the section `own` of the document `read` shows: what
@@ -259,7 +269,7 @@ pub(crate) fn drafted<A>(
     let held = own.held_in(read.doc)?;
     let before = named::<OperationId>(&request).map_or(Before::End, Before::Op);
     let asked = asked(&request, ChainRead::of_tool(read, SectionHeld { section: &held, own }))?;
-    Ok(Some(Drafted { asked, held, before }))
+    Ok(Some(Drafted { asked, held, sides: read.doc.section(own.code()).cloned(), before }))
 }
 
 /// THE OPERATION OF `sort` A TOOL HOLDS NOW: its request `draft` read ([`drafted`]) by the one reading of an operation.
@@ -290,7 +300,7 @@ pub(crate) fn operations_drafted(
     };
     // only an add is split: a change of one operation reopened stays one request, its refusal of two copies seen
     // before Enter as at Enter
-    if request.op.as_str() != crate::section::CamStep::Add(sort).code() {
+    if request.op.as_str() != crate::cam_step::CamStep::Add(sort).code() {
         return vec![operation_drafted(draft, read, own, sort)];
     }
     crate::cuts::asks_of(request, own, sort)
@@ -310,7 +320,7 @@ pub(crate) fn with_rest(mut derived: Derived, rest: Rest<'_>) -> Derived {
         match one {
             Ok(Some(drafted)) => {
                 derived.says.extend(drafted.asked.said.iter().cloned());
-                let path = draft_seen(&drafted.asked.operation(), &drafted.held, rest.facts, place, drafted.before);
+                let path = draft_seen(&drafted.asked.operation(), drafted.of(), rest.facts, place, drafted.before);
                 derived = drawn_into(derived, &path);
             }
             Ok(None) => {}
@@ -338,7 +348,7 @@ pub(crate) fn drafts_drawn<'o>(
     let mut ops = ops;
     for place in at.first.. {
         let Some(op) = ops.next() else { break };
-        derived = drawn_into(derived, &draft_seen(op, at.held, at.facts, place, at.before));
+        derived = drawn_into(derived, &draft_seen(op, at.of, at.facts, place, at.before));
     }
     derived
 }
@@ -347,7 +357,7 @@ pub(crate) fn drafts_drawn<'o>(
 #[derive(Clone, Copy)]
 pub(crate) struct DraftsAt<'a> {
     /// The section the drafts are read against.
-    pub(crate) held: &'a qymcad_cam::CamSection,
+    pub(crate) of: BodiesOf<'a>,
     /// The seat of derived values.
     pub(crate) facts: &'a dyn DerivedFacts,
     /// The place of the first draft among those of its tool.
@@ -369,14 +379,14 @@ fn refusal_of(seen: crate::derived::Seen<Arc<PathFound>>) -> Option<Refusal> {
 /// ([`draft_seen`]): refused, or still being computed; `None` once every one stands.
 pub(crate) fn paths_refused<'o>(
     ops: impl Iterator<Item = &'o qymcad_cam::OperationDraft>,
-    held: &qymcad_cam::CamSection,
+    of: BodiesOf<'_>,
     facts: &dyn DerivedFacts,
     before: Before,
 ) -> Option<Refusal> {
     let mut ops = ops;
     for place in 0_u32.. {
         let op = ops.next()?;
-        if let Some(refusal) = refusal_of(draft_seen(op, held, facts, place, before)) {
+        if let Some(refusal) = refusal_of(draft_seen(op, of, facts, place, before)) {
             return Some(refusal);
         }
     }
@@ -390,7 +400,8 @@ struct DraftAt<'a> {
     place: u32,
 }
 
-/// `path` drawn into `derived`: its runs laid in the world, nothing while it is computed, its refusal said.
+/// `path` drawn into `derived`: its runs laid in the world and what it leaves uncut said, nothing while it is computed,
+/// its refusal said.
 fn drawn_into(mut derived: Derived, path: &crate::derived::Seen<Arc<PathFound>>) -> Derived {
     match path {
         crate::derived::Seen::Ready(found) => {
@@ -399,6 +410,7 @@ fn drawn_into(mut derived: Derived, path: &crate::derived::Seen<Arc<PathFound>>)
                 inputs = inputs.with(run.clone());
             }
             derived.inputs = inputs;
+            derived.says.extend(found.path.uncut.as_ref().map(|uncut| Notice::of(uncut)));
         }
         crate::derived::Seen::Waiting => {}
         crate::derived::Seen::Refused(phrase) => {
@@ -446,7 +458,7 @@ fn path_refused(drafted: Result<Option<Drafted<OperationAsked>>, Refusal>, at: D
         Ok(None) => return None,
         Err(refusal) => return Some(refusal),
     };
-    refusal_of(draft_seen(&drafted.asked.operation(), &drafted.held, at.facts, at.place, drafted.before))
+    refusal_of(draft_seen(&drafted.asked.operation(), drafted.of(), at.facts, at.place, drafted.before))
 }
 
 /// THE CHOICE A GROUP OF THE BAR HOLDS IN ITS SPEC, listed first before the choices the take lists live: the fresh tool
@@ -525,6 +537,8 @@ pub(crate) struct Seen {
     pub(crate) asked: OperationAsked,
     /// The section as the document holds it.
     pub(crate) held: Arc<qymcad_cam::CamSection>,
+    /// The section as the document keeps it, with the copies of the parts; `None` for a document that holds none.
+    pub(crate) sides: Option<Section>,
     /// The operation asked, with its tool whole.
     pub(crate) op: qymcad_cam::OperationDraft,
     /// Where it stands in the plan of its setup.
@@ -534,7 +548,7 @@ pub(crate) struct Seen {
 /// THE PREVIEW OF THE OPERATION `drafted` OPENED, the one beginning of the preview of every tool of the section:
 /// nothing while the request waits for a pick, its refusal said, otherwise its bar shown over the setup it goes into.
 pub(crate) fn opened(of: PreviewOf<'_, '_>, drafted: Result<Option<Drafted<OperationAsked>>, Refusal>) -> Opened {
-    let Drafted { asked, held, before } = match drafted {
+    let Drafted { asked, held, sides, before } = match drafted {
         Ok(Some(drafted)) => drafted,
         Ok(None) => return Opened::Shown(Box::default()),
         Err(refusal) => {
@@ -544,14 +558,14 @@ pub(crate) fn opened(of: PreviewOf<'_, '_>, drafted: Result<Option<Drafted<Opera
     let op = asked.operation();
     let goes = Going { op: &op, kit: KitAt::of_read(of.read, of.section, op.setup) };
     let derived = of.bar.shown_in(of.state, &held, goes);
-    Opened::Drafted(Box::new(Seen { derived, asked, held, op, before }))
+    Opened::Drafted(Box::new(Seen { derived, asked, held, sides, op, before }))
 }
 
 impl Seen {
     /// The path of the operation as the section holds its setup and its part, asked of the seat `facts`
     /// ([`draft_seen`]).
     pub(crate) fn path(&self, facts: &dyn DerivedFacts) -> crate::derived::Seen<Arc<PathFound>> {
-        draft_seen(&self.op, &self.held, facts, 0, self.before)
+        draft_seen(&self.op, BodiesOf { held: &self.held, sides: self.sides.as_ref() }, facts, 0, self.before)
     }
 
     /// THE PREVIEW FINISHED, the one end of the preview of every tool of the section: the rates the program offers,

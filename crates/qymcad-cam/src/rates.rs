@@ -131,7 +131,8 @@ impl OperationKind {
             | OperationKind::VCarve(_)
             | OperationKind::Chamfer(_)
             | OperationKind::Bore(_)
-            | OperationKind::Thread(_) => asked,
+            | OperationKind::Thread(_)
+            | OperationKind::Surface(_) => asked,
         }
     }
 
@@ -148,6 +149,7 @@ impl OperationKind {
             OperationKind::Chamfer(record) => cut(record.rates),
             OperationKind::Bore(record) => cut(record.rates),
             OperationKind::Thread(record) => cut(record.rates),
+            OperationKind::Surface(record) => cut(record.rates),
             OperationKind::Drill(record) => SpindleHeld { rpm: record.rates.spindle, by: record.rates.by.spindle },
         }
     }
@@ -166,6 +168,7 @@ impl OperationKind {
             OperationKind::Drill(record) => !record.rates.by.typed(),
             OperationKind::Bore(record) => !record.rates.by.typed(),
             OperationKind::Thread(record) => !record.rates.by.typed(),
+            OperationKind::Surface(record) => !record.rates.by.typed(),
         }
     }
 
@@ -174,7 +177,7 @@ impl OperationKind {
     /// flat areas and a facing step over; a drilling goes down whole. A slot wider than the cutter is weighed as one as
     /// wide as it: its first ring cuts that much.
     fn engagement(&self, cutter: &ToolRecord) -> Engagement {
-        let across = cutter.shape.diameter();
+        let across = cutter.shape.rated_diameter();
         match self {
             OperationKind::Contour(record) => Engagement { step_down: record.step_down, step_over: across },
             OperationKind::Pocket(record) => Engagement { step_down: record.step_down, step_over: record.stepover },
@@ -194,6 +197,11 @@ impl OperationKind {
             // a helix takes its pitch a turn round the whole cutter; a thread mill the depth of its teeth
             OperationKind::Bore(record) => Engagement { step_down: record.pitch, step_over: across },
             OperationKind::Thread(record) => Engagement { step_down: across, step_over: record.thread.pitch },
+            // rows a step apart go as deep as they are wide; a waterline meets a level place with its whole width
+            OperationKind::Surface(record) => {
+                let step_over = record.step_over(&cutter.shape);
+                Engagement { step_down: record.way.step_down().unwrap_or(step_over), step_over }
+            }
         }
     }
 
@@ -221,6 +229,7 @@ impl OperationKind {
             OperationKind::Chamfer(record) => cut(&mut record.rates),
             OperationKind::Bore(record) => cut(&mut record.rates),
             OperationKind::Thread(record) => cut(&mut record.rates),
+            OperationKind::Surface(record) => cut(&mut record.rates),
             OperationKind::Drill(record) => {
                 let by = record.rates.by;
                 put(&mut record.rates.feed, by.feed, plan.feed);

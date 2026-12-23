@@ -10,7 +10,7 @@ use qymcad_cam::{CamRefusal, CamSection, ImportedPart, PartCopyId, PartEntry, Se
 use qymcad_curve2::weld::chains;
 use qymcad_curve2::{Closure, Contour, TaggedEdge};
 use qymcad_doc::{DocView, ItemRef, NameId, Refusal, TopoKind};
-use qymcad_kernel_port::Drawn;
+use qymcad_kernel_port::{Drawn, Fineness};
 use qymcad_math::{Angle, Box2, Frame3, Length, Placement, Plane, Point3, Unit3, tol};
 use qymcad_ops::{
     BodyDrawn, DerivedFacts, FaceDrawn, FaceLaidOn, RegionRuns, ShapeDrawn, face_outline, flat_edge_named, line_named,
@@ -303,7 +303,7 @@ pub(crate) fn copy_drawn(entry: PartEntry<'_>, read: ChainRead<'_>) -> Result<Ar
         return Ok(Arc::clone(fresh.drawn));
     }
     let side = read.doc.section(read.own.code()).and_then(|held| copy_side(held, entry));
-    match side.map(|side| read.facts.drawn_shape(side)) {
+    match side.map(|side| read.facts.drawn_shape(side, Fineness::View)) {
         Some(ShapeDrawn::Drawn(drawn)) => Ok(drawn),
         Some(ShapeDrawn::Waiting) => Err(ChainSaid::CopyDrawing),
         Some(ShapeDrawn::Refused(_) | ShapeDrawn::Unfinished) | None => Err(ChainSaid::CopyUndrawn),

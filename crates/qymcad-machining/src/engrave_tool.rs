@@ -24,6 +24,7 @@ use qymcad_tool::{
 use qymcad_toolpath::CutterUse;
 use qymcad_value::Quantity;
 
+use crate::cam_step::CamStep;
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::{DEPTH, DIAMETER, OperationAsked, STEP};
 use crate::engraves::LineSort;
@@ -34,7 +35,6 @@ use crate::op_between::BETWEEN;
 use crate::op_heights::HeightsOf;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
-use crate::section::CamStep;
 use crate::taken::{CURVES, curve_cases, curves_slot, picks_of};
 use crate::tool_parts::{
     CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Opened, Ops, PreviewOf, bounded_spec, checked, kept, opened,
@@ -96,7 +96,7 @@ fn words_of(sort: LineSort) -> LineWords {
 fn heights_of(sort: LineSort) -> HeightsOf {
     match sort {
         LineSort::Engrave => HeightsOf::Cut { top: HeightFrom::Chain },
-        LineSort::VCarve => HeightsOf::Cone,
+        LineSort::VCarve => HeightsOf::NoTop,
     }
 }
 

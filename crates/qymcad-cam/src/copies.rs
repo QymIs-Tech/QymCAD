@@ -77,14 +77,19 @@ impl OpCopies {
 }
 
 /// THE PATH OF AN OPERATION AT EVERY COPY of `copies`: the path of one ([`operation_path`]) moved to each copy, the
-/// copies one after another in the order of their maps - one change of the cutter for all of them.
+/// copies one after another in the order of their maps - one change of the cutter for all of them. Given up once
+/// `stopped` says so.
 ///
 /// # Errors
 ///
 /// The refusal of [`operation_path`]; [`CamRefusal::CopiesBad`] for copies that break their law.
-pub fn laid_path(input: OperationInput<'_>, copies: &OpCopies) -> Result<PathOf, CamRefusal> {
+pub fn laid_path(
+    input: OperationInput<'_>,
+    copies: &OpCopies,
+    stopped: &dyn Fn() -> bool,
+) -> Result<PathOf, CamRefusal> {
     qymcad_math::work::did(qymcad_math::work::WorkKind::PathComputed, 1);
-    let path = operation_path(input)?;
+    let path = operation_path(input, stopped)?;
     if copies.is_one() {
         return Ok(path);
     }
@@ -99,7 +104,7 @@ pub fn laid_path(input: OperationInput<'_>, copies: &OpCopies) -> Result<PathOf,
         }
         PathWork::Cycles(cycles) => PathWork::Cycles(cycles_laid(&cycles, &maps)?),
     };
-    Ok(PathOf { work, frame: path.frame })
+    Ok(PathOf { work, ..path })
 }
 
 /// The refusal of copies whose path cannot be moved or joined.

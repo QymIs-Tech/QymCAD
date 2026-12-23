@@ -9,7 +9,8 @@ use qymcad_cam::{
     HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, ImportAsk, KitAsk, KitBytes, KitCopy, KitHome, KitPart, Made,
     OperationDraft, OperationId, OperationInput, OperationKind, OperationParts, PartCopyId, PartSource, PathOf,
     PocketRecord, RecordOp, ResourceText, SECTION_VERSION, Setup, SetupAsk, SetupId, SetupKit, SetupLaid, SetupSide,
-    ShapeSource, StockForm, TablePlace, ThreadKept, ThreadRecord, apply, kit_name, read_section, write_section,
+    ShapeSource, StockForm, SurfaceRecord, SurfaceWay, TablePlace, ThreadKept, ThreadRecord, apply, kit_name,
+    read_section, write_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId, SectionChange, SideFile, SidePut};
@@ -268,7 +269,11 @@ fn laid_as(
     setup.side = cut.side;
     let laid = held.section.measured(&setup).expect("measured");
     let parts = OperationParts::of(&held.section, cut.kind);
-    qymcad_cam::laid_path(OperationInput { kind: cut.kind, tool: cut.tool, setup: laid, parts: &parts, turn }, copies)
+    qymcad_cam::laid_path(
+        OperationInput { kind: cut.kind, tool: cut.tool, setup: laid, parts: &parts, turn },
+        copies,
+        &|| false,
+    )
 }
 
 /// The places the cutter is at along the runs of `kind`, in the frame of the part.
@@ -285,6 +290,28 @@ pub(crate) fn flat(curves: CurvesTaken) -> FlatTaken {
 /// Flights of 5000 mm/min across and 2000 up and down: the rates every run and check of a path is clocked at.
 pub(crate) fn rates() -> AxisFeeds {
     AxisFeeds { xy: Feed::new(5000.0).expect("a feed"), z: Feed::new(2000.0).expect("a feed") }
+}
+
+/// A cut over the surface of `part` of every way, each with the cutter a fresh one cuts with.
+pub(crate) fn of_every_way(part: PartCopyId) -> Vec<SurfaceBy> {
+    let (mill, ball) = (CamTool::fresh_end_mill(), CamTool::fresh_ball());
+    let ways = [
+        (SurfaceWay::rough(&mill), mill),
+        (SurfaceWay::waterline(&ball), ball.clone()),
+        (SurfaceWay::parallel(), ball.clone()),
+        (SurfaceWay::project(chain(part, 4)), CamTool::fresh_engraver()),
+        (SurfaceWay::pencil(&ball), ball),
+    ];
+    ways.into_iter().map(|(way, tool)| SurfaceBy { record: SurfaceRecord::of(vec![part], way), tool }).collect()
+}
+
+/// A cut over a surface and the cutter it is cut with.
+#[derive(Clone, Debug)]
+pub(crate) struct SurfaceBy {
+    /// The cut.
+    pub(crate) record: SurfaceRecord,
+    /// The cutter.
+    pub(crate) tool: CamTool,
 }
 
 /// An operation of every kind on `part` in `setup`, its rates those of a fresh one.
@@ -312,7 +339,8 @@ pub(crate) fn of_every_kind(part: PartCopyId, setup: SetupId) -> Vec<OperationDr
     let wide = HoleTaken { diameter: Length::mm(20.0), ..hole.clone() };
     let holes = HolesTaken { part, holes: vec![hole], from: HolesFrom::Copy { imports: 1 } };
     let chain = || chain(part, 4);
-    vec![
+    let over = of_every_way(part).into_iter().map(|one| draft(one.tool, OperationKind::Surface(one.record)));
+    let mut drafts = vec![
         draft(mill.clone(), OperationKind::Contour(ContourRecord::of(vec![chain()], &mill))),
         draft(mill.clone(), OperationKind::Pocket(PocketRecord::of(vec![chain()], &mill))),
         draft(mill.clone(), OperationKind::Flats(FlatsRecord::of(vec![flat(chain())], &mill))),
@@ -337,5 +365,7 @@ pub(crate) fn of_every_kind(part: PartCopyId, setup: SetupId) -> Vec<OperationDr
             CamTool::fresh_drill(Length::mm(5.0)),
             OperationKind::Drill(DrillRecord::of(holes).expect("a drilling of a hole")),
         ),
-    ]
+    ];
+    drafts.extend(over);
+    drafts
 }

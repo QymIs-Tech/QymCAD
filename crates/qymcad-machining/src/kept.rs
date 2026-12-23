@@ -17,6 +17,7 @@ use qymcad_value::Code;
 use crate::kit::{KitParsed, KitPartRead};
 use crate::path_view::{PathKeys, Paths};
 use crate::section::told;
+use crate::setup_bodies::BodiesOf;
 
 /// How many readings are remembered: the document as it stands and as it stood a step before, so undo and redo, and a
 /// step the program turns down after its bytes were written, read nothing.
@@ -47,8 +48,8 @@ struct ReadOnce {
     data: Result<Arc<CamSection>, CamRefusal>,
     /// The operations of them cut in a piece let go before them ([`CamSection::cut_loose`]); `None` till asked.
     loose: Option<Arc<[CutLoose]>>,
-    /// The operations of them touched off on a face that may not be there ([`CamSection::touches_doubted`]); `None` till
-    /// asked.
+    /// The operations of them touched off on a face that may not be there ([`CamSection::touches_doubted`]); `None`
+    /// till asked.
     doubted: Option<Arc<[Doubted]>>,
     /// What the paths of their operations are held under ([`PathKeys::of`]); `None` till asked.
     keys: Option<Arc<PathKeys>>,
@@ -133,11 +134,12 @@ impl OwnSection {
         doc.section(self.code()).map_or_else(Arc::default, |section| self.once(section, worked_out))
     }
 
-    /// THE PATHS OF THE OPERATIONS OF `section`, a section read by [`OwnSection::held_in`]: their keys worked out once
-    /// for a revision, whoever asks and however often - the plan, the marks, the programs, the run of a setup.
-    pub(crate) fn paths_of<'a>(&self, section: &'a CamSection) -> Paths<'a> {
+    /// THE PATHS OF THE OPERATIONS OF THE SECTION OF `of`, one read by [`OwnSection::held_in`]: their keys worked out
+    /// once for a revision, whoever asks and however often - the plan, the marks, the programs, the run of a setup.
+    pub(crate) fn paths_of<'a>(&self, of: BodiesOf<'a>) -> Paths<'a> {
+        let section = of.held;
         let kept = self.known(section, |once| Arc::clone(once.keys.get_or_insert_with(|| work_keys(section))));
-        Paths::new(section, kept.unwrap_or_else(|| work_keys(section)))
+        Paths::new(of, kept.unwrap_or_else(|| work_keys(section)))
     }
 
     /// THE PROGRAMS OF `section`, a section read by [`OwnSection::held_in`] ([`CamSection::program_plans`]), worked out

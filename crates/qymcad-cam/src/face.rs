@@ -7,7 +7,7 @@ use qymcad_toolpath::{FaceRows, InputRefusal, RunOut, Stepover};
 use serde::{Deserialize, Serialize};
 
 use crate::codec::StoredFault;
-use crate::operation::CutAsk;
+use crate::values::CutAsk;
 use crate::{CamTool, CurvesTaken, JobValues, OpHeights, OpRates, PartCopyId};
 
 /// WHAT A FACING GOES DOWN TO: the level its heights are measured from.

@@ -89,7 +89,7 @@ impl Bench {
         let tool = self.section.tool(op.tool).expect("its tool");
         let parts = OperationParts::of(&self.section, &op.kind);
         let input = OperationInput { kind: &op.kind, tool, setup: laid, parts: &parts, turn: op.turn };
-        let path = laid_path(input, &op.copies).expect("a path");
+        let path = laid_path(input, &op.copies, &|| false).expect("a path");
         let top = |levels: Vec<f64>| {
             assert!(!levels.is_empty(), "nothing cut");
             levels.into_iter().fold(f64::NEG_INFINITY, f64::max)

@@ -14,9 +14,9 @@ use qymcad_tool::{
 use qymcad_tooling::{described, made_of};
 use qymcad_toolpath::ToolNumber;
 
+use crate::cam_step::CamStep;
 use crate::kept::OwnSection;
 use crate::named::{Named, SectionRecord, ToolSort, put_of, request_on, used_by};
-use crate::section::CamStep;
 use crate::tool_parts::count_spec;
 use crate::tools::{cutter_of, tool_name};
 use crate::window_rows::{Face, button, buttons};

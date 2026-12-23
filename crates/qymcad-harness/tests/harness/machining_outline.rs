@@ -54,7 +54,7 @@ fn every_flat_face_of_a_copy_is_laid_as_its_outline_read_off_the_copy_the_view_d
         .harness()
         .read(|read| {
             let side = read.doc().section(&code)?.side(&name)?.clone();
-            Some(read.facts().drawn_shape(&side))
+            Some(read.facts().drawn_shape(&side, qymcad_kernel_port::Fineness::View))
         })
         .flatten()
         .expect("the copy is kept in a side file");

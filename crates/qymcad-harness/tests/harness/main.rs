@@ -76,6 +76,7 @@ mod machining_simulate;
 mod machining_sketch;
 mod machining_slot;
 mod machining_stock;
+mod machining_surface;
 mod machining_tabs;
 mod machining_templates;
 mod machining_tools;

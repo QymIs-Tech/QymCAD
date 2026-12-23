@@ -58,7 +58,7 @@ impl SlotRecord {
     /// The refusal of the first maker that refuses.
     pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal> {
         let cutter = tool.mill()?;
-        JobValues::of(crate::operation::CutAsk { tool, cutter, step_down: self.step_down, rates: self.rates })
+        JobValues::of(crate::values::CutAsk { tool, cutter, step_down: self.step_down, rates: self.rates })
     }
     /// Half the width of the slot where it is cleared wider than the cutter of `tool`; `None` for one its centre is run
     /// along once.

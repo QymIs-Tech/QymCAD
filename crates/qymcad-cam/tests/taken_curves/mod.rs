@@ -107,13 +107,16 @@ fn a_path_is_the_same_whether_its_curves_were_taken_from_a_face_or_from_a_sketch
     };
     let path = |kind: &OperationKind| {
         let parts = OperationParts::of(&section, kind);
-        operation_path(OperationInput {
-            kind,
-            tool: &fine,
-            setup: setup_of(placed),
-            parts: &parts,
-            turn: qymcad_toolpath::SpindleTurn::Clockwise,
-        })
+        operation_path(
+            OperationInput {
+                kind,
+                tool: &fine,
+                setup: setup_of(placed),
+                parts: &parts,
+                turn: qymcad_toolpath::SpindleTurn::Clockwise,
+            },
+            &|| false,
+        )
     };
     for (face, sketch) in kinds(&of_face).iter().zip(&kinds(&of_sketch)) {
         assert!(path(face).is_ok(), "GUARD: {:?}", path(face).err());

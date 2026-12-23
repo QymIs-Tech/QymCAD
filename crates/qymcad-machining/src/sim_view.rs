@@ -4,11 +4,12 @@
 //! frame of a run played makes again only the tiles the cutter touched, the places cut into a part apart from the rest.
 
 use std::any::Any;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use qymcad_cam::{
-    CamRefusal, CamSection, CutterAt, FixtureId, FixturesLaid, OperationParts, RestBefore, SetupId, SetupLaid, SimAsk,
-    SimOperation, SimParts, Simulation, StockAt, StockForm, StockStart,
+    CamRefusal, CamSection, CutterAt, FixtureId, FixturesLaid, OperationId, OperationParts, PartMesh, RestBefore,
+    SetupId, SetupLaid, SimAsk, SimOperation, SimParts, Simulation, StockAt, StockForm, StockStart,
 };
 use qymcad_doc::{LaidRef, NameId};
 use qymcad_kernel_port::{FaceKinds, FaceName, FaceRole, NameSource, NodeKey, Stop};
@@ -25,7 +26,10 @@ use crate::derived::{Seen, seen};
 use crate::kit::{Flying, KitFrom};
 use crate::marks::STOCK_LOOK;
 use crate::path_view::{setup_in, setup_measured};
-use crate::setup_bodies::{BodiesOf, ClampsOf, FixturesHeld, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of};
+use crate::setup_bodies::{
+    BodiesOf, ClampsOf, FixturesHeld, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of, viewed,
+};
+use crate::surfaces::{MeshesRead, cut_fineness, meshes_of};
 
 /// What tells the run of a setup apart from another value the Machining derives under its digest.
 const RUN_TAG: &str = "machining-run";
@@ -134,6 +138,8 @@ struct Planned {
     laid: SetupLaid,
     flying: Flying,
     parts: Option<Vec<PartDrawn>>,
+    /// The meshes the paths cut over a surface are computed from, by operation.
+    meshes: BTreeMap<OperationId, Vec<PartMesh>>,
     start: StartMade,
     fixtures: FixturesHeld,
 }
@@ -145,7 +151,9 @@ impl Planned {
         let operations = held
             .worked_in(self.setup)
             .filter_map(|entry| {
-                let parts = OperationParts::of(held, &entry.op.kind);
+                // an operation whose meshes could not be read has none here: its path says so
+                let meshes = self.meshes.get(&entry.id).cloned().unwrap_or_default();
+                let parts = OperationParts::of(held, &entry.op.kind).meshed(meshes);
                 let left_top = setups.get(&entry.id)?.ok()?.found.left_top;
                 Some(SimOperation { id: entry.id, asked: held.draft(entry.op)?, parts, left_top })
             })
@@ -175,18 +183,19 @@ fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<P
     let laid = setup_measured(setup, held)?;
     let mut hash = Fnv128::new();
     hash.bytes(RUN_TAG.as_bytes());
-    let paths = asked.from.own.paths_of(held);
+    let paths = asked.from.own.paths_of(BodiesOf { held, sides: asked.from.sides });
     for entry in held.worked_in(setup) {
         hash.bytes(&entry.id.raw().to_le_bytes());
         hash.bytes(&paths.key_of(entry.id)?.to_le_bytes());
     }
+    let of = BodiesOf { held, sides: asked.from.sides };
+    let Some(meshes) = meshes_worked(setup, of, facts) else { return Ok(None) };
     setup_in(&mut hash, laid);
     flying.key_in(&mut hash);
     let on = held.setup(setup).map(|kept| kept.parts.clone()).unwrap_or_default();
-    let of = BodiesOf { held, sides: asked.from.sides };
     let Some(fixtures) = fixtures_held(of, facts, ClampsOf::Kept(setup)) else { return Ok(None) };
     fixtures.key_in(&mut hash);
-    let parts = match drawn_of(of, facts, &on) {
+    let parts = match drawn_of(of, facts, &on, &|part| cut_fineness(held, setup, part)) {
         PartsRead::Drawn(parts) => Some(parts),
         PartsRead::Unread => None,
         PartsRead::Waiting => return Ok(None),
@@ -195,7 +204,30 @@ fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<P
         part.key_in(&mut hash);
     }
     let Some(start) = start_of(asked, laid.form, facts, &mut hash)? else { return Ok(None) };
-    Ok(Some(Planned { key: hash.value(), setup, laid, flying: flying.clone(), parts, start, fixtures }))
+    Ok(Some(Planned { key: hash.value(), setup, laid, flying: flying.clone(), parts, meshes, start, fixtures }))
+}
+
+/// THE MESHES THE PATHS OF THE OPERATIONS OF `setup` ARE COMPUTED OVER, by operation, one of a part with no shape left
+/// out; `None` while one is being drawn. Each path is computed again from the meshes it is shown from, and its key
+/// holds what makes them.
+fn meshes_worked(
+    setup: SetupId,
+    of: BodiesOf<'_>,
+    facts: &dyn DerivedFacts,
+) -> Option<BTreeMap<OperationId, Vec<PartMesh>>> {
+    let mut meshes = BTreeMap::new();
+    let mut waits: usize = 0;
+    // every one is asked before the wait is told, so they are drawn beside one another
+    for entry in of.held.worked_in(setup) {
+        match meshes_of(&entry.op.kind, of, facts) {
+            MeshesRead::Read(read) => {
+                meshes.insert(entry.id, read);
+            }
+            MeshesRead::Waiting => waits += 1,
+            MeshesRead::Unread => {}
+        }
+    }
+    (waits == 0).then_some(meshes)
 }
 
 /// THE STOCK THE RUN OF `asked` STARTS FROM, its stock of the form `form`, put in `hash`: the copy of a body drawn, or
@@ -215,7 +247,7 @@ fn start_of(
     let start = match form {
         StockForm::Block | StockForm::Bar(_) => StartMade::OfSetup,
         // a body not drawn starts the run from its box: more stock than there is, never less
-        StockForm::Body(copy) => match drawn_of(of, facts, &[copy]) {
+        StockForm::Body(copy) => match drawn_of(of, facts, &[copy], &viewed) {
             PartsRead::Drawn(body) => {
                 for part in &body {
                     part.key_in(hash);
@@ -373,7 +405,7 @@ type TileMesh = Result<Option<Arc<Built<NameId>>>, MeshRefusal>;
 /// The tool of an operation drawn whole - its cutter, shank and holder as the run checks them - its tip at the origin.
 #[derive(Debug)]
 struct CutterDrawn {
-    operation: qymcad_cam::OperationId,
+    operation: OperationId,
     drawn: Result<qymcad_kernel_port::Drawn, MeshRefusal>,
 }
 

@@ -27,7 +27,7 @@ use crate::kept::OwnSection;
 use crate::kit::{Flying, KitAt, KitFrom, controller_of, flying_of, machine_of};
 use crate::path_view::aside;
 use crate::picked::{PathLook, PlanPicked};
-use crate::setup_bodies::{BodiesOf, PartDrawn, PartsRead, drawn_of};
+use crate::setup_bodies::{BodiesOf, PartDrawn, PartsRead, drawn_of, viewed};
 use crate::sim_view::{RestShown, RunAsked, rest_seen};
 
 /// The number of the layout of the setups among the layouts drawn over the view: the tool's handles are 1, the
@@ -122,7 +122,7 @@ fn path_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay> {
     let mut struck = Vec::new();
     let of = BodiesOf { held: section, sides: KitFrom::of_view(view, own).sides };
     let shown = |entry: &qymcad_cam::OperationEntry<'_>| !hidden.path_hidden(entry);
-    let paths = own.paths_of(section);
+    let paths = own.paths_of(of);
     for entry in section.worked().filter(|entry| Some(entry.id) != changed && shown(entry)) {
         let Ok(path) = paths.at(entry) else { continue };
         if !stands_up(camera, path.laid()) {
@@ -213,7 +213,7 @@ pub(crate) fn stock_shape(setup: &Setup, read: ShapeRead<'_>, rates: &mut Machin
     match setup.stock {
         Stock::Body(body) => {
             let Ok(by) = held.body_stands_by(setup) else { return StockShape::Waiting };
-            match drawn_of(BodiesOf { held, sides: from.sides }, facts, &[body.copy]) {
+            match drawn_of(BodiesOf { held, sides: from.sides }, facts, &[body.copy], &viewed) {
                 PartsRead::Drawn(drawn) => {
                     drawn.first().map_or(StockShape::Waiting, |one| StockShape::Body(one.moved(by)))
                 }

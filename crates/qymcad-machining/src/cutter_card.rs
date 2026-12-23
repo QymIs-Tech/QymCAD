@@ -8,8 +8,8 @@ use qymcad_phrase::{Arg, Key, Phrase, key};
 use qymcad_tool::{ItemCell, NameEmpty, NumberEmpty, ProfileLook, ProfilePart, ProfileRow};
 use qymcad_toolpath::{
     Bought, BullNoseSize, ChipFlow, ConeSize, CutterMaterial, CutterShape, DrillSize, FaceMillSize, FlatEndMillSize,
-    Holder, HolderStep, RecordName, RoundTipSize, TapSize, ThreadMillForm, ThreadMillSize, ToolBody, ToolPiece,
-    ToolRecord, TwistDrillSize,
+    Holder, HolderStep, RecordName, RoundTipSize, TapSize, TaperedBallSize, ThreadMillForm, ThreadMillSize, ToolBody,
+    ToolPiece, ToolRecord, TwistDrillSize,
 };
 use qymcad_value::{CountRange, NumberKind, Quantity, ValueSpec, ZeroRule, count_of};
 
@@ -32,6 +32,7 @@ enum Kind {
     FlatEnd,
     BallEnd,
     BullNose,
+    TaperedBall,
     VBit,
     Chamfer,
     Drill,
@@ -49,10 +50,11 @@ const fn choice(code: &'static str, word: Key) -> Choosable {
     Choosable { code, word }
 }
 
-const KINDS: [Offered<Kind>; 13] = [
+const KINDS: [Offered<Kind>; 14] = [
     Offered::new(Kind::FlatEnd, choice("flat-end", key!("cam-cutter-flat-end"))),
     Offered::new(Kind::BallEnd, choice("ball-end", key!("cam-cutter-ball-end"))),
     Offered::new(Kind::BullNose, choice("bull-nose", key!("cam-cutter-bull-nose"))),
+    Offered::new(Kind::TaperedBall, choice("tapered-ball", key!("cam-cutter-tapered-ball"))),
     Offered::new(Kind::FaceMill, choice("face-mill", key!("cam-cutter-face-mill"))),
     Offered::new(Kind::VBit, choice("v-bit", key!("cam-cutter-v-bit"))),
     Offered::new(Kind::Chamfer, choice("chamfer", key!("cam-cutter-chamfer"))),
@@ -98,6 +100,8 @@ struct Sizes {
     hand: Hand,
     lead: f64,
     under_teeth: f64,
+    ball: f64,
+    taper: f64,
 }
 
 /// A size of a cutter.
@@ -116,16 +120,27 @@ enum Size {
     Lead,
     Depth,
     UnderTeeth,
+    Ball,
+    Taper,
 }
 
 /// The lead a face mill is given where it is made of another kind, deg: the common one.
 const LEAD_DEGREES: f64 = 45.0;
 
+/// The taper a tapered ball nose is given where it is made of another kind, deg on a side: the common one of a relief
+/// cutter.
+const TAPER_DEGREES: f64 = 5.0;
+
+/// The steepest and the slightest taper a card takes, deg on a side.
+const TAPERS: core::ops::RangeInclusive<f64> = 0.5..=45.0;
+
 /// The most rows of teeth a thread mill is given.
 const MOST_ROWS: u32 = 50;
 
 impl Size {
-    const ALL: [Size; 13] = [
+    const ALL: [Size; 15] = [
+        Size::Ball,
+        Size::Taper,
         Size::Diameter,
         Size::Flutes,
         Size::Inserts,
@@ -158,6 +173,7 @@ impl Size {
             Size::Pitch => matches!(kind, Kind::Tap | Kind::ThreadMillRows),
             Size::Rows => kind == Kind::ThreadMillRows,
             Size::UnderTeeth => thread_mill,
+            Size::Ball | Size::Taper => kind == Kind::TaperedBall,
         }
     }
 
@@ -176,6 +192,8 @@ impl Size {
             Size::Lead => "lead",
             Size::Depth => "depth",
             Size::UnderTeeth => "under-teeth",
+            Size::Ball => "ball",
+            Size::Taper => "taper",
         }
     }
 
@@ -194,12 +212,14 @@ impl Size {
             Size::Lead => key!("cam-lib-field-lead"),
             Size::Depth => key!("cam-lib-field-depth"),
             Size::UnderTeeth => key!("cam-lib-field-under-teeth"),
+            Size::Ball => key!("cam-lib-field-ball"),
+            Size::Taper => key!("cam-lib-field-taper"),
         }
     }
 
     fn spec(self) -> ValueSpec {
         match self {
-            Size::Diameter | Size::FluteLength | Size::Corner | Size::Pitch | Size::Depth => {
+            Size::Diameter | Size::FluteLength | Size::Corner | Size::Pitch | Size::Depth | Size::Ball => {
                 bounded_spec(Quantity::Length, MOST_LENGTH)
             }
             Size::Flutes | Size::Inserts => ValueSpec {
@@ -223,6 +243,12 @@ impl Size {
             Size::Tip | Size::UnderTeeth => {
                 ValueSpec { zero: ZeroRule::Takes, range: field_range(0.0..=MOST_LENGTH), ..body_spec() }
             }
+            Size::Taper => ValueSpec {
+                quantity: Quantity::Angle,
+                range: field_range(TAPERS),
+                number: NumberKind::Real,
+                zero: ZeroRule::Refused,
+            },
             Size::Lead => ValueSpec {
                 quantity: Quantity::Angle,
                 range: field_range(FaceMillSize::LEAST_LEAD..=FaceMillSize::SQUARE_LEAD),
@@ -256,6 +282,8 @@ impl Sizes {
             hand: Hand::Right,
             lead: LEAD_DEGREES,
             under_teeth: 0.0,
+            ball: diameter / 3.0,
+            taper: TAPER_DEGREES,
         };
         match shape {
             CutterShape::FlatEnd(_)
@@ -263,6 +291,7 @@ impl Sizes {
             | CutterShape::Reamer(_)
             | CutterShape::Counterbore(_) => sizes,
             CutterShape::BullNose(size) => Sizes { corner: size.corner.mm, ..sizes },
+            CutterShape::TaperedBall(size) => Sizes { ball: size.ball.mm, taper: in_degrees(size.taper), ..sizes },
             CutterShape::VBit(size) | CutterShape::Chamfer(size) | CutterShape::Spot(size) => {
                 Sizes { included: in_degrees(size.included), tip: size.tip.mm, ..sizes }
             }
@@ -292,6 +321,8 @@ impl Sizes {
             Size::Pitch => self.pitch,
             Size::Rows => f64::from(self.rows),
             Size::UnderTeeth => self.under_teeth,
+            Size::Ball => self.ball,
+            Size::Taper => self.taper,
         }
     }
 
@@ -308,6 +339,8 @@ impl Sizes {
             Size::Included => Sizes { included: value, ..self },
             Size::Tip => Sizes { tip: value, ..self },
             Size::UnderTeeth => Sizes { under_teeth: value, ..self },
+            Size::Ball => Sizes { ball: value, ..self },
+            Size::Taper => Sizes { taper: value, ..self },
             Size::Point => Sizes { point: value, ..self },
             Size::Pitch => Sizes { pitch: value, ..self },
             Size::Rows => Sizes { rows: count_of(value, CountRange { min: 1, max: MOST_ROWS })?, ..self },
@@ -325,6 +358,10 @@ impl Sizes {
             Kind::FlatEnd => CutterShape::FlatEnd(FlatEndMillSize { diameter, flutes, flute_length }),
             Kind::BallEnd => CutterShape::BallEnd(round),
             Kind::BullNose => CutterShape::BullNose(BullNoseSize { size: round, corner: Length::mm(self.corner) }),
+            Kind::TaperedBall => {
+                let (ball, taper) = (Length::mm(self.ball), Angle::degrees(self.taper));
+                CutterShape::TaperedBall(TaperedBallSize { ball, diameter, taper, flutes, flute_length })
+            }
             Kind::VBit => CutterShape::VBit(cone),
             Kind::Chamfer => CutterShape::Chamfer(cone),
             Kind::Drill => {
@@ -364,6 +401,7 @@ fn kind_of(shape: &CutterShape) -> Kind {
         CutterShape::FlatEnd(_) => Kind::FlatEnd,
         CutterShape::BallEnd(_) => Kind::BallEnd,
         CutterShape::BullNose(_) => Kind::BullNose,
+        CutterShape::TaperedBall(_) => Kind::TaperedBall,
         CutterShape::VBit(_) => Kind::VBit,
         CutterShape::Chamfer(_) => Kind::Chamfer,
         CutterShape::Drill(_) => Kind::Drill,
@@ -516,7 +554,7 @@ impl CardRecord for ToolRecord {
 
     fn cells(&self) -> Vec<ItemCell> {
         let reads = |arg| Phrase::new(key!("choice-named")).with("name", arg);
-        let diameter = self.shape.diameter().mm;
+        let diameter = self.shape.rated_diameter().mm;
         let flutes = self.shape.flutes();
         vec![
             word_cell(Offered::word_of(&KINDS, kind_of(&self.shape))),

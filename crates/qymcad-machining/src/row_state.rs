@@ -87,7 +87,7 @@ impl<'a> RowsRead<'a> {
             standing.entry(&owned.item.about).or_insert(&owned.item);
         }
         let sides = view.doc.section(own.code());
-        let paths = own.paths_of(section);
+        let paths = own.paths_of(BodiesOf { held: section, sides });
         RowsRead { section, paths, facts: view.facts, standing, sides, loose: loose_words(section, own, view) }
     }
 
@@ -327,7 +327,7 @@ impl LostRead<'_> {
         let lost = entry.op.parts().into_iter().filter_map(|id| {
             let part = self.section.part(id)?;
             let side = crate::laid::copy_side(sides, qymcad_cam::PartEntry { id, part })?;
-            match self.facts.drawn_shape(side) {
+            match self.facts.drawn_shape(side, qymcad_kernel_port::Fineness::View) {
                 qymcad_ops::ShapeDrawn::Drawn(drawn) => {
                     let copy = crate::chain::FreshCopy { part: id, drawn: &drawn };
                     crate::carry::lost_of(entry, copy, self.facts)

@@ -124,6 +124,8 @@ fn family(op: &CamOperation, shape: &CutterShape) -> Family {
         OperationKind::Contour(contour) => Family::Cut(left(contour.stock_to_leave)),
         OperationKind::Pocket(pocket) => Family::Cut(left(pocket.stock_to_leave)),
         OperationKind::Flats(flats) => Family::Cut(left(flats.stock_to_leave)),
+        OperationKind::Surface(surface) if surface.way.curves().is_some() => Family::Cut(Stage::Edge),
+        OperationKind::Surface(surface) => Family::Cut(left(surface.leave)),
         OperationKind::Slot(_) => Family::Cut(Stage::Finishing),
         OperationKind::Chamfer(_) | OperationKind::Engrave(_) | OperationKind::VCarve(_) => Family::Cut(Stage::Edge),
         OperationKind::Bore(_) => Family::Hole(HoleStage::Size),
@@ -150,6 +152,7 @@ fn drill_stage(op: &CamOperation, shape: &CutterShape) -> HoleStage {
         | CutterShape::FlatEnd(_)
         | CutterShape::BallEnd(_)
         | CutterShape::BullNose(_)
+        | CutterShape::TaperedBall(_)
         | CutterShape::VBit(_)
         | CutterShape::Chamfer(_)
         | CutterShape::FaceMill(_) => HoleStage::Size,

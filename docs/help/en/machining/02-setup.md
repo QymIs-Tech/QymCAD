@@ -64,7 +64,7 @@ there**, and the setup sheet says it at each of those operations. **As set** kee
 operation.
 
 This list is the common one of the setup. One operation can have a Z zero of its own: open it and choose **Z zero**
-among its heights, see [Contour](03-contour.md).
+among its heights, see [Contour](machining/03-contour).
 
 ## The work offset
 

@@ -58,6 +58,16 @@ Right-click a row for its menu:
 
 **Undo** takes back each of these. The menu of a setup also has **Make active**, **Suppress all** and **Simulate**.
 
+## A part of a free shape
+
+A part of a free shape is cut in three goes: roughed, finished, cleaned along its corners.
+
+- [Rough 3D](machining/21-rough-3d) - layer by layer down to the shape of the part, with stock left on it.
+- [Waterline](machining/22-waterline) - the steep walls finished.
+- [Parallel](machining/23-parallel) - the gentle places finished, the rows laid by the height of the ridge.
+- [Project: engraving on a surface](machining/24-project) - a drawing or a text cut into a curved surface.
+- [Pencil](machining/25-pencil) - the inner corners a large cutter did not reach.
+
 ## The Tools panel
 
 The **Tools** panel lists the tools of the document by their numbers, one row a tool: **T1 Flat end mill 6 mm, 2

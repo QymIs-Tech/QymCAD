@@ -511,13 +511,16 @@ fn engraving_on_the_part(placed: Placement) -> Result<(), TestCaseError> {
     let setup = setup_of(placed);
     let record = engraved();
     let kind = OperationKind::Engrave(record.clone());
-    let path = operation_path(OperationInput {
-        kind: &kind,
-        tool: &CamTool::fresh_engraver(),
-        setup,
-        parts: &OperationParts::of(&section, &kind),
-        turn: CW,
-    })
+    let path = operation_path(
+        OperationInput {
+            kind: &kind,
+            tool: &CamTool::fresh_engraver(),
+            setup,
+            parts: &OperationParts::of(&section, &kind),
+            turn: CW,
+        },
+        &|| false,
+    )
     .map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     let contour = record.curves.contours().map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     let level = placed.point(top().origin).z - setup.zero.z - qymcad_cam::FIRST_DEPTH;
@@ -681,13 +684,10 @@ fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
         Cut { what: "engraving", kind: engraving, tool: CamTool::fresh_engraver() },
     ];
     for Cut { what, kind, tool } in cuts {
-        let path = operation_path(OperationInput {
-            kind: &kind,
-            tool: &tool,
-            setup,
-            parts: &OperationParts::of(&section, &kind),
-            turn: CW,
-        })
+        let path = operation_path(
+            OperationInput { kind: &kind, tool: &tool, setup, parts: &OperationParts::of(&section, &kind), turn: CW },
+            &|| false,
+        )
         .unwrap_or_else(|refused| panic!("the {what} from below: {refused:?}"));
         let world: Vec<f64> =
             path.drawn(tol::SAG_MAX).iter().flat_map(|run| run.points.iter().map(|p| path.frame.point(*p).z)).collect();

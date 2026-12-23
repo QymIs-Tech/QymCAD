@@ -21,6 +21,7 @@ use crate::kit::KitRead;
 use crate::kit_text::{KitFile, KitKind};
 use crate::output::{FileFrom, OutputSaid, file_from, numbered_of};
 use crate::path_view::PathFound;
+use crate::setup_bodies::BodiesOf;
 
 /// What tells a sample apart from another value the Machining derives under its digest; one is kept at a time.
 const SAMPLE_TAG: &str = "machining-sample";
@@ -43,7 +44,8 @@ pub(crate) struct SampleAsk<'a> {
 /// as, by the one door that writes it ([`file_from`]), or why it would not be.
 pub(crate) fn sample_seen(ask: &SampleAsk<'_>, view: &BenchView<'_>) -> Seen<Arc<[String]>> {
     let Some(held) = ask.section.operation_entry(ask.operation) else { return Seen::Waiting };
-    let found = match ask.own.paths_of(ask.section).seen(held, view.facts) {
+    let of = BodiesOf { held: ask.section, sides: view.doc.section(ask.own.code()) };
+    let found = match ask.own.paths_of(of).seen(held, view.facts) {
         Seen::Ready(found) => found,
         Seen::Waiting => return Seen::Waiting,
         Seen::Refused(phrase) => return Seen::Refused(phrase),

@@ -7,8 +7,8 @@ use qymcad_toolpath::{ClearBy, Direction, FinishStock, InnerCorners, InputRefusa
 use serde::{Deserialize, Serialize};
 
 use crate::entries::{OpEntry, OpLeads};
-use crate::operation::CutAsk;
 use crate::stored::PocketStored;
+use crate::values::CutAsk;
 use crate::{CamTool, CurvesTaken, JobValues, OpHeights, OpRates};
 
 /// THE 2D POCKET as the document keeps it.

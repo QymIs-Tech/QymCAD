@@ -38,6 +38,8 @@ pub enum GeometryRule {
     FoundFlats,
     /// The top of the part the template is laid on, which a facing goes down to ([`crate::FaceTo::TopOf`]).
     TopOfPart,
+    /// Every part of the setup the template is laid in, gone over whole ([`crate::OpGeometry::Parts`]).
+    WholeParts,
     /// The holes of the part of this diameter: the drilling of a 6.8 for M8 finds every 6.8 hole.
     HolesOf {
         /// The diameter.
@@ -250,8 +252,13 @@ fn rule_of(kind: &OperationKind) -> GeometryRule {
     match kind.holes().and_then(crate::HolesTaken::one_diameter) {
         Some(diameter) => GeometryRule::HolesOf { diameter },
         None if kind.finds_its_own() => GeometryRule::FoundFlats,
-        None if matches!(kind.geometry(), crate::OpGeometry::TopOf(_)) => GeometryRule::TopOfPart,
-        None => GeometryRule::Picked,
+        None => match kind.geometry() {
+            crate::OpGeometry::TopOf(_) => GeometryRule::TopOfPart,
+            crate::OpGeometry::Parts(_) => GeometryRule::WholeParts,
+            crate::OpGeometry::Curves(_) | crate::OpGeometry::Areas(_) | crate::OpGeometry::Holes(_) => {
+                GeometryRule::Picked
+            }
+        },
     }
 }
 

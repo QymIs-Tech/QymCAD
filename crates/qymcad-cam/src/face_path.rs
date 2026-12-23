@@ -7,7 +7,7 @@ use qymcad_math::Span2;
 use qymcad_toolpath::{FaceJob, RunOut, SpindleTurn};
 
 use crate::height_refs::{HeightRefs, heights_of};
-use crate::path::{PathOf, PathWork, plane_laid};
+use crate::path::{PathOf, plane_laid};
 use crate::{
     CamOperation, CamRefusal, CamSection, CamTool, FaceRecord, FaceTo, ImportedPart, OperationId, OperationKind,
     PartCopyId, PartExtent, SetupId, SetupLaid, ZeroIn,
@@ -55,7 +55,7 @@ pub(crate) fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal> {
         between: face.between,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Facing { facing: refusal })?;
-    Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
+    Ok(PathOf::moves(toolpath, setup))
 }
 
 /// What the heights of the facing `face` are measured from: the plane of its face picked, or the top of its part.
@@ -144,8 +144,8 @@ impl CamSection {
         laid.faced_to(refs.level(face.heights.bottom))
     }
 
-    /// THE SETUP AS THE PROGRAM OF THE OPERATION `at` READS IT: the material left ([`CamSection::measured_before`]), its
-    /// zero where the operation has its tool touched off ([`crate::OpZero`]). What the path of an operation is
+    /// THE SETUP AS THE PROGRAM OF THE OPERATION `at` READS IT: the material left ([`CamSection::measured_before`]),
+    /// its zero where the operation has its tool touched off ([`crate::OpZero`]). What the path of an operation is
     /// computed in, for the view and the program.
     ///
     /// # Errors

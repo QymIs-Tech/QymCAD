@@ -725,6 +725,7 @@ impl CamSection {
                     | OperationKind::Engrave(_)
                     | OperationKind::VCarve(_)
                     | OperationKind::Chamfer(_)
+                    | OperationKind::Surface(_)
                     | OperationKind::Drill(_)
                     | OperationKind::Bore(_)
                     | OperationKind::Thread(_),

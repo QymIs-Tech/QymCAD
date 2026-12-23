@@ -13,7 +13,7 @@ use common::{SetUp, chain, of_every_kind, set_up};
 use qymcad_cam::{
     CamOp, CamRefusal, CamSection, CamTool, ContourRecord, FaceRecord, GeometryMisfit, GeometryRule, HolesTaken, Made,
     ManualStep, OpGeometry, OpTemplate, OperationDraft, OperationId, OperationKind, PlanRow, RecordOp, RowDraft,
-    SlotRecord, StepWords, TemplateLibrary, TemplateOperation, TemplateProblem, TemplateStep, apply, check,
+    SlotRecord, StepWords, SurfaceWay, TemplateLibrary, TemplateOperation, TemplateProblem, TemplateStep, apply, check,
     read_section,
 };
 use qymcad_home::ResourceId;
@@ -58,6 +58,8 @@ enum Takes {
     Areas,
     /// Holes.
     Holes,
+    /// Parts, whole.
+    Parts,
 }
 
 /// What `kind` takes.
@@ -69,6 +71,12 @@ fn takes(kind: &OperationKind) -> Takes {
         }
         OperationKind::Flats(_) => Takes::Areas,
         OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => Takes::Holes,
+        OperationKind::Surface(surface) => match surface.way {
+            SurfaceWay::Project(_) => Takes::OneCurves,
+            SurfaceWay::Rough(_) | SurfaceWay::Waterline(_) | SurfaceWay::Parallel(_) | SurfaceWay::Pencil(_) => {
+                Takes::Parts
+            }
+        },
     }
 }
 
@@ -79,6 +87,7 @@ fn holds_nothing(geometry: &OpGeometry) -> bool {
         OpGeometry::Areas(areas) => areas.is_empty(),
         OpGeometry::Holes(holes) => holes.holes.is_empty(),
         OpGeometry::TopOf(_) => false,
+        OpGeometry::Parts(parts) => parts.is_empty(),
     }
 }
 
@@ -175,6 +184,9 @@ fn geometry_of_another_shape_or_a_count_a_kind_does_not_take_is_refused_for_ever
         // the top of a part is taken by a facing alone, down to a face or to a top alike
         let top = misfit(OpGeometry::TopOf(held.parts[0]));
         assert_eq!(top, if matches!(draft.kind, OperationKind::Face(_)) { None } else { other }, "{what}: a top");
+        // whole parts are taken by a cut over their surface alone
+        let whole = misfit(OpGeometry::Parts(vec![held.parts[0]]));
+        assert_eq!(whole, if takes(&draft.kind) == Takes::Parts { None } else { other }, "{what}: whole parts");
         match takes(&draft.kind) {
             Takes::SeveralCurves => {
                 assert_eq!(misfit(holes()), other, "{what}");
@@ -199,6 +211,11 @@ fn geometry_of_another_shape_or_a_count_a_kind_does_not_take_is_refused_for_ever
                 assert_eq!(misfit(areas()), other, "{what}");
                 assert_eq!(misfit(holes()), None, "{what}: holes");
             }
+            Takes::Parts => {
+                assert_eq!(misfit(curves(1)), other, "{what}");
+                assert_eq!(misfit(areas()), other, "{what}");
+                assert_eq!(misfit(holes()), other, "{what}");
+            }
         }
     }
 }
@@ -218,6 +235,7 @@ fn a_template_of_the_rows_of_a_plan_laid_back_on_their_geometry_adds_the_same_ro
         let TemplateStep::Operation(kept) = step else { panic!("{id:?}: an operation kept as a manual step") };
         assert!(kept.kind.is_blank(), "{id:?}: a step holds geometry");
         let rule = match &op.kind {
+            OperationKind::Surface(surface) if surface.way.curves().is_none() => GeometryRule::WholeParts,
             OperationKind::Drill(_) | OperationKind::Thread(_) => GeometryRule::HolesOf { diameter: Length::mm(5.0) },
             OperationKind::Bore(_) => GeometryRule::HolesOf { diameter: Length::mm(20.0) },
             OperationKind::Flats(_) => GeometryRule::FoundFlats,
@@ -227,6 +245,7 @@ fn a_template_of_the_rows_of_a_plan_laid_back_on_their_geometry_adds_the_same_ro
             | OperationKind::Slot(_)
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
+            | OperationKind::Surface(_)
             | OperationKind::Chamfer(_) => GeometryRule::Picked,
         };
         assert_eq!(kept.takes, rule, "{:?}", op.kind);

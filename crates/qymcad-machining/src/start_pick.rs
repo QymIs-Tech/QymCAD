@@ -132,7 +132,8 @@ pub(crate) fn in_world(start: PartPoint, section: &CamSection) -> Option<Point3>
 pub(crate) fn start_of(kind: &OperationKind) -> Option<PartPoint> {
     match kind {
         OperationKind::Contour(record) => record.start,
-        OperationKind::Pocket(_)
+        OperationKind::Surface(_)
+        | OperationKind::Pocket(_)
         | OperationKind::Slot(_)
         | OperationKind::Flats(_)
         | OperationKind::Face(_)

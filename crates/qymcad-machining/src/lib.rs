@@ -5,6 +5,7 @@
 //! "Tools", its window the parts are brought in from and its window of the libraries.
 
 mod box_arrows;
+mod cam_step;
 mod card_fields;
 mod carry;
 mod chain;
@@ -102,6 +103,10 @@ mod sketch_holes;
 mod sketch_rows;
 mod stage;
 mod start_pick;
+mod surface_fields;
+mod surface_sorts;
+mod surface_tool;
+mod surfaces;
 mod swept;
 mod tab_fields;
 mod table;
@@ -323,7 +328,7 @@ impl MachiningBench {
     /// Everything the Machining registers: its panels, its tools, the operations of its section of the document and
     /// its section of the help.
     fn contribute(&self, reg: &mut Registrar) -> Result<(), KitFault> {
-        for step in section::CamStep::ALL {
+        for step in cam_step::CamStep::ALL {
             reg.section_op(Arc::new(section::CamSectionOp::new(step, &self.section)?));
         }
         self.register_commands(reg)?;
@@ -376,6 +381,9 @@ impl MachiningBench {
             offer(reg, engrave_tool::EngraveTool::new(id, section, sort)?)?;
         }
         offer(reg, chamfer_tool::ChamferTool::new(id, section)?)?;
+        for sort in surface_sorts::SurfaceSort::ALL {
+            offer(reg, surface_tool::SurfaceTool::new(id, section, sort)?)?;
+        }
         offer(reg, drill_tool::DrillTool::new(id, section)?)?;
         for sort in helicals::HelicalSort::ALL {
             offer(reg, helical_tool::HelicalTool::new(id, section, sort)?)?;

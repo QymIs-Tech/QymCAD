@@ -7,11 +7,11 @@ use std::any::Any;
 use std::sync::Arc;
 
 use qymcad_cam::{
-    CamSection, CopyLaid, Fixture, FixtureId, FixtureShape, FixturesAsk, FixturesLaid, PartCopyId, SetupId, SetupLaid,
-    SimParts, fixtures_laid,
+    CamSection, CopyLaid, Fixture, FixtureId, FixtureShape, FixturesAsk, FixturesLaid, PartCopyId, PartMesh, SetupId,
+    SetupLaid, SimParts, fixtures_laid,
 };
 use qymcad_doc::{LaidRef, Section};
-use qymcad_kernel_port::{Junction, NodeKey, Stop};
+use qymcad_kernel_port::{Fineness, Junction, NodeKey, Stop};
 use qymcad_math::{Box3, Fnv128, Length, Placement, Point3, Vec3};
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, ShapeDrawn};
 use qymcad_phrase::{Phrase, key};
@@ -28,7 +28,7 @@ use crate::path_view::setup_in;
 const PART_LINE: f64 = 1.0;
 
 /// Where the bodies of a setup are read from: the section and its side files, `None` when they are gone.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct BodiesOf<'a> {
     /// The section.
     pub(crate) held: &'a CamSection,
@@ -66,12 +66,24 @@ pub(crate) enum PartsRead {
     Unread,
 }
 
-/// THE COPIES OF `parts` drawn.
-pub(crate) fn drawn_of(of: BodiesOf<'_>, facts: &dyn DerivedFacts, parts: &[PartCopyId]) -> PartsRead {
+/// HOW FINELY A PART THAT NO CUT IS LAID OVER IS READ: as the view draws it.
+pub(crate) fn viewed(_part: PartCopyId) -> Fineness {
+    Fineness::View
+}
+
+/// THE COPIES OF `parts` drawn, each as finely as `fineness` says of it. Every one is asked before the answer is given,
+/// so those not drawn yet are drawn beside one another.
+pub(crate) fn drawn_of(
+    of: BodiesOf<'_>,
+    facts: &dyn DerivedFacts,
+    parts: &[PartCopyId],
+    fineness: &dyn Fn(PartCopyId) -> Fineness,
+) -> PartsRead {
     let mut drawn = Vec::new();
+    let mut waits: usize = 0;
     for entry in of.held.parts().filter(|entry| parts.contains(&entry.id)) {
         let Some(side) = of.sides.and_then(|sides| copy_side(sides, entry)) else { return PartsRead::Unread };
-        match facts.drawn_shape(side) {
+        match facts.drawn_shape(side, fineness(entry.id)) {
             ShapeDrawn::Drawn(shape) => {
                 drawn.push(PartDrawn {
                     part: entry.id,
@@ -80,14 +92,19 @@ pub(crate) fn drawn_of(of: BodiesOf<'_>, facts: &dyn DerivedFacts, parts: &[Part
                     placed: entry.part.placed,
                 });
             }
-            ShapeDrawn::Waiting => return PartsRead::Waiting,
+            ShapeDrawn::Waiting => waits += 1,
             ShapeDrawn::Refused(_) | ShapeDrawn::Unfinished => return PartsRead::Unread,
         }
     }
-    PartsRead::Drawn(drawn)
+    if waits > 0 { PartsRead::Waiting } else { PartsRead::Drawn(drawn) }
 }
 
 impl PartDrawn {
+    /// Its mesh as the path of a cut over it reads it, shared.
+    pub(crate) fn mesh(&self) -> PartMesh {
+        PartMesh { part: self.part, built: Arc::clone(&self.drawn.built), strays: self.drawn.strays }
+    }
+
     /// What a value derived from the part depends on, put into its key: its shape, how finely it is drawn and where it
     /// stands.
     pub(crate) fn key_in(&self, hash: &mut Fnv128) {
@@ -191,7 +208,7 @@ pub(crate) fn fixtures_held(of: BodiesOf<'_>, facts: &dyn DerivedFacts, clamps: 
         .collect();
     let mut copies = Vec::new();
     for part in wanted {
-        match drawn_of(of, facts, &[part]) {
+        match drawn_of(of, facts, &[part], &viewed) {
             PartsRead::Drawn(drawn) => copies.extend(drawn.iter().map(|copy| as_drawn(of, setup, copy))),
             PartsRead::Waiting => return None,
             PartsRead::Unread => {}
@@ -322,7 +339,7 @@ pub(crate) struct CopyAt {
 /// or of no shape.
 pub(crate) fn copy_drawn_at(of: BodiesOf<'_>, facts: &dyn DerivedFacts, at: &CopyAt) -> Option<Point3> {
     let FixtureShape::Copy(part) = at.fixture.shape else { return None };
-    let PartsRead::Drawn(drawn) = drawn_of(of, facts, &[part]) else { return None };
+    let PartsRead::Drawn(drawn) = drawn_of(of, facts, &[part], &viewed) else { return None };
     let copy = as_drawn(of, at.fixture.setup, drawn.first()?);
     copy_home(&copy, at.laid).map(|home| home.drawn)
 }

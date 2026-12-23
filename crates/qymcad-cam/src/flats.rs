@@ -7,8 +7,8 @@ use qymcad_toolpath::{Direction, InputRefusal, Stepover};
 use serde::{Deserialize, Serialize};
 
 use crate::curves::{contours_of, regions_bound};
-use crate::operation::CutAsk;
 use crate::pocket::rings_apart;
+use crate::values::CutAsk;
 use crate::{
     CamRefusal, CamTool, CurveRun, CurvesTaken, JobValues, OpEntry, OpHeights, OpLeads, OpRates, PocketRecord,
 };

@@ -15,7 +15,7 @@ use crate::cuts::{CutSort, STEPOVER};
 use crate::op_choice::OpChoice;
 
 /// THE WAY A POCKET TAKES ITS MATERIAL: by rings until adaptive is chosen.
-const CLEARING: OpChoice<ClearBy> = OpChoice {
+pub(crate) const CLEARING: OpChoice<ClearBy> = OpChoice {
     group: "clearing",
     caption: key!("cam-clearing"),
     all: &[
@@ -76,7 +76,8 @@ pub(crate) fn words(state: &ToolState) -> Option<OptionWords> {
 pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
     match kind {
         OperationKind::Pocket(record) => CLEARING.put(state, record.clearing),
-        OperationKind::Contour(_)
+        OperationKind::Surface(_)
+        | OperationKind::Contour(_)
         | OperationKind::Flats(_)
         | OperationKind::Face(_)
         | OperationKind::Slot(_)

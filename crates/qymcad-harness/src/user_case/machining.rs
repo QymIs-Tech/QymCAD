@@ -19,10 +19,12 @@ mod chosen;
 mod drill_steps;
 mod lay_steps;
 mod setup_steps;
+mod surface_steps;
 
 pub(super) use drill_steps::holes_of_two_parts;
 
 use chosen::{cleared_adaptive, faced_from_its_feed_height, faced_staying_down, led_in_by_an_arc};
+use surface_steps::cut_over_and_undo;
 
 /// The floor of the housing shelled 2 from its top: its bottom stands 2 thick.
 const FLOOR: f64 = 2.0;
@@ -119,6 +121,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     );
     if let Some(housing) = housing {
         work_the_sketch(driver, watch, housing);
+        cut_over_and_undo(driver, watch, &side);
     }
     let machine = choose_the_machine(driver, if housing.is_some() { 5 } else { 4 });
     watch.step(driver, "the project written for the router of any size, chosen on the bar of the machine", machine);
@@ -157,6 +160,10 @@ fn work_the_sketch(driver: &mut Driver, watch: &mut Watch, housing: AnyId) {
     watch.step(driver, "the sketch of the housing selected again and V-carved, its floor cleared by the cone", carved);
     let uncarved = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 5));
     watch.step(driver, "the V-carving undone", uncarved.map(|_| StepKind::Undo));
+    let projected = run_on_the_sketch(driver, housing, code!("project")).and_then(|()| holds(driver, 6));
+    watch.step(driver, "the sketch of the housing selected again and cut into its surface from above", projected);
+    let taken_back = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 5));
+    watch.step(driver, "the drawing on the surface undone", taken_back.map(|_| StepKind::Undo));
 }
 
 /// ANOTHER PART THAN `housing` BROUGHT IN FROM THE WINDOW OF THE PARTS: the command with nothing selected opens it, the

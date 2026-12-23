@@ -1203,6 +1203,13 @@ THE SETUP OF THE HOUSING CHANGED IN THE CHAIN OF REAL USE: reopened by its row o
 - `const HIDDEN_AT_MOST: usize` - How many pixels of the colour of a cut a view of a setup with its tick off may still hold: measured, the paths of the housing stand in 12135 pixels and none is left with the tick off; the edges of the stock and of the part drawn smooth may come near that colour in a few.
 - `pub(super) fn hide_and_show_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE TICK OF THE SETUP TAKEN OFF IN THE PLAN AND PUT ON AGAIN: its paths go from the view with it and come back as they were; the document is not changed.
 
+## `qymcad_harness::user_case::machining::surface_steps`
+
+THE HOUSING CUT OVER ITS WHOLE SURFACE IN THE CHAIN OF REAL USE: roughed by layers, its steep walls finished by
+
+- `struct CutOver` - A cut over a surface and what its steps are told as.
+- `pub(super) fn cut_over_and_undo(driver: &mut Driver, watch: &mut Watch, side: &Aim)` - THE HOUSING CUT by the side clicked in every way that takes a part whole: one record more, and undone, the document as it was before.
+
 ## `qymcad_harness::user_case::machining`
 
 THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of the add-ons, chosen on the path

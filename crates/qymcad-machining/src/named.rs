@@ -18,7 +18,9 @@ use qymcad_tool::{
     RowCode, SectionRequest, SlotKey, SlotPut, SlotValue, ToolRequest, WorkbenchId,
 };
 
-use crate::section::{CamStep, told};
+use crate::cam_step::CamStep;
+use crate::section::told;
+use crate::surface_sorts::SurfaceSort;
 
 /// A record of the section named as an item.
 pub(crate) trait SectionRecord: Copy + PartialEq {
@@ -115,6 +117,8 @@ pub(crate) enum OperationSort {
     Bore,
     /// A thread milled in holes.
     Thread,
+    /// A cut over the surface of parts, by its own sort.
+    Surface(SurfaceSort),
 }
 
 impl OperationSort {
@@ -132,6 +136,7 @@ impl OperationSort {
             OperationKind::Chamfer(_) => OperationSort::Chamfer,
             OperationKind::Bore(_) => OperationSort::Bore,
             OperationKind::Thread(_) => OperationSort::Thread,
+            OperationKind::Surface(record) => OperationSort::Surface(SurfaceSort::of(&record.way)),
         }
     }
 }
@@ -204,6 +209,11 @@ impl SectionRecord for OperationId {
         RowSort::Operation(OperationSort::Chamfer),
         RowSort::Operation(OperationSort::Bore),
         RowSort::Operation(OperationSort::Thread),
+        RowSort::Operation(OperationSort::Surface(SurfaceSort::Rough)),
+        RowSort::Operation(OperationSort::Surface(SurfaceSort::Waterline)),
+        RowSort::Operation(OperationSort::Surface(SurfaceSort::Parallel)),
+        RowSort::Operation(OperationSort::Surface(SurfaceSort::Project)),
+        RowSort::Operation(OperationSort::Surface(SurfaceSort::Pencil)),
         RowSort::Manual,
     ];
     const SLOT: &'static str = "operation";
@@ -222,6 +232,7 @@ impl SectionRecord for OperationId {
             RowSort::Operation(OperationSort::Chamfer) => "machining-chamfer",
             RowSort::Operation(OperationSort::Bore) => "machining-bore",
             RowSort::Operation(OperationSort::Thread) => "machining-thread",
+            RowSort::Operation(OperationSort::Surface(sort)) => sort.words().tag,
             RowSort::Manual => "machining-manual",
         }
     }
@@ -238,6 +249,7 @@ impl SectionRecord for OperationId {
             RowSort::Operation(OperationSort::Chamfer) => "chamfer-",
             RowSort::Operation(OperationSort::Bore) => "bore-",
             RowSort::Operation(OperationSort::Thread) => "thread-",
+            RowSort::Operation(OperationSort::Surface(sort)) => sort.words().row,
             RowSort::Manual => "manual-",
         }
     }
@@ -266,6 +278,7 @@ impl PlanRecord for OperationId {
             RowSort::Operation(OperationSort::Chamfer) => crate::chamfer_tool::HEAD.icon,
             RowSort::Operation(OperationSort::Bore) => crate::helical_tool::BORE_HEAD.icon,
             RowSort::Operation(OperationSort::Thread) => crate::helical_tool::THREAD_HEAD.icon,
+            RowSort::Operation(OperationSort::Surface(sort)) => sort.words().head.icon,
             RowSort::Manual => crate::manual_tool::HEAD.icon,
         }
     }
@@ -520,7 +533,7 @@ pub(crate) fn name_of_setup(section: &CamSection, id: SetupId) -> Option<Phrase>
 /// THE NAME OF THE OPERATION `op` standing `place`-th of the operations of the plan from 0, the manual steps not
 /// counted: the one given, else "Contour 1" - what its row shows and what a file of it is named by.
 pub(crate) fn operation_name(place: usize, op: &CamOperation) -> Phrase {
-    let word = match op.kind {
+    let word = match &op.kind {
         OperationKind::Contour(_) => key!("cam-plan-contour-row"),
         OperationKind::Pocket(_) => key!("cam-plan-pocket-row"),
         OperationKind::Flats(_) => key!("cam-plan-flats-row"),
@@ -532,6 +545,7 @@ pub(crate) fn operation_name(place: usize, op: &CamOperation) -> Phrase {
         OperationKind::Chamfer(_) => key!("cam-plan-chamfer-row"),
         OperationKind::Bore(_) => key!("cam-plan-bore-row"),
         OperationKind::Thread(_) => key!("cam-plan-thread-row"),
+        OperationKind::Surface(record) => SurfaceSort::of(&record.way).words().plan,
     };
     op.name.as_ref().map_or_else(|| placed(word, place), given)
 }

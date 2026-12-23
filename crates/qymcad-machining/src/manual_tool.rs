@@ -18,12 +18,13 @@ use qymcad_tool::{
     WorkbenchId, usual,
 };
 
+use crate::cam_step::CamStep;
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
 use crate::manuals::{ManualSaid, WORDS};
 use crate::named::{RowSort, kind_of, put_of, record_of, reopened};
 use crate::op_setup::SetupChoice;
-use crate::section::{CamStep, told};
+use crate::section::told;
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "manual";

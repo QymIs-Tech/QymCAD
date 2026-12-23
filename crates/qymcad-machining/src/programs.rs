@@ -112,7 +112,11 @@ fn paths_found(lost: LostRead<'_>, paths: &Paths<'_>, plans: &[ProgramPlan]) -> 
 pub(crate) fn programs_seen(section: &CamSection, from: KitFrom<'_>, view: &BenchView<'_>) -> Seen<ProgramsMade> {
     let plans = from.own.programs_of(section);
     let lost = LostRead { section, sides: from.sides, facts: view.facts };
-    let paths = match paths_found(lost, &from.own.paths_of(section), &plans) {
+    let paths = match paths_found(
+        lost,
+        &from.own.paths_of(crate::setup_bodies::BodiesOf { held: section, sides: from.sides }),
+        &plans,
+    ) {
         Seen::Ready(paths) => paths,
         Seen::Waiting => return Seen::Waiting,
         Seen::Refused(why) => return Seen::Refused(why),

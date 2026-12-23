@@ -5,8 +5,8 @@
 use qymcad_home::ResourceId;
 use qymcad_math::{Angle, Length, tol};
 use qymcad_toolpath::{
-    ConeSize, CutterMaterial, CutterShape, DrillSize, EndMill, FlatEndMillSize, HoleCutter, InputRefusal, ThreadMill,
-    ThreadMillForm, ThreadMillSize, ToolNumber, ToolRecord, TwistDrillSize,
+    ConeSize, CutterMaterial, CutterShape, DrillSize, EndMill, FlatEndMillSize, HoleCutter, InputRefusal, RoundTipSize,
+    ThreadMill, ThreadMillForm, ThreadMillSize, ToolNumber, ToolRecord, TwistDrillSize,
 };
 use serde::{Deserialize, Serialize};
 
@@ -62,6 +62,10 @@ const FRESH_END_MILL: FlatEndMillSize =
 /// plastics.
 const FRESH_ENGRAVER: FlatEndMillSize =
     FlatEndMillSize { diameter: Length::mm(1.0), flutes: 2, flute_length: Length::mm(3.0) };
+
+/// The ball a fresh finishing of a surface is offered: 6 mm, two flutes 22 mm long, as [`FRESH_END_MILL`] - rows 0.6 mm
+/// apart leave ridges of 15 um.
+const FRESH_BALL: RoundTipSize = RoundTipSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(22.0) };
 
 /// The V-bit a fresh V-carving is offered: 6 mm, 60 deg, a sharp point, two flutes - the V-bit of a router for
 /// letters in wood and plastics.
@@ -157,6 +161,13 @@ impl CamTool {
     #[must_use]
     pub fn fresh_engraver() -> CamTool {
         CamTool::end_mill(1, FRESH_ENGRAVER, ToolOrigin::Typed)
+    }
+
+    /// The ball end mill a fresh finishing of a surface is offered: T1, [`FRESH_BALL`], solid carbide.
+    #[must_use]
+    pub fn fresh_ball() -> CamTool {
+        let record = ToolRecord::of(CutterShape::BallEnd(FRESH_BALL), CutterMaterial::Carbide);
+        CamTool { number: 1, record, origin: ToolOrigin::Typed }
     }
 
     /// The V-bit a fresh V-carving is offered: T1, [`FRESH_V_BIT`], solid carbide.
@@ -275,8 +286,9 @@ impl CamTool {
     }
 
     /// The same tool with `diameter` in place of its own: what a diameter typed on a bar makes of the tool offered. A
-    /// flat end mill and a drill, with the flutes of a jobber drill of that diameter, take it, and a cone wider than
-    /// the flat of its point, its angle kept; the other kinds keep their sizes, which come whole from a library.
+    /// flat and a ball end mill and a drill, with the flutes of a jobber drill of that diameter, take it, and a cone
+    /// wider than the flat of its point, its angle kept; the other kinds keep their sizes, which come whole from a
+    /// library.
     #[must_use]
     pub fn with_diameter(&self, diameter: Length) -> CamTool {
         let shape = match self.record.shape {
@@ -290,8 +302,9 @@ impl CamTool {
                 CutterShape::Chamfer(ConeSize { diameter, ..size })
             }
             CutterShape::Spot(size) if size.tip.mm < diameter.mm => CutterShape::Spot(ConeSize { diameter, ..size }),
-            other @ (CutterShape::BallEnd(_)
-            | CutterShape::BullNose(_)
+            CutterShape::BallEnd(size) => CutterShape::BallEnd(RoundTipSize { diameter, ..size }),
+            other @ (CutterShape::BullNose(_)
+            | CutterShape::TaperedBall(_)
             | CutterShape::VBit(_)
             | CutterShape::Chamfer(_)
             | CutterShape::Spot(_)
@@ -305,11 +318,11 @@ impl CamTool {
         CamTool { record, origin: ToolOrigin::Typed, ..self.clone() }
     }
 
-    /// The step down of a fresh cut: half the diameter, at most the length its flutes run up - a face mill of 50 mm
-    /// with inserts of 4 mm steps 4 mm, not 25.
+    /// The step down of a fresh cut: half the diameter it cuts by, at most the length its flutes run up - a face mill
+    /// of 50 mm with inserts of 4 mm steps 4 mm, not 25.
     #[must_use]
     pub fn step_down(&self) -> Length {
-        let half = self.radius();
+        let half = Length::mm(self.record.shape.rated_diameter().mm / 2.0);
         self.record.shape.flute_length().map_or(half, |flutes| Length::mm(half.mm.min(flutes.mm)))
     }
 

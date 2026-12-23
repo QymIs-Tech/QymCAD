@@ -23,6 +23,8 @@ use qymcad_toolpath::RunKind;
 
 use crate::derived::{Seen, seen};
 use crate::section::told;
+use crate::setup_bodies::BodiesOf;
+use crate::surfaces::{MeshesRead, meshes_of};
 
 /// The width of the lines of the path drawn, points: a line of a sketch at rest, so the path reads beside the edges.
 const PATH_LINE: f64 = 1.5;
@@ -142,14 +144,14 @@ impl PathKeys {
 /// THE PATHS OF THE OPERATIONS OF A SECTION, ready to be asked for: the section and the keys worked out of it once.
 #[derive(Clone, Debug)]
 pub(crate) struct Paths<'a> {
-    held: &'a CamSection,
+    of: BodiesOf<'a>,
     keys: Arc<PathKeys>,
 }
 
 impl<'a> Paths<'a> {
-    /// The paths of `held`, their keys `keys` worked out of it.
-    pub(crate) fn new(held: &'a CamSection, keys: Arc<PathKeys>) -> Paths<'a> {
-        Paths { held, keys }
+    /// The paths of the section of `of`, their keys `keys` worked out of it.
+    pub(crate) fn new(of: BodiesOf<'a>, keys: Arc<PathKeys>) -> Paths<'a> {
+        Paths { of, keys }
     }
 
     /// The operation `entry`, its setup as the facings above it in the plan leave it.
@@ -160,8 +162,8 @@ impl<'a> Paths<'a> {
     pub(crate) fn at(&self, entry: OperationEntry<'a>) -> Result<PathAt<'a>, CamRefusal> {
         let PathKeyed { setup, key } = self.keyed(entry.id)?;
         let op = entry.op;
-        let tool = self.held.tool(op.tool).ok_or(CamRefusal::NoSuchTool { tool: op.tool })?;
-        Ok(PathAt { asked: PathAsked { op, tool }, held: self.held, setup: setup?, key })
+        let tool = self.of.held.tool(op.tool).ok_or(CamRefusal::NoSuchTool { tool: op.tool })?;
+        Ok(PathAt { asked: PathAsked { op, tool }, of: self.of, setup: setup?, key })
     }
 
     /// The path at rest of the operation `entry` ([`PathAt::seen`]), or why there is none to ask for.
@@ -191,7 +193,7 @@ impl<'a> Paths<'a> {
 /// and the key its path and what is worked out of it are held under.
 pub(crate) struct PathAt<'a> {
     asked: PathAsked<'a>,
-    held: &'a CamSection,
+    of: BodiesOf<'a>,
     setup: SetupLaid,
     key: u128,
 }
@@ -216,10 +218,15 @@ impl<'a> PathAt<'a> {
     /// ([`qymcad_ops::DerivedFacts::derived`]), so it is computed once by a job and every frame reads it - the view
     /// that draws it, the row of the plan that says why it is not there, the sample of a program.
     pub(crate) fn seen(&self, facts: &dyn DerivedFacts) -> Seen<Arc<PathFound>> {
-        // the parts it cuts copied only when the path is not held yet: what the job reads the copy of each chain from
+        // the meshes are shared, not copied, and drawn once for a fineness; the parts are copied only for a job made
+        let meshes = match meshes_of(&self.asked.op.kind, self.of, facts) {
+            MeshesRead::Read(meshes) => meshes,
+            MeshesRead::Waiting => return Seen::Waiting,
+            MeshesRead::Unread => return Seen::Refused(NOT_MESHED.phrase()),
+        };
         let make = || -> Arc<dyn Derive> {
             let PathAsked { op, tool } = self.asked;
-            let parts = OperationParts::of(self.held, &op.kind);
+            let parts = OperationParts::of(self.of.held, &op.kind).meshed(meshes.clone());
             let op = op.asked_with(tool.clone());
             Arc::new(PathLaid { op, setup: self.setup, parts })
         };
@@ -276,11 +283,12 @@ fn inputs_in(hash: &mut Fnv128, inputs: PathInputs<'_>, held: &CamSection) {
 /// the facings `before` it leave ([`CamSection::measured_before`]).
 pub(crate) fn draft_seen(
     op: &OperationDraft,
-    held: &CamSection,
+    of: BodiesOf<'_>,
     facts: &dyn DerivedFacts,
     place: u32,
     before: Before,
 ) -> Seen<Arc<PathFound>> {
+    let held = of.held;
     let setup = match held.measured_to_cut(op.zero_in(before)) {
         Ok(setup) => setup,
         Err(refusal) => return Seen::Refused(refusal.phrase()),
@@ -294,12 +302,21 @@ pub(crate) fn draft_seen(
         held,
     );
     setup_in(&mut hash, setup);
+    let meshes = match meshes_of(&op.kind, of, facts) {
+        MeshesRead::Read(meshes) => meshes,
+        MeshesRead::Waiting => return Seen::Waiting,
+        MeshesRead::Unread => return Seen::Refused(NOT_MESHED.phrase()),
+    };
     let make = || -> Arc<dyn Derive> {
-        Arc::new(PathLaid { op: op.clone(), setup, parts: OperationParts::of(held, &op.kind) })
+        let parts = OperationParts::of(held, &op.kind).meshed(meshes.clone());
+        Arc::new(PathLaid { op: op.clone(), setup, parts })
     };
     let keeps = Keeps::LastOf(LastOf { name: DRAFT_TAG, of: u128::from(place) });
     seen(facts, &DeriveAsk { key: hash.value(), make: &make, keeps }, key!("cam-path-unfinished"))
 }
+
+/// What is said of an operation over a part with no shape to mesh.
+const NOT_MESHED: CamRefusal = CamRefusal::Surface { fault: qymcad_cam::SurfaceFault::NotMeshed };
 
 /// What tells the drafts of a tool in hand apart among the values kept one of a subject.
 const DRAFT_TAG: &str = "machining-draft-path";
@@ -346,7 +363,8 @@ pub(crate) fn setup_in(hash: &mut Fnv128, setup: SetupLaid) {
 /// What tells the path of an operation apart from another value the Machining derives under its digest.
 const PATH_TAG: &str = "machining-path";
 
-/// The path of an operation laid in the world, computed off the window's thread.
+/// The path of an operation laid in the world, computed off the window's thread; let go once another is asked in its
+/// place.
 struct PathLaid {
     op: OperationDraft,
     setup: SetupLaid,
@@ -354,11 +372,12 @@ struct PathLaid {
 }
 
 impl Derive for PathLaid {
-    fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+    fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
         let op = &self.op;
         let input =
             OperationInput { kind: &op.kind, tool: &op.tool, setup: self.setup, parts: &self.parts, turn: op.turn };
-        let path = qymcad_cam::laid_path(input, &self.op.copies).map_err(|refusal| refusal.phrase())?;
+        let path =
+            qymcad_cam::laid_path(input, &self.op.copies, &|| stop.asked()).map_err(|refusal| refusal.phrase())?;
         let runs = laid(&path);
         Ok(Arc::new(Arc::new(PathFound { path, runs })))
     }

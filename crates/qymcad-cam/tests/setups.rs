@@ -406,6 +406,7 @@ fn with_chains(text: &str, section: &qymcad_cam::CamSection) -> String {
             | OperationKind::Thread(_)
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
+            | OperationKind::Surface(_)
             | OperationKind::Chamfer(_) => continue,
         };
         let of_kind = rest.find(if opened.ends_with('[') { "kind: Contour(" } else { "kind: Pocket(" });

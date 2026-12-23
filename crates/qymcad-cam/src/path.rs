@@ -14,6 +14,8 @@ use qymcad_toolpath::{
 
 use crate::curves::{RunsSorted, contours_of, regions_bound};
 use crate::height_refs::{HeightRefs, fed_from, feed_level, heights_of, specified};
+use crate::surface_path::PartMesh;
+use crate::uncut::Uncut;
 use crate::{
     CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FlatPasses, FlatTaken, FlatsRecord,
     ImportedPart, OpHeights, OperationKind, PartCopyId, PartPoint, PocketRecord, SetupLaid, SlotRecord,
@@ -39,6 +41,8 @@ pub struct PathInput<'a> {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OperationParts {
     parts: Vec<PartEntryOwned>,
+    /// The meshes of the parts a cut over their surface asks; none for any other operation.
+    meshes: Vec<PartMesh>,
 }
 
 /// A part of the section with its id, owned.
@@ -62,7 +66,19 @@ impl OperationParts {
                 parts.push(PartEntryOwned { id: taken.part, part: part.clone() });
             }
         }
-        OperationParts { parts }
+        OperationParts { parts, meshes: Vec::new() }
+    }
+
+    /// These parts with the meshes `meshes` of those a cut goes over the surface of.
+    #[must_use]
+    pub fn meshed(self, meshes: Vec<PartMesh>) -> OperationParts {
+        OperationParts { meshes, ..self }
+    }
+
+    /// The mesh of the part `id`, if it was given.
+    #[must_use]
+    pub fn mesh(&self, id: PartCopyId) -> Option<&PartMesh> {
+        self.meshes.iter().find(|mesh| mesh.part == id)
     }
 
     /// The part `id`, if the operation cuts it.
@@ -85,6 +101,8 @@ pub struct PathOf {
     pub work: PathWork,
     /// The axes of the setup in the world: a point of a move stands at `frame.point(p)`.
     pub frame: Placement,
+    /// What of the work asked the path leaves uncut, for the person to know; `None` when nothing is.
+    pub uncut: Option<Uncut>,
 }
 
 /// What a path holds: the moves of a cut, or the cycles of a drilling.
@@ -97,6 +115,11 @@ pub enum PathWork {
 }
 
 impl PathOf {
+    /// The moves `toolpath` of a cut in `setup` that leaves nothing of its work.
+    pub(crate) fn moves(toolpath: Toolpath, setup: SetupLaid) -> PathOf {
+        PathOf { work: PathWork::Moves(toolpath), frame: setup.frame, uncut: None }
+    }
+
     /// THE PATH DRAWN: its runs as the toolpath's one drawing lays them ([`Toolpath::drawn`]), the cycles of a drilling
     /// by the moves they stand for, in the frame of the setup.
     #[must_use]
@@ -125,12 +148,13 @@ pub struct OperationInput<'a> {
 
 /// THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program
 /// written read a path by, each kind computed by its strategy ([`contour_path`], [`pocket_path`],
-/// [`crate::drill_cycles`]).
+/// [`crate::drill_cycles`]). Given up once `stopped` says so: a cut over a surface of hundreds of thousands of
+/// triangles runs for seconds, and a value typed again asks another. Only such a cut asks `stopped`.
 ///
 /// # Errors
 ///
-/// The refusal of the strategy of its kind.
-pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
+/// The refusal of the strategy of its kind; [`CamRefusal::Stopped`].
+pub fn operation_path(input: OperationInput<'_>, stopped: &dyn Fn() -> bool) -> Result<PathOf, CamRefusal> {
     let OperationInput { kind, tool, setup, parts, turn } = input;
     // an operation of one part reads its part by the id its record names; a contour and a pocket read the part of
     // each taking
@@ -165,9 +189,12 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
         OperationKind::Chamfer(chamfer) => {
             crate::carve::chamfer_path(crate::carve::ChamferInput { chamfer, tool, setup, parts, turn })
         }
+        OperationKind::Surface(record) => {
+            crate::surface_path::surface_path(crate::SurfaceInput { record, tool, setup, parts, turn }, stopped)
+        }
         OperationKind::Drill(drill) => {
             let cycles = crate::drill_cycles(crate::DrillInput { drill, tool, setup, part: one(drill.holes.part)? })?;
-            Ok(PathOf { work: PathWork::Cycles(cycles), frame: setup.frame })
+            Ok(PathOf { work: PathWork::Cycles(cycles), frame: setup.frame, uncut: None })
         }
         OperationKind::Bore(record) => crate::helical::bore_path(crate::helical::HelicalInput {
             record,
@@ -218,7 +245,7 @@ pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
         between: contour.between,
     };
     let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path: as_typed(path, contour.overcut) })?;
-    Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
+    Ok(PathOf::moves(toolpath, setup))
 }
 
 /// Where `start` stands in the XY plane of its setup, its part where its copy stands now.
@@ -412,7 +439,7 @@ pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
         leads: pocket.leads.leads().map_err(value)?,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;
-    Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
+    Ok(PathOf::moves(toolpath, setup))
 }
 
 /// What the path of a slot is computed from: the record, its tool, the setup as it stands, the part its line lies on.
@@ -474,7 +501,7 @@ fn slot_path(input: SlotInput<'_>) -> Result<PathOf, CamRefusal> {
         leads: qymcad_toolpath::Leads::DIRECT,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;
-    Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
+    Ok(PathOf::moves(toolpath, setup))
 }
 
 /// What the path of flat areas is computed from: the record, its tool, the setup as it stands, the parts of the areas.
@@ -497,7 +524,7 @@ struct FlatsInput<'a> {
 fn flats_path(input: FlatsInput<'_>) -> Result<PathOf, CamRefusal> {
     let areas = flat_areas(input)?;
     let toolpath = flats_job(input, &areas)?.toolpath().map_err(|pocket| CamRefusal::Pocket { pocket })?;
-    Ok(PathOf { work: PathWork::Moves(toolpath), frame: input.setup.frame })
+    Ok(PathOf::moves(toolpath, input.setup))
 }
 
 /// HOW MANY OF THE FLAT AREAS OF AN OPERATION ITS CUTTER DOES NOT GET OVER; none of another operation.
@@ -699,5 +726,5 @@ fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<
         between,
     };
     let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path })?;
-    Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
+    Ok(PathOf::moves(toolpath, setup))
 }

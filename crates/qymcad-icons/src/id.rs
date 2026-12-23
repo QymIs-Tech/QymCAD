@@ -285,6 +285,16 @@ icons! {
     MachiningEngrave = "machining/engrave";
     /// Machining: V-carving, a groove of a V in section cut by a cone, deeper where it is wider.
     MachiningVCarve = "machining/v_carve";
+    /// Machining: roughing by layers, a stock standing in steps over the part inside it, an end mill on a step.
+    MachiningRough3d = "machining/rough_3d";
+    /// Machining: the waterline, a steep wall ringed by levels, a ball end mill at its side.
+    MachiningWaterline = "machining/waterline";
+    /// Machining: parallel rows, a wavy surface with a row along it, a ball end mill on the row.
+    MachiningParallel = "machining/parallel";
+    /// Machining: a drawing projected, a line over a dome and the same line cut into it.
+    MachiningProject = "machining/project";
+    /// Machining: the pencil, a line along the joint of two walls and a floor, a small ball end mill on it.
+    MachiningPencil = "machining/pencil";
     /// Machining: chamfer, the top edge of a block bevelled by a cone.
     MachiningChamfer = "machining/chamfer";
     /// Machining: boring, a wide hole cut open, an end mill in it over the helix it went down.

@@ -35,8 +35,8 @@ use assembly::{arm_driven, arms_geared, neighbours_top_extruded, post_on_plate, 
 use machining::{
     bore_in_hand, chamfer_in_hand, clamp_in_hand, contour_entered, contour_in_hand, contour_made, controller_edited,
     cutter_copied, engrave_in_hand, face_in_hand, flats_in_hand, holes_found, machine_edited, machine_in_hand,
-    manual_step_in_hand, parts_chosen_to_bring_in, pattern_in_hand, plan_with_its_menu, pocket_in_hand, setup_in_hand,
-    setup_simulated, slot_in_hand, template_in_hand, v_carve_in_hand,
+    manual_step_in_hand, parts_chosen_to_bring_in, pattern_in_hand, plan_with_its_menu, pocket_in_hand,
+    project_in_hand, setup_in_hand, setup_simulated, slot_in_hand, surface_in_hand, template_in_hand, v_carve_in_hand,
 };
 use part::{
     block_in_a_grid, block_with_tool_in_hand, box_and_cylinder, eight_about_z, extrusion_reopened,
@@ -220,6 +220,11 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "machining-drill", take: Take::Window(holes_found) },
     Shot { picture: "machining-engrave", take: Take::Window(engrave_in_hand) },
     Shot { picture: "machining-v-carve", take: Take::Window(v_carve_in_hand) },
+    Shot { picture: "machining-rough-3d", take: Take::Window(|driver| surface_in_hand(driver, code!("rough-3d"))) },
+    Shot { picture: "machining-waterline", take: Take::Window(|driver| surface_in_hand(driver, code!("waterline"))) },
+    Shot { picture: "machining-parallel", take: Take::Window(|driver| surface_in_hand(driver, code!("parallel"))) },
+    Shot { picture: "machining-project", take: Take::Window(project_in_hand) },
+    Shot { picture: "machining-pencil", take: Take::Window(|driver| surface_in_hand(driver, code!("pencil"))) },
     Shot { picture: "machining-chamfer", take: Take::Window(chamfer_in_hand) },
     Shot { picture: "machining-bore", take: Take::Window(bore_in_hand) },
     Shot { picture: "machining-fixture", take: Take::Window(clamp_in_hand) },

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a041b74a1eb0d1d2a6662a475982522ef5dd79bc5a9f8e15fb64748d00aee999 # shrinks to heights = [2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.421702905743222, 2.3956720051504576, 11.133171161104972, 10.137617814117178, 6.392320370207152, 5.2765991924758, 10.87351342475431, 2.6864545340101396, 11.923651095582445, 3.4997205371083333, 4.0300555234698585, 6.765405368551369], side = Top

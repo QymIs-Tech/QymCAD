@@ -32,6 +32,7 @@ use qymcad_toolpath::FaceRows;
 use qymcad_value::Quantity;
 
 use crate::box_arrows::{ArrowOnBox, arrow_handle};
+use crate::cam_step::CamStep;
 use crate::chain::{ChainRead, ChainSaid, SectionHeld, copy_drawn};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::{CutSort, DEPTH, DIAMETER, INSIDE, ONE_WAY, OperationAsked, STEP, STEPOVER, into_part_on_ways};
@@ -45,7 +46,7 @@ use crate::op_bar::{OpBar, TwoClicks};
 use crate::op_heights::HeightsOf;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
-use crate::section::{CamStep, told};
+use crate::section::told;
 use crate::start_pick;
 use crate::tab_fields;
 use crate::taken::{CURVES, curve_cases, curves_slot, picks_of};
@@ -597,7 +598,8 @@ impl Tool for CutTool {
                 state = tab_fields::reopened(state, record.tabs);
                 record.rates
             }
-            OperationKind::Drill(_)
+            OperationKind::Surface(_)
+            | OperationKind::Drill(_)
             | OperationKind::Bore(_)
             | OperationKind::Thread(_)
             | OperationKind::Engrave(_)

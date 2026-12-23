@@ -13,11 +13,11 @@ use qymcad_doc::{ItemRef, LaidRef, Visibility};
 use qymcad_scene::HandShown;
 use qymcad_tool::{BenchAsk, ItemTick, ListPicked, SketchEyes, TickCount, WorkbenchId};
 
+use crate::cam_step::CamStep;
 use crate::kept::OwnSection;
 use crate::laid::copy_item;
 use crate::named::{Named, OperationSort, RowSort, SetupSort, item_of, put_of, record_picked, request_on};
 use crate::plan::{PlanFolder, part_picked};
-use crate::section::CamStep;
 
 /// What the view leaves out, read off the person's ticks.
 #[derive(Clone, Copy)]

@@ -62,6 +62,25 @@ The bytes of the CAM section: the main file of the add-on's section in the bundl
 - `impl std::fmt::Display for StoredFault`
   - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
 
+## `qymcad_cam::contour`
+
+The 2D contour as the document keeps it. The one job owned here: the values of a cut along curves - its side, its
+
+- `pub struct ContourRecord` - THE 2D CONTOUR as the document keeps it.
+- `pub struct OpTabs` - The tabs of a contour as the document keeps them: what holds the part in its stock once it is cut round.
+- `impl OpTabs`
+  - `pub const DEFAULT: OpTabs` - The tabs offered: four of 6 mm, 1.5 mm high - what holds a part of plywood or of plastic the size of a hand and is cut away with a knife.
+- `pub enum ContourSide` - Where the cutter runs relative to the curves of a contour: outside or inside a closed chain; a chain of a sketch that does not close has neither, and these are its left and its right, looking along its run.
+- `impl ContourSide`
+  - `pub fn of_hole(self) -> ContourSide` - The side the cutter runs on round a hole of what is cut on this one.
+- `impl ContourRecord`
+  - `pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> ContourRecord` - A fresh contour along `curves`, in their order, cut with `tool`, outside them, with the defaults of a router: the heights and the rates of their `DEFAULT`, a pass of [`CamTool::step_down`] deep, down a slope along its course and off it by an arc of half the diameter, climb.
+  - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the contour takes with `tool` ([`JobValues`]).
+  - `pub fn leads(&self) -> Result<Leads, InputRefusal>` - The leads of the record as the toolpath takes them.
+  - `pub(crate) fn finishing(&self) -> Result<Option<FinishStock>, InputRefusal>` - What the record leaves for a finishing pass, as the toolpath takes it; `None` for no such pass.
+  - `pub(crate) fn walls_refused(&self, mill: EndMill) -> Result<(), InputRefusal>` - The walls of the record weighed for the cutter `mill`: the first value of them the toolpath does not take.
+  - `pub fn tabs(&self) -> Result<Option<Tabs>, InputRefusal>` - The tabs of the record as the toolpath takes them, from the lowest the cutter goes: under the bottom by the overcut.
+
 ## `qymcad_cam::copies`
 
 THE COPIES OF AN OPERATION: the same cut again at copies laid in a row, a grid or round a centre in the XY of its
@@ -73,7 +92,7 @@ THE COPIES OF AN OPERATION: the same cut again at copies laid in a row, a grid o
   - `pub fn maps(&self) -> Vec<Map2>` - THE MAP OF EVERY COPY, the original (the identity) first.
   - `pub fn count(&self) -> usize` - How many times it is cut.
   - `pub fn refused(&self) -> Option<CamRefusal>` - WHY THE COPIES ARE NONE: fewer than two or more than [`MOST_COPIES`], a step or an angle that is not finite, a step of no length along a row of more than one.
-- `pub fn laid_path(input: OperationInput<'_>, copies: &OpCopies) -> Result<PathOf, CamRefusal>` - THE PATH OF AN OPERATION AT EVERY COPY of `copies`: the path of one ([`operation_path`]) moved to each copy, the copies one after another in the order of their maps - one change of the cutter for all of them.
+- `pub fn laid_path(input: OperationInput<'_>, copies: &OpCopies, stopped: &dyn Fn() -> bool) -> Result<PathOf, CamRefusal>` - THE PATH OF AN OPERATION AT EVERY COPY of `copies`: the path of one ([`operation_path`]) moved to each copy, the copies one after another in the order of their maps - one change of the cutter for all of them.
 - `fn bad<E>(_: E) -> CamRefusal` - The refusal of copies whose path cannot be moved or joined.
 - `fn cycles_laid(cycles: &DrillCycles, maps: &[Map2]) -> Result<DrillCycles, CamRefusal>` - The cycles `cycles` laid at every map of `maps`, the copies one after another.
 
@@ -623,6 +642,7 @@ WHERE THE TOOL OF ONE OPERATION IS TOUCHED OFF FOR ITS Z ZERO: as its setup says
   - `pub fn touch_doubted(&self, at: ZeroIn) -> Option<TouchDoubt>` - WHY THE FACE THE TOOL OF `at` IS TOUCHED OFF ON MAY NOT BE THERE TO TOUCH; `None` where it may, for an operation touched off on no face, and for a stock that is no solid block - a casting or a rest of another setup may have it bare from the start.
   - `pub fn touches_doubted(&self) -> Vec<Doubted>` - THE OPERATIONS WHOSE FACE TO TOUCH OFF ON MAY NOT BE THERE ([`CamSection::touch_doubted`]), in the order of the plan.
   - `fn floors_at(&self, kind: &OperationKind, at: FloorAt) -> bool` - Whether `kind` leaves a floor of the part of `at` at its level: a cut whose bottom stands there, a hole that ends or opens there - the floor of a counterbore.
+  - `fn roughed_floor(&self, surface: &SurfaceRecord, at: FloorAt) -> bool` - Whether `surface` leaves the floor `at` bare: a roughing of that part that cuts its level floors at layers of their own, leaves nothing on them and goes as deep.
 - `struct FloorAt` - A floor looked for among the cuts of a setup.
 - `pub struct Doubted` - An operation whose tool is touched off on a face that may not be there to touch.
 
@@ -663,37 +683,8 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub(crate) fn shape_refused(&self, tool: &CamTool, age: ChainAge) -> Option<crate::CamRefusal>` - Why the shape of the operation is not taken, cutting with `tool`, or `None`: a loop of a contour or a pocket that does not close, two that cross, runs of an engraving that do not read, holes of a drilling of no one drill.
   - `pub fn values_refused(&self, tool: &CamTool) -> Option<InputRefusal>` - Why the values of the operation are not taken by the toolpath, cutting with `tool`, or `None`: those of a cut ([`JobValues`]) with the leads of a contour, the way down, and the stepover of a pocket and of a facing against its cutter, those of a drilling.
   - `pub fn stale(&self) -> crate::CamRefusal` - The refusal of an operation taken from an earlier copy of its part than the one held now.
-- `fn overcut_taken(overcut: Length) -> Result<Length, InputRefusal>` - `overcut` as far under the bottom as a cut goes: nothing or more.
 - `fn end_mill_values(values: JobValues) -> ToolValues` - The tool of the values of a cut of an end mill.
 - `pub enum OperationKind` - What an operation does.
-- `pub struct ContourRecord` - THE 2D CONTOUR as the document keeps it.
-- `pub struct OpTabs` - The tabs of a contour as the document keeps them: what holds the part in its stock once it is cut round.
-- `impl OpTabs`
-  - `pub const DEFAULT: OpTabs` - The tabs offered: four of 6 mm, 1.5 mm high - what holds a part of plywood or of plastic the size of a hand and is cut away with a knife.
-- `pub enum ContourSide` - Where the cutter runs relative to the curves of a contour: outside or inside a closed chain; a chain of a sketch that does not close has neither, and these are its left and its right, looking along its run.
-- `impl ContourSide`
-  - `pub fn of_hole(self) -> ContourSide` - The side the cutter runs on round a hole of what is cut on this one.
-- `pub struct OpHeights` - The heights of an operation, each a reference and an offset from it.
-- `impl OpHeights`
-  - `pub const DEFAULT: OpHeights` - The heights of a fresh contour: clearance 10 mm and retract 5 mm over the stock, from the top of the stock down to the chain picked.
-  - `pub fn deeper(self, by: Length) -> OpHeights` - These heights with the bottom `by` lower.
-- `pub struct HeightAt` - A height: a reference and how far above it (below where negative).
-- `pub enum HeightFrom` - What a height is measured from.
-- `pub struct OpRates` - The rates of an operation.
-- `impl OpRates`
-  - `pub const DEFAULT: OpRates` - The rates of a fresh contour with no material chosen: 1000 mm/min along, 300 down, 18 000 rpm - a router's spindle and a feed a 6 mm cutter takes in wood.
-  - `pub const ENGRAVER: OpRates` - The rates of a fresh engraving: 400 mm/min along, 100 down, 18 000 rpm - an engraver of 1 mm in wood.
-- `impl ContourRecord`
-  - `pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> ContourRecord` - A fresh contour along `curves`, in their order, cut with `tool`, outside them, with the defaults of a router: the heights and the rates of their `DEFAULT`, a pass of [`CamTool::step_down`] deep, down a slope along its course and off it by an arc of half the diameter, climb.
-  - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the contour takes with `tool` ([`JobValues`]).
-  - `pub fn leads(&self) -> Result<Leads, InputRefusal>` - The leads of the record as the toolpath takes them.
-  - `pub(crate) fn finishing(&self) -> Result<Option<FinishStock>, InputRefusal>` - What the record leaves for a finishing pass, as the toolpath takes it; `None` for no such pass.
-  - `fn walls_refused(&self, mill: EndMill) -> Result<(), InputRefusal>` - The walls of the record weighed for the cutter `mill`: the first value of them the toolpath does not take.
-  - `pub fn tabs(&self) -> Result<Option<Tabs>, InputRefusal>` - The tabs of the record as the toolpath takes them, from the lowest the cutter goes: under the bottom by the overcut.
-- `pub(crate) struct CutAsk` - What every cut is asked with, read off its record and its tool.
-- `pub struct JobValues` - The values every cut of an operation takes, as the toolpath takes them ([`OperationKind::job_values`]).
-- `impl JobValues`
-  - `pub(crate) fn of(ask: CutAsk<'_>) -> Result<JobValues, InputRefusal>` - THE ONE MAKING of the values every cut takes, each by its own maker: for the check of an operation, a file read, the path computed and the program written alike.
 - `pub struct OperationEntry` - One operation of the section with its id.
 
 ## `qymcad_cam::path`
@@ -705,14 +696,17 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `struct PartEntryOwned` - A part of the section with its id, owned.
 - `impl OperationParts`
   - `pub fn of(section: &CamSection, kind: &OperationKind) -> OperationParts` - The parts of the section `section` the operation of `kind` was taken on, each once; one gone from the section is left out, and its path refused for it.
+  - `pub fn meshed(self, meshes: Vec<PartMesh>) -> OperationParts` - These parts with the meshes `meshes` of those a cut goes over the surface of.
+  - `pub fn mesh(&self, id: PartCopyId) -> Option<&PartMesh>` - The mesh of the part `id`, if it was given.
   - `pub fn part(&self, id: PartCopyId) -> Option<&ImportedPart>` - The part `id`, if the operation cuts it.
   - `pub fn parts(&self) -> impl Iterator<Item = &ImportedPart>` - Every part, in the order the operation took them.
 - `pub struct PathOf` - What a path was computed as, in the frame of the setup - its zero the origin, the axes of the world, as the machine reads them - and where that zero stands in the world.
 - `pub enum PathWork` - What a path holds: the moves of a cut, or the cycles of a drilling.
 - `impl PathOf`
+  - `pub(crate) fn moves(toolpath: Toolpath, setup: SetupLaid) -> PathOf` - The moves `toolpath` of a cut in `setup` that leaves nothing of its work.
   - `pub fn drawn(&self, sag: Length) -> Vec<DrawnRun>` - THE PATH DRAWN: its runs as the toolpath's one drawing lays them ([`Toolpath::drawn`]), the cycles of a drilling by the moves they stand for, in the frame of the setup.
 - `pub struct OperationInput` - What the path of any operation is computed from: the operation, its setup as measured, the parts it cuts.
-- `pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program written read a path by, each kind computed by its strategy ([`contour_path`], [`pocket_path`], [`crate::drill_cycles`]).
+- `pub fn operation_path(input: OperationInput<'_>, stopped: &dyn Fn() -> bool) -> Result<PathOf, CamRefusal>` - THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program written read a path by, each kind computed by its strategy ([`contour_path`], [`pocket_path`], [`crate::drill_cycles`]).
 - `pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A CONTOUR: its curves laid in the XY plane of its setup, its heights resolved against the top of the stock, the chain and the zero, the 2D profile run.
 - `fn start_laid(start: PartPoint, setup: SetupLaid, parts: &OperationParts) -> Result<Point2, CamRefusal>` - Where `start` stands in the XY plane of its setup, its part where its copy stands now.
 - `fn as_typed(path: ProfileRefusal, overcut: Length) -> ProfileRefusal` - The refusal `path` in the numbers the person typed: tabs and a depth measured from the bottom asked, the path measuring both from `overcut` under it.
@@ -1352,6 +1346,108 @@ THE CONTOUR AND THE POCKET AS A FILE KEEPS THEM: with the curves they run along,
 - `impl From<PocketRecord> for PocketStored`
   - `fn from(record: PocketRecord) -> PocketStored`
 
+## `qymcad_cam::surface`
+
+A CUT OVER THE SURFACE OF PARTS as the document keeps it: roughing by layers, the waterline, parallel rows, a
+
+- `pub struct SurfaceRecord` - THE CUT OVER A SURFACE as the document keeps it.
+- `pub enum SurfaceWay` - How a surface is gone over: one variant a strategy, each with the values it alone reads.
+- `pub struct RoughWay` - The values of a roughing by layers.
+- `pub struct WaterlineWay` - The values of a waterline.
+- `pub struct ParallelWay` - The values of parallel rows.
+- `pub struct ProjectWay` - The values of a drawing projected.
+- `pub struct PencilWay` - The values of a pencil.
+- `impl PencilWay`
+  - `pub(crate) fn joint(&self) -> Result<JointAngle, InputRefusal>` - Its widest corner as the pencil takes it.
+- `pub enum SurfaceStep` - How near one another the passes of a finishing are laid.
+- `impl SurfaceStep`
+  - `pub const RIDGE: SurfaceStep` - The ridge offered: a hundredth of a millimetre, felt by no finger - rows 0.49 mm apart for a ball of 6 mm.
+  - `pub fn fixed(tool: &CamTool) -> SurfaceStep` - The distance offered with `tool`.
+  - `pub fn distance(self) -> Option<Length>` - The distance, where one is asked.
+  - `pub fn ridge(self) -> Option<Length>` - The ridge, where one is asked.
+  - `pub(crate) fn rows(self) -> Result<RowsApart, InputRefusal>` - How far apart it lays rows.
+  - `fn refused(self) -> Option<InputRefusal>` - Why it is no step, or `None`.
+- `pub struct SlopeSpan` - The slopes of a surface cut, from level (0) to upright (90 deg).
+- `impl SlopeSpan`
+  - `pub const ALL: SlopeSpan` - Every slope, level and upright.
+  - `pub fn range(self) -> Result<SlopeRange, InputRefusal>` - The slopes as the strategies take them.
+- `pub const MOST_PENCIL_PASSES: u16` - The most passes a pencil lays on a side of a corner: past it the place is cut by rows.
+- `const ROUGH_TOLERANCE: Length` - The tolerance of a fresh roughing: a tenth of what it leaves.
+- `const FINE_TOLERANCE: Length` - The tolerance of a fresh finishing: a hundredth of a millimetre, under the runout of a router's spindle.
+- `const ROUGH_LEAVE: Length` - What a fresh roughing leaves for the finishing after it.
+- `const ROUGH_STEPOVER_SHARE: f64` - The share of the diameter a fresh roughing steps over.
+- `const FINE_STEP_SHARE: f64` - The share of the diameter a fresh finishing steps by: a ball of 6 mm stepping 0.6 leaves ridges 0.015 mm high.
+- `const PROJECT_DEPTH: Length` - The depth of a fresh drawing projected, mm.
+- `impl SurfaceWay`
+  - `pub fn rough(tool: &CamTool) -> SurfaceWay` - A fresh roughing by layers cut with `tool`.
+  - `pub fn waterline(tool: &CamTool) -> SurfaceWay` - A fresh waterline cut with `tool`.
+  - `pub fn parallel() -> SurfaceWay` - Fresh parallel rows: as near as the ridge offered asks.
+  - `pub fn project(curves: CurvesTaken) -> SurfaceWay` - A fresh drawing of `curves` projected, in one pass.
+  - `pub fn pencil(tool: &CamTool) -> SurfaceWay` - A fresh pencil cut with `tool`: one pass along every corner sharper than 160 deg.
+  - `pub fn curves(&self) -> Option<&CurvesTaken>` - The curves it was taken on: those of a drawing projected alone.
+  - `pub fn curves_mut(&mut self) -> Option<&mut CurvesTaken>` - Those curves, to be taken again.
+  - `pub fn step(&self) -> Option<SurfaceStep>` - How near its passes are laid, where either a distance or a ridge says it; `None` for another way.
+  - `pub fn step_down(&self) -> Option<Length>` - How deep its passes step; `None` for a way of one pass and for levels laid by the ridge between them.
+  - `fn deepest(&self) -> Option<Length>` - How deep in the material the flutes stand at most, where a number of it says that: a level under the one above, a drawing under the surface, as nothing beside its groove is taken; `None` for levels laid by a ridge, which are never laid deeper than the flutes, and for passes over what a roughing left.
+  - `pub fn stepover(&self) -> Option<Length>` - How far its passes step aside; `None` for a way whose passes do not lie side by side and for rows laid by the ridge between them.
+  - `pub fn slopes(&self) -> Option<SlopeSpan>` - The slopes it is held to; `None` for a way that cuts every one.
+  - `pub fn cutter_use(&self) -> CutterUse` - The job it asks of its cutter: walls and floors cut by the side of an end mill, a line followed by the tip of any cutter that cuts by one.
+- `fn share(tool: &CamTool, share: f64) -> Length` - `share` of the diameter `tool` cuts by: of a tapered ball that of the ball, not of its shank.
+- `impl SurfaceRecord`
+  - `pub fn of(parts: Vec<PartCopyId>, way: SurfaceWay) -> SurfaceRecord` - A fresh cut over the surface of `parts` gone over by `way`: from the top of the stock down to the highest corner of the parts until its tool puts the bottom at their foot, a roughing coarser and leaving half a millimetre, the others fine and leaving nothing; a drawing at the rates of an engraver.
+  - `pub fn bottom_under(under: Length) -> HeightAt` - THE HEIGHT `under` the highest corner of its parts: where its bottom is kept.
+  - `pub fn taken(&self) -> Vec<TakenFrom>` - What it was taken from: its parts, stale on none, and the curves projected.
+  - `pub fn shape_refused(&self) -> Option<CamRefusal>` - Why its geometry is none: no part, a part named twice, curves of a drawing that are none.
+  - `pub fn step_over(&self, cutter: &CutterShape) -> Length` - How far aside a pass of it cuts with `cutter`: its step, the one its ridge asks of rows on a level floor, or the whole cutter - round a wall too, where a ridge says how deep the levels lie and nothing of what stands aside.
+  - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut over the surface takes with `tool` ([`JobValues`]), its flutes as long as a pass goes deep.
+  - `fn cutter(&self, tool: &CamTool) -> Result<EndMill, InputRefusal>` - The cutter as a mill: any end mill, and a cone where its tip follows a line.
+  - `pub fn values_refused(&self, tool: &CamTool) -> Option<InputRefusal>` - Why its values are not taken, cutting with `tool`, or `None`.
+
+## `qymcad_cam::surface_path`
+
+THE PATH OF A CUT OVER A SURFACE: the parts of the record as triangles in the axes of the setup, the heights
+
+- `pub struct PartMesh` - THE MESH OF THE COPY OF A PART, meshed as finely as a cut over it asks ([`SurfaceRecord::facets`]).
+- `pub enum SurfaceFault` - Why a cut over a surface has no path, beyond what its values and its curves are refused for.
+- `impl Said for SurfaceFault`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub struct SurfaceInput` - What the path of a cut over a surface is computed from.
+- `pub struct SurfaceCut` - THE ONE ASKING OF EVERY STRATEGY OVER A SURFACE, all of it in the axes of the setup.
+- `impl SurfaceRecord`
+  - `const FACETS_SHARE: f64` - The share of its tolerance the facets of its parts are given; the chords of the path take the rest.
+  - `pub fn facets(&self) -> Length` - HOW FINELY ITS PARTS ARE MESHED for its path: half its tolerance, so a facet and a chord together stay in it.
+- `impl CamSection`
+  - `pub fn surface_refs(&self, setup: SetupId, parts: &[PartCopyId]) -> Result<HeightRefs, CamRefusal>` - WHAT THE HEIGHTS OF A CUT OVER THE SURFACE OF `parts` ARE MEASURED FROM in the setup `setup`: the top of its stock, the chain their highest corner.
+- `pub fn surface_path(input: SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Result<PathOf, CamRefusal>` - THE PATH OF A CUT OVER A SURFACE.
+- `fn curves_above(record: &SurfaceRecord, setup: SetupLaid, parts: &OperationParts) -> Result<Vec<Contour<u32>>, CamRefusal>` - The curves projected, laid in the XY plane of the setup; none for another way.
+
+## `qymcad_cam::surface_ways`
+
+THE STRATEGIES OVER A SURFACE, each called with the one asking of a cut over it ([`SurfaceCut`]). The one job owned
+
+- `const LOW_WITHIN: f64` - The way low from a pass to the next, in radii of the cutter: farther apart the rise takes less time than the feed.
+- `const OVERLAP: f64` - How far a stretch goes on past where its slope ends, in radii.
+- `const LEAD: f64` - The radius of the arc onto a wall, in radii.
+- `const SHORTEST: f64` - The shortest joint run along, in radii of the tip.
+- `const CELLS_IN_RADIUS: f64` - How many cells of the stock a radius of a roughing cutter is read by at most: 0.25 mm under a cutter of 6 mm.
+- `const OFF_TOLD: f64` - How much of a drawing off the part is told, in tolerances: an end of a line on the very edge strays by one.
+- `pub(crate) struct CutLaid` - The moves of a cut over a surface, and what of its work they leave.
+- `impl CutLaid`
+  - `fn whole(path: Toolpath) -> CutLaid` - Moves that leave nothing.
+- `fn unread(refusal: SurfaceRefusal) -> CamRefusal` - A part no surface is read of.
+- `fn value(value: InputRefusal) -> CamRefusal` - A value no strategy takes.
+- `impl SurfaceCut<'_>`
+  - `pub(crate) fn laid(&self, stopped: &dyn Fn() -> bool) -> Result<CutLaid, CamRefusal>` - THE PATH OF THE CUT by the strategy of its way.
+  - `fn window(&self, surface: &Surface) -> Span2` - The window of the cut: the box of the part and room beside it for the cutter with its leads.
+  - `fn radii(&self, share: f64) -> Length` - `share` of the radius of the cutter.
+  - `fn over<'s>(&self, surface: &'s Surface) -> Result<Dropped<'s>, CamRefusal>` - The cutter over `surface` with what is left on it.
+  - `fn waterline(&self, way: WaterlineWay, stopped: &dyn Fn() -> bool) -> Result<Toolpath, CamRefusal>` - THE WATERLINE of `way`.
+  - `fn rough(&self, way: RoughWay, stopped: &dyn Fn() -> bool) -> Result<CutLaid, CamRefusal>` - THE ROUGHING of `way` out of the stock of the setup, untouched: what an operation before took is cut through as air.
+  - `fn pencil(&self, way: PencilWay, stopped: &dyn Fn() -> bool) -> Result<Toolpath, CamRefusal>` - THE PENCIL of `way`.
+  - `fn parallel(&self, way: ParallelWay, stopped: &dyn Fn() -> bool) -> Result<Toolpath, CamRefusal>` - THE ROWS of `way`, over the whole of the parts, the centre of the cutter as far as their edge.
+  - `fn project(&self, way: &ProjectWay, stopped: &dyn Fn() -> bool) -> Result<CutLaid, CamRefusal>` - THE DRAWING of `way` cut into the surface: its depth is told from the part itself, whatever is left on it.
+
 ## `qymcad_cam::template`
 
 A TEMPLATE OF OPERATIONS: operations and manual steps of a plan kept apart from any part - each operation with its
@@ -1395,6 +1491,7 @@ THE TOOLS OF A SECTION: a cutter of the table of tools of the document - the num
 - `const DRILL_FLUTES: u32` - The flutes of a drill a section keeps no number of: two, as on every twist drill of the jobber series.
 - `const FRESH_END_MILL: FlatEndMillSize` - The flat end mill a fresh cut is offered: 6 mm, two flutes 22 mm long - the common end mill of a router in wood and plastics.
 - `const FRESH_ENGRAVER: FlatEndMillSize` - The engraver a fresh engraving is offered: 1 mm, two flutes 3 mm long - an engraver of a router in wood and plastics.
+- `const FRESH_BALL: RoundTipSize` - The ball a fresh finishing of a surface is offered: 6 mm, two flutes 22 mm long, as [`FRESH_END_MILL`] - rows 0.6 mm apart leave ridges of 15 um.
 - `const FRESH_V_BIT: ConeSize` - The V-bit a fresh V-carving is offered: 6 mm, 60 deg, a sharp point, two flutes - the V-bit of a router for letters in wood and plastics.
 - `const THREAD_MILL_SHARE: f64` - The flutes of a fresh counterbore and countersink: three, the common count of both.
 - `const COUNTERBORE_FLUTES: u32`
@@ -1406,6 +1503,7 @@ THE TOOLS OF A SECTION: a cutter of the table of tools of the document - the num
 - `impl CamTool`
   - `pub fn fresh_end_mill() -> CamTool` - The flat end mill a fresh cut is offered: T1, [`FRESH_END_MILL`], solid carbide.
   - `pub fn fresh_engraver() -> CamTool` - The engraver a fresh engraving is offered: T1, [`FRESH_ENGRAVER`], solid carbide.
+  - `pub fn fresh_ball() -> CamTool` - The ball end mill a fresh finishing of a surface is offered: T1, [`FRESH_BALL`], solid carbide.
   - `pub fn fresh_v_bit() -> CamTool` - The V-bit a fresh V-carving is offered: T1, [`FRESH_V_BIT`], solid carbide.
   - `pub fn fresh_chamfer() -> CamTool` - The chamfer mill a fresh chamfer is offered: T1, [`FRESH_CHAMFER`], solid carbide.
   - `pub fn fresh_counterbore(diameter: Length) -> CamTool` - THE COUNTERBORE a flat step of `diameter` found is offered: T3, of that diameter, three flutes as long as the flutes of a jobber drill of it, high-speed steel.
@@ -1420,7 +1518,7 @@ THE TOOLS OF A SECTION: a cutter of the table of tools of the document - the num
   - `pub fn same(&self, other: &CamTool) -> bool` - WHETHER `other` IS THIS TOOL: the same number and the same cutter, wherever either came from - the one rule a tool asked is found in the table by, and the cutters of an older file are folded by.
   - `pub(crate) fn is_known_as(&self, held: &CamTool) -> bool` - Whether this cutter asked under any number is `held`: the same cutter, and for one of a library the one copied from there, so that it is kept apart from a cutter typed alike and is updated from its library.
   - `pub fn with_diameter(&self, diameter: Length) -> CamTool` - The same tool with `diameter` in place of its own: what a diameter typed on a bar makes of the tool offered.
-  - `pub fn step_down(&self) -> Length` - The step down of a fresh cut: half the diameter, at most the length its flutes run up - a face mill of 50 mm with inserts of 4 mm steps 4 mm, not 25.
+  - `pub fn step_down(&self) -> Length` - The step down of a fresh cut: half the diameter it cuts by, at most the length its flutes run up - a face mill of 50 mm with inserts of 4 mm steps 4 mm, not 25.
   - `pub fn diameter(&self) -> Length` - The cutting diameter.
   - `pub fn radius(&self) -> Length` - Half the cutting diameter: the leads of a fresh cut.
   - `pub fn level_width(&self) -> Length` - How wide it cuts a floor level in one way: the flat of the tip of an end mill; its diameter for a cutter with none, which no floor is cut with.
@@ -1490,6 +1588,15 @@ THE HEIGHTS OF AN OPERATION A PERSON SETS BY HAND, whatever its kind: where the 
   - `pub fn travel(&self) -> TravelHeights` - ITS TRAVEL HEIGHTS, each over its reference.
   - `pub fn set_travel(&mut self, travel: TravelHeights)` - ITS TRAVEL HEIGHTS SET TO `travel`, each over the reference it has.
 
+## `qymcad_cam::uncut`
+
+What a path leaves uncut of the work asked of it. The one job owned here: the places the cutter does not get to,
+
+- `pub enum Uncut` - WHAT A PATH LEAVES UNCUT: the path stands and cuts the rest.
+- `impl Said for Uncut`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+
 ## `qymcad_cam::v1`
 
 The CAM section as version 1 wrote it, and its step to version 2. The one job owned here: a section saved before a
@@ -1527,6 +1634,26 @@ The CAM section as versions 3 and 4 wrote it, and its step to version 5. The one
   - `fn raised(self, version: u32) -> Raised` - What the operation does now, and the tool it cut with, carried over from a file of `version`.
 - `impl SectionV4`
   - `pub(crate) fn raised(self, version: u32) -> Result<CamSection, CamRefusal>` - THE STEP TO VERSION 5 of a file of `version` (3 or 4): the parts and the setups as they were; every cutter put in the table of tools - one tool for a number and a size, its number kept, its material and the flutes of a drill those of its kind - and every operation in its place naming its tool.
+
+## `qymcad_cam::values`
+
+The values the operations of every kind share: the heights, the rates, and what a cut of an end mill is run with.
+
+- `pub struct OpHeights` - The heights of an operation, each a reference and an offset from it.
+- `impl OpHeights`
+  - `pub const DEFAULT: OpHeights` - The heights of a fresh contour: clearance 10 mm and retract 5 mm over the stock, from the top of the stock down to the chain picked.
+  - `pub fn deeper(self, by: Length) -> OpHeights` - These heights with the bottom `by` lower.
+- `pub struct HeightAt` - A height: a reference and how far above it (below where negative).
+- `pub enum HeightFrom` - What a height is measured from.
+- `pub struct OpRates` - The rates of an operation.
+- `impl OpRates`
+  - `pub const DEFAULT: OpRates` - The rates of a fresh contour with no material chosen: 1000 mm/min along, 300 down, 18 000 rpm - a router's spindle and a feed a 6 mm cutter takes in wood.
+  - `pub const ENGRAVER: OpRates` - The rates of a fresh engraving: 400 mm/min along, 100 down, 18 000 rpm - an engraver of 1 mm in wood.
+- `pub(crate) struct CutAsk` - What every cut is asked with, read off its record and its tool.
+- `pub struct JobValues` - The values every cut of an operation takes, as the toolpath takes them ([`OperationKind::job_values`]).
+- `impl JobValues`
+  - `pub(crate) fn of(ask: CutAsk<'_>) -> Result<JobValues, InputRefusal>` - THE ONE MAKING of the values every cut takes, each by its own maker: for the check of an operation, a file read, the path computed and the program written alike.
+- `pub(crate) fn overcut_taken(overcut: Length) -> Result<Length, InputRefusal>` - `overcut` as far under the bottom as a cut goes: nothing or more.
 
 ## `qymcad_cam::zero`
 

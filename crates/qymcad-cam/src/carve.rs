@@ -10,7 +10,7 @@ use qymcad_toolpath::{
 
 use crate::curves::regions_bound;
 use crate::height_refs::heights_of;
-use crate::path::{PathOf, PathWork, SidesAsked, contour_laid, plane_laid, runs_laid};
+use crate::path::{PathOf, SidesAsked, contour_laid, plane_laid, runs_laid};
 use crate::{CamRefusal, CamTool, ChamferRecord, ChamferRun, EngraveRecord, ImportedPart, OperationParts, SetupLaid};
 
 /// What the path of a V-carving is computed from: the record, its tool, the setup as it stands, the part its curves
@@ -49,7 +49,7 @@ pub(crate) fn vcarve_path(input: CarveInput<'_>) -> Result<PathOf, CamRefusal> {
         feeds: values.feeds,
     };
     let toolpath = job.toolpath().map_err(|carve| CamRefusal::Carve { carve })?;
-    Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
+    Ok(PathOf::moves(toolpath, setup))
 }
 
 /// What the path of a chamfer is computed from: the record, its tool, the setup as it stands, the parts its edges lie
@@ -137,5 +137,5 @@ pub(crate) fn chamfer_path(input: ChamferInput<'_>) -> Result<PathOf, CamRefusal
         | ProfileRefusal::CompensationWithTabs
         | ProfileRefusal::CompensationGouges { .. }) => CamRefusal::Path { path },
     })?;
-    Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
+    Ok(PathOf::moves(toolpath, setup))
 }

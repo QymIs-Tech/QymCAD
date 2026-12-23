@@ -153,7 +153,7 @@ pub(crate) fn job_of(tool: &str) -> Option<CutterUse> {
         crate::engrave_tool::TOOL => Some(CutterUse::Engrave),
         crate::engrave_tool::V_CARVE | crate::chamfer_tool::TOOL => Some(CutterUse::Flank),
         crate::drill_tool::TOOL => Some(CutterUse::Hole),
-        _ => None,
+        other => crate::surface_sorts::SurfaceSort::of_tool(other).map(crate::surface_sorts::SurfaceSort::job),
     }
 }
 

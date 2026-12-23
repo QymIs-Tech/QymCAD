@@ -88,7 +88,8 @@ impl OperationKind {
             | OperationKind::Face(FaceRecord { heights, .. })
             | OperationKind::Slot(SlotRecord { heights, .. })
             | OperationKind::Engrave(EngraveRecord { heights, .. })
-            | OperationKind::VCarve(EngraveRecord { heights, .. }) => Some(heights),
+            | OperationKind::VCarve(EngraveRecord { heights, .. })
+            | OperationKind::Surface(crate::SurfaceRecord { heights, .. }) => Some(heights),
             OperationKind::Chamfer(_) | OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => {
                 None
             }
@@ -104,7 +105,8 @@ impl OperationKind {
             | OperationKind::Face(FaceRecord { heights, .. })
             | OperationKind::Slot(SlotRecord { heights, .. })
             | OperationKind::Engrave(EngraveRecord { heights, .. })
-            | OperationKind::VCarve(EngraveRecord { heights, .. }) => Some(heights),
+            | OperationKind::VCarve(EngraveRecord { heights, .. })
+            | OperationKind::Surface(crate::SurfaceRecord { heights, .. }) => Some(heights),
             OperationKind::Chamfer(_) | OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => {
                 None
             }
@@ -158,6 +160,7 @@ impl OperationKind {
             OperationKind::Chamfer(record) => {
                 TravelHeights { clearance: record.clearance.offset, retract: record.retract.offset }
             }
+            OperationKind::Surface(record) => record.heights.travel(),
             OperationKind::Bore(record) => record.heights.travel(),
             OperationKind::Thread(record) => record.heights.travel(),
             OperationKind::Drill(record) => record.heights.travel(),
@@ -177,6 +180,7 @@ impl OperationKind {
                 record.clearance.offset = travel.clearance;
                 record.retract.offset = travel.retract;
             }
+            OperationKind::Surface(record) => record.heights.set_travel(travel),
             OperationKind::Bore(record) => record.heights.set_travel(travel),
             OperationKind::Thread(record) => record.heights.set_travel(travel),
             OperationKind::Drill(record) => record.heights.set_travel(travel),

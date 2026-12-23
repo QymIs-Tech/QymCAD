@@ -21,6 +21,7 @@ use qymcad_tool::{
     SlotKey, SlotPut, UiRow, Watched, WorkState, WorkbenchId,
 };
 
+use crate::cam_step::CamStep;
 use crate::eyes::Hidden;
 use crate::fixtures::FixtureKind;
 use crate::import_rows::{source_put, sources_now};
@@ -33,7 +34,7 @@ use crate::named::{
     request_on, rows_named, setup_name,
 };
 use crate::row_state::{RowsOf, RowsRead, SeenNamed, SetupTime, time_of, worst_of};
-use crate::section::{CamStep, shape_of};
+use crate::section::shape_of;
 use crate::simulate_tool::clock;
 use crate::tools::tool_name;
 

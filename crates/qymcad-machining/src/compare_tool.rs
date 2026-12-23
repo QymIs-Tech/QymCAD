@@ -27,12 +27,13 @@ use qymcad_tool::{
 };
 use qymcad_tool::{FixtureCase, ModeOutcome, RefusalKind};
 
+use crate::cam_step::CamStep;
 use crate::chain::{ChainRead, SectionHeld, copy_drawn};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::compare::{ChangeSaid, Compared, FaceChange, ShapeChange, shape_change};
 use crate::kept::OwnSection;
 use crate::laid::{CopiesRead, copies_alone, copy_hit, copy_item};
-use crate::section::{CamStep, MachiningSaid, told};
+use crate::section::{MachiningSaid, told};
 use crate::setups::picked_copy;
 use crate::sketch_rows::KINDS;
 use crate::tool_parts::{ChangeOn, ContractOn};

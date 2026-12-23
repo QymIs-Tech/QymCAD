@@ -294,6 +294,12 @@ spindle one cylinder in two fields, the time of one change of the cutter, each f
 one is read, a copy of it (`kit_text.rs`) is the person's own and is edited in place, written, deleted after a
 question, and beside the text stands the program of an operation of the plan as that text writes it, or why it is
 refused, made by a job of the session (`kit_sample.rs`). What is typed and not written is kept by file while the program runs.
+The cuts over a surface - "Rough 3D", "Waterline", "Parallel", "Project" and "Pencil" - are one tool of five sorts
+(`surface_tool.rs`): one table of what each is called by (`surface_sorts.rs`), one of the numbers and the choices of its
+box (`surface_fields.rs`). A part is taken whole by a click on any place of it, a drawing by its curves. The path at rest,
+the preview, the run of the setup and the check against the part read one mesh of a part (`surfaces.rs`, `meshes_of`,
+`cut_fineness`), drawn as finely as the finest cut over it asks. The steps of undo of the section are named in one table
+(`cam_step.rs`).
 
 ## Doors
 - `MachiningBench::new`, `MachiningBench` - the workbench, as the program's list of built-in workbenches holds it

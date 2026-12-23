@@ -129,9 +129,6 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
     let field = |spec: &mut ToolSpec, code, caption, default, when| {
         put_field(spec, curves, BoxField { code, caption, value: size_spec(), default, when })
     };
-    let helix = |spec: &mut ToolSpec| {
-        field(spec, RADIUS, key!("cam-helix-radius"), FieldDefault::Derived, Some(ENTRY.is(Down::Helix)?))
-    };
     let relief = |spec: &mut ToolSpec| -> Result<(), KitFault> {
         spec.switches.push(tick(&SwitchKey::new(RELIEVED)?, &RELIEVED_WORDS));
         Ok(())
@@ -147,7 +144,7 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
     match sort {
         CutSort::Contour => {
             spec.modes.push(ENTRY.spec()?);
-            helix(spec)?;
+            put_helix(spec, curves)?;
             leads(spec, [&LEAD_IN, &LEAD_OUT])?;
             spec.modes.push(COMPENSATION.spec()?);
             spec.modes.push(BETWEEN.spec()?);
@@ -156,7 +153,7 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
         }
         CutSort::Pocket => {
             spec.modes.push(ENTRY.spec()?);
-            helix(spec)?;
+            put_helix(spec, curves)?;
             leads(spec, [&LEAD_IN, &LEAD_OUT_OF_WALLS])?;
             spec.modes.push(BETWEEN.spec()?);
             put_slope(spec, curves)?;
@@ -164,7 +161,7 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
         }
         CutSort::Flats => {
             spec.modes.push(ENTRY.spec()?);
-            helix(spec)?;
+            put_helix(spec, curves)?;
             leads(spec, [&LEAD_IN, &LEAD_OUT_OF_WALLS])?;
             spec.modes.push(BETWEEN.spec()?);
             put_slope(spec, curves)
@@ -179,6 +176,43 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
             put_run_out(spec, curves)
         }
     }
+}
+
+/// THE WAY DOWN ALONE PUT ON `spec`, for a tool whose way in and out is nothing else: the choice, the radius of a helix
+/// and the angle, shown once something is picked in `picked`.
+///
+/// # Errors
+///
+/// A code is no code.
+pub(crate) fn put_down(spec: &mut ToolSpec, picked: &SlotKey) -> Result<(), KitFault> {
+    spec.modes.push(ENTRY.spec()?);
+    put_helix(spec, picked)?;
+    put_slope(spec, picked)
+}
+
+/// The field of the radius of a helix put on `spec`, shown while one is chosen.
+fn put_helix(spec: &mut ToolSpec, picked: &SlotKey) -> Result<(), KitFault> {
+    let (default, when) = (FieldDefault::Derived, Some(ENTRY.is(Down::Helix)?));
+    put_field(
+        spec,
+        picked,
+        BoxField { code: RADIUS, caption: key!("cam-helix-radius"), value: size_spec(), default, when },
+    )
+}
+
+/// What the contract of a tool with the way down alone chooses.
+///
+/// # Errors
+///
+/// A code is no code.
+pub(crate) fn down_cases(made: &Outcome) -> Result<Vec<ModeCase>, KitFault> {
+    ENTRY.cases(made)
+}
+
+/// The radius of a helix offered to `tool`, for a tool with the way down alone.
+pub(crate) fn down_offered(tool: &CamTool) -> Option<FieldSet> {
+    let helix = helix_offered(tool);
+    Some(FieldSet { field: FieldKey::new(RADIUS).ok()?, input: ValueInput::Literal(helix.mm) })
 }
 
 /// The field of the angle of a ramp and of a helix put on `spec`, shown while one of them is chosen.
@@ -300,7 +334,7 @@ pub(crate) fn words(state: &ToolState) -> Vec<OptionWords> {
 }
 
 /// The way down `request` asks of the cutter `tool`.
-fn entry_asked(request: &SectionRequest, tool: &CamTool) -> Result<OpEntry, Refusal> {
+pub(crate) fn entry_asked(request: &SectionRequest, tool: &CamTool) -> Result<OpEntry, Refusal> {
     let slope = typed(request, SLOPE, &CutSaid::NotNumber)?.map_or(EntrySlope::DEFAULT.angle(), Angle::degrees);
     Ok(match ENTRY.asked(request) {
         Down::Ramp => OpEntry::Ramp { slope },
@@ -373,7 +407,8 @@ pub(crate) fn of_kind(request: &SectionRequest, kind: OperationKind, tool: &CamT
             let run_out = length_typed(request, RUN_OUT)?.unwrap_or(record.run_out);
             OperationKind::Face(FaceRecord { run_out, between: BETWEEN.asked(request), ..record })
         }
-        OperationKind::Drill(_)
+        OperationKind::Surface(_)
+        | OperationKind::Drill(_)
         | OperationKind::Bore(_)
         | OperationKind::Thread(_)
         | OperationKind::Engrave(_)
@@ -383,7 +418,7 @@ pub(crate) fn of_kind(request: &SectionRequest, kind: OperationKind, tool: &CamT
 }
 
 /// `state` with the way down `entry` put back.
-fn entry_again(state: ToolState, entry: OpEntry) -> ToolState {
+pub(crate) fn entry_again(state: ToolState, entry: OpEntry) -> ToolState {
     let sloped = |state, by, slope: Angle| with_number(ENTRY.put(state, by), SLOPE, in_degrees(slope));
     match entry {
         OpEntry::Ramp { slope } => sloped(state, Down::Ramp, slope),
@@ -429,7 +464,8 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
         }
         OperationKind::Slot(record) => BETWEEN.put(entry_again(state, record.entry), record.between),
         OperationKind::Face(record) => BETWEEN.put(with_number(state, RUN_OUT, record.run_out.mm), record.between),
-        OperationKind::Drill(_)
+        OperationKind::Surface(_)
+        | OperationKind::Drill(_)
         | OperationKind::Bore(_)
         | OperationKind::Thread(_)
         | OperationKind::Engrave(_)

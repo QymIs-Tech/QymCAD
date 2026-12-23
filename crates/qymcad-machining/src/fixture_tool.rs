@@ -25,6 +25,7 @@ use qymcad_tool::{
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::box_arrows::{ArrowOnBox, BoxFace, TopIn, arrow_at, arrow_handle};
+use crate::cam_step::CamStep;
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::fixture_strikes::{StrikesRead, strikes_said};
 use crate::fixtures::{
@@ -35,7 +36,7 @@ use crate::kit::KitAt;
 use crate::marks::{MachineRates, fixture_veil};
 use crate::named::{FixtureSort, kind_of, put_of, record_of, reopened};
 use crate::op_setup::SetupChoice;
-use crate::section::{CamStep, told};
+use crate::section::told;
 use crate::setup_bodies::{BodiesOf, CopyAt, HandClamp, copy_drawn_at};
 use crate::setup_stock::{Offer, group_of, one_slot};
 use crate::tool_parts::{field_range, kept};

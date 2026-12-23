@@ -12,6 +12,7 @@ use qymcad_tool::{
     MenuEntry, MenuItem, ReopenTarget, SectionRequest, SubMenu, ToolRequest, ViewMenu, WordsSet, WorkbenchId,
 };
 
+use crate::cam_step::CamStep;
 use crate::command::{CommandHead, PickedCommand, picked_row};
 use crate::named::{
     Named, RowSort, SectionRecord, SetupSort, carried_into, item_of, name_of_setup, put_of, record_of, request_on,
@@ -21,7 +22,6 @@ use crate::picked::{OnePicked, PlanPicked};
 use crate::plan::part_request;
 use crate::plan_asks::NAME;
 use crate::row_state::RowsRead;
-use crate::section::CamStep;
 
 /// The code of the command that copies the row selected.
 pub(crate) const DUPLICATE: &str = "duplicate";

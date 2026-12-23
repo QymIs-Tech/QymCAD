@@ -81,6 +81,6 @@ impl EngraveRecord {
     /// The refusal of the first maker that refuses.
     pub fn job_values(&self, tool: &crate::CamTool) -> Result<JobValues, InputRefusal> {
         let cutter = tool.record.shape.on_a_line()?;
-        JobValues::of(crate::operation::CutAsk { tool, cutter, step_down: self.step_down, rates: self.rates })
+        JobValues::of(crate::values::CutAsk { tool, cutter, step_down: self.step_down, rates: self.rates })
     }
 }

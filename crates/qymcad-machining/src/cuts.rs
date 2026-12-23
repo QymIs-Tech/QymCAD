@@ -137,6 +137,7 @@ pub(crate) fn operation_asked(
         OperationSort::Chamfer => crate::chamfers::chamfer_asked(request, read),
         OperationSort::Bore => crate::helicals::helical_asked(request, read, crate::helicals::HelicalSort::Bore),
         OperationSort::Thread => crate::helicals::helical_asked(request, read, crate::helicals::HelicalSort::Thread),
+        OperationSort::Surface(sort) => crate::surfaces::surface_asked(request, read, sort),
     }?;
     let zero = crate::op_zero::asked(request, read, asked.setup)?;
     crate::op_heights::raised(crate::op_rates::rated(OperationAsked { zero, ..asked }, request, read)?, request)
@@ -176,7 +177,8 @@ pub(crate) fn asks_of(request: &SectionRequest, own: &OwnSection, sort: Operatio
         | OperationSort::Slot
         | OperationSort::Engrave
         | OperationSort::VCarve
-        | OperationSort::Chamfer => vec![request.clone()],
+        | OperationSort::Chamfer
+        | OperationSort::Surface(_) => vec![request.clone()],
     }
 }
 

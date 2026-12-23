@@ -98,6 +98,7 @@ impl From<&OperationKind> for Rates {
             OperationKind::Chamfer(record) => Rates::from(record.rates),
             OperationKind::Bore(record) => Rates::from(record.rates),
             OperationKind::Thread(record) => Rates::from(record.rates),
+            OperationKind::Surface(record) => Rates::from(record.rates),
             OperationKind::Drill(record) => Rates::from(record.rates),
         }
     }
@@ -206,6 +207,7 @@ fn cut_of(kind: &OperationKind) -> Option<OpRates> {
         OperationKind::Chamfer(record) => Some(record.rates),
         OperationKind::Bore(record) => Some(record.rates),
         OperationKind::Thread(record) => Some(record.rates),
+        OperationKind::Surface(record) => Some(record.rates),
         OperationKind::Drill(_) => None,
     }
 }
@@ -214,7 +216,8 @@ fn cut_of(kind: &OperationKind) -> Option<OpRates> {
 fn drill_of(kind: &OperationKind) -> Option<DrillRates> {
     match kind {
         OperationKind::Drill(record) => Some(record.rates),
-        OperationKind::Contour(_)
+        OperationKind::Surface(_)
+        | OperationKind::Contour(_)
         | OperationKind::Pocket(_)
         | OperationKind::Flats(_)
         | OperationKind::Face(_)
@@ -283,6 +286,10 @@ fn started(request: &SectionRequest, read: ChainRead<'_>, kind: OperationKind) -
         OperationKind::Chamfer(mut record) => {
             record.rates = cut(record.rates)?;
             OperationKind::Chamfer(record)
+        }
+        OperationKind::Surface(mut record) => {
+            record.rates = cut(record.rates)?;
+            OperationKind::Surface(record)
         }
         OperationKind::Bore(mut record) => {
             record.rates = cut(record.rates)?;

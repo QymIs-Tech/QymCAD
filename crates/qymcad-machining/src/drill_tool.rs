@@ -22,6 +22,7 @@ use qymcad_tool::{
 };
 use qymcad_value::Quantity;
 
+use crate::cam_step::CamStep;
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::OperationAsked;
 use crate::drills::{
@@ -35,7 +36,6 @@ use crate::op_heights::HeightsOf;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::same_diameter::{Pressed, SameDiameter};
-use crate::section::CamStep;
 use crate::tool_parts::{
     CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Opened, Ops, PreviewOf, Rest, bounded_spec, checked_each, kept,
     opened, operations_drafted, section_draft, with_rest,

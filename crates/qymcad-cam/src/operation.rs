@@ -6,18 +6,15 @@
 
 use qymcad_doc::Name;
 use qymcad_math::Length;
-use qymcad_toolpath::{
-    Compensation, Coolant, CutterUse, Direction, EndMill, Feed, FeedTable, FinishStock, InnerCorners, InputRefusal,
-    Leads, RunOut, SpindleSpeed, SpindleTurn, StepDown, Tabs, TabsSpec, ToolDiameter, ToolNumber,
-};
+use qymcad_toolpath::{Coolant, CutterUse, InputRefusal, RunOut, SpindleSpeed, SpindleTurn, ToolDiameter, ToolNumber};
 use serde::{Deserialize, Serialize};
 
-use crate::entries::{OpEntry, OpLead, OpLeads};
 use crate::records::ChainAge;
-use crate::stored::ContourStored;
-use crate::travel::FeedHeight;
-use crate::zero::PartPoint;
-use crate::{CamTool, CamToolId, CurvesTaken, CutRatesBy, OpCopies, OperationId, PartCopyId, PocketRecord, SetupId};
+use crate::values::overcut_taken;
+use crate::{
+    CamTool, CamToolId, ContourRecord, CurvesTaken, JobValues, OpCopies, OpHeights, OperationId, PartCopyId,
+    PocketRecord, SetupId,
+};
 
 /// An operation of a setup.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -152,6 +149,7 @@ impl OperationKind {
     pub fn taken(&self) -> Vec<TakenFrom> {
         match self {
             OperationKind::Face(face) => vec![face.to.taken()],
+            OperationKind::Surface(surface) => surface.taken(),
             OperationKind::Contour(_)
             | OperationKind::Pocket(_)
             | OperationKind::Flats(_)
@@ -179,7 +177,8 @@ impl OperationKind {
             | OperationKind::Slot(_)
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
-            | OperationKind::Chamfer(_) => None,
+            | OperationKind::Chamfer(_)
+            | OperationKind::Surface(_) => None,
         }
     }
 
@@ -197,7 +196,8 @@ impl OperationKind {
             | OperationKind::Slot(_)
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
-            | OperationKind::Chamfer(_) => None,
+            | OperationKind::Chamfer(_)
+            | OperationKind::Surface(_) => None,
         }
     }
 
@@ -213,6 +213,7 @@ impl OperationKind {
             OperationKind::Slot(slot) => vec![&slot.curves],
             OperationKind::Engrave(engrave) | OperationKind::VCarve(engrave) => vec![&engrave.curves],
             OperationKind::Chamfer(chamfer) => chamfer.curves.iter().collect(),
+            OperationKind::Surface(surface) => surface.way.curves().into_iter().collect(),
             OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => Vec::new(),
         }
     }
@@ -229,6 +230,7 @@ impl OperationKind {
                 core::slice::from_mut(&mut engrave.curves)
             }
             OperationKind::Chamfer(chamfer) => &mut chamfer.curves,
+            OperationKind::Surface(surface) => surface.way.curves_mut().map_or(&mut [], core::slice::from_mut),
             OperationKind::Flats(_) | OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => {
                 &mut []
             }
@@ -247,6 +249,7 @@ impl OperationKind {
             OperationKind::Face(_) => CutterUse::Top,
             OperationKind::Engrave(_) => CutterUse::Engrave,
             OperationKind::Drill(_) => CutterUse::Hole,
+            OperationKind::Surface(surface) => surface.way.cutter_use(),
             OperationKind::VCarve(_) | OperationKind::Chamfer(_) => CutterUse::Flank,
         }
     }
@@ -332,7 +335,8 @@ impl OperationKind {
             | OperationKind::Thread(_)
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
-            | OperationKind::Chamfer(_) => None,
+            | OperationKind::Chamfer(_)
+            | OperationKind::Surface(_) => None,
         }
     }
 
@@ -352,6 +356,7 @@ impl OperationKind {
             OperationKind::Engrave(engrave) => engrave.job_values(tool).map(end_mill_values),
             OperationKind::VCarve(carve) => carve.carve_values(tool).map(end_mill_values),
             OperationKind::Chamfer(chamfer) => chamfer.job_values(tool).map(end_mill_values),
+            OperationKind::Surface(surface) => surface.job_values(tool).map(end_mill_values),
             OperationKind::Drill(drill) => drill.values(tool).and_then(|values| {
                 Ok(ToolValues {
                     number: values.number,
@@ -404,6 +409,7 @@ impl OperationKind {
                 holes.holes.is_empty().then_some(crate::CamRefusal::Value { value: InputRefusal::NoHoles })
             }
             OperationKind::Engrave(engrave) => engrave.curves.contours().err(),
+            OperationKind::Surface(surface) => surface.shape_refused(),
             OperationKind::VCarve(carve) => refused(&carve.curves),
         }
     }
@@ -439,6 +445,7 @@ impl OperationKind {
             OperationKind::Thread(thread) => thread.values(tool).err(),
             OperationKind::Engrave(engrave) => engrave.job_values(tool).err(),
             OperationKind::VCarve(carve) => carve.carve_values(tool).err(),
+            OperationKind::Surface(surface) => surface.values_refused(tool),
             OperationKind::Chamfer(chamfer) => chamfer.job_values(tool).err(),
         }
     }
@@ -454,22 +461,12 @@ impl OperationKind {
             | OperationKind::Slot(_)
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
-            | OperationKind::Chamfer(_) => crate::CamRefusal::ChainNotOfCopy,
+            | OperationKind::Chamfer(_)
+            | OperationKind::Surface(_) => crate::CamRefusal::ChainNotOfCopy,
             OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => {
                 crate::CamRefusal::HolesNotOfCopy
             }
         }
-    }
-}
-
-/// `overcut` as far under the bottom as a cut goes: nothing or more.
-fn overcut_taken(overcut: Length) -> Result<Length, InputRefusal> {
-    if !overcut.mm.is_finite() {
-        Err(InputRefusal::NotFinite)
-    } else if overcut.mm < 0.0 {
-        Err(InputRefusal::OvercutBelowZero { overcut })
-    } else {
-        Ok(overcut)
     }
 }
 
@@ -504,287 +501,8 @@ pub enum OperationKind {
     Bore(crate::BoreRecord),
     /// Inner threads milled in holes with a thread mill round a helix of their pitch.
     Thread(crate::ThreadRecord),
-}
-
-/// THE 2D CONTOUR as the document keeps it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "ContourStored", into = "ContourStored")]
-pub struct ContourRecord {
-    /// The curves it runs along, in the order they are cut: of one part or of several, all at one level of the setup;
-    /// one at least. Loops standing in each other are told apart within one taking ([`CurvesTaken::regions`]).
-    pub curves: Vec<CurvesTaken>,
-    /// Outside or inside their outlines, the holes in them on the other side.
-    pub side: ContourSide,
-    /// The four heights, each from its reference.
-    pub heights: OpHeights,
-    /// How deep each pass cuts below the one before.
-    pub step_down: Length,
-    /// The feeds and the speed.
-    pub rates: OpRates,
-    /// How every pass comes onto its course, at its level.
-    pub lead_in: OpLead,
-    /// How every pass goes off it.
-    pub lead_out: OpLead,
-    /// How the cutter goes down into the material.
-    pub entry: OpEntry,
-    /// The place every loop begins nearest to; `None`: each at the middle of its longest side.
-    pub start: Option<PartPoint>,
-    /// What is done at the inner corners of its walls.
-    pub corners: InnerCorners,
-    /// Climb or conventional.
-    pub direction: Direction,
-    /// The tabs left along its loops; `None` for none.
-    pub tabs: Option<OpTabs>,
-    /// What is left on its walls; below zero it cuts past them.
-    pub stock_to_leave: Length,
-    /// How much more than that the passes by the step down leave for a last one at the full depth to take; `None` for
-    /// no such pass.
-    pub finish: Option<Length>,
-    /// How far under its bottom it goes: into the board under a part cut through, so no skin is left. The bottom stays
-    /// where the part ends, so a sheet as thick as it becomes is still cut through, and the tabs are as high over it.
-    pub overcut: Length,
-    /// How the radius of the cutter is told to the controller along its walls.
-    pub compensation: Compensation,
-    /// How the cutter goes from one level of a loop to the next: up and down again, or on round the loop.
-    pub between: qymcad_toolpath::Between,
-}
-
-/// The tabs of a contour as the document keeps them: what holds the part in its stock once it is cut round.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct OpTabs {
-    /// How many along each loop.
-    pub count: u16,
-    /// How wide each is left.
-    pub width: Length,
-    /// How high each stands over the bottom of the cut.
-    pub height: Length,
-}
-
-impl OpTabs {
-    /// The tabs offered: four of 6 mm, 1.5 mm high - what holds a part of plywood or of plastic the size of a hand and
-    /// is cut away with a knife.
-    pub const DEFAULT: OpTabs = OpTabs { count: 4, width: Length::mm(6.0), height: Length::mm(1.5) };
-}
-
-/// Where the cutter runs relative to the curves of a contour: outside or inside a closed chain; a chain of a sketch
-/// that does not close has neither, and these are its left and its right, looking along its run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ContourSide {
-    /// Outside: the outline of a part; the left of a run that does not close.
-    Outside,
-    /// Inside: a hole, the wall of a pocket; the right of a run that does not close.
-    Inside,
-}
-
-impl ContourSide {
-    /// The side the cutter runs on round a hole of what is cut on this one.
-    #[must_use]
-    pub fn of_hole(self) -> ContourSide {
-        match self {
-            ContourSide::Outside => ContourSide::Inside,
-            ContourSide::Inside => ContourSide::Outside,
-        }
-    }
-}
-
-/// The heights of an operation, each a reference and an offset from it.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct OpHeights {
-    /// Where the cutter travels between chains.
-    pub clearance: HeightAt,
-    /// Where it rises to between passes and plunges from.
-    pub retract: HeightAt,
-    /// The top of the material it cuts.
-    pub top: HeightAt,
-    /// The deepest it goes.
-    pub bottom: HeightAt,
-    /// Where it feeds down from; the retract unwritten.
-    #[serde(default, skip_serializing_if = "FeedHeight::is_retract")]
-    pub feed: FeedHeight,
-}
-
-impl OpHeights {
-    /// The heights of a fresh contour: clearance 10 mm and retract 5 mm over the stock, from the top of the stock down
-    /// to the chain picked.
-    pub const DEFAULT: OpHeights = OpHeights {
-        clearance: HeightAt { from: HeightFrom::StockTop, offset: Length::mm(10.0) },
-        retract: HeightAt { from: HeightFrom::StockTop, offset: Length::mm(5.0) },
-        top: HeightAt { from: HeightFrom::StockTop, offset: Length::mm(0.0) },
-        bottom: HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) },
-        feed: FeedHeight::Retract,
-    };
-
-    /// These heights with the bottom `by` lower.
-    #[must_use]
-    pub fn deeper(self, by: Length) -> OpHeights {
-        let HeightAt { from, offset } = self.bottom;
-        OpHeights { bottom: HeightAt { from, offset: Length::mm(offset.mm - by.mm) }, ..self }
-    }
-}
-
-/// A height: a reference and how far above it (below where negative).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct HeightAt {
-    /// What it is measured from.
-    pub from: HeightFrom,
-    /// How far above it.
-    pub offset: Length,
-}
-
-/// What a height is measured from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum HeightFrom {
-    /// The top of the stock of the setup.
-    StockTop,
-    /// The plane of the chain picked.
-    Chain,
-    /// The zero of the setup.
-    Zero,
-}
-
-/// The rates of an operation.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct OpRates {
-    /// The feed along the cut and the leads, mm/min.
-    pub cut: f64,
-    /// The feed down into the material, mm/min.
-    pub plunge: f64,
-    /// The speed of the spindle, turns per minute, clockwise.
-    pub spindle: f64,
-    /// Who gave each: the ones the program offers follow the cutter's own preset for the stock, else the material of
-    /// the setup ([`crate::offered_rates`]).
-    #[serde(default, skip_serializing_if = "CutRatesBy::typed")]
-    pub by: CutRatesBy,
-}
-
-impl OpRates {
-    /// The rates of a fresh contour with no material chosen: 1000 mm/min along, 300 down, 18 000 rpm - a router's
-    /// spindle and a feed a 6 mm cutter takes in wood.
-    pub const DEFAULT: OpRates = OpRates { cut: 1000.0, plunge: 300.0, spindle: 18_000.0, by: CutRatesBy::OFFERED };
-    /// The rates of a fresh engraving: 400 mm/min along, 100 down, 18 000 rpm - an engraver of 1 mm in wood.
-    pub const ENGRAVER: OpRates = OpRates { cut: 400.0, plunge: 100.0, spindle: 18_000.0, by: CutRatesBy::OFFERED };
-}
-
-impl ContourRecord {
-    /// A fresh contour along `curves`, in their order, cut with `tool`, outside them, with the defaults of a router:
-    /// the heights and the rates of their `DEFAULT`, a pass of [`CamTool::step_down`] deep, down a slope along its
-    /// course and off it by an arc of half the diameter, climb.
-    #[must_use]
-    pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> ContourRecord {
-        let half = tool.radius();
-        ContourRecord {
-            curves,
-            side: ContourSide::Outside,
-            heights: OpHeights::DEFAULT,
-            step_down: tool.step_down(),
-            rates: OpRates::DEFAULT,
-            lead_in: OpLead::Direct,
-            lead_out: OpLead::Arc { radius: half },
-            entry: OpEntry::default(),
-            start: None,
-            corners: InnerCorners::Rounded,
-            direction: Direction::Climb,
-            tabs: None,
-            stock_to_leave: Length::mm(0.0),
-            finish: None,
-            overcut: Length::mm(0.0),
-            compensation: Compensation::InComputer,
-            between: qymcad_toolpath::Between::Lift,
-        }
-    }
-
-    /// The values every cut of the contour takes with `tool` ([`JobValues`]).
-    ///
-    /// # Errors
-    ///
-    /// The refusal of the first maker that refuses.
-    pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal> {
-        JobValues::of(CutAsk { tool, cutter: tool.mill()?, step_down: self.step_down, rates: self.rates })
-    }
-
-    /// The leads of the record as the toolpath takes them.
-    ///
-    /// # Errors
-    ///
-    /// The refusal of [`OpLead::lead`].
-    pub fn leads(&self) -> Result<Leads, InputRefusal> {
-        OpLeads { lead_in: self.lead_in, lead_out: self.lead_out }.leads()
-    }
-
-    /// What the record leaves for a finishing pass, as the toolpath takes it; `None` for no such pass.
-    ///
-    /// # Errors
-    ///
-    /// The refusal of [`FinishStock::new`].
-    pub(crate) fn finishing(&self) -> Result<Option<FinishStock>, InputRefusal> {
-        self.finish.map(FinishStock::new).transpose()
-    }
-
-    /// The walls of the record weighed for the cutter `mill`: the first value of them the toolpath does not take.
-    fn walls_refused(&self, mill: EndMill) -> Result<(), InputRefusal> {
-        mill.keeps_off(self.stock_to_leave)?;
-        self.finishing()?;
-        overcut_taken(self.overcut)?;
-        self.leads()?;
-        self.entry.entry()?;
-        self.tabs().map(|_| ())
-    }
-
-    /// The tabs of the record as the toolpath takes them, from the lowest the cutter goes: under the bottom by the
-    /// overcut.
-    ///
-    /// # Errors
-    ///
-    /// The refusal of [`Tabs::new`].
-    pub fn tabs(&self) -> Result<Option<Tabs>, InputRefusal> {
-        let of = |OpTabs { count, width, height }| {
-            Tabs::new(TabsSpec { count, width, height: Length::mm(height.mm + self.overcut.mm) })
-        };
-        self.tabs.map(of).transpose()
-    }
-}
-
-/// What every cut is asked with, read off its record and its tool.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct CutAsk<'a> {
-    /// The tool.
-    pub(crate) tool: &'a CamTool,
-    /// Its cutter as the strategy of the record takes it.
-    pub(crate) cutter: EndMill,
-    /// The step down.
-    pub(crate) step_down: Length,
-    /// The rates.
-    pub(crate) rates: OpRates,
-}
-
-/// The values every cut of an operation takes, as the toolpath takes them ([`OperationKind::job_values`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct JobValues {
-    /// The cutter.
-    pub tool: EndMill,
-    /// The number the controller knows it by.
-    pub number: ToolNumber,
-    /// How deep each pass cuts.
-    pub step_down: StepDown,
-    /// The feeds.
-    pub feeds: FeedTable,
-    /// The speed of the spindle.
-    pub spindle: SpindleSpeed,
-}
-
-impl JobValues {
-    /// THE ONE MAKING of the values every cut takes, each by its own maker: for the check of an operation, a file
-    /// read, the path computed and the program written alike.
-    pub(crate) fn of(ask: CutAsk<'_>) -> Result<JobValues, InputRefusal> {
-        Ok(JobValues {
-            tool: ask.cutter,
-            number: ask.tool.tool_number()?,
-            step_down: StepDown::new(ask.step_down)?,
-            feeds: FeedTable { cut: Feed::new(ask.rates.cut)?, plunge: Feed::new(ask.rates.plunge)? },
-            spindle: SpindleSpeed::new(ask.rates.spindle)?,
-        })
-    }
+    /// A cut over the surface of parts: roughing by layers, waterline, parallel rows, a drawing projected, a pencil.
+    Surface(crate::SurfaceRecord),
 }
 
 /// One operation of the section with its id.

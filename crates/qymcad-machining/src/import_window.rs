@@ -24,6 +24,7 @@ use qymcad_tool::{
 };
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
+use crate::cam_step::CamStep;
 use crate::command::{BarCommand, CamGroup, CommandHead, action_row};
 use crate::eyes::Hidden;
 use crate::import_rows::{
@@ -33,7 +34,7 @@ use crate::kept::OwnSection;
 use crate::laid::copy_whole;
 use crate::named::request_on;
 use crate::plan::{part_request, part_row};
-use crate::section::{CamStep, THICKNESS};
+use crate::section::THICKNESS;
 use crate::tool_parts::field_range;
 
 /// The code of the command that brings parts in.

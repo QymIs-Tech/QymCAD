@@ -5,11 +5,12 @@
 use qymcad_doc::NameId;
 use qymcad_math::{Plane, Point3, tol};
 use qymcad_phrase::{Key, key};
+use qymcad_toolpath::FlatLevels;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     Before, CamOperation, CamRefusal, CamSection, OperationDraft, OperationId, OperationKind, PartCopyId, SetupId,
-    SetupLaid, StockForm, TakenFrom, ZeroHeight,
+    SetupLaid, StockForm, SurfaceRecord, SurfaceWay, TakenFrom, ZeroHeight,
 };
 
 /// WHERE THE TOOL OF AN OPERATION IS TOUCHED OFF for its Z zero. Only the height moves: X and Y are the setup's.
@@ -301,12 +302,23 @@ impl CamSection {
             | OperationKind::Drill(_)
             | OperationKind::Bore(_)
             | OperationKind::Thread(_) => false,
+            OperationKind::Surface(surface) => return self.roughed_floor(surface, at),
             OperationKind::Engrave(_) | OperationKind::VCarve(_) | OperationKind::Chamfer(_) => return false,
         };
         let Some(cut) = kind.cut() else { return false };
         let bottom = cut.under().bottom;
         let mut curves = kind.curves().into_iter().filter(|curves| over_all || curves.part == at.part);
         curves.any(|curves| self.height_refs(at.setup, curves).is_ok_and(|refs| there(refs.level(bottom))))
+    }
+
+    /// Whether `surface` leaves the floor `at` bare: a roughing of that part that cuts its level floors at layers of
+    /// their own, leaves nothing on them and goes as deep. A finishing takes what a roughing left and uncovers none.
+    fn roughed_floor(&self, surface: &SurfaceRecord, at: FloorAt) -> bool {
+        let SurfaceWay::Rough(way) = &surface.way else { return false };
+        let bare = way.flats == FlatLevels::Cut && way.leave_floors.unwrap_or(surface.leave).mm <= tol::HELD.mm;
+        let refs = self.surface_refs(at.setup, &surface.parts);
+        let deep = refs.is_ok_and(|refs| refs.level(surface.heights.bottom) <= at.level + tol::HELD.mm);
+        bare && surface.parts.contains(&at.part) && deep
     }
 }
 

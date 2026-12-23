@@ -55,7 +55,7 @@ pub(crate) fn strikes_said(hand: HandClamp, read: StrikesRead<'_>) -> Notice {
 /// The operations of the setup of `hand` whose paths strike a clamp with `hand` put; a part struck is not the clamp's.
 fn strikes_of(hand: HandClamp, read: StrikesRead<'_>) -> Strikes {
     let section = read.of.held;
-    let paths = read.own.paths_of(section);
+    let paths = read.own.paths_of(read.of);
     let mut names = Vec::new();
     for named in worked_named(section, hand.fixture.setup) {
         let Ok(at) = paths.at(named.entry) else { continue };

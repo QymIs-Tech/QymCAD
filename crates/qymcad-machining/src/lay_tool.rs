@@ -27,12 +27,13 @@ use qymcad_tool::{
 };
 use qymcad_tool::{ContextCase, ContextKind, ModeOutcome, ProductSet};
 
+use crate::cam_step::CamStep;
 use crate::chain::{ChainRead, ChainSaid, SectionHeld, copy_drawn};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
 use crate::laid::{CopiesRead, copy_hit, copy_item, hit_meant, whole_copies};
 use crate::named::picks_in;
-use crate::section::{CamStep, told, typed};
+use crate::section::{told, typed};
 use crate::setup_face::{FACE_DOWN, FaceSaid, face_picked};
 use crate::setup_stock::one_slot;
 use crate::setups::{SetupSaid, picked_copy, place_number, place_spec, placed_asked};

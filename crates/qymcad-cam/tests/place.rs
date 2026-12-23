@@ -197,7 +197,7 @@ fn a_contour_of_a_part_turned_on_the_table_stays_on_the_part() {
             parts: &parts,
             turn: qymcad_toolpath::SpindleTurn::Clockwise,
         };
-        places(&operation_path(input).expect("a path"), RunKind::Cut)
+        places(&operation_path(input, &|| false).expect("a path"), RunKind::Cut)
     };
     let middle = cuts(TablePlace::default());
     let place = TablePlace { x: Length::mm(100.0), y: Length::mm(-40.0), turn: Angle::degrees(90.0) };

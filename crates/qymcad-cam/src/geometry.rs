@@ -28,6 +28,8 @@ pub enum OpGeometry {
     Holes(HolesTaken),
     /// The part a facing goes down to the top of ([`crate::FaceTo::TopOf`]).
     TopOf(PartCopyId),
+    /// The parts a cut over their surface goes over whole.
+    Parts(Vec<PartCopyId>),
 }
 
 /// Why geometry does not fit a kind: of another shape, or a count the kind does not take.
@@ -82,6 +84,10 @@ impl OperationKind {
             OperationKind::Bore(bore) => OpGeometry::Holes(bore.holes.clone()),
             OperationKind::Thread(thread) => OpGeometry::Holes(thread.holes.clone()),
             OperationKind::Face(FaceRecord { to: FaceTo::TopOf(part), .. }) => OpGeometry::TopOf(*part),
+            OperationKind::Surface(surface) => match surface.way.curves() {
+                Some(curves) => OpGeometry::Curves(vec![curves.clone()]),
+                None => OpGeometry::Parts(surface.parts.clone()),
+            },
             OperationKind::Contour(_)
             | OperationKind::Pocket(_)
             | OperationKind::Face(_)
@@ -94,7 +100,8 @@ impl OperationKind {
 
     /// THE KIND WITH ITS GEOMETRY TAKEN OUT: one blank taking in place of its takings ([`CurvesTaken::blank`]) - a
     /// file of a pocket holds one taking at least, so a template of one reads back - the place a contour begins
-    /// forgotten, flat areas left with none. Its values are kept as they are, so [`OperationKind::values_refused`] says the same of it.
+    /// forgotten, flat areas left with none. Its values are kept as they are, so [`OperationKind::values_refused`] says
+    /// the same of it.
     #[must_use]
     pub fn blanked(&self) -> OperationKind {
         let mut kind = self.clone();
@@ -110,6 +117,12 @@ impl OperationKind {
             OperationKind::Face(face) => face.to = FaceTo::Plane(CurvesTaken::blank()),
             OperationKind::Slot(slot) => slot.curves = CurvesTaken::blank(),
             OperationKind::Engrave(engrave) | OperationKind::VCarve(engrave) => engrave.curves = CurvesTaken::blank(),
+            OperationKind::Surface(surface) => {
+                surface.parts.clear();
+                if let Some(curves) = surface.way.curves_mut() {
+                    *curves = CurvesTaken::blank();
+                }
+            }
             OperationKind::Drill(drill) => drill.holes = HolesTaken::blank(),
             OperationKind::Bore(bore) => bore.holes = HolesTaken::blank(),
             OperationKind::Thread(thread) => thread.holes = HolesTaken::blank(),
@@ -141,6 +154,13 @@ impl OperationKind {
                 Some(held) => *held = holes,
                 None => return Err(GeometryMisfit::OtherShape),
             },
+            OpGeometry::Parts(parts) => {
+                let OperationKind::Surface(surface) = &mut kind else { return Err(GeometryMisfit::OtherShape) };
+                if surface.way.curves().is_some() {
+                    return Err(GeometryMisfit::OtherShape);
+                }
+                surface.parts = parts;
+            }
             OpGeometry::TopOf(part) => {
                 let OperationKind::Face(face) = &mut kind else { return Err(GeometryMisfit::OtherShape) };
                 face.to = FaceTo::TopOf(part);
@@ -169,6 +189,12 @@ fn put_curves(kind: &mut OperationKind, mut curves: Vec<CurvesTaken>) -> Result<
         OperationKind::Face(face) => face.to = FaceTo::Plane(one(&mut curves)?),
         OperationKind::Slot(slot) => slot.curves = one(&mut curves)?,
         OperationKind::Engrave(engrave) | OperationKind::VCarve(engrave) => engrave.curves = one(&mut curves)?,
+        // a drawing is laid on the surface of the part it is drawn on
+        OperationKind::Surface(surface) => {
+            let given = one(&mut curves)?;
+            surface.parts = vec![given.part];
+            *surface.way.curves_mut().ok_or(GeometryMisfit::OtherShape)? = given;
+        }
         OperationKind::Flats(_) | OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => {
             return Err(GeometryMisfit::OtherShape);
         }

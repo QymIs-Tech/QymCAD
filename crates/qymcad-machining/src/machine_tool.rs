@@ -22,6 +22,7 @@ use qymcad_tool::{
     ToolState, WorkbenchId, usual,
 };
 
+use crate::cam_step::CamStep;
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
 use crate::kit::{
@@ -29,7 +30,6 @@ use crate::kit::{
     kit_now, machine_picked, shelf_item,
 };
 use crate::named::PLAN;
-use crate::section::CamStep;
 use crate::table::{Stood, Under, drawn_by, past, stand_of};
 use crate::tool_parts::FirstChoice;
 

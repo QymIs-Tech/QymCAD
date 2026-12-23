@@ -335,7 +335,7 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 
 ---
 
-### 7.5. Category `machining/` — Machining (24 icons)
+### 7.5. Category `machining/` — Machining (29 icons)
 
 | Icon Path | Function & Description |
 | :--- | :--- |
@@ -346,6 +346,11 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 | `machining/contour.svg` | **Contour:** Cut round a face or a loop of edges of a part, pass by pass: a path running round the top of a part on the table, the cutter on it. |
 | `machining/drill.svg` | **Drill:** Drill the holes of a part, one drill, by the shortest way between them: a part with holes in its top, a drill over one of them on its way down. |
 | `machining/v_carve.svg` | **V-carve:** Carve the regions of a sketch by the flanks of a cone, each place as deep as its stroke is wide: a groove of a V in section, the cone over it. |
+| `machining/rough_3d.svg` | **Rough by Layers:** Take the stock off down to the part, layer by layer: a stock standing in steps over the part inside it, an end mill on a step. |
+| `machining/waterline.svg` | **Waterline:** Finish the steep walls of a part, level by level: a steep wall ringed by levels, a ball end mill at its side. |
+| `machining/parallel.svg` | **Parallel Rows:** Finish a surface by rows side by side: a wavy surface with a row along it, a ball end mill on the row. |
+| `machining/project.svg` | **Engrave on Surface:** Cut a drawing into a surface from above: a line over a dome and the same line cut into it. |
+| `machining/pencil.svg` | **Pencil:** Finish along the inner corners of a part: a line along the joint of two walls and a floor, a small ball end mill on it. |
 | `machining/bore.svg` | **Bore:** Bore round holes with an end mill down a helix: a wide hole cut open, the end mill in it over the helix it went down. |
 | `machining/thread_mill.svg` | **Mill a thread:** Mill a thread in round holes with a thread mill: a hole cut open with a thread in its walls, the tooth of the cutter in one groove. |
 | `machining/chamfer.svg` | **Chamfer:** Bevel the edges at the top of the walls of a part by the flanks of a cone: a block with its top edge bevelled, the cone over it. |

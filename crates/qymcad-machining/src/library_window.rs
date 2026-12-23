@@ -13,13 +13,13 @@ use qymcad_tool::{
 };
 use qymcad_toolpath::{Holder, MaterialRecord, ToolRecord};
 
+use crate::cam_step::CamStep;
 use crate::card_fields::{CardOf, FieldGiven};
 use crate::kit_text::{KitKind, KitTextSaid};
 use crate::kit_window::KitWindow;
 use crate::library_desk::{Changed, DeskCodes, RecordDesk, ShownRecord, record_item};
 use crate::named::{Named, ToolSort, put_of, request_on, used_by};
 use crate::programs_window::WindowOf;
-use crate::section::CamStep;
 use crate::shelved::{record_number, shelved_key};
 use crate::tools::{GROUP, tool_name};
 use crate::window_rows::{group, list_of, plain};

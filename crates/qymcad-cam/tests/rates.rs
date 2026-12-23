@@ -10,7 +10,7 @@ use common::{SetUp, of_every_kind, set_up};
 use qymcad_cam::{
     Applied, CamOp, CamSection, CamTool, CutRatesBy, DrillRatesBy, KitAsk, LibraryRecord, Made, OpRates,
     OperationDraft, OperationId, OperationKind, RateBy, RatesAsk, RecordOp, SetupChangeAsk, SetupId, StockMaterial,
-    ToolChangeAsk, apply, offered_rates, read_section,
+    SurfaceWay, ToolChangeAsk, apply, offered_rates, read_section,
 };
 use qymcad_home::ResourceId;
 use qymcad_toolpath::{
@@ -40,6 +40,7 @@ fn material(spindle: SpindleIntent, chip: f64) -> MaterialRecord {
         also: Vec::new(),
         cutting: vec![
             data(CutterClass::EndMill, CutterMaterial::Carbide),
+            data(CutterClass::Ball, CutterMaterial::Carbide),
             data(CutterClass::Drill, CutterMaterial::Hss),
             data(CutterClass::Cone, CutterMaterial::Carbide),
         ],
@@ -74,9 +75,21 @@ fn rates(kind: &OperationKind) -> Rates {
         OperationKind::Chamfer(record) => of_cut(record.rates),
         OperationKind::Bore(record) => of_cut(record.rates),
         OperationKind::Thread(record) => of_cut(record.rates),
+        OperationKind::Surface(record) => of_cut(record.rates),
         OperationKind::Drill(record) => {
             Rates { cut: record.rates.feed, plunge: record.rates.feed, spindle: record.rates.spindle }
         }
+    }
+}
+
+/// The share of its cutter a fresh cut over a surface steps aside by `way`: rows as near as a ridge of 0.01 mm of a
+/// ball of 6 mm lie `2 sqrt(2 * 3 * 0.01 - 0.01^2)` = 0.4895 mm apart.
+fn aside(way: &SurfaceWay) -> f64 {
+    match way {
+        SurfaceWay::Rough(_) => 0.4,
+        SurfaceWay::Parallel(_) => 2.0 * 0.0599_f64.sqrt() / 6.0,
+        SurfaceWay::Pencil(_) => 0.1,
+        SurfaceWay::Waterline(_) | SurfaceWay::Project(_) => 1.0,
     }
 }
 
@@ -93,6 +106,7 @@ fn marked(kind: &OperationKind, by: CutRatesBy) -> OperationKind {
         OperationKind::Chamfer(record) => record.rates.by = by,
         OperationKind::Bore(record) => record.rates.by = by,
         OperationKind::Thread(record) => record.rates.by = by,
+        OperationKind::Surface(record) => record.rates.by = by,
         OperationKind::Drill(record) => record.rates.by = DrillRatesBy { feed: by.cut, spindle: by.spindle },
     }
     kind
@@ -138,6 +152,8 @@ fn a_rate_typed_stays_and_one_offered_is_worked_out_for_every_kind_of_operation(
                     0.4
                 } else if let OperationKind::Thread(record) = &draft.kind {
                     record.thread.pitch.mm / draft.tool.diameter().mm
+                } else if let OperationKind::Surface(record) = &draft.kind {
+                    aside(&record.way)
                 } else {
                     1.0
                 };

@@ -30,6 +30,7 @@ use qymcad_tooling::shown_material;
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::box_arrows::{BoxFace, TopIn, arrow_at, arrow_handle};
+use crate::cam_step::CamStep;
 use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
@@ -37,7 +38,6 @@ use crate::kit::{KitAt, KitFrom, KitNow, controller_of, kit_of_new, machine_of};
 use crate::laid::{CopiesRead, copy_hit, copy_whole, whole_copies};
 use crate::marks::{MachineRates, ShapeRead, StockShape, stock_shape, stock_veil};
 use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
-use crate::section::CamStep;
 use crate::setup_sizes::{StockFields, shown_with};
 use crate::setup_stock::{
     StockKind, bar_along, bar_top, building_modes, chosen_of, groups, offset_choices, parts_take, rest_choices,

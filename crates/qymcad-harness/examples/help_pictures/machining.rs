@@ -175,12 +175,12 @@ fn on_the_top(driver: &mut Driver, command: qymcad_value::Code, ends: RunEnds) -
 /// The block with a hole on its setup, the top of its copy clicked at (5, 5) and "Clear pocket" taken: the rings of the
 /// pocket drawn over the whole face, the hole passed over, the arrow of the depth down at the top with its field.
 pub(super) fn pocket_in_hand(driver: &mut Driver) -> Result<(), String> {
-    on_the_holed_top(driver, code!("pocket"))
+    on_the_top_of(driver, &HOLED, code!("pocket"))
 }
 
 /// The same block and click and "Face" taken: its rows drawn over the whole stock and past its edges.
 pub(super) fn face_in_hand(driver: &mut Driver) -> Result<(), String> {
-    on_the_holed_top(driver, code!("face"))
+    on_the_top_of(driver, &HOLED, code!("face"))
 }
 
 /// A block with a step along its right side and a recess in its top, on its setup, its top clicked and "Clear flat
@@ -200,10 +200,21 @@ pub(super) fn flats_in_hand(driver: &mut Driver) -> Result<(), String> {
     qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("flats"), ends: RunEnds::InHand }).map_err(said)
 }
 
-/// The block with a hole on its setup, the top of its copy clicked clear of the hole and `command` taken, in hand.
-fn on_the_holed_top(driver: &mut Driver, command: qymcad_value::Code) -> Result<(), String> {
-    Fixture::HoleBlockOnSetup.build(driver).map_err(said)?;
-    let top = qymcad_tool::Aim::Face(qymcad_math::Point3 { x: 5.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height });
+/// A block on its setup and a place of its top clear of its holes.
+struct Topped {
+    fixture: Fixture,
+    clear: qymcad_math::Point2,
+}
+
+/// The block with a hole of 20.
+const HOLED: Topped = Topped { fixture: Fixture::HoleBlockOnSetup, clear: qymcad_math::Point2 { x: 5.0, y: 5.0 } };
+/// The block with holes of two diameters.
+const HOLES: Topped = Topped { fixture: Fixture::HolesBlockOnSetup, clear: qymcad_math::Point2 { x: 36.0, y: 26.0 } };
+
+/// The block of `on`, the top of its copy clicked clear of its holes and `command` taken, in hand.
+fn on_the_top_of(driver: &mut Driver, on: &Topped, command: qymcad_value::Code) -> Result<(), String> {
+    on.fixture.build(driver).map_err(said)?;
+    let top = qymcad_tool::Aim::Face(qymcad_math::Point3::at(on.clear, qymcad_tool::kit::BLOCK.height));
     qymcad_harness::run_on(driver, RunOn { aim: &top, command, ends: RunEnds::InHand }).map_err(said)
 }
 
@@ -218,16 +229,24 @@ pub(super) fn bore_in_hand(driver: &mut Driver) -> Result<(), String> {
 /// The block with holes of two diameters on its setup, its top clicked and "Find holes" taken: the holes drilled from
 /// the top found, one drilling for each diameter drawn, the one into the front passed over.
 pub(super) fn holes_found(driver: &mut Driver) -> Result<(), String> {
-    Fixture::HolesBlockOnSetup.build(driver).map_err(said)?;
-    let top = qymcad_tool::Aim::Face(qymcad_math::Point3 { x: 36.0, y: 26.0, z: qymcad_tool::kit::BLOCK.height });
-    let find = RunOn { aim: &top, command: code!("find-holes"), ends: RunEnds::InHand };
-    qymcad_harness::run_on(driver, find).map_err(said)
+    on_the_top_of(driver, &HOLES, code!("find-holes"))
 }
 
 /// The block with a line of a sketch on its top, on its setup: "Engrave" taken - the sketch shown while it is in hand -
 /// and the line clicked, its path drawn half a millimetre under it, the depth in the box at the line.
 pub(super) fn engrave_in_hand(driver: &mut Driver) -> Result<(), String> {
     on_the_line(driver, code!("engrave"))
+}
+
+/// The same block and click and "Project" taken: the line laid on the top and cut half a millimetre into it.
+pub(super) fn project_in_hand(driver: &mut Driver) -> Result<(), String> {
+    on_the_line(driver, code!("project"))
+}
+
+/// The block with holes on its setup, `command` taken with its copy clicked on the top: the path of a cut over the
+/// surface of the whole part, its steps in the box.
+pub(super) fn surface_in_hand(driver: &mut Driver, command: qymcad_value::Code) -> Result<(), String> {
+    on_the_top_of(driver, &HOLES, command)
 }
 
 /// The same block and click and "Cut slot" taken: the slot drawn along the line, three millimetres under it.

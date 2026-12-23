@@ -175,7 +175,8 @@ pub(crate) fn sheet_file(
 ) -> Result<BenchFile, SheetNot> {
     let SheetOf { setup, drawn } = of;
     let lost = LostRead { section, sides: KitFrom::of_view(view, own).sides, facts: view.facts };
-    let found = paths_of(lost, &own.paths_of(section), setup)?;
+    let found =
+        paths_of(lost, &own.paths_of(crate::setup_bodies::BodiesOf { held: section, sides: lost.sides }), setup)?;
     let paths: Vec<SheetPath<'_>> =
         found.iter().map(|one| SheetPath { operation: one.operation, path: &one.found.path }).collect();
     let at = KitAt { setup, from: KitFrom::of_view(view, own) };

@@ -246,6 +246,7 @@ fn on_a_sheet_turned_over_a_contour_goes_to_the_sketch_a_pocket_to_the_middle_an
             | OperationKind::Thread(_)
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
+            | OperationKind::Surface(_)
             | OperationKind::Chamfer(_)) => panic!("{told} made {other:?}"),
         };
         let reached = bottom_from_below(&op.kind, heights.bottom.offset.mm);

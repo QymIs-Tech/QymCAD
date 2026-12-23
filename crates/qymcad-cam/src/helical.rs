@@ -12,8 +12,8 @@ use qymcad_toolpath::{
 use serde::{Deserialize, Serialize};
 
 use crate::drill::{HoleLaid, hole_laid};
-use crate::operation::CutAsk;
-use crate::path::{PathOf, PathWork};
+use crate::path::PathOf;
+use crate::values::CutAsk;
 use crate::{CamRefusal, CamTool, HoleEndKept, HolesTaken, ImportedPart, JobValues, OpRates, SetupLaid};
 
 /// The heights of a boring and of a thread milling.
@@ -277,7 +277,7 @@ pub(crate) fn bore_path(input: HelicalInput<'_, BoreRecord>) -> Result<PathOf, C
         levels: levels_of(record.heights, setup, &laid, values.feeds),
     };
     let toolpath = job.toolpath().map_err(|bore| CamRefusal::Bore { bore })?;
-    Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
+    Ok(PathOf::moves(toolpath, setup))
 }
 
 /// THE PATH OF A THREAD MILLING: its holes laid in the setup, the thread of each from its mouth down its length, to its
@@ -319,5 +319,5 @@ pub(crate) fn thread_path(input: HelicalInput<'_, ThreadRecord>) -> Result<PathO
         levels: levels_of(record.heights, setup, &laid, values.feeds),
     };
     let toolpath = job.toolpath().map_err(|thread| CamRefusal::Thread { thread })?;
-    Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
+    Ok(PathOf::moves(toolpath, setup))
 }

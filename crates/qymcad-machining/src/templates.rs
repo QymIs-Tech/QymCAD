@@ -128,12 +128,19 @@ impl LaidOn<'_> {
                 self.flats(record).map(OperationKind::Flats)
             }
             GeometryRule::TopOfPart => op.kind.taking(OpGeometry::TopOf(self.one_part()?)).ok(),
+            GeometryRule::WholeParts => op.kind.taking(OpGeometry::Parts(self.parts_whole()?)).ok(),
             GeometryRule::HolesOf { diameter } => {
                 let part = self.one_part()?;
                 let holes = crate::drills::holes_across(part, diameter, self.setup, self.read).ok()?;
                 op.kind.taking(OpGeometry::Holes(holes)).ok()
             }
         }
+    }
+
+    /// The parts picked, whole; every part of the setup where none is.
+    fn parts_whole(&self) -> Option<Vec<PartCopyId>> {
+        let picked = crate::setups::picked_parts(self.request, CURVES, self.read.own).ok()?;
+        if picked.is_empty() { Some(self.read.section.setup(self.setup)?.parts.clone()) } else { Some(picked) }
     }
 
     /// Every flat area of the parts of the setup, found anew as `record` finds them.

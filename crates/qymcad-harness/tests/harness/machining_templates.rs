@@ -58,6 +58,7 @@ fn laid(driver: &Driver) -> Vec<Laid> {
             | OperationKind::Slot(_)
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
+            | OperationKind::Surface(_)
             | OperationKind::Chamfer(_)
             | OperationKind::Bore(_)
             | OperationKind::Thread(_) => None,

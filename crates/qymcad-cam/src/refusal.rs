@@ -197,8 +197,13 @@ pub enum CamRefusal {
         /// The id asked.
         operation: OperationId,
     },
-    /// The run of a setup was stopped: another was asked in its place.
+    /// The run of a setup or a path was stopped: another was asked in its place.
     Stopped,
+    /// A cut over the surface of parts has no path.
+    Surface {
+        /// Why.
+        fault: crate::SurfaceFault,
+    },
     /// The row of the plan is as asked: nothing to change.
     OperationUnchanged {
         /// The row.
@@ -415,6 +420,7 @@ impl Said for CamRefusal {
             CamRefusal::ThicknessOutOfRange => Phrase::new(key!("cam-sheet-thickness-out-of-range")),
             CamRefusal::NoSuchOffset => Phrase::new(key!("cam-setup-no-such-offset")),
             CamRefusal::NoSuchOperation { .. } => Phrase::new(key!("cam-no-such-operation")),
+            CamRefusal::Surface { fault } => fault.phrase(),
             CamRefusal::Stopped => Phrase::new(key!("cam-sim-stopped")),
             CamRefusal::OperationUnchanged { .. } => Phrase::new(key!("cam-operation-unchanged")),
             CamRefusal::KindChanged { .. } => Phrase::new(key!("cam-operation-kind-changed")),
@@ -539,6 +545,7 @@ impl Said for CamRefusal {
             | CamRefusal::TouchFace { .. }
             | CamRefusal::Value { .. }
             | CamRefusal::ChamferPastOutline { .. } => Tone::Refusal,
+            CamRefusal::Surface { fault } => fault.tone(),
             CamRefusal::Fixture { fixture } => fixture.tone(),
             CamRefusal::Path { path } => path.tone(),
             CamRefusal::Pocket { pocket } => pocket.tone(),

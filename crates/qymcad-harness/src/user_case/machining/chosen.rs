@@ -23,6 +23,7 @@ pub(super) fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError> {
         | OperationKind::Thread(_)
         | OperationKind::Engrave(_)
         | OperationKind::VCarve(_)
+        | OperationKind::Surface(_)
         | OperationKind::Chamfer(_) => false,
     };
     let section = machining_section(driver).ok_or(DriverError::NotRunning)?;
@@ -67,6 +68,7 @@ pub(super) fn cleared_adaptive(driver: &Driver) -> Result<(), DriverError> {
             | OperationKind::Thread(_)
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
+            | OperationKind::Surface(_)
             | OperationKind::Chamfer(_) => None,
         })
         .collect();

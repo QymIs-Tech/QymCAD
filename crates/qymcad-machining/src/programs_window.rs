@@ -527,7 +527,7 @@ impl ProgramsWindow {
                 let put = crate::named::put_of(crate::named::Named { id, sort: crate::named::ProgramSort::Program })?;
                 BenchAsk::Section(crate::named::request_on(
                     &self.bench,
-                    crate::section::CamStep::RemoveProgram,
+                    crate::cam_step::CamStep::RemoveProgram,
                     vec![put],
                 )?)
             }

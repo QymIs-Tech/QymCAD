@@ -24,6 +24,7 @@ use qymcad_tool::{
 use qymcad_toolpath::CutterUse;
 use qymcad_value::Quantity;
 
+use crate::cam_step::CamStep;
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::{DIAMETER, OperationAsked};
 use crate::drills::{HOLES, holes_slot, walls_of};
@@ -34,7 +35,6 @@ use crate::op_bar::{OpBar, TwoClicks};
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::same_diameter::{Pressed, SameDiameter};
-use crate::section::CamStep;
 use crate::tool_parts::{
     CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Opened, Ops, PreviewOf, Rest, bounded_spec, checked_each,
     count_spec, kept, opened, operations_drafted, section_draft, with_rest,
@@ -116,7 +116,8 @@ impl HelicalTool {
                 set(&self.size, record.thread.nominal.mm),
                 set(&self.passes, f64::from(record.passes)),
             ],
-            OperationKind::Contour(_)
+            OperationKind::Surface(_)
+            | OperationKind::Contour(_)
             | OperationKind::Pocket(_)
             | OperationKind::Flats(_)
             | OperationKind::Face(_)
@@ -341,6 +342,7 @@ impl Tool for HelicalTool {
             }
             OperationKind::Bore(_)
             | OperationKind::Thread(_)
+            | OperationKind::Surface(_)
             | OperationKind::Contour(_)
             | OperationKind::Pocket(_)
             | OperationKind::Flats(_)

@@ -1,0 +1,151 @@
+//! A cut over a surface of the Machining's section as a request names it: the parts picked whole, or the curves of a
+//! drawing and the part they are drawn on, with the values of its box. The one job owned here: a request read into the
+//! operation it asks ([`surface_asked`]) - the one reading of the section and of the preview - and the meshes of its
+//! parts its path is computed over and the fineness its parts are held against ([`meshes_of`], [`cut_fineness`]).
+
+use qymcad_cam::{CamSection, OperationKind, PartCopyId, PartMesh, SetupId, SurfaceRecord, SurfaceWay};
+use qymcad_doc::Refusal;
+use qymcad_kernel_port::Fineness;
+use qymcad_math::Length;
+use qymcad_ops::DerivedFacts;
+use qymcad_tool::SectionRequest;
+
+use crate::chain::ChainRead;
+use crate::cuts::{DEPTH, DIAMETER, OperationAsked, length_typed};
+use crate::section::told;
+use crate::setup_bodies::{BodiesOf, PartsRead, drawn_of};
+use crate::surface_fields::{FLATS, LOW_BETWEEN, ORDER, ROWS};
+use crate::surface_sorts::{SurfaceOn, SurfaceSort};
+use crate::taken::{CURVES, CurvesAsk, curves_asked, one_taken};
+
+/// THE CUT OVER A SURFACE `request` ASKS of `sort`: over the parts whose copies it picks, or a drawing over the part it
+/// is drawn on; in the setup chosen; the cutter of the diameter typed; down to the depth typed under the top of the
+/// stock, to the foot of the parts untyped - kept against the parts, so it stays in them whatever the stock becomes.
+/// The rest is the fresh record of its sort.
+///
+/// # Errors
+///
+/// A pick of no copy, curves refused, parts of no one setup, a value that is a formula over names.
+pub(crate) fn surface_asked(
+    request: &SectionRequest,
+    read: ChainRead<'_>,
+    sort: SurfaceSort,
+) -> Result<OperationAsked, Refusal> {
+    let on = on_asked(request, read, sort)?;
+    let setup = crate::op_setup::of_parts(request, read.section, &on.parts)?;
+    let tool = match crate::tools::chosen(request, read)? {
+        Some(tool) => tool,
+        None => sort.fresh_tool().typed(length_typed(request, DIAMETER)?),
+    };
+    let mut record = crate::surface_fields::asked(request, sort.fresh(on, &tool), &tool)?;
+    match &mut record.way {
+        SurfaceWay::Rough(way) => {
+            way.clearing = crate::clear_fields::asked(request);
+            way.direction = crate::wall_fields::direction_asked(request);
+            way.entry = crate::entry_fields::entry_asked(request, &tool)?;
+            way.flats = FLATS.asked(request);
+            way.order = ORDER.asked(request);
+            way.between = LOW_BETWEEN.asked(request);
+        }
+        SurfaceWay::Waterline(way) => {
+            way.direction = crate::wall_fields::direction_asked(request);
+            way.between = LOW_BETWEEN.asked(request);
+        }
+        SurfaceWay::Parallel(way) => way.rows = ROWS.asked(request),
+        SurfaceWay::Project(_) | SurfaceWay::Pencil(_) => {}
+    }
+    let depth = if sort == SurfaceSort::Project { None } else { length_typed(request, DEPTH)? };
+    record.heights.bottom = bottom_at(BottomAsk { section: read.section, setup, record: &record, depth })?;
+    Ok(OperationAsked {
+        setup,
+        tool,
+        kind: OperationKind::Surface(record),
+        coolant: crate::op_coolant::COOLANT.asked(request),
+        turn: crate::op_spindle::SPINDLE_TURN.asked(request),
+        zero: qymcad_cam::OpZero::AsSetup,
+        part_at: None,
+        beside: Vec::new(),
+        bottom: None,
+        said: Vec::new(),
+    })
+}
+
+/// What `request` picks for `sort`: the copies picked, or the curves of a drawing and the part they are drawn on.
+fn on_asked(request: &SectionRequest, read: ChainRead<'_>, sort: SurfaceSort) -> Result<SurfaceOn, Refusal> {
+    if sort == SurfaceSort::Project {
+        let curves = one_taken(curves_asked(request, read, CurvesAsk::LINE)?)?.curves;
+        return Ok(SurfaceOn { parts: vec![curves.part], curves: Some(curves) });
+    }
+    Ok(SurfaceOn { parts: crate::setups::picked_parts(request, CURVES, read.own)?, curves: None })
+}
+
+/// A bottom asked for.
+#[derive(Clone, Copy)]
+struct BottomAsk<'a> {
+    section: &'a CamSection,
+    setup: SetupId,
+    record: &'a SurfaceRecord,
+    /// The depth typed under the top of the stock; `None` for the foot of the parts.
+    depth: Option<Length>,
+}
+
+/// The bottom `ask` asks, kept against the highest corner of the parts.
+fn bottom_at(ask: BottomAsk<'_>) -> Result<qymcad_cam::HeightAt, Refusal> {
+    let BottomAsk { section, setup, record, depth } = ask;
+    let refs = section.surface_refs(setup, &record.parts).map_err(|refusal| told(&refusal))?;
+    if let Some(depth) = depth {
+        return Ok(refs.at_depth(depth));
+    }
+    let mut foot = f64::INFINITY;
+    let mut top = f64::NEG_INFINITY;
+    for part in &record.parts {
+        let levels = section.part_levels(setup, *part).map_err(|refusal| told(&refusal))?;
+        foot = foot.min(levels.bottom);
+        top = top.max(levels.top);
+    }
+    Ok(SurfaceRecord::bottom_under(Length::mm(top - foot)))
+}
+
+/// THE DEPTH OF `record` under the top of the stock of `setup`, as its field shows it; `None` for a drawing, whose
+/// depth is under the surface, and for a setup that does not measure.
+pub(crate) fn depth_of(record: &SurfaceRecord, setup: SetupId, section: &CamSection) -> Option<Length> {
+    if record.way.curves().is_some() {
+        return None;
+    }
+    let refs = section.surface_refs(setup, &record.parts).ok()?;
+    Some(refs.depth(record.heights.bottom))
+}
+
+/// The meshes of the parts of an operation, as a frame finds them.
+pub(crate) enum MeshesRead {
+    /// Every one its path asks: none for an operation cut over no surface.
+    Read(Vec<PartMesh>),
+    /// One is being meshed.
+    Waiting,
+    /// One has no shape to be meshed.
+    Unread,
+}
+
+/// THE MESHES OF THE PARTS THE PATH OF `kind` IS COMPUTED OVER, each drawn within what its tolerance leaves to the
+/// facets ([`SurfaceRecord::facets`]). The one door of them: the path at rest, the preview and the run of the setup
+/// read the same triangles, so the path played is the path shown.
+pub(crate) fn meshes_of(kind: &OperationKind, of: BodiesOf<'_>, facts: &dyn DerivedFacts) -> MeshesRead {
+    let OperationKind::Surface(record) = kind else { return MeshesRead::Read(Vec::new()) };
+    match drawn_of(of, facts, &record.parts, &|_| Fineness::Within(record.facets())) {
+        PartsRead::Drawn(parts) => MeshesRead::Read(parts.iter().map(crate::setup_bodies::PartDrawn::mesh).collect()),
+        PartsRead::Waiting => MeshesRead::Waiting,
+        PartsRead::Unread => MeshesRead::Unread,
+    }
+}
+
+/// HOW FINELY `part` IS READ WHERE THE CUTS OF `setup` ARE HELD AGAINST IT: as finely as the finest cut over its
+/// surface there reads it, so no path lies on facets finer than those it is held against - a coarser chord over a
+/// hollow stands above the surface, and a cut good to its tolerance would be told as one into the part. As the view
+/// draws it where nothing is cut over its surface.
+pub(crate) fn cut_fineness(held: &CamSection, setup: SetupId, part: PartCopyId) -> Fineness {
+    let facets = held.worked_in(setup).filter_map(|entry| {
+        let OperationKind::Surface(record) = &entry.op.kind else { return None };
+        record.parts.contains(&part).then(|| record.facets().mm)
+    });
+    facets.min_by(f64::total_cmp).map_or(Fineness::View, |finest| Fineness::Within(Length::mm(finest)))
+}

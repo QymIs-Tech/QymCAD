@@ -7,7 +7,7 @@ use qymcad_math::Length;
 use qymcad_toolpath::{ChamferAsk, ChamferCut, Direction, InputRefusal};
 use serde::{Deserialize, Serialize};
 
-use crate::operation::CutAsk;
+use crate::values::CutAsk;
 use crate::{CamTool, ContourSide, CurvesTaken, FeedHeight, HeightAt, HeightFrom, JobValues, OpHeights, OpRates};
 
 /// How wide a fresh chamfer is, mm: the edge of a part of wood, plastics or aluminium broken so it does not cut a

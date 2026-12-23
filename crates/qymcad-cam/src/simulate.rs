@@ -16,6 +16,7 @@ use qymcad_toolpath::{
     Spent, SpindleNose, Stretch, Sweep3, TOUCHED, ToolPiece, ToolReach,
 };
 
+pub(crate) use start::untouched;
 pub use start::{RestBefore, StockStart};
 
 use crate::clash::{self, ClashGrounds, ClashKind, GroundsAsk};
@@ -252,8 +253,10 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
         let OperationDraft { kind, tool, copies, turn, .. } = &one.asked;
         let setup = ask.setup.faced_to(one.left_top);
         let input = OperationInput { kind, tool, setup, parts: &one.parts, turn: *turn };
-        let path = match crate::laid_path(input, copies) {
+        let path = match crate::laid_path(input, copies, ask.stopped) {
             Ok(path) => path,
+            // a run given up is no operation left out
+            Err(CamRefusal::Stopped) => return Err(CamRefusal::Stopped),
             Err(refusal) => {
                 left_out.push(SimLeftOut { operation: one.id, refusal });
                 continue;
@@ -276,9 +279,9 @@ enum GoesIn {
     /// pocket drawn on a solid block is meant to go into it - and a cut taken by the outline of the part goes into it
     /// by the depth typed: a flat on a cylinder laid on its side.
     Meant,
-    /// A drill leaves the cone of its own point, this long, whatever the end of the hole is drawn like; a counterbore a
-    /// flat floor.
-    ByPoint(Length),
+    /// This far at most: a drill leaves the cone of its own point, whatever the end of the hole is drawn like, a
+    /// counterbore a flat floor; a cut over a surface strays from it within the tolerance it is asked.
+    UpTo(Length),
     /// Not at all.
     Never,
 }
@@ -293,6 +296,9 @@ impl GoesIn {
             | OperationKind::Chamfer(_)
             | OperationKind::Slot(_)
             | OperationKind::Thread(_) => GoesIn::Meant,
+            // a drawing goes under the surface by its depth
+            OperationKind::Surface(surface) if surface.way.curves().is_some() => GoesIn::Meant,
+            OperationKind::Surface(surface) => GoesIn::UpTo(surface.tolerance),
             OperationKind::Contour(contour) if contour.curves.iter().all(drawn) => GoesIn::Meant,
             OperationKind::Pocket(pocket) if pocket.curves.iter().all(drawn) => GoesIn::Meant,
             // the holes of a sketch go into the part where the drawing asks them
@@ -303,8 +309,8 @@ impl GoesIn {
             OperationKind::Face(face) if under_its_level(face.heights.bottom) => GoesIn::Meant,
             // a cone, a tap and a reamer cut past the plain wall of the hole drawn: a countersink, a thread, a size
             OperationKind::Drill(_) => match asked.tool.hole_cutter() {
-                Ok(HoleCutter::Twist(drill)) => GoesIn::ByPoint(drill.tip_length()),
-                Ok(HoleCutter::Counterbore(_)) => GoesIn::ByPoint(Length::mm(0.0)),
+                Ok(HoleCutter::Twist(drill)) => GoesIn::UpTo(drill.tip_length()),
+                Ok(HoleCutter::Counterbore(_)) => GoesIn::UpTo(Length::mm(0.0)),
                 Ok(HoleCutter::Cone(_) | HoleCutter::Tap(_) | HoleCutter::Reamer(_)) => GoesIn::Meant,
                 Err(_) => GoesIn::Never,
             },
@@ -343,7 +349,7 @@ pub(crate) fn cell_of(span: Span3) -> Length {
 
 /// The stock of `setup` untouched, laid from `start` in cells fine enough for its longer side.
 fn whole_stock(setup: SetupLaid, start: StockStart<'_>) -> Result<StockAt, CamRefusal> {
-    let left = start::untouched(setup, cell_of(setup.block), start)?;
+    let left = untouched(setup, cell_of(setup.block), start)?;
     Ok(StockAt { time: 0.0, left, of: Arc::new(RunMark) })
 }
 
@@ -431,7 +437,7 @@ impl Running<'_> {
                 self.tried = 0;
             }
         }
-        if let (GoesIn::Meant | GoesIn::ByPoint(_), Some(parts), Some(before)) = (into, &mut self.parts, &before) {
+        if let (GoesIn::Meant | GoesIn::UpTo(_), Some(parts), Some(before)) = (into, &mut self.parts, &before) {
             parts.after(before, &stock);
         }
         Ok(())
@@ -484,11 +490,11 @@ impl PartsHeld {
                 self.allowed.cut(swept);
                 return false;
             }
-            GoesIn::ByPoint(point) => point.mm + GOUGED,
+            GoesIn::UpTo(most) => most.mm + GOUGED,
             GoesIn::Never => GOUGED,
         };
         let deepest = self.engraved.met(swept).deepest;
-        if matches!(into, GoesIn::ByPoint(_)) && deepest > 0.0 && deepest <= most {
+        if matches!(into, GoesIn::UpTo(_)) && deepest > 0.0 && deepest <= most {
             self.allowed.cut(swept);
         }
         deepest > most

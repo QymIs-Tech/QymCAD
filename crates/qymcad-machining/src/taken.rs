@@ -28,6 +28,7 @@ use crate::laid::{copy_item, part_of_copy};
 use crate::named::{OperationSort, RowSort, SectionRecord, operation_named, picks_in};
 use crate::section::told;
 use crate::sketch_rows::DrawnIn;
+use crate::surface_sorts::SurfaceSort;
 use crate::swept::PartUnder;
 
 /// The slot the curves of an operation are put in.
@@ -92,7 +93,8 @@ impl CurvesAsk {
         let ask = CurvesAsk::of(OperationSort::of(kind))?;
         Some(match kind {
             OperationKind::Pocket(pocket) => CurvesAsk { windows: pocket.windows, ..ask },
-            OperationKind::Contour(_)
+            OperationKind::Surface(_)
+            | OperationKind::Contour(_)
             | OperationKind::Flats(_)
             | OperationKind::Face(_)
             | OperationKind::Drill(_)
@@ -114,8 +116,16 @@ impl CurvesAsk {
             OperationSort::Face => Some(CurvesAsk::FACE),
             OperationSort::Pocket => Some(CurvesAsk::POCKET),
             OperationSort::VCarve => Some(CurvesAsk::CARVE),
-            OperationSort::Engrave | OperationSort::Slot => Some(CurvesAsk::LINE),
-            OperationSort::Drill | OperationSort::Bore | OperationSort::Thread | OperationSort::Flats => None,
+            OperationSort::Engrave | OperationSort::Slot | OperationSort::Surface(SurfaceSort::Project) => {
+                Some(CurvesAsk::LINE)
+            }
+            OperationSort::Drill
+            | OperationSort::Bore
+            | OperationSort::Thread
+            | OperationSort::Flats
+            | OperationSort::Surface(
+                SurfaceSort::Rough | SurfaceSort::Waterline | SurfaceSort::Parallel | SurfaceSort::Pencil,
+            ) => None,
         }
     }
 }

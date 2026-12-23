@@ -37,6 +37,7 @@ mod carve;
 mod chamfer;
 mod clash;
 mod codec;
+mod contour;
 mod copies;
 mod curves;
 mod drill;
@@ -73,18 +74,24 @@ mod slot;
 mod source;
 mod stock;
 mod stored;
+mod surface;
+mod surface_path;
+mod surface_ways;
 mod template;
 mod tool;
 mod tool_order;
 mod travel;
+mod uncut;
 mod v1;
 mod v2;
 mod v4;
+mod values;
 mod zero;
 
 pub use chamfer::{ChamferRecord, ChamferRun, FIRST_CHAMFER, FIRST_TIP_OFFSET};
 pub use clash::{ClashAsk, ClashGrounds, ClashKind, GroundsAsk, PathClash, path_clashes};
 pub use codec::{SECTION_VERSION, read_section, write_section};
+pub use contour::{ContourRecord, ContourSide, OpTabs};
 pub use copies::{OpCopies, laid_path};
 pub use curves::{CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, SketchPick, SketchSource, runs_print};
 pub use drill::{
@@ -111,10 +118,7 @@ pub use let_go::{AskedAt, CutLoose};
 pub use manual::{ManualStep, PlanRow, RowEntry, RowUse, StepWords, StepsAround};
 pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, LayAsk, Made, ReimportAsk, RemoveAsk, apply, check};
 pub use op_zero::{Doubted, OpZero, TouchDoubt, TouchFace, TouchFault, TouchOff, ZeroIn};
-pub use operation::{
-    CamOperation, ContourRecord, ContourSide, CutView, HeightAt, HeightFrom, JobValues, OpHeights, OpRates, OpTabs,
-    OperationDraft, OperationEntry, OperationKind, TakenFrom, ToolValues,
-};
+pub use operation::{CamOperation, CutView, OperationDraft, OperationEntry, OperationKind, TakenFrom, ToolValues};
 pub use path::{
     OperationInput, OperationParts, PathInput, PathOf, PathWork, PocketInput, contour_path, flats_unreached,
     operation_path, pocket_path,
@@ -149,10 +153,17 @@ pub use stock::{
     BarAxis, BarEnds, BarOwn, BarSize, BarSizes, BodyStock, BoxSizes, FixedBox, Margins, MarginsAsked, PartsAt,
     RestStock, RoundBar, Stock, StockFault, StockForm,
 };
+pub use surface::{
+    MOST_PENCIL_PASSES, ParallelWay, PencilWay, ProjectWay, RoughWay, SlopeSpan, SurfaceRecord, SurfaceStep,
+    SurfaceWay, WaterlineWay,
+};
+pub use surface_path::{PartMesh, SurfaceCut, SurfaceFault, SurfaceInput, surface_path};
 pub use template::{
     GeometryRule, OpTemplate, TemplateDrafts, TemplateLibrary, TemplateOperation, TemplateProblem, TemplateStep,
 };
 pub use tool::{CamTool, LibraryRecord, TableTool, ToolOrigin};
 pub use tool_order::ToolOrderMade;
 pub use travel::{FeedHeight, TravelHeights};
+pub use uncut::Uncut;
+pub use values::{HeightAt, HeightFrom, JobValues, OpHeights, OpRates};
 pub use zero::{Along, BoxPoint, PartPoint, ZeroAt};

@@ -71,9 +71,10 @@ pub(crate) enum HeightsOf {
         /// What the top of a fresh one is measured from.
         top: HeightFrom,
     },
-    /// A cut of a cone by its flanks: the height it feeds from; its top is the plane of its curves, from which the
-    /// depth of its point is told by the width.
-    Cone,
+    /// A cut whose top is no height of its own: the height it feeds from alone. Of a cone by its flanks the top is the
+    /// plane of its curves, from which the depth of its point is told by the width; of rows over a surface and of a
+    /// drawing laid on one, the surface.
+    NoTop,
     /// A drilling: its retract is the plane R it feeds from, and it returns to it or to the clearance between holes.
     Cycle,
     /// Holes gone round on a helix: fed from the retract.
@@ -119,7 +120,7 @@ pub(crate) fn put_on(spec: &mut ToolSpec, slot: &SlotKey, of: HeightsOf) -> Resu
     };
     let retract = match of {
         HeightsOf::Cycle => key!("cam-retract-plane"),
-        HeightsOf::Cut { .. } | HeightsOf::Cone | HeightsOf::Helix => key!("cam-retract-height"),
+        HeightsOf::Cut { .. } | HeightsOf::NoTop | HeightsOf::Helix => key!("cam-retract-height"),
     };
     field(spec, CLEARANCE, key!("cam-clearance-height"), over())?;
     field(spec, RETRACT, retract, over())?;
@@ -131,7 +132,7 @@ pub(crate) fn put_on(spec: &mut ToolSpec, slot: &SlotKey, of: HeightsOf) -> Resu
             let either = ValueSpec { range: field_range(-MOST_HEIGHT..=MOST_HEIGHT), zero: ZeroRule::Takes, ..over() };
             field(spec, TOP, key!("cam-top-offset"), either)
         }
-        HeightsOf::Cone => field(spec, FEED_FROM, key!("cam-feed-height"), over()),
+        HeightsOf::NoTop => field(spec, FEED_FROM, key!("cam-feed-height"), over()),
         HeightsOf::Cycle => {
             spec.modes.push(BACK.spec()?);
             Ok(())
@@ -166,7 +167,7 @@ pub(crate) fn afresh(state: ToolState, of: HeightsOf) -> ToolState {
     match of {
         HeightsOf::Cut { top } => TOP_FROM.put(state, top),
         HeightsOf::Cycle => BACK.put(state, CycleBack::Clearance),
-        HeightsOf::Cone | HeightsOf::Helix => state,
+        HeightsOf::NoTop | HeightsOf::Helix => state,
     }
 }
 
@@ -184,7 +185,7 @@ pub(crate) fn cases(of: HeightsOf, made: &Outcome) -> Result<Vec<ModeCase>, KitF
     match of {
         HeightsOf::Cut { .. } => TOP_FROM.cases(made),
         HeightsOf::Cycle => BACK.cases(made),
-        HeightsOf::Cone | HeightsOf::Helix => Ok(Vec::new()),
+        HeightsOf::NoTop | HeightsOf::Helix => Ok(Vec::new()),
     }
 }
 

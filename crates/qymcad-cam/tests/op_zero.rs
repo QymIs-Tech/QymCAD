@@ -10,12 +10,13 @@ use common::{brought, chain, places, span};
 use qymcad_cam::{
     Before, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, FaceRecord, FaceTo, HeightAt, HeightFrom, Margins,
     MarginsAsked, OpCopies, OpHeights, OpTemplate, OpZero, OperationDraft, OperationId, OperationInput, OperationKind,
-    OperationParts, PartCopyId, RecordOp, RowUse, RowsUseAsk, Setup, SetupAsk, SetupId, Stock, TemplateStep,
-    TouchDoubt, TouchFace, TouchFault, TouchOff, ZeroHeight, apply, laid_path, read_section, write_section,
+    OperationParts, PartCopyId, RecordOp, RoughWay, RowUse, RowsUseAsk, Setup, SetupAsk, SetupId, Stock, SurfaceRecord,
+    SurfaceWay, TemplateStep, TouchDoubt, TouchFace, TouchFault, TouchOff, ZeroHeight, apply, laid_path, read_section,
+    write_section,
 };
 use qymcad_doc::NameId;
 use qymcad_math::{Length, Plane, Point3, Unit3, Vec3, tol};
-use qymcad_toolpath::{Coolant, RunKind, SpindleTurn};
+use qymcad_toolpath::{Coolant, FlatLevels, RunKind, SpindleTurn};
 
 /// The stock over the part, mm: the top of the part at 10, the top of the stock at 16.
 const TOP_MARGIN: f64 = 6.0;
@@ -104,8 +105,12 @@ impl Bench {
         let setup = self.section.measured_to_cut(op.zero_in(id)).expect("measured");
         let tool = self.section.tool(op.tool).expect("its tool");
         let parts = OperationParts::of(&self.section, &op.kind);
-        let path = laid_path(OperationInput { kind: &op.kind, tool, setup, parts: &parts, turn: op.turn }, &op.copies)
-            .expect("a path");
+        let path = laid_path(
+            OperationInput { kind: &op.kind, tool, setup, parts: &parts, turn: op.turn },
+            &op.copies,
+            &|| false,
+        )
+        .expect("a path");
         let low = |levels: Vec<f64>| levels.into_iter().fold(f64::INFINITY, f64::min);
         let cuts = path.drawn(tol::SAG_MIN).into_iter().filter(|run| run.kind == RunKind::Cut);
         Lowest {
@@ -207,6 +212,37 @@ fn a_face_with_the_material_over_it_is_doubted_until_a_cut_leaves_a_floor_at_it(
     bench.add(bench.facing());
     let gone = bench.add(bench.contour(DOWN_TO, OpZero::OnFace(high)));
     assert_eq!(bench.doubt(gone), Some(TouchDoubt::CutAway));
+}
+
+#[test]
+fn a_floor_is_bared_by_a_roughing_that_cuts_it_clean_and_by_no_other_cut_over_the_surface() {
+    let mill = CamTool::fresh_end_mill();
+    let foot = SurfaceRecord::bottom_under(Length::mm(PART_TOP - DOWN_TO));
+    let over = SurfaceRecord::bottom_under(Length::mm(PART_TOP - STEP - 1.0));
+    let clean = Length::mm(0.0);
+    let rough = |leave: Length, bottom: HeightAt, change: fn(&mut RoughWay)| {
+        let SurfaceWay::Rough(mut way) = SurfaceWay::rough(&mill) else { panic!("a roughing") };
+        change(&mut way);
+        let record = SurfaceRecord::of(Vec::new(), SurfaceWay::Rough(way));
+        SurfaceRecord { leave, heights: OpHeights { bottom, ..record.heights }, ..record }
+    };
+    let waterline = SurfaceRecord::of(Vec::new(), SurfaceWay::waterline(&mill));
+    let waterline = SurfaceRecord { heights: OpHeights { bottom: foot, ..waterline.heights }, ..waterline };
+    let covered = Some(TouchDoubt::Covered);
+    for (record, doubt, why) in [
+        (rough(clean, foot, |_| {}), None, "cut clean"),
+        (rough(Length::mm(0.5), foot, |way| way.leave_floors = Some(Length::mm(0.0))), None, "its floors clean"),
+        (rough(Length::mm(0.5), foot, |_| {}), covered, "half a millimetre left"),
+        (rough(clean, foot, |way| way.flats = FlatLevels::Passed), covered, "the floors have no layers"),
+        (rough(clean, over, |_| {}), covered, "stopped over it"),
+        (waterline, covered, "a finishing"),
+    ] {
+        let mut bench = bench(ZeroHeight::AsSet);
+        let record = SurfaceRecord { parts: vec![bench.part], ..record };
+        bench.add(bench.draft(OperationKind::Surface(record), OpZero::AsSetup));
+        let after = bench.add(bench.contour(DOWN_TO, OpZero::OnFace(bench.step())));
+        assert_eq!(bench.doubt(after), doubt, "{why}");
+    }
 }
 
 #[test]

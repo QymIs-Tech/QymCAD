@@ -8,8 +8,9 @@ use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_tool::{BenchAsk, ChoiceKey, FieldKey, FieldSet, ModeIs, ModeKey, SectionRequest, WordsSet, WorkbenchId};
 use qymcad_value::CountRange;
 
+use crate::cam_step::CamStep;
 use crate::named::{Named, ProgramSort, RowSort, SetupSort, chosen_in, every_named, named, put_of, request_on};
-use crate::section::{CamStep, told};
+use crate::section::told;
 
 /// The code of the list of the programs in their window: the rows of a program stand in it.
 pub(crate) const TREE: &str = "programs-tree";
