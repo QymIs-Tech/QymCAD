@@ -255,11 +255,12 @@ impl Sheet {
     }
 
     /// Whether no material stands under the cutter at `at`: at its middle, and round its rim, two thirds and a third
-    /// of it.
+    /// of it; there, by its cells ([`Sheet::holds_none`]): a crest narrower than the points are apart, left between two
+    /// passes, stands between them - 0.5 mm wide under a cutter of 6 mm, a step of 2.5 mm high.
     pub(crate) fn free(&self, at: Point2) -> bool {
         let round =
             |share: f64| (0..FREE_SAMPLES).all(|k| !self.stands(at + way_at(turned(k)) * (self.radius() * share)));
-        !self.stands(at) && round(1.0) && round(2.0 / 3.0) && round(1.0 / 3.0)
+        !self.stands(at) && round(1.0) && round(2.0 / 3.0) && round(1.0 / 3.0) && self.holds_none(at)
     }
 
     /// Whether the cutter going along `piece` takes material or clears a ridge.

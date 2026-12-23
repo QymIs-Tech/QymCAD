@@ -163,8 +163,8 @@ impl StockRooms {
         let walls = job.room(room.clone()).map_err(RoomsRefusal::Pocket)?;
         let mut sunk = left.clone();
         let floor = clear_at(left, z);
-        let Some(top) = self.sunk(&mut sunk, &walls, z).filter(|top| *top > floor) else { return Ok(()) };
-        let above = top.min(self.heights.top());
+        let Some(tops) = self.sunk(&mut sunk, &walls, z).filter(|tops| tops.all > floor) else { return Ok(()) };
+        let above = tops.over(floor).min(self.heights.top());
         // a room so small that the cutter turns on the spot in it, or under material no room over it got to
         let narrow = room.outer.length() < self.tool.diameter().length().mm;
         let buried = above - z > self.step_down.length().mm + self.tool.corner().mm + LIP;
@@ -195,19 +195,31 @@ impl StockRooms {
         Ok(())
     }
 
-    /// The stock `left` sunk to `z` under the cutter going everywhere in the room `walls`; the highest of what it took
-    /// from.
-    fn sunk(&self, left: &mut BlockLeft, walls: &Room<()>, z: f64) -> Option<f64> {
+    /// The stock `left` sunk to `z` under the cutter going everywhere in the room `walls`; how high what it took from
+    /// stood.
+    fn sunk(&self, left: &mut BlockLeft, walls: &Room<()>, z: f64) -> Option<Tops> {
         let cutter = self.cutter();
-        let along: Vec<Sweep3> = walls.loops.iter().flatten().filter_map(|piece| swept_at(*piece, z, cutter)).collect();
-        let mut tops: Vec<f64> = along.iter().filter_map(|swept| left.top_under(swept)).collect();
-        for swept in &along {
+        let radius = cutter.radius.mm;
+        let cell = left.grid().cell().size();
+        let slim = CutterSwept { radius: Length::mm(radius - cell.min(radius / 2.0)), ..cutter };
+        let along = |cutter: CutterSwept| -> Vec<Sweep3> {
+            walls.loops.iter().flatten().filter_map(|piece| swept_at(*piece, z, cutter)).collect()
+        };
+        let highest = |left: &BlockLeft, along: &[Sweep3]| {
+            along.iter().filter_map(|swept| left.top_under(swept)).reduce(f64::max)
+        };
+        let whole = along(cutter);
+        let at_rim = highest(left, &whole);
+        let within = highest(left, &along(slim));
+        for swept in &whole {
             left.cut(swept);
         }
-        if let Box2::Spanned(over) = walls.region.outer.bounds() {
-            tops.extend(left.sink(over, z, |p| walls.region.contains(p)));
-        }
-        tops.into_iter().reduce(f64::max)
+        let inside = match walls.region.outer.bounds() {
+            Box2::Spanned(over) => left.sink(over, z, |p| walls.region.contains(p)),
+            Box2::Empty => None,
+        };
+        let off_walls = within.into_iter().chain(inside).reduce(f64::max);
+        at_rim.into_iter().chain(off_walls).reduce(f64::max).map(|all| Tops { all, off_walls })
     }
 
     /// THE ROOM OF `ask` WITH ITS OUTER WALL MOVED OUT for the rings, where that wall is the box the level was read in,
@@ -340,6 +352,25 @@ pub(crate) struct RoomAt<'a> {
     /// Its turn: of two rooms near each other the one of the lesser is cut first. That of its level, where the rooms of
     /// a level do not overlap.
     pub(crate) turn: usize,
+}
+
+/// How high the stock of a room stood before it was sunk.
+#[derive(Clone, Copy)]
+struct Tops {
+    /// The highest of all of it.
+    all: f64,
+    /// The highest farther from its walls than a cell of the stock; `None` for none there.
+    off_walls: Option<f64>,
+}
+
+impl Tops {
+    /// THE HEIGHT THE CUTTER GOES DOWN FROM into the room, whose stock stands over `floor`: read off the walls, where a
+    /// cell may stand whose middle the level above just missed - the edge of a room strays by the tolerance from one
+    /// level to the next - and one cell a level higher is no room buried. Where nothing else stands, it is what
+    /// stands there.
+    fn over(self, floor: f64) -> f64 {
+        self.off_walls.filter(|top| *top > floor).unwrap_or(self.all)
+    }
 }
 
 /// A room opened for its rings.

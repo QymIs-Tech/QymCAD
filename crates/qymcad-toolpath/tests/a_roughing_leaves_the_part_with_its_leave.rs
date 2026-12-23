@@ -337,6 +337,36 @@ fn a_block_round_a_boss_is_come_into_from_beside_it_and_its_floors_are_cut_at_th
 }
 
 #[test]
+fn a_cutter_comes_down_beside_a_lying_bar_clear_of_its_side() {
+    let case = Case {
+        part: Part::Boss { slab: 1.0, top: 8.0 },
+        stock: StockOf::LyingBar,
+        share: 0.628_396_057_291_64,
+        leave: Leave { side: Length::mm(0.079_213_785_148_088_41), floor: Length::mm(0.0) },
+        step: 2.517_935_010_812_575_8,
+        clearing: ClearBy::Adaptive,
+        between: Between::Lift,
+        ..plain()
+    };
+    roughed_as_it_should(&case).unwrap_or_else(|why| panic!("{case:?}: {why}"));
+}
+
+#[test]
+fn a_lying_bar_is_roughed_by_rings_down_to_its_part() {
+    let case = Case {
+        part: Part::Boss { slab: 5.059_541_627_042_077, top: 8.0 },
+        stock: StockOf::LyingBar,
+        share: 0.4,
+        leave: Leave { side: Length::mm(0.399_992_900_600_053_4), floor: Length::mm(0.0) },
+        step: 3.577_742_796_587_355_4,
+        between: Between::Lift,
+        ..plain()
+    };
+    let laid = roughed_as_it_should(&case).unwrap_or_else(|why| panic!("{case:?}: {why}"));
+    assert_eq!(laid.unreached, 0, "{case:?}");
+}
+
+#[test]
 fn a_ball_and_a_round_corner_rough_as_a_flat_does() {
     for corner in [1.2, 3.0] {
         for clearing in [ClearBy::Rings, ClearBy::Adaptive] {

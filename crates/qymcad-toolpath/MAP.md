@@ -90,7 +90,7 @@ The walk of an adaptive clearing over one layer of material: the material as cel
   - `pub(crate) fn radius(&self) -> f64` - The radius of the cutter, mm.
   - `pub(crate) fn stands(&self, at: Point2) -> bool` - Whether material stands at `at`.
   - `pub(crate) fn engaged(&self, at: Heading) -> f64` - THE ENGAGEMENT of the cutter standing at `at`: the arc of the leading half of its rim that lies in the material, radians, from 0 to pi, read a cell inside the rim.
-  - `pub(crate) fn free(&self, at: Point2) -> bool` - Whether no material stands under the cutter at `at`: at its middle, and round its rim, two thirds and a third of it.
+  - `pub(crate) fn free(&self, at: Point2) -> bool` - Whether no material stands under the cutter at `at`: at its middle, and round its rim, two thirds and a third of it; there, by its cells ([`Sheet::holds_none`]): a crest narrower than the points are apart, left between two passes, stands between them - 0.5 mm wide under a cutter of 6 mm, a step of 2.5 mm high.
   - `fn takes(&self, piece: Piece) -> bool` - Whether the cutter going along `piece` takes material or clears a ridge.
   - `fn passed(&self) -> f64` - The height the whole of the cutter leaves of the layer.
   - `pub(crate) fn holds_none(&self, at: Point2) -> bool` - Whether the cutter standing at `at` takes nothing, read the way a pass takes it - by the cells whose middle it covers - but for the few its rim rounds onto.
@@ -1741,12 +1741,15 @@ ROOMS CLEARED OF THE STOCK THAT STANDS IN THEM, level after level: a roughing of
   - `pub(crate) fn clears(&self) -> Length` - How far off its axis the cutter leaves a floor clear, but for a ridge of [`MOST_RIDGE`].
   - `pub(crate) fn cutter(&self) -> CutterSwept` - The cutter as the stock and a part see it.
   - `pub(crate) fn plan_room(&self, left: &mut BlockLeft, planned: &mut Planned, at: RoomAt<'_>) -> Result<(), RoomsRefusal>` - The room of `at` planned into `planned` and the stock `left` sunk under it; a room with nothing in it is let be, one the cutter does not get into counted.
-  - `fn sunk(&self, left: &mut BlockLeft, walls: &Room<()>, z: f64) -> Option<f64>` - The stock `left` sunk to `z` under the cutter going everywhere in the room `walls`; the highest of what it took from.
+  - `fn sunk(&self, left: &mut BlockLeft, walls: &Room<()>, z: f64) -> Option<Tops>` - The stock `left` sunk to `z` under the cutter going everywhere in the room `walls`; how high what it took from stood.
   - `fn opened(&self, ask: RoomAsk<'_>, stands: &dyn Fn(Point2) -> bool) -> Result<Option<Opened>, RoomsRefusal>` - THE ROOM OF `ask` WITH ITS OUTER WALL MOVED OUT for the rings, where that wall is the box the level was read in, in the air all round the material: so far that every ring in the material is a ring round the part: they come in from the outside, each along the part, the last along its wall.
   - `fn pocket(&self, layer: Layer) -> Result<PocketJob<'static, ()>, RoomsRefusal>` - The 2D pocket that clears a room in `layer`: come down to at a rapid as near the top of its material as the feed height stands over the top of the stock.
   - `pub(crate) fn write(&self, writer: &mut ToolpathWriter, nodes: &[Node], stopped: &dyn Fn() -> bool) -> Result<(), RoomsRefusal>` - The moves of `nodes` in their order, from the clearance and back to it.
   - `fn over_floor(&self, nodes: &[Node], stood: Stood, node: &Node) -> Option<FloorWay>` - THE WAY OVER THE FLOOR JUST CLEARED from where the cutter stood to the start of `node`, asked to stay down ([`Between::StayDown`]): the centre kept in the room it stands in, all of it clear at its level, no longer than [`STAY_DOWN`].
 - `pub(crate) struct RoomAt` - A room at its place among the levels.
+- `struct Tops` - How high the stock of a room stood before it was sunk.
+- `impl Tops`
+  - `fn over(self, floor: f64) -> f64` - THE HEIGHT THE CUTTER GOES DOWN FROM into the room, whose stock stands over `floor`: read off the walls, where a cell may stand whose middle the level above just missed - the edge of a room strays by the tolerance from one level to the next - and one cell a level higher is no room buried.
 - `struct Opened` - A room opened for its rings.
 - `struct FloorWay` - A way over a floor at the level `z`.
 - `fn go(writer: &mut ToolpathWriter, way: &FloorWay, stood: Stood) -> Result<(), RoomsRefusal>` - The moves along `way` from where the cutter `stood`.
