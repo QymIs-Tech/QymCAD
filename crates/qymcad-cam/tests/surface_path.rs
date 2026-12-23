@@ -18,7 +18,7 @@ use qymcad_cam::{
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_math::{Length, Point2, Point3, Span3, Vec3, tol};
-use qymcad_mesh::{Built, Mesh, Triangle3};
+use qymcad_mesh::{Built, Mesh, Triangle, Triangle3};
 use qymcad_toolpath::{CutterSwept, PencilRefusal, SpindleTurn, WaterlineRefusal};
 use qymcad_value::real;
 
@@ -157,6 +157,26 @@ fn coarse(held: &Held) -> Vec<SurfaceBy> {
     all
 }
 
+/// What a part of heights is given as.
+#[derive(Clone, Copy, Debug)]
+enum Skin {
+    /// The solid, closed by its walls and its foot.
+    Closed,
+    /// Its top alone: a relief as it comes from a file, a surface open at its edge.
+    TopAlone,
+}
+
+/// The top of a part of heights ([`heights_solid`]), whose corners are the first of the solid, its walls and its foot
+/// left out.
+fn top_alone(solid: &Mesh) -> Mesh {
+    let corners = solid.vertices()[..HEIGHTS * HEIGHTS].to_vec();
+    let on_top = |one: &&Triangle| {
+        one.corners.iter().all(|corner| usize::try_from(corner.get()).is_ok_and(|at| at < corners.len()))
+    };
+    let faces: Vec<Triangle> = solid.triangles().iter().filter(on_top).copied().collect();
+    Mesh::new(corners.clone(), faces).expect("a relief")
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(6))]
 
@@ -164,8 +184,14 @@ proptest! {
     fn no_way_over_a_part_of_any_heights_cuts_deeper_into_it_than_its_record_lets_it(
         heights in prop::collection::vec(2.0..12.0_f64, HEIGHTS * HEIGHTS),
         side in prop::sample::select(vec![SetupSide::Top, SetupSide::Bottom]),
+        skin in prop::sample::select(vec![Skin::Closed, Skin::TopAlone]),
     ) {
-        let held = held(heights_solid(&heights), 0.0);
+        let solid = heights_solid(&heights);
+        let mesh = match skin {
+            Skin::Closed => solid,
+            Skin::TopAlone => top_alone(&solid),
+        };
+        let held = held(mesh, 0.0);
         for cut in coarse(&held) {
             let asked = Asked { side, mesh: Some(&held.mesh), stopped: WANTED };
             let path = match path(&held, &cut, asked) {

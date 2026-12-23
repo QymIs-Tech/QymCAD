@@ -1,6 +1,6 @@
 //! WHAT OF THE PROJECT MAY BE BROUGHT INTO THE MACHINING: every assembly, part and body of the document as a row under
 //! what it stands in - and, of a part with no body, every sketch that cuts a sheet - and how each stands to the
-//! machining: fresh, brought in already, with no exact shape, not built. The one job owned here: that reading, for the
+//! machining: fresh, brought in already, an open sheet, not built. The one job owned here: that reading, for the
 //! window the parts are chosen in and for what is selected before the command alike ([`crate::import_window`]).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,8 +33,6 @@ pub(crate) enum ImportState {
     Fresh,
     /// The part of the section it was brought in as.
     BroughtIn(PartCopyId),
-    /// A mesh with no exact shape to machine.
-    Mesh,
     /// An open sheet: it has no volume to machine.
     Sheet,
 }
@@ -173,9 +171,9 @@ impl<'a> Standing<'a> {
         let state = match self.held.get(&of) {
             Some(part) => ImportState::BroughtIn(*part),
             None => match made() {
-                Some(BodyMade::Mesh) => ImportState::Mesh,
                 Some(BodyMade::Exact(BodyKind::Sheet)) => ImportState::Sheet,
-                Some(BodyMade::Exact(BodyKind::Solid)) | None => ImportState::Fresh,
+                // a bare mesh is cut by its triangles: a relief, a scan
+                Some(BodyMade::Exact(BodyKind::Solid) | BodyMade::Mesh) | None => ImportState::Fresh,
             },
         };
         ImportShape { of, state }
@@ -197,7 +195,7 @@ fn sheets_of(
 ) -> BTreeMap<Id<ComponentRec>, Vec<ImportShape>> {
     let machined = |body: &BodyRef| match standing.body(*body).state {
         ImportState::Fresh | ImportState::BroughtIn(_) => true,
-        ImportState::Mesh | ImportState::Sheet => false,
+        ImportState::Sheet => false,
     };
     let mut sheets: BTreeMap<Id<ComponentRec>, Vec<ImportShape>> = BTreeMap::new();
     for one in drawn(view.doc) {
@@ -281,8 +279,8 @@ pub(crate) fn fresh_of(rows: &[ImportRow], at: usize) -> impl Iterator<Item = So
 }
 
 /// WHAT `selected` BRINGS IN, each once, in the order selected: a component selected brings everything under it that
-/// may come in, a sketch its sheet, anything else the body it stands on; one brought in already, or with no exact
-/// shape, is left out.
+/// may come in, a sketch its sheet, anything else the body it stands on; one brought in already, or an open sheet,
+/// is left out.
 pub(crate) fn fresh_selected(view: &BenchView<'_>, section: &CamSection, selected: &[Picked]) -> Vec<SourceOf> {
     let project = import_rows(view, section, view.doc.root());
     let fresh: BTreeSet<SourceOf> = project.iter().filter_map(ImportRow::fresh).collect();

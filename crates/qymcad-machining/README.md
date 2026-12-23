@@ -7,7 +7,7 @@ The Machining workbench: the work of a part on a machine tool. It is an add-on, 
 page of the add-ons; switched on, it is worked in when it is chosen on the path bar (the button of its name), and its
 panels "Work plan" and "Tools" and its window "Programs", the ticks of those panels on its page of the settings, its section of the help and its commands come
 with it, with no restart. While it is worked in the bodies of the CAD stand aside. It keeps the parts brought in in its own section of the document (`SectionUse::Own`): its
-operations of that section - bring bodies in as one step, bring a part in again, take it out - turn a request
+operations of that section - bring bodies in as one step, a mesh as it is among them, bring a part in again, take it out - turn a request
 into an operation of the data of the CAM (`qymcad-cam`), the bodies brought in copied by the program as the kernel
 saves them. "Bring part in" brings in what is selected at once - bodies, or every body under a part or an assembly - or opens the
 window "Bring parts in" (`import_window.rs`): the project as a tree under a search, each body with its picture, its

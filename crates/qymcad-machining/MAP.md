@@ -1062,7 +1062,7 @@ WHAT OF THE PROJECT MAY BE BROUGHT INTO THE MACHINING: every assembly, part and 
 - `fn named(name: Arg) -> Phrase` - The words of a row named `name`.
 - `pub(crate) fn under(rows: &[ImportRow], at: usize) -> &[ImportRow]` - The rows under the one at `at` of `rows`: those after it and deeper, up to the next as high.
 - `pub(crate) fn fresh_of(rows: &[ImportRow], at: usize) -> impl Iterator<Item = SourceOf>` - What the row at `at` brings in: its own body or sheet, or every fresh one under it.
-- `pub(crate) fn fresh_selected(view: &BenchView<'_>, section: &CamSection, selected: &[Picked]) -> Vec<SourceOf>` - WHAT `selected` BRINGS IN, each once, in the order selected: a component selected brings everything under it that may come in, a sketch its sheet, anything else the body it stands on; one brought in already, or with no exact shape, is left out.
+- `pub(crate) fn fresh_selected(view: &BenchView<'_>, section: &CamSection, selected: &[Picked]) -> Vec<SourceOf>` - WHAT `selected` BRINGS IN, each once, in the order selected: a component selected brings everything under it that may come in, a sketch its sheet, anything else the body it stands on; one brought in already, or an open sheet, is left out.
 - `pub(crate) fn source_picked(value: &SlotValue) -> Option<SourceOf>` - THE SOURCE `value` NAMES: the sketch picked whole, or the body it stands on.
 - `pub(crate) fn source_put(of: SourceOf) -> SlotValue` - The source `of` as the value of a slot: what [`source_picked`] reads back.
 

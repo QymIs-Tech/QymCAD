@@ -354,11 +354,14 @@ fn an_open_sheet_is_said_and_only_the_solid_beside_it_comes_in() {
 }
 
 #[test]
-fn a_mesh_with_no_exact_shape_is_said_and_cannot_be_ticked() {
-    let driver = window_over("machining-import-mesh", Fixture::MeshOfBlock);
-    let name = shown_name(&driver, parts(&driver)[0]);
-    assert!(says(&driver, key!("cam-import-mesh")), "the mesh is not said to be one");
-    assert!(tick(&driver, &name).is_none(), "a mesh may be ticked");
+fn a_mesh_is_ticked_and_brought_in_as_any_part() {
+    let mut driver = window_over("machining-import-mesh", Fixture::MeshOfBlock);
+    // the mesh came into a component of its own, beside the empty part the fixture made
+    let brought = *parts(&driver).last().expect("the mesh stands in its component");
+    let name = shown_name(&driver, brought);
+    press_tick(&mut driver, &name);
+    driver.press(key!("cam-import-take")).expect("the button pressed");
+    assert_eq!(bodies_brought(&driver).len(), 1, "the mesh did not come in");
     driver.quit();
 }
 

@@ -498,7 +498,6 @@ impl<'a> Project<'a> {
             ImportSort::Unbuilt => told(Tone::Info, key!("cam-import-unbuilt")),
             ImportSort::Shape(one) => match one.state {
                 ImportState::Fresh => None,
-                ImportState::Mesh => told(Tone::Info, key!("cam-import-mesh")),
                 ImportState::Sheet => told(Tone::Info, key!("cam-import-sheet")),
                 ImportState::BroughtIn(_) if self.changed(one).is_some() => {
                     told(Tone::Warning, key!("cam-import-changed"))

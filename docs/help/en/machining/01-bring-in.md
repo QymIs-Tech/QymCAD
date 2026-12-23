@@ -47,6 +47,12 @@ Type a share of the name in the **Find a part** field: the parts whose name hold
 stand in, capitals or not. Esc in the field clears it. A part you ticked stays ticked even while the search does not
 show it.
 
+## A relief, a scan or another mesh
+
+A body of a mesh file (STL, OBJ, PLY) is brought in as it is, with no need to recognise it. It is cut by **Rough 3D**,
+**Waterline**, **Parallel**, **Project** and **Pencil**. **Cut contour** and **Clear pocket** take only flat faces of
+it, and a relief of one piece has none: draw the place to cut as a sketch.
+
 ## Telling parts apart
 
 Press a row to see the part on the right: its size and its picture from the CAD, which a hidden part has too. A part of
@@ -58,7 +64,6 @@ The words after the name say how a part stands:
 - **changed in the CAD** - the part was brought in and has changed since. Press the round arrow on its row, or **Bring
   in again** on the right, to take it as it is now.
 - **not built** - the part is empty or its rebuild failed: mend it in the CAD.
-- **a mesh, no exact shape** - a body read from a mesh file (STL, OBJ) has no exact shape to machine.
 - **an open sheet, no volume** - a surface that does not close into a solid: close it or thicken it in the CAD.
 
 The parts brought in are listed in the **Work plan** panel. They are saved with the project, so the machining opens
