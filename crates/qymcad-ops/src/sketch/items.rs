@@ -351,8 +351,8 @@ const LEAST_DRAGGED_SHARE: f64 = 0.1;
 pub(super) fn round_radii(sketch: &SketchRec) -> BTreeMap<Id<qymcad_doc::EntityRec>, f64> {
     let mut sizes = BTreeMap::new();
     for entity in sketch.entities.iter() {
-        if let Some(qymcad_curve2::Curve::Round(arc)) = sketch.curve(entity) {
-            sizes.insert(entity.id, arc.radius);
+        if let Some(radius) = sketch.radius_of(entity) {
+            sizes.insert(entity.id, radius.mm);
         }
     }
     let polygon_sides = sketch

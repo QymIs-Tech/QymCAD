@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use qymcad_curve2::{Curve, MeetReach, Segment2};
 use qymcad_doc::{AnyId, ElementOf, ItemRef, NameId, TopoKind};
-use qymcad_math::{Point2, Point3, Span2};
+use qymcad_math::{Point2, Point3};
 use qymcad_scene::{DatumShape, SceneItem};
 use qymcad_select::SubRef;
 use qymcad_view::{Facing, ScreenPoint, ScreenRect};
@@ -271,10 +271,9 @@ fn sketch_hits(probe: &Probe<'_>, judge: &Judge, taken: &mut Vec<Hit>) {
         }
         if wants.takes_sketch(SketchKind::Text) {
             for text in &sketch.texts {
-                let Span2 { min, max } = text.bounds;
-                let corners = [min, Point2 { x: max.x, y: min.y }, max, Point2 { x: min.x, y: max.y }, min];
-                let points: Vec<Option<ScreenPoint>> =
-                    corners.iter().map(|p| probe.screen_of(sketch.lift(*p))).collect();
+                let corners = text.bounds.corners();
+                let round = corners.iter().chain(corners.first());
+                let points: Vec<Option<ScreenPoint>> = round.map(|p| probe.screen_of(sketch.lift(*p))).collect();
                 if judge.takes(&points, Joined::Run) {
                     taken.push(on_sketch(SketchHit::Text(text.id)));
                 }

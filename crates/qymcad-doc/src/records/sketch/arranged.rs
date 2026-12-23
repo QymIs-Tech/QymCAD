@@ -132,6 +132,14 @@ impl SketchRec {
         found
     }
 
+    /// What [`SketchRec::arranged`] answers in joined pieces where it is remembered already; `None` cuts nothing. For a
+    /// reader of the curves alone.
+    #[must_use]
+    pub fn arranged_already(&self, laid: LaidCurves<'_>) -> Option<Arc<ArrangedCurves>> {
+        let memory = self.remembered.memory.lock().unwrap_or_else(PoisonError::into_inner);
+        memory.held.iter().find(|held| held.answers(self, laid, Pieces::Joined)).map(|held| Arc::clone(&held.found))
+    }
+
     /// REMEMBERS `found`, WHAT A FRAME OF A DRAG WORKED OUT, as what [`SketchRec::arranged`] answers for the sketch as
     /// it stands, its curves read through `laid` in joined pieces: the view draws the frame from it and cuts nothing.
     /// What was carried ([`HeldAs::Followed`]) answers until the drag is over

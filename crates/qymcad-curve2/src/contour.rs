@@ -14,7 +14,7 @@ use core::f64::consts::TAU;
 use std::fmt;
 use std::sync::{Arc, OnceLock};
 
-use qymcad_math::{Angle, Box2, Length, Point2, tol};
+use qymcad_math::{Angle, Box2, Length, Point2, Vec2, tol};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
 use crate::polygon::{Bands, Loops};
@@ -224,6 +224,26 @@ impl<T: Copy> Contour<T> {
             edges: self.edges.iter().map(|e| TaggedEdge { curve: e.curve.mapped(map), tag: e.tag }).collect(),
             closure: self.closure,
             laid: Arc::default(),
+        }
+    }
+
+    /// The contour gone by `by` with the points it was laid as and those of its splines, laid no more: what a frame of
+    /// a drag carries, right to the rounding of a sum ([`crate::BSpline::carried`]).
+    #[must_use]
+    pub(crate) fn carried(&self, by: Vec2) -> Contour<T> {
+        let map = Map2::shift(by);
+        let gone = |curve: &Curve| match curve {
+            Curve::Spline(spline) => Curve::Spline(spline.carried(by)),
+            Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) => curve.mapped(map),
+        };
+        let points = match self.laid.points.get() {
+            Some(points) => OnceLock::from(points.iter().map(|p| *p + by).collect::<Vec<Point2>>()),
+            None => OnceLock::new(),
+        };
+        Contour {
+            edges: self.edges.iter().map(|e| TaggedEdge { curve: gone(&e.curve), tag: e.tag }).collect(),
+            closure: self.closure,
+            laid: Arc::new(LaidOnce { points, bands: OnceLock::new() }),
         }
     }
 

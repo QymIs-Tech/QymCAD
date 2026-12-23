@@ -10,7 +10,7 @@ use super::{BoxPair, Curve, LeftCurve, LeftReason, Length, Pieces, TaggedCurve, 
 use crate::MeetReach;
 use crate::Span;
 use crate::contour::default_sag;
-use crate::meet::bend_radius;
+use crate::meet::{Asked, Part, Partner, bend_radius, within_reach};
 use crate::weld::Grid;
 
 /// A piece of a curve between two nodes of the graph, as it runs along its curve.
@@ -145,6 +145,18 @@ pub(super) struct Cutting<'t> {
     pub(super) touch: Touch,
     /// The threads the pairs are met on; `None` for the calling thread alone. What is found does not depend on it.
     pub(super) threads: Option<&'t ThreadBudget>,
+    /// Where the pairs of curves to meet come from.
+    pub(super) pairs: Pairs<'t>,
+}
+
+/// The pairs of curves whose boxes of reach meet, as a cut is given them.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Pairs<'t> {
+    /// Looked for among the boxes of the curves cut.
+    OfTheBoxes,
+    /// Known to the groups the curves were taken from, by their places among the curves cut, in the order of
+    /// [`meeting_boxes`]. Every curve given is one the cut admits.
+    Given(&'t [BoxPair]),
 }
 
 /// The greatest touch distance a cut reads, mm: two pieces meeting at a node may end that far apart, and two curves
@@ -174,24 +186,30 @@ impl Kept<'_> {
 
 /// The places every one of the curves `kept` is cut at: its meetings with itself and with those whose boxes it reaches.
 fn marks_of(kept: &Kept<'_>, asked: Cutting<'_>) -> Vec<Vec<Mark>> {
-    let Cutting { laid, threads, .. } = asked;
+    let Cutting { laid, threads, pairs, .. } = asked;
     let places: Vec<usize> = (0..kept.curves.len()).collect();
+    let partners: Vec<Partner<'_>> = kept.curves.iter().map(|curve| Partner::of(curve)).collect();
     let mut marks: Vec<Vec<Mark>> = map_on(threads, &places, LEAST_RUN, |place| {
         if kept.repeated(*place) {
             return Vec::new();
         }
         // a spline crossing itself is cut at both of its parameters there, as two curves are at their meeting
-        let own = kept.curves.get(*place).map_or_else(Vec::new, |curve| curve.meet_itself());
+        let own = partners.get(*place).map_or_else(Vec::new, Partner::meet_itself);
         own.into_iter()
             .flat_map(|m| [m.on_first, m.on_second].map(|t| Mark { t, at: m.at, kind: MarkKind::Cut }))
             .collect()
     });
-    let pairs = meeting_boxes(kept.boxes);
-    let met =
-        map_on(threads, &pairs, LEAST_RUN, |pair| match (kept.curves.get(pair.first), kept.curves.get(pair.second)) {
-            (Some(one), Some(other)) => one.meet(other, MeetReach::Touch),
-            (None, _) | (_, None) => Vec::new(),
-        });
+    let pairs = match pairs {
+        Pairs::OfTheBoxes => meeting_boxes(kept.boxes),
+        // a curve that repeats an earlier one has no box in a cut: it is met with nothing
+        Pairs::Given(pairs) => {
+            pairs.iter().copied().filter(|p| !kept.repeated(p.first) && !kept.repeated(p.second)).collect()
+        }
+    };
+    let met = map_on(threads, &pairs, LEAST_RUN, |pair| match (partners.get(pair.first), partners.get(pair.second)) {
+        (Some(one), Some(other)) => one.meet(other, Asked { reach: MeetReach::Touch, part: Part::Whole }),
+        (None, _) | (_, None) => Vec::new(),
+    });
     for (BoxPair { first, second }, met) in pairs.into_iter().zip(met) {
         let (Some(one), Some(other)) = (kept.curves.get(first), kept.curves.get(second)) else { continue };
         for m in met {
@@ -429,9 +447,7 @@ pub(super) fn admit<T: Copy>(curves: &[TaggedCurve<T>], left: &mut Vec<LeftCurve
             left.push(LeftCurve { index, reason: LeftReason::NotFinite });
             continue;
         }
-        let start = curve.at(curve.range().from);
-        let reach = curve.length();
-        if start.x.abs() + reach > tol::MAX_COORD.mm || start.y.abs() + reach > tol::MAX_COORD.mm {
+        if !within_reach(curve) {
             left.push(LeftCurve { index, reason: LeftReason::OutOfRange });
             continue;
         }
@@ -490,10 +506,18 @@ fn weld_at(grid: &mut Grid, p: Point2) -> Result<usize, LeftReason> {
     grid.weld(p).map(crate::weld::PointSlot::index).map_err(|refusal| LeftReason::Weld { refusal })
 }
 
+/// How many times the weld a chord is past which a piece is not measured: twice leaves the error of the measure of a
+/// length far behind.
+const CHORD_CLEAR: f64 = 2.0;
+
 /// True when the piece of `curve` over `span` is shorter than `tolerance`; a span of no width is.
 fn short(curve: &Curve, span: Span, tolerance: Length) -> bool {
     if (span.to - span.from).abs() <= 0.0 {
         return true;
+    }
+    // no curve is shorter than its chord: only a piece whose ends stand near is cut out and measured
+    if curve.at(span.from).distance(curve.at(span.to)) > CHORD_CLEAR * tolerance.mm {
+        return false;
     }
     curve.piece(span).length() <= tolerance.mm
 }

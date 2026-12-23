@@ -12,7 +12,7 @@
 
 use core::f64::consts::TAU;
 
-use qymcad_curve2::{Curve, End, MeetReach, meetings_among};
+use qymcad_curve2::{Curve, End, Nearby, crossings_near};
 use qymcad_doc::{EntityRec, EntityUse, Id, SketchPointRec, SketchRec};
 use qymcad_math::{Best, Length, Point2, Vec2, tol};
 use qymcad_pick::SketchHit;
@@ -175,7 +175,7 @@ fn crossing_near(sketch: &SketchRec, here: Point2, zone: f64) -> Option<Zoned> {
         .collect();
     let curves: Vec<&Curve> = near.iter().map(|laid| &laid.curve).collect();
     let mut best: Best<f64, Zoned> = Best::least();
-    for listed in meetings_among(&curves, MeetReach::Stitch) {
+    for listed in crossings_near(&curves, Nearby { at: here, within: Length::mm(zone) }) {
         let Some(one) = near.get(listed.first) else { continue };
         let Some(other) = near.get(listed.second) else { continue };
         let meeting = listed.meeting;

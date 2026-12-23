@@ -3,8 +3,8 @@
 //! snaps by the sketch's stitch ([`MeetReach::Stitch`]), so every tool of a sketch agrees on where two curves cross.
 //!
 //! A line and a line, a line and a circle, two circles are met in closed form. Any other pair is laid out as points,
-//! every two pieces of the layouts that come within a few sags of each other give starts, and each start is settled
-//! onto both curves at once: the tangent lines at the two points are crossed and the crossing is brought back onto
+//! every two pieces of the layouts that come near by how far each curve may leave its own give starts, and each start
+//! is settled onto both curves at once: the tangent lines at the two points are crossed and the crossing is brought back onto
 //! each curve by [`Curve::nearest`]. The settled place is as precise as the curves, not as their laid points. The
 //! parameter is never clamped: on a closed curve the nearest point may lie past the seam, so a crossing at or next to
 //! the seam of a circle, an ellipse or a closed spline is found like any other. Reported behaviour: Newton steps that
@@ -20,16 +20,18 @@
 //! never do.
 
 use core::f64::consts::TAU;
+use std::sync::OnceLock;
 
-use qymcad_math::{Length, Point2, tol};
+use qymcad_math::{Box2, Length, Point2, tol};
 
 use crate::Curve;
+use crate::arrange::{BoxPair, meeting_boxes};
 
 mod closed;
 mod laid;
 
 use closed::{line_line, line_round, round_round};
-use laid::{laid_meetings, self_crossings};
+use laid::{Laid, laid_meetings, self_crossings};
 
 /// How near two curves must come to meet: the one choice a caller of [`Curve::meet`] makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,19 +70,57 @@ pub struct ListedMeeting {
     pub meeting: Meeting,
 }
 
-/// EVERY PLACE TWO OF `curves` MEET within `reach`, each pair once, in the order of the list: the one walk over the
-/// pairs of a list that the pick, the snap and the corner zone of a sketch read. The caller narrows the list to the
-/// curves passing near the pointer first: every pair of 70 000 pieces met each frame took 15 s.
+/// A place of the sheet and how far about it is asked.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Nearby {
+    /// The place.
+    pub at: Point2,
+    /// How far from it an answer may stand.
+    pub within: Length,
+}
+
+/// EVERY PLACE WITHIN `near` TWO OF `curves` CROSS by the sketch's stitch ([`MeetReach::Stitch`]), each pair once, in
+/// the order of the list: what the pick, the snap and the corner zone of a sketch ask on every frame of the pointer.
+/// Each curve is laid once, and only its pieces about the place are tried, against those of the curves whose pieces
+/// there they reach: every pair of the splines under the pointer met whole held each click over a drawing of 3 236
+/// curves for 2 to 3 s.
 #[must_use]
-pub fn meetings_among(curves: &[&Curve], reach: MeetReach) -> Vec<ListedMeeting> {
+pub fn crossings_near(curves: &[&Curve], near: Nearby) -> Vec<ListedMeeting> {
+    let window = Box2::of_points([near.at]).grown(Length::mm(near.within.mm + STITCH));
+    let partners: Vec<Partner<'_>> = curves.iter().map(|curve| Partner::of(curve)).collect();
+    let parts: Vec<Box2> = partners.iter().map(|partner| partner.box_about(window)).collect();
     let mut out = Vec::new();
-    for (first, one) in curves.iter().enumerate() {
-        for (second, other) in curves.iter().enumerate().skip(first + 1) {
-            let found = one.meet(other, reach);
-            out.extend(found.into_iter().map(|meeting| ListedMeeting { first, second, meeting }));
-        }
+    for BoxPair { first, second } in meeting_boxes(&parts) {
+        let (Some(one), Some(other)) = (partners.get(first), partners.get(second)) else { continue };
+        let found = one.meet(other, Asked { reach: MeetReach::Stitch, part: Part::About(window) });
+        let found = found.into_iter().filter(|meeting| meeting.at.distance(near.at) <= near.within.mm);
+        out.extend(found.map(|meeting| ListedMeeting { first, second, meeting }));
     }
     out
+}
+
+/// How two curves are met: how near they come, and which part of them is asked.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Asked {
+    pub(crate) reach: MeetReach,
+    pub(crate) part: Part,
+}
+
+/// Which part of two curves their meetings are looked for on.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Part {
+    /// The whole of both.
+    Whole,
+    /// The pieces reaching into this box; a meeting elsewhere may be told or not.
+    About(Box2),
+}
+
+/// A CURVE AS IT IS MET WITH OTHERS: the points it is laid at for the search are laid once, at the first partner that
+/// asks them, however many the curve is met with.
+#[derive(Debug)]
+pub(crate) struct Partner<'a> {
+    curve: &'a Curve,
+    laid: OnceLock<Laid>,
 }
 
 impl Curve {
@@ -96,51 +136,7 @@ impl Curve {
     /// both ways an arc of 195 mm over an ellipse of 15 mm gave three meetings one way and five the other.
     #[must_use]
     pub fn meet(&self, other: &Curve, reach: MeetReach) -> Vec<Meeting> {
-        if self.worked_after(other) {
-            let mut turned: Vec<Meeting> = other
-                .meet_in_order(self, reach)
-                .into_iter()
-                .map(|m| Meeting { on_first: m.on_second, on_second: m.on_first, at: m.at })
-                .collect();
-            turned.sort_by(|x, y| x.on_first.total_cmp(&y.on_first));
-            return turned;
-        }
-        self.meet_in_order(other, reach)
-    }
-
-    /// The meetings of this curve and `other` within `reach`, worked out with this one first.
-    fn meet_in_order(&self, other: &Curve, reach: MeetReach) -> Vec<Meeting> {
-        if !within_reach(self) || !within_reach(other) {
-            return Vec::new();
-        }
-        let within = match reach {
-            MeetReach::Touch => {
-                let touch = tol::touch_for_radius(Length::mm(bend_radius(self).max(bend_radius(other)))).mm;
-                Within { touch, holds: touch, merge: tol::SAME_POINT.mm }
-            }
-            MeetReach::Stitch if self.shares_carrier_with(other) => return Vec::new(),
-            MeetReach::Stitch => Within { touch: tol::SAME_POINT.mm, holds: STITCH, merge: STITCH },
-        };
-        let Within { touch, holds, merge } = within;
-        let pair = Both { first: self, second: other, touch, holds, merge };
-        let mut found: Vec<Found> = match (self, other) {
-            (Curve::Line(first), Curve::Line(second)) => {
-                line_line(&Both { first, second, touch, holds, merge }).into_iter().collect()
-            }
-            (Curve::Line(line), Curve::Round(round)) | (Curve::Round(round), Curve::Line(line)) => {
-                confirmed(&pair, line_round(line, round, touch))
-            }
-            (Curve::Round(first), Curve::Round(second)) => {
-                confirmed(&pair, round_round(&Both { first, second, touch, holds, merge }))
-            }
-            (
-                Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) | Curve::Spline(_),
-                Curve::Oval(_) | Curve::Spline(_),
-            )
-            | (Curve::Oval(_) | Curve::Spline(_), Curve::Line(_) | Curve::Round(_)) => laid_meetings(&pair),
-        };
-        found.extend(ends_on(&pair));
-        distinct(found)
+        Partner::of(self).meet(&Partner::of(other), Asked { reach, part: Part::Whole })
     }
 
     /// THE PLACES WHERE THIS CURVE CROSSES ITSELF, each once, `on_first` the earlier parameter and `on_second` the
@@ -148,10 +144,7 @@ impl Curve {
     /// ellipse, which never do, and for a curve that is not finite or reaches past `tol::MAX_COORD`.
     #[must_use]
     pub fn meet_itself(&self) -> Vec<Meeting> {
-        match self {
-            Curve::Spline(_) if within_reach(self) => self_crossings(self),
-            Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) | Curve::Spline(_) => Vec::new(),
-        }
+        Partner::of(self).meet_itself()
     }
 }
 
@@ -174,6 +167,93 @@ impl Curve {
             .then_with(|| a.x.total_cmp(&b.x))
             .then_with(|| a.y.total_cmp(&b.y))
             .is_gt()
+    }
+}
+
+impl<'a> Partner<'a> {
+    /// `curve`, nothing of it laid yet.
+    pub(crate) fn of(curve: &'a Curve) -> Partner<'a> {
+        Partner { curve, laid: OnceLock::new() }
+    }
+
+    /// The curve laid for the search.
+    fn laid(&self) -> &Laid {
+        self.laid.get_or_init(|| Laid::of(self.curve))
+    }
+
+    /// The box of the part of the curve that reaches into `window`: a crossing there with another curve lies in the
+    /// boxes of both. Empty where it does not reach in, and for a curve that meets nothing.
+    fn box_about(&self, window: Box2) -> Box2 {
+        let held = self.curve.held_in().grown(Length::mm(STITCH));
+        if !held.meets(window) || !within_reach(self.curve) {
+            return Box2::Empty;
+        }
+        match self.curve {
+            Curve::Line(_) => held,
+            Curve::Round(_) | Curve::Oval(_) | Curve::Spline(_) => self.laid().box_about(window),
+        }
+    }
+
+    /// The places where the curve crosses itself: what [`Curve::meet_itself`] answers.
+    pub(crate) fn meet_itself(&self) -> Vec<Meeting> {
+        match self.curve {
+            Curve::Spline(_) if within_reach(self.curve) => self_crossings(self.curve, self.laid()),
+            Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) | Curve::Spline(_) => Vec::new(),
+        }
+    }
+
+    /// The meetings of this curve with that of `other` as `asked`: what [`Curve::meet`] answers.
+    pub(crate) fn meet(&self, other: &Partner<'_>, asked: Asked) -> Vec<Meeting> {
+        if self.curve.worked_after(other.curve) {
+            let mut turned: Vec<Meeting> = other
+                .meet_in_order(self, asked)
+                .into_iter()
+                .map(|m| Meeting { on_first: m.on_second, on_second: m.on_first, at: m.at })
+                .collect();
+            turned.sort_by(|x, y| x.on_first.total_cmp(&y.on_first));
+            return turned;
+        }
+        self.meet_in_order(other, asked)
+    }
+
+    /// The meetings of this curve and that of `partner` as `asked`, worked out with this one first.
+    fn meet_in_order(&self, partner: &Partner<'_>, asked: Asked) -> Vec<Meeting> {
+        let (one, other) = (self.curve, partner.curve);
+        if !within_reach(one) || !within_reach(other) {
+            return Vec::new();
+        }
+        let within = match asked.reach {
+            MeetReach::Touch => {
+                let touch = tol::touch_for_radius(Length::mm(bend_radius(one).max(bend_radius(other)))).mm;
+                Within { touch, holds: touch, merge: tol::SAME_POINT.mm }
+            }
+            MeetReach::Stitch if one.shares_carrier_with(other) => return Vec::new(),
+            MeetReach::Stitch => Within { touch: tol::SAME_POINT.mm, holds: STITCH, merge: STITCH },
+        };
+        let Within { touch, holds, merge } = within;
+        let pair = Both { first: one, second: other, touch, holds, merge };
+        let mut found: Vec<Found> = match (one, other) {
+            (Curve::Line(first), Curve::Line(second)) => {
+                line_line(&Both { first, second, touch, holds, merge }).into_iter().collect()
+            }
+            (Curve::Line(line), Curve::Round(round)) | (Curve::Round(round), Curve::Line(line)) => {
+                confirmed(&pair, line_round(line, round, touch))
+            }
+            (Curve::Round(first), Curve::Round(second)) => {
+                confirmed(&pair, round_round(&Both { first, second, touch, holds, merge }))
+            }
+            (
+                Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) | Curve::Spline(_),
+                Curve::Oval(_) | Curve::Spline(_),
+            )
+            | (Curve::Oval(_) | Curve::Spline(_), Curve::Line(_) | Curve::Round(_)) => laid_meetings(
+                &pair,
+                &Both { first: self.laid(), second: partner.laid(), touch, holds, merge },
+                asked.part,
+            ),
+        };
+        found.extend(ends_on(&pair));
+        distinct(found)
     }
 }
 
@@ -275,14 +355,19 @@ impl Curve {
 }
 
 /// True when every number of the curve is finite and no point of it lies past `tol::MAX_COORD`: no point of a curve
-/// stands farther from its start than its length.
-fn within_reach(curve: &Curve) -> bool {
+/// stands farther from its start than its length. A spline is first asked by the length of the lines between its poles,
+/// which its own never passes: measuring every spline of a drawing of 3 236 curves took 7 ms a frame of a drag.
+pub(crate) fn within_reach(curve: &Curve) -> bool {
     if !curve.is_finite() {
         return false;
     }
     let start = curve.at(curve.range().from);
-    let reach = curve.length();
-    start.x.abs() + reach <= tol::MAX_COORD.mm && start.y.abs() + reach <= tol::MAX_COORD.mm
+    let within = |reach: f64| start.x.abs() + reach <= tol::MAX_COORD.mm && start.y.abs() + reach <= tol::MAX_COORD.mm;
+    let by_poles = match curve {
+        Curve::Spline(spline) => within(spline.poles().windows(2).map(|p| p[0].distance(p[1])).sum()),
+        Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) => false,
+    };
+    by_poles || within(curve.length())
 }
 
 /// The meetings kept once each: a meeting within the reach of a kept one, or the kept one within its reach, is that

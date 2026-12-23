@@ -285,3 +285,34 @@ fn a_polygon_in_space_is_laid_flat_and_triangulated() {
     let line = [Point3::ORIGIN, Point3 { x: 1.0, y: 1.0, z: 1.0 }, Point3 { x: 2.0, y: 2.0, z: 2.0 }];
     assert!(flatten(&line).is_none(), "points on one line have no plane");
 }
+
+/// The outline of a drawing traced: `count` corners round a circle whose radius waves `count / 20` times.
+fn traced(count: u32) -> Vec<Point2> {
+    let waves = f64::from(count) / 20.0;
+    (0..count)
+        .map(|k| {
+            let a = core::f64::consts::TAU * f64::from(k) / f64::from(count);
+            let radius = 50.0 + (a * waves).sin();
+            Point2 { x: radius * a.cos(), y: radius * a.sin() }
+        })
+        .collect()
+}
+
+/// AN EAR IS TRIED AGAINST THE CORNERS WITHIN ITS WIDTH ALONE: an outline of eight times the corners is cut trying at
+/// most half of the sixty four times as many corners an ear tried against every corner takes (31 times measured).
+/// Reported behaviour: the fill of a region of an imported drawing held every frame of the view.
+#[test]
+fn an_outline_of_eight_times_the_corners_does_not_cost_the_square_of_it() {
+    let tried = |count: u32| {
+        let outline = traced(count);
+        let done = qymcad_math::work::counted(|| triangulate(&outline, &[]));
+        let triangles = done.answer.expect("the outline is cut");
+        let covered: f64 = triangles.iter().map(|t| t.signed_area()).sum();
+        assert!((covered - ring_area(&outline)).abs() < 1e-6, "{count}: the triangles cover {covered}");
+        done.work.of(qymcad_math::work::WorkKind::CornerTried)
+    };
+    let few = tried(500);
+    let many = tried(4000);
+    assert!(few > 0, "GUARD: the corners tried are counted");
+    assert!(many <= 32 * few, "{many} corners tried on 4000 corners against {few} on 500");
+}

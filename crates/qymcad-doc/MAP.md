@@ -1645,6 +1645,7 @@ THE REGIONS OF A SKETCH, REMEMBERED WITH IT: the geometry curves of a sketch and
 - `struct Read` - How a sketch is read into an arrangement.
 - `impl SketchRec`
   - `pub fn arranged(&self, laid: LaidCurves<'_>, pieces: Pieces) -> Arc<ArrangedCurves>` - THE GEOMETRY CURVES OF THE SKETCH AND THE REGIONS THEY ENCLOSE, the boundaries made of `pieces`: what [`qymcad_curve2::arrange::regions_laid`] finds in [`SketchRec::geometry_curves`], worked out at the first asking and remembered while the points, the curves and `laid` stay as they are.
+  - `pub fn arranged_already(&self, laid: LaidCurves<'_>) -> Option<Arc<ArrangedCurves>>` - What [`SketchRec::arranged`] answers in joined pieces where it is remembered already; `None` cuts nothing.
   - `pub fn remember_frame(&self, laid: LaidCurves<'_>, answers_as: HeldAs, found: &Arc<ArrangedCurves>)` - REMEMBERS `found`, WHAT A FRAME OF A DRAG WORKED OUT, as what [`SketchRec::arranged`] answers for the sketch as it stands, its curves read through `laid` in joined pieces: the view draws the frame from it and cuts nothing.
   - `fn hold(&self, memory: &mut Memory, read: Read<'_>, found: &Arc<ArrangedCurves>)` - `found` held in `memory` for the sketch as it stands, read as `read` says; the oldest goes where it is full.
 - `impl PartialEq for RememberedRegions`

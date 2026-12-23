@@ -6,12 +6,15 @@
 //!
 //! The memory is no part of what the spline is: two splines of the same knots and poles are equal whatever either
 //! remembers, and the file keeps only the knots and the poles. A spline is never changed after it is made, so what it
-//! remembers stays its own; a spline made otherwise starts with nothing remembered.
+//! remembers stays its own; a spline made otherwise starts with nothing remembered, but one carried whole by a frame
+//! of a drag ([`crate::BSpline::carried`]), which takes what is remembered along, and one run the other way
+//! ([`crate::BSpline::reversed`]), which keeps the length: summed from the other end it may differ in its last bit.
 
 use std::fmt;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use qymcad_math::{Length, Point2};
+use qymcad_math::work::{WorkKind, did};
+use qymcad_math::{Length, Point2, Vec2};
 
 /// How many laid forms a spline keeps, one per sag asked: the arrangement asks two.
 const KEPT: usize = 4;
@@ -45,9 +48,24 @@ impl Laid {
         points
     }
 
+    /// What is remembered, carried by `by`: the points laid so far gone with it, the length as it was.
+    pub(crate) fn carried(&self, by: Vec2) -> Laid {
+        let laid = self.laid.lock().unwrap_or_else(PoisonError::into_inner);
+        let gone = |kept: &LaidAt| LaidAt { sag: kept.sag, points: kept.points.iter().map(|p| *p + by).collect() };
+        Laid { laid: Mutex::new(laid.iter().map(gone).collect()), length: self.length.clone() }
+    }
+
+    /// What stands for the spline run the other way: its length alone, for the points are laid from the other end.
+    pub(crate) fn turned(&self) -> Laid {
+        Laid { laid: Mutex::default(), length: self.length.clone() }
+    }
+
     /// The length, measured by `measure` the first time.
     pub(crate) fn length(&self, measure: impl FnOnce() -> f64) -> f64 {
-        *self.length.get_or_init(measure)
+        *self.length.get_or_init(|| {
+            did(WorkKind::LengthMeasured, 1);
+            measure()
+        })
     }
 }
 

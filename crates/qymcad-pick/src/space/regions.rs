@@ -8,8 +8,9 @@
 //! before them does not keep them from the pointer; the inside of a contour is not drawn in the 3D view, so a face
 //! before the place the pointer meets the sketch's plane hides it.
 
+use qymcad_curve2::Contour;
 use qymcad_math::{Best, Point2, Point3, Span2, tol};
-use qymcad_scene::SceneSketch;
+use qymcad_scene::{ContourEdge, SceneSketch};
 
 use crate::rims::{ContourNear, Inside, rims_taken};
 use crate::space::lines::{On, nearest_on_curve};
@@ -53,10 +54,11 @@ pub(crate) fn text(probe: &Probe<'_>) -> Option<Hit> {
     nearest_seen(probe, candidates)
 }
 
-/// A closed contour around the pointer: how far along the ray of sight its sketch's plane is met, its area, the hit.
-struct Around {
+/// A closed contour around the pointer: how far along the ray of sight its sketch's plane is met, its
+/// outline, the hit.
+struct Around<'s> {
     t: f64,
-    area: f64,
+    outline: &'s Contour<ContourEdge>,
     hit: Hit,
 }
 
@@ -71,7 +73,7 @@ pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit> {
     }
     let within = probe.reach.px(Reach::Curve).points;
     let mut rims: Vec<Candidate<Hit>> = Vec::new();
-    let mut around: Vec<Around> = Vec::new();
+    let mut around: Vec<Around<'_>> = Vec::new();
     for sketch in probe.scene.sketches().iter().filter(|s| probe.takes_pass(s.look.pass)) {
         let on = on_plane(probe, sketch);
         let mut near = Vec::new();
@@ -85,7 +87,7 @@ pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit> {
                 .min_by(|one, other| one.off.total_cmp(&other.off));
             let inside = on.as_ref().filter(|on| contour.outline.contains(on.here) && probe.seen(on.at));
             if let Some(on) = inside {
-                around.push(Around { t: on.t, area: contour.outline.signed_area().abs(), hit });
+                around.push(Around { t: on.t, outline: &contour.outline, hit });
             }
             let rim = rim.map(|near| near.off);
             near.push(ContourNear { item: hit, rim, inside: if inside.is_some() { Inside::In } else { Inside::Out } });
@@ -103,11 +105,11 @@ pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit> {
 
 /// Of the contours around the pointer, those of the plane met first along the ray (planes within
 /// [`tol::SKETCH_WELD`] of it one plane), the smallest.
-fn nearest_plane_smallest(around: &[Around]) -> Option<Hit> {
+fn nearest_plane_smallest(around: &[Around<'_>]) -> Option<Hit> {
     let first = around.iter().map(|one| one.t).min_by(f64::total_cmp)?;
     let mut smallest = Best::least();
     for one in around.iter().filter(|one| one.t - first <= tol::SKETCH_WELD.mm) {
-        smallest.offer(one.area, one.hit);
+        smallest.offer(one.outline.signed_area().abs(), one.hit);
     }
     smallest.found()
 }

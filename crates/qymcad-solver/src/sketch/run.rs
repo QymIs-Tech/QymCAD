@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use qymcad_math::Relative;
 use qymcad_math::lm::{Damping, LmSettings, LmVerdict, PivotedSteps, StopWhen, TimeLeft, minimise};
-use qymcad_math::{Length, Point2, tol};
+use qymcad_math::{Length, PlaneAxis, Point2, tol};
 
 use super::layout::Layout;
 use super::measure::readings;
@@ -126,6 +126,20 @@ impl Task<'_> {
             Job::Solve { drag: None } => self.part.constraints.is_empty(),
         }
     }
+
+    /// WHETHER THE PART HAS NOTHING TO MOVE: every point of it fixed, no radius and no copy in it, no pointer leading
+    /// it. With every point held but those a value sizes, each constraint of the others is such a part: 20 480 among
+    /// 4 096 rectangles, each laid out and minimised with no unknown.
+    fn stands_fixed(&self, accepted: &Accepted<'_>) -> bool {
+        let fixed = |i: &usize| accepted.points.get(*i).is_some_and(|p| p.fixed == Fixedness::Fixed);
+        let copy = |k: &usize| {
+            accepted.constraints.get(*k).is_some_and(|c| matches!(c.constraint, SolverConstraint::Image { .. }))
+        };
+        matches!(self.job, Job::Solve { drag: None })
+            && self.part.radii.is_empty()
+            && self.part.points.iter().all(fixed)
+            && !self.part.constraints.iter().any(copy)
+    }
 }
 
 /// What a part came to: where its points and radii came to, its residual and its outcome.
@@ -227,6 +241,8 @@ pub(crate) fn part_keys(accepted: &Accepted<'_>, parts: &[Part]) -> Vec<Arc<[Poi
 enum Way<'m> {
     /// As it stands: no constraint and no drag.
     Free,
+    /// As it stands, its residual read there: nothing of it can move.
+    Fixed,
     /// Remembered by a kept split, from what the part and the solve hold now.
     Kept(&'m PartAnswer),
     /// Worked out.
@@ -256,29 +272,10 @@ pub(crate) fn solve_split(taken: Taken<'_>, request: &SolveRequest<'_>, split: S
             Task { part, job }
         })
         .collect();
-    let free = |task: &Task<'_>| task.stands_free();
     let asking = |place: usize| {
         tasks.get(place).map(|task| PartAsked { part: task.part, accepted, asked: asked_of(task.job, request, scale) })
     };
-    // a remembered answer of a solve is taken only while the clock is not out: else the part is not begun
-    let open = |task: &Task<'_>| match task.job {
-        Job::Leave => true,
-        Job::Solve { .. } => request.budget.clock.left() != TimeLeft::Out,
-    };
-    let remembered = memory.as_deref();
-    let ways: Vec<Way<'_>> = tasks
-        .iter()
-        .enumerate()
-        .map(|(place, task)| {
-            if free(task) {
-                return Way::Free;
-            }
-            match remembered.filter(|_| open(task)).zip(asking(place)).and_then(|(m, asked)| m.answer(asked)) {
-                Some(answer) => Way::Kept(answer),
-                None => Way::Work,
-            }
-        })
-        .collect();
+    let ways = ways_of(&tasks, taken, request, memory.as_deref().map(|memory| Remembered { memory, scale }));
     let solving: Vec<&Task<'_>> =
         tasks.iter().zip(&ways).filter(|(_, way)| matches!(way, Way::Work)).map(|(task, _)| task).collect();
     let posed: usize = solving.iter().map(|task| task.part.points.len()).sum();
@@ -290,6 +287,7 @@ pub(crate) fn solve_split(taken: Taken<'_>, request: &SolveRequest<'_>, split: S
         .zip(&ways)
         .map(|(task, way)| match way {
             Way::Free => Some(Cow::Owned(as_it_stands(task, request))),
+            Way::Fixed => Some(Cow::Owned(read_fixed(&task.part.own(accepted), scale))),
             Way::Kept(answer) => Some(Cow::Borrowed(*answer)),
             Way::Work => solved.next().flatten().map(Cow::Owned),
         })
@@ -312,6 +310,42 @@ pub(crate) fn solve_split(taken: Taken<'_>, request: &SolveRequest<'_>, split: S
         }
     }
     solution
+}
+
+/// What a kept split remembers of its parts, and the scale they are asked at.
+#[derive(Clone, Copy)]
+struct Remembered<'m> {
+    memory: &'m PartMemory,
+    scale: Scale,
+}
+
+/// How the answer of each of `tasks` is come to.
+fn ways_of<'m>(
+    tasks: &[Task<'_>],
+    taken: Taken<'_>,
+    request: &SolveRequest<'_>,
+    remembered: Option<Remembered<'m>>,
+) -> Vec<Way<'m>> {
+    let accepted = taken.accepted;
+    // a remembered answer of a solve is taken only while the clock is not out: else the part is not begun
+    let open = |task: &Task<'_>| match task.job {
+        Job::Leave => true,
+        Job::Solve { .. } => request.budget.clock.left() != TimeLeft::Out,
+    };
+    let known = |task: &Task<'_>| {
+        let Remembered { memory, scale } = remembered.filter(|_| open(task))?;
+        memory.answer(PartAsked { part: task.part, accepted, asked: asked_of(task.job, request, scale) })
+    };
+    let way = |task: &Task<'_>| {
+        if task.stands_free() {
+            Way::Free
+        } else if open(task) && task.stands_fixed(accepted) {
+            Way::Fixed
+        } else {
+            known(task).map_or(Way::Work, Way::Kept)
+        }
+    };
+    tasks.iter().map(way).collect()
 }
 
 /// An answer worked out in a solve, and the place of its part.
@@ -355,6 +389,20 @@ fn answer(accepted: &Accepted<'_>, task: &Task<'_>, request: &SolveRequest<'_>, 
             solve_own(&own, drag, request, scale)
         }
     }
+}
+
+/// The answer of a part with nothing to move: as it stands, solved where its constraints hold there - what
+/// [`solve_own`] ends at with no unknown.
+fn read_fixed(own: &Own<'_>, scale: Scale) -> PartAnswer {
+    let read = left(own, PartOutcome::Solved);
+    let outcome = if !read.residual.is_finite() {
+        PartOutcome::Failed { failure: PartFailure::NotFinite }
+    } else if read.residual <= scale.holds_below() {
+        PartOutcome::Solved
+    } else {
+        PartOutcome::NotSolved
+    };
+    PartAnswer { outcome, ..read }
 }
 
 /// The context of a part: its layout, the constraints that hold, the drag.
@@ -561,8 +609,8 @@ impl Stages<'_> {
         for constraint in &self.ctx.constraints {
             let SolverConstraint::Distance { between, along, value } = constraint else { continue };
             let axis = match along {
-                DistanceAxis::AlongX => Axis::X,
-                DistanceAxis::AlongY => Axis::Y,
+                DistanceAxis::AlongX => PlaneAxis::X,
+                DistanceAxis::AlongY => PlaneAxis::Y,
                 DistanceAxis::Direct => continue,
             };
             let (Some(a), Some(b)) = (now.point(between.from), now.point(between.to)) else { continue };
@@ -570,8 +618,8 @@ impl Stages<'_> {
                 continue;
             }
             let flip = match (layout.columns(between.to), layout.columns(between.from)) {
-                (Some(c), _) => Flip { column: axis.column(c), about: axis.of(a) },
-                (None, Some(c)) => Flip { column: axis.column(c), about: axis.of(b) },
+                (Some(c), _) => Flip { column: column(axis, c), about: axis.of(a) },
+                (None, Some(c)) => Flip { column: column(axis, c), about: axis.of(b) },
                 (None, None) => continue,
             };
             out.push(flip);
@@ -583,26 +631,11 @@ impl Stages<'_> {
     }
 }
 
-/// An axis of the sketch.
-#[derive(Clone, Copy)]
-enum Axis {
-    X,
-    Y,
-}
-
-impl Axis {
-    fn of(self, p: Point2) -> f64 {
-        match self {
-            Axis::X => p.x,
-            Axis::Y => p.y,
-        }
-    }
-
-    fn column(self, columns: super::layout::Columns) -> usize {
-        match self {
-            Axis::X => columns.x,
-            Axis::Y => columns.y,
-        }
+/// The column of the coordinate along `axis`.
+fn column(axis: PlaneAxis, columns: super::layout::Columns) -> usize {
+    match axis {
+        PlaneAxis::X => columns.x,
+        PlaneAxis::Y => columns.y,
     }
 }
 

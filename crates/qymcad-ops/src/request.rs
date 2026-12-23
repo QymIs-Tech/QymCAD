@@ -118,6 +118,10 @@ pub enum RowsDuring {
     /// They read nothing it changes: a placement dragged writes where one component stands, which no row reads (the
     /// card of a component reads its place live), and the rows read when it began are kept while it is open.
     Kept,
+    /// They may read what it changes - a length, a place - and are read again for each frame; the faults of the
+    /// document are those it began with and are read again at its end: points of a sketch dragged add and name
+    /// nothing, and a contour a frame opened may close again at the next.
+    FaultsKept,
     /// They may read what it changes, and are read again for each frame.
     ReadAgain,
 }
@@ -140,6 +144,7 @@ impl OpRequest {
     pub fn rows_during(&self) -> RowsDuring {
         match self {
             OpRequest::Assembly(AssemblyOp::Place(_) | AssemblyOp::Pull(_)) => RowsDuring::Kept,
+            OpRequest::Sketch(SketchOp::DragPoints(_)) => RowsDuring::FaultsKept,
             OpRequest::Doc(_)
             | OpRequest::Value(_)
             | OpRequest::Sketch(_)

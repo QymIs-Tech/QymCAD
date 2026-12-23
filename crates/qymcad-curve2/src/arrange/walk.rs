@@ -9,7 +9,6 @@ mod holes;
 
 use super::cut::{EndNode, Graph, Piece, Round};
 use super::{Contour, ContourRefusal, Curve, Length, Pieces, Region, Step, TaggedCurve, Walk};
-use crate::Map2;
 use crate::contour::edge_area;
 use crate::{Span, Sweep, TaggedEdge, Winding};
 use holes::{FacesFound, Placed, holes_of};
@@ -135,15 +134,14 @@ impl<T: Copy> Found<T> {
 
     /// The faces carried by `by`, no walk kept as walked: a shift changes no way round, no area and no order.
     pub(super) fn shifted(&self, by: Vec2) -> Found<T> {
-        let map = Map2::shift(by);
         let face = |f: &Face<T>| Face {
-            contour: f.contour.transformed(map),
+            contour: f.contour.carried(by),
             sample: f.sample + by,
             start: f.start,
             component: f.component,
             area: f.area,
         };
-        let circle = |a: &Alone<T>| Alone { curve: a.curve, made: a.made.clone().map(|made| made.transformed(map)) };
+        let circle = |a: &Alone<T>| Alone { curve: a.curve, made: a.made.clone().map(|made| made.carried(by)) };
         Found {
             inner: self.inner.iter().map(face).collect(),
             outer: self.outer.iter().map(face).collect(),

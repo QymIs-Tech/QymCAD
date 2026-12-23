@@ -379,6 +379,11 @@ impl BSpline {
         if to <= from {
             return Err(SplineRefusal::EmptyPiece);
         }
+        // the whole of an open spline is the spline itself, with what it remembers of its laying: a curve met only at
+        // its ends is one piece, and the arrangement asks the length and the points of the piece again and again
+        if self.closure == Closure::Open && self.spans_exactly(Span { from, to }) {
+            return Ok(self.clone());
+        }
         let net = self.net().cut(Span { from, to }).ok_or(SplineRefusal::EmptyPiece)?;
         BSpline::new(net.knots, net.poles, Closure::Open)
     }
@@ -429,6 +434,13 @@ impl BSpline {
             .collect()
     }
 
+    /// Whether `span` reaches both ends with every knot of them standing there: a cut there cuts nothing off.
+    fn spans_exactly(&self, span: Span) -> bool {
+        let inner = self.poles.len();
+        self.knots[..ORDER].iter().all(|k| k.total_cmp(&span.from).is_eq())
+            && self.knots[inner..].iter().all(|k| k.total_cmp(&span.to).is_eq())
+    }
+
     /// The same curve run the other way, over the same range.
     #[must_use]
     pub fn reversed(&self) -> BSpline {
@@ -437,7 +449,7 @@ impl BSpline {
             knots: self.knots.iter().rev().map(|k| range.from + range.to - k).collect(),
             poles: self.poles.iter().rev().copied().collect(),
             closure: self.closure,
-            laid: Arc::default(),
+            laid: Arc::new(self.laid.turned()),
         }
     }
 
@@ -450,6 +462,15 @@ impl BSpline {
             closure: self.closure,
             laid: Arc::default(),
         }
+    }
+
+    /// The curve gone by `by` WITH WHAT IT REMEMBERS of its laying ([`laid`]): the points it was laid as, gone by as
+    /// much, and its length. They are what laying the curve again gives to the rounding of a sum, not to the bit, so
+    /// only what a frame of a drag carries is made so ([`crate::arrange::Regions::carried`]); every other shift is
+    /// [`BSpline::mapped`].
+    #[must_use]
+    pub(crate) fn carried(&self, by: Vec2) -> BSpline {
+        BSpline { laid: Arc::new(self.laid.carried(by)), ..self.mapped(Map2::shift(by)) }
     }
 
     /// This curve and `next`, which starts where this one ends, as one open spline: `next` keeps the width of its

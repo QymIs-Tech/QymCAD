@@ -322,6 +322,9 @@ fn a_group_gone_whole_is_carried_to_where_a_cut_finds_it() {
         let fresh = regions_laid(&curves, tol::SKETCH_WELD, Pieces::Joined);
         assert!(kept.carried(), "{led:?} by {by:?} is carried");
         assert_eq!(done.work.of(WorkKind::CurveArranged), 0, "{led:?} by {by:?} cut nothing");
+        if led == Led::All {
+            assert_eq!(done.work.of(WorkKind::PairTried), 0, "{by:?}: gone whole, no group is looked for");
+        }
         assert_eq!(told(&done.answer), told(&fresh), "{led:?} by {by:?}");
     }
     // an exact asking takes nothing carried
@@ -336,4 +339,77 @@ fn a_group_gone_whole_is_carried_to_where_a_cut_finds_it() {
     let after = kept.regions_followed(&grown, tol::SKETCH_WELD, Pieces::Joined);
     assert!(!kept.carried(), "a flower grown is cut");
     assert_eq!(told(&after), told(&regions_laid(&grown, tol::SKETCH_WELD, Pieces::Joined)), "grown");
+}
+
+/// THE FIRST FRAME OF A DRAG CUTS NOTHING EITHER: a memory that never laid the drawing out, told the regions it began
+/// from, carries them; a drawing with one square of it left behind is laid out, and an exact asking forgets them.
+#[test]
+fn a_drawing_begun_from_its_regions_is_carried_from_the_first_step() {
+    let began = Drawing::new(50.0).curves();
+    let regions = regions_laid(&began, tol::SKETCH_WELD, Pieces::Joined);
+    let by = qymcad_math::Vec2 { x: -3.3, y: 12.75 };
+    let gone = |from: usize| -> Vec<TaggedCurve<u32>> {
+        let (stay, go) = began.split_at(from);
+        let shift = qymcad_curve2::Map2::shift(by);
+        let led = go.iter().map(|c| TaggedCurve { curve: c.curve.mapped(shift), tag: c.tag });
+        stay.iter().cloned().chain(led).collect()
+    };
+    let mut kept = KeptArrangement::default();
+    assert!(!kept.follows(), "a new memory follows nothing");
+    kept.follow_from(&began, &regions, tol::SKETCH_WELD, Pieces::Joined);
+    let whole = gone(0);
+    let done = qymcad_math::work::counted(|| kept.regions_followed(&whole, tol::SKETCH_WELD, Pieces::Joined));
+    assert!(kept.carried(), "the whole drawing gone is carried");
+    assert_eq!(done.work.of(WorkKind::CurveArranged), 0, "the first step cut curves");
+    assert_eq!(told(&done.answer), told(&regions_laid(&whole, tol::SKETCH_WELD, Pieces::Joined)), "the first step");
+    let parted = gone(4);
+    let after = kept.regions_followed(&parted, tol::SKETCH_WELD, Pieces::Joined);
+    assert_eq!(told(&after), told(&regions_laid(&parted, tol::SKETCH_WELD, Pieces::Joined)), "a square left behind");
+    let _exact = kept.regions_laid(&parted, tol::SKETCH_WELD, Pieces::Joined);
+    assert!(!kept.follows(), "an exact asking is followed by nothing");
+}
+
+/// A CURVE LEFT OUT FOR STANDING PAST THE RANGE IS LEFT OUT WHERE IT STANDS NOW: a drawing led whole past the range and
+/// back is told every step as a layout from nothing tells it.
+#[test]
+fn a_drawing_led_past_the_range_and_back_is_told_as_it_stands() {
+    let mut curves = square(Point2 { x: 0.0, y: 0.0 }, 10.0, 1);
+    curves.extend(square(Point2 { x: 50.0, y: 0.0 }, 10.0, 2));
+    let far = tol::MAX_COORD.mm;
+    let mut kept = KeptArrangement::default();
+    let _first = kept.regions_followed(&curves, tol::SKETCH_WELD, Pieces::Joined);
+    for (step, whole) in [(far - 30.0, 1), (100.0, 0), (-100.0, 1), (30.0 - far, 2)] {
+        for curve in &mut curves {
+            curve.curve = curve.curve.mapped(qymcad_curve2::Map2::shift(qymcad_math::Vec2 { x: step, y: 0.0 }));
+        }
+        let followed = kept.regions_followed(&curves, tol::SKETCH_WELD, Pieces::Joined);
+        let fresh = regions_laid(&curves, tol::SKETCH_WELD, Pieces::Joined);
+        assert_eq!(fresh.list.len(), whole, "GUARD: led by {step}, {whole} squares stand in the range");
+        assert_eq!(told(&followed), told(&fresh), "led by {step}");
+        assert_eq!(followed.left, fresh.left, "led by {step}");
+    }
+}
+
+/// A SPLINE MET ONLY AT ITS ENDS IS MEASURED ONCE by its arrangement, and once more where a meeting falls a hair off its
+/// end: the piece cut from it, run either way, remembers the length it was measured at; and it is laid once for all its
+/// meetings. Reported behaviour: a drawing of 3 236 splines measured each of them eight times
+/// over.
+#[test]
+fn a_spline_met_only_at_its_ends_is_not_measured_for_every_piece_of_it() {
+    for (n, splines) in [(24_u32, 24_u64), (96, 96)] {
+        let drawing = flower(Point2::ORIGIN, Lobes { n, tag: 1 });
+        for pieces in [Pieces::Joined, Pieces::AtMeetings] {
+            // what a curve remembers goes with its copies, so each asking has curves of its own
+            let fresh: Vec<_> = drawing
+                .iter()
+                .map(|c| TaggedCurve { curve: c.curve.mapped(qymcad_curve2::Map2::IDENTITY), tag: c.tag })
+                .collect();
+            let laid = qymcad_math::work::counted(|| regions_laid(&fresh, tol::SKETCH_WELD, pieces));
+            assert_eq!(laid.answer.list.len(), 1, "GUARD: the flower bounds one region");
+            let measured = laid.work.of(WorkKind::LengthMeasured);
+            assert!(measured <= 2 * splines, "{n} splines, {pieces:?}: {measured} lengths measured");
+            let points = laid.work.of(WorkKind::CurveLaid);
+            assert!(points <= splines, "{n} splines, {pieces:?}: laid {points} times for their meetings");
+        }
+    }
 }

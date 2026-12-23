@@ -503,6 +503,8 @@ The one triangulation of the program: a polygon with holes cut into triangles by
 - `struct Neighbours` - A corner of a ring with the points before and after it.
 - `impl Neighbours`
   - `fn at(ring: &[Corner2], k: usize) -> Neighbours` - The corner at `k` of a ring of at least one point.
+  - `fn covers(self, point: Point2, noise: f64) -> bool` - True when `point` lies inside the triangle of the corner or on its border, up to `noise`.
+  - `fn stands_at(self, point: Point2) -> bool` - True when `point` is at the very place of one of the three points.
   - `fn opens_to(self, toward: Point2, noise: f64) -> bool` - True when the direction from the tip toward `toward` runs into the material (the left of a ring with the material on its left), strictly away from both sides.
 - `fn bridge(polygon: &mut Vec<Corner2>, hole: &Waiting, waiting: &[Waiting], noise: f64) -> Result<(), TriangulateRefusal>` - Joins `hole` (clockwise) into `polygon` (counter-clockwise) by a bridge from the hole's rightmost point to the nearest corner of the polygon it can see, then back.
 - `struct Segment` - A straight piece between two points.
@@ -510,9 +512,19 @@ The one triangulation of the program: a polygon with holes cut into triangles by
 - `fn rings_sides(ring: &[Corner2]) -> impl Iterator<Item = Segment> + '_`
 - `fn blocks(meeting: Meeting, noise: f64) -> bool` - True when `side` stops the bridge `bridge`: it crosses it, or one of its ends lies on it.
 - `fn clip(polygon: Vec<Corner2>, noise: f64) -> Result<Vec<Triangle2>, TriangulateRefusal>` - The ears of a counter-clockwise polygon, clipped one by one.
-- `enum Ear` - A corner that can go.
-- `fn find_ear(left: &[Corner2], start: usize, noise: f64) -> Option<Ear>`
-- `fn blocked(left: &[Corner2], k: usize, ear: Neighbours, noise: f64) -> bool` - True when a reflex corner of the polygon lies inside or on the ear at `k`.
+- `enum Ear` - A corner that can go, by its place in the polygon.
+- `struct Node` - A corner of the polygon being clipped, and the places of its neighbours among the corners left.
+- `struct Clipping` - THE POLYGON BEING CLIPPED: its corners in a linked ring, so a corner goes without the others being moved, and its reflex corners, the only ones that may stop an ear, in the order they stand along the longer side of its box, so an ear is tried against those within its width there and not against all.
+- `struct Stand` - Where a corner stands along the longer side.
+- `impl Clipping`
+  - `fn of(polygon: Vec<Corner2>, noise: f64) -> Clipping`
+  - `fn turned(&mut self, at: usize)` - Reads whether the corner at `at` is reflex, as its neighbours stand now.
+  - `fn neighbours(&self, at: usize) -> Neighbours` - The corner at `at` with the points before and after it.
+  - `fn triangle(&self, at: usize) -> Triangle2` - The triangle the corner at `at` makes with its neighbours.
+  - `fn cut_off(&mut self, at: usize) -> usize` - Takes the corner at `at` out; the corner the next ear is looked for from: the one before it, or the new first one where the first went.
+  - `fn find_ear(&self, start: usize) -> Option<Ear>` - The first corner that can go, looked for from `start` round the polygon.
+  - `fn blocked(&self, at: usize, bend: f64) -> bool` - True when a reflex corner of the polygon lies inside or on the ear at `at`, whose corner bends by `bend`.
+  - `fn reflex_within(&self, ear: Neighbours, bend: f64) -> impl Iterator<Item = Point2> + '_` - The reflex corners within the width of `ear` along the longer side.
 
 ## `qymcad_mesh::turned`
 

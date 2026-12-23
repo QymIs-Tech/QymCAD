@@ -119,13 +119,15 @@ impl SheetBox {
     fn of(scene: &SheetScene<'_>, rect: ScreenRect) -> SheetBox {
         let one = scene.sheet.unproject(rect.min);
         let other = scene.sheet.unproject(rect.max);
-        let min = Point2 { x: one.x.min(other.x), y: one.y.min(other.y) };
-        let max = Point2 { x: one.x.max(other.x), y: one.y.max(other.y) };
-        let corners = [min, Point2 { x: max.x, y: min.y }, max, Point2 { x: min.x, y: max.y }];
+        let area = Span2 {
+            min: Point2 { x: one.x.min(other.x), y: one.y.min(other.y) },
+            max: Point2 { x: one.x.max(other.x), y: one.y.max(other.y) },
+        };
+        let corners = area.corners();
         let edges = (0..corners.len())
             .map(|k| Curve::Line(Segment2 { from: corners[k], to: corners[(k + 1) % corners.len()] }))
             .collect();
-        SheetBox { area: Span2 { min, max }, edges }
+        SheetBox { area, edges }
     }
 
     /// Whether `p` lies inside the box, edges included.

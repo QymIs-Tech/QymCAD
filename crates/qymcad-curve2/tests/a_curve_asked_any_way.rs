@@ -379,3 +379,27 @@ fn the_place_within_a_distance_is_the_nearest_place_or_none() {
     failures.truncate(12);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// NO CURVE LEAVES THE BOX IT IS HELD IN ([`Curve::held_in`]): every point every kind is laid as, turned every 15
+/// degrees and stood far off, whole and in part, lies in the box read off its numbers, and so does its exact box.
+#[test]
+fn a_curve_never_leaves_the_box_it_is_held_in() {
+    let mut out = Vec::new();
+    for k in kinds() {
+        for turn in 0..24_u32 {
+            let map = Map2::turn(p!(3.0, -2.0), Angle::degrees(15.0 * f64::from(turn)))
+                .then(Map2::shift(Vec2 { x: 40.0 * f64::from(turn), y: -25.0 }));
+            let whole = k.curve.mapped(map);
+            let part = whole.piece(Span { from: share_of(&whole, 0.2), to: share_of(&whole, 0.7) });
+            for curve in [whole, part] {
+                let held = curve.held_in();
+                let strays = curve.polyline(Length::mm(SAG)).into_iter().any(|p| held.distance(p) > 1e-9);
+                let corners = curve.bounds().corners().expect("a curve has a box");
+                if strays || corners.into_iter().any(|p| held.distance(p) > 1e-9) {
+                    out.push(format!("{} turned {} deg", k.name, 15 * turn));
+                }
+            }
+        }
+    }
+    assert!(out.is_empty(), "{out:#?}");
+}

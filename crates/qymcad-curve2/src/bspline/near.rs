@@ -1,12 +1,13 @@
 //! WHICH SPANS OF A SPLINE MAY HOLD THE PLACE NEAREST A POINT: a span lies within the box of its own four poles, so a
 //! span whose box stands farther from the point than the curve is known to come cannot hold it and is not evaluated.
+//! A piece within one span is held the same way, by the poles it has as a cubic of its own ([`BSpline::held_by`]).
 //! Reported behaviour: an outline of 1264 spans was read at every span for every point asked, two such outlines took
 //! 25 s to meet, and a drawing of them could not be placed on a plane.
 
 use qymcad_math::{Box2, Point2, tol};
 
 use super::{BSpline, DEGREE};
-use crate::Span;
+use crate::{CubicBezier, Span};
 
 /// How many even places of the span of the nearest box tell how near the curve comes at the least.
 const FIRST_LOOKS: u32 = 8;
@@ -18,6 +19,22 @@ struct Reach {
 }
 
 impl BSpline {
+    /// The piece of the spline over `run`, a run within one span between its knots, by its poles as a cubic of its own:
+    /// the piece does not leave the hull of the four. Read by the span the middle of the run lies in, so an end that is
+    /// a knot is read from the side of the piece.
+    pub(crate) fn held_by(&self, run: Span) -> CubicBezier {
+        let span = self.span_of(f64::midpoint(run.from, run.to));
+        let start = self.derivatives_in(span, run.from);
+        let end = self.derivatives_in(span, run.to);
+        let third = (run.to - run.from) / 3.0;
+        CubicBezier {
+            start: start.point,
+            start_pull: start.point + start.velocity * third,
+            end_pull: end.point - end.velocity * third,
+            end: end.point,
+        }
+    }
+
     /// The spans between the knots that may hold the place of the spline nearest `p`, in their order: every span the
     /// box of whose poles comes as near as the spline is found to come at even places of the nearest box.
     pub(crate) fn spans_near(&self, p: Point2) -> Vec<Span> {

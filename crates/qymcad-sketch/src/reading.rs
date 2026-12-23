@@ -94,7 +94,7 @@ impl<T> SketchMemory<T> {
     }
 
     /// What was found of `sketch` in the document of `key` and is kept, without finding it.
-    fn kept(&self, key: DocKey, sketch: Id<SketchRec>) -> Option<Arc<T>> {
+    pub(crate) fn kept(&self, key: DocKey, sketch: Id<SketchRec>) -> Option<Arc<T>> {
         let kept = self.kept.lock().ok()?;
         kept.iter().find(|kept| kept.key == key && kept.sketch == sketch).map(|kept| Arc::clone(&kept.found))
     }

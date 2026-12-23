@@ -2,11 +2,14 @@
 //! and nowhere when it puts none; a line and a circle meet as many times as the roots of their quadratic say; every
 //! meeting of any two curves lies on both, inside both their boxes, and is found asked either way round.
 
-use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
-use qymcad_curve2::{Arc2, Curve, MeetReach, Segment2, Sweep};
-use qymcad_math::{Angle, Box2, Length, Point2, tol};
+use proptest::prelude::{Strategy, prop_assert, prop_assert_eq, prop_oneof, proptest};
+use qymcad_curve2::{
+    Arc2, BSpline, CubicBezier, Curve, ListedMeeting, MeetReach, Meeting, Nearby, Segment2, Sweep, crossings_near,
+};
+use qymcad_math::work::{WorkKind, counted};
+use qymcad_math::{Angle, Box2, Length, Point2, Vec2, tol};
 
-use crate::strategies::{config, curve, line, point, size};
+use crate::strategies::{angle, config, curve, line, point, size};
 
 /// A crossing of the algebra this near an end of a line (as a share of it), or this near a touch, may be found or
 /// missed by the touch distance; the generator's inputs there are passed over, not judged.
@@ -75,8 +78,142 @@ fn grown_box(curve: &Curve, by: f64) -> Box2 {
     Box2::of_points(laid.iter().copied()).grown(Length::mm(by + tol::SAG_MIN.mm))
 }
 
+/// How near its place a crossing is told by the stitch, mm.
+const STITCH_APART: f64 = 1e-3;
+
+/// How near two answers put one crossing, and how near the rim of the place asked one may be told or not, mm.
+const ONE_PLACE: f64 = 1e-4;
+
+/// Whether `list` holds the crossing `of` of its pair.
+fn told_in(list: &[ListedMeeting], of: &ListedMeeting) -> bool {
+    list.iter().any(|one| {
+        one.first == of.first && one.second == of.second && one.meeting.at.distance(of.meeting.at) <= ONE_PLACE
+    })
+}
+
+/// Where the two turns of a cubic lie: the middle of them and how far apart, by its parameter.
+#[derive(Clone, Copy, Debug)]
+struct About {
+    middle: f64,
+    apart: f64,
+}
+
+/// A cubic, and the place of it worth crossing where it has one.
+#[derive(Clone, Copy, Debug)]
+struct Drawn {
+    poles: CubicBezier,
+    about: Option<About>,
+}
+
+/// A cubic by its four poles: anywhere in the box of its size, or on one line, where it may turn back over itself; or
+/// forward, back and forward again along a line it hardly rises over, the place of the two turns told.
+fn cubic() -> impl Strategy<Value = Drawn> {
+    let legs = (0.1..1.0_f64, 0.1..1.0_f64, -9.0..-1.0_f64, 1.0..20_000.0_f64, -14.0..-4.0_f64);
+    let twice = legs.prop_map(|(first, last, closeness, size, rise)| {
+        let back = -(first * last).sqrt() * (1.0 + closeness.exp());
+        let pole = |along: f64, third: f64| Point2 { x: along * size, y: third * size * rise.exp() };
+        let start = pole(0.0, 0.0);
+        let start_pull = pole(first, 1.0);
+        let end_pull = pole(first + back, 2.0);
+        let end = pole(first + back + last, 3.0);
+        let bend = first - 2.0 * back + last;
+        let about =
+            Some(About { middle: (first - back) / bend, apart: 2.0 * (back * back - first * last).sqrt() / bend });
+        Drawn { poles: CubicBezier { start, start_pull, end_pull, end }, about }
+    });
+    prop_oneof![2 => plain_cubic().prop_map(|poles| Drawn { poles, about: None }), 1 => twice]
+}
+
+fn plain_cubic() -> impl Strategy<Value = CubicBezier> {
+    let share = || -1.0..1.0_f64;
+    let pole = move || (share(), share()).prop_map(|c| Point2 { x: c.0, y: c.1 });
+    let flat = move || share().prop_map(|x| Point2 { x, y: 0.0 });
+    let free = [pole(), pole(), pole(), pole()].prop_map(|p| p).boxed();
+    let turned = [flat(), flat(), flat(), flat()].prop_map(|p| p).boxed();
+    (prop_oneof![free, turned], size()).prop_map(|(poles, size)| {
+        let [start, start_pull, end_pull, end] = poles.map(|p| Point2 { x: p.x * size, y: p.y * size });
+        CubicBezier { start, start_pull, end_pull, end }
+    })
+}
+
+/// The least sine between a curve and a line their crossing is judged at: flatter, the two run together about it.
+const CROSSES: f64 = 2e-3;
+
+/// The share of the size of a curve it may leave a line by between two crossings told as one: some 2 um on a curve of
+/// 200 mm, below what a drawing holds. Two crossings of one laid piece closer than that may settle from its starts onto
+/// one of them.
+const RUNS_ALONG: f64 = 1e-5;
+
+/// How many times the stitch two crossings stand apart to be told as two.
+const TWO_PLACES: f64 = 4.0;
+
+proptest! {
+    #![proptest_config(config(2048))]
+
+    #[test]
+    fn a_line_crosses_a_spline_at_every_place_it_is_drawn_through(
+        drawn in cubic(), from in 0.001..0.999_f64, step in -7.0..0.0_f64, heading in angle(), through_two in 0_u8..2,
+    ) {
+        let spline = Curve::Spline(BSpline::bezier(drawn.poles));
+        let from = drawn.about.map_or(from, |turns| turns.middle + 2.0 * turns.apart * (from - 0.5));
+        let from = from.clamp(0.001, 0.999);
+        let to = (from + step.exp()).min(0.999);
+        let one = spline.at(from);
+        let other = spline.at(to);
+        let secant = (other - one).unit().filter(|_| through_two == 1);
+        let way = secant.map_or_else(|| Vec2::at_heading(Angle::radians(heading)), qymcad_math::Unit2::get);
+        let long = 10.0 * (spline.held_in().size().length() + 1.0);
+        let line = Curve::Line(Segment2 { from: one - way * long, to: one + way * (long * 1.1) });
+        let mut through = vec![from];
+        if secant.is_some() && one.distance(other) > TWO_PLACES * STITCH_APART {
+            through.push(to);
+        }
+        let met = spline.meet(&line, MeetReach::Stitch);
+        for t in through {
+            let across = spline.tangent(t).map_or(0.0, |tangent| tangent.get().cross(way).abs());
+            let place = spline.at(t);
+            // two crossings the curve runs between within the stitch of the line, or a share of its size, may be told as one
+            let near = STITCH_APART.max(RUNS_ALONG * spline.held_in().size().length());
+            let along = |m: &Meeting| {
+                (0..=16)
+                    .map(|k| spline.at(t + (m.on_first - t) * f64::from(k) / 16.0))
+                    .all(|p| (p - one).cross(way).abs() <= near)
+            };
+            let told = met.iter().any(|m| m.at.distance(place) <= STITCH_APART || along(m));
+            prop_assert!(across < CROSSES || told, "no crossing at {t} ({place:?}), {across} across: {met:?}");
+        }
+    }
+}
+
 proptest! {
     #![proptest_config(config(256))]
+
+    #[test]
+    fn the_crossings_about_a_place_are_those_of_whole_curves_there_each_curve_laid_once(
+        curves in proptest::collection::vec(curve(), 2..7), by in point(), within in size(), pick in 0_usize..64,
+    ) {
+        let curves: Vec<&Curve> = curves.iter().collect();
+        let mut whole = Vec::new();
+        for (first, one) in curves.iter().enumerate() {
+            for (second, other) in curves.iter().enumerate().skip(first + 1) {
+                whole.extend(one.meet(other, MeetReach::Stitch).into_iter().map(|meeting| {
+                    ListedMeeting { first, second, meeting }
+                }));
+            }
+        }
+        // the place asked stands at a crossing where there is one, or most of the places asked hold none
+        let at = if whole.is_empty() { by } else { whole[pick % whole.len()].meeting.at };
+        let told = counted(|| crossings_near(&curves, Nearby { at, within: Length::mm(within) }));
+        let laid = told.work.of(WorkKind::CurveLaid);
+        prop_assert!(laid <= u64::try_from(curves.len()).unwrap_or(0), "{laid} layings of {} curves", curves.len());
+        for m in &told.answer {
+            prop_assert!(told_in(&whole, m), "told a crossing the whole curves have not: {m:?}");
+            prop_assert!(m.meeting.at.distance(at) <= within, "told past the place asked: {m:?}");
+        }
+        for w in whole.iter().filter(|w| w.meeting.at.distance(at) <= within - ONE_PLACE) {
+            prop_assert!(told_in(&told.answer, w), "a crossing of the whole curves not told: {w:?}");
+        }
+    }
 
     #[test]
     fn two_lines_meet_where_the_algebra_puts_their_crossing(a in line(), b in line()) {

@@ -21,7 +21,7 @@ pub use boxes::{BoxGrid, BoxPair, meeting_boxes};
 pub use cut::reach_boxes;
 pub use kept::KeptArrangement;
 
-use qymcad_math::{Box2, Length, Point2, tol};
+use qymcad_math::{Box2, Length, Point2, Vec2, tol};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 
 use crate::weld::WeldRefusal;
@@ -99,6 +99,26 @@ pub struct Regions<T: Copy> {
     /// The walks that made no contour. Every walk joins its pieces by construction; an entry here is a fault of the
     /// arrangement, kept so it reaches the person instead of a region vanishing.
     pub refused: Vec<ContourRefusal>,
+}
+
+impl<T: Copy> Regions<T> {
+    /// The regions of a drawing gone whole by `by`, to the rounding of a sum: a shift changes no way round, no order and
+    /// no region a hole stands in.
+    #[must_use]
+    pub(crate) fn carried(&self, by: Vec2) -> Regions<T> {
+        let region = |r: &Region<T>| Region {
+            outer: r.outer.carried(by),
+            holes: r.holes.iter().map(|hole| hole.carried(by)).collect(),
+        };
+        Regions {
+            list: self.list.iter().map(region).collect(),
+            inside: self.inside.clone(),
+            outlines: self.outlines.iter().map(|outline| outline.carried(by)).collect(),
+            left: self.left.clone(),
+            covered: self.covered.clone(),
+            refused: self.refused.clone(),
+        }
+    }
 }
 
 /// A curve the arrangement left out.
@@ -185,7 +205,13 @@ fn arranged<T: Copy>(curves: &[TaggedCurve<T>], how: Arranging) -> Walked<T> {
     let tolerance = weld_of(how.tolerance);
     let pieces = how.pieces;
     let mut left = Vec::new();
-    let cutting = cut::Cutting { tolerance, laid: pieces, touch: cut::Touch::OfTheCurves, threads: None };
+    let cutting = cut::Cutting {
+        tolerance,
+        laid: pieces,
+        touch: cut::Touch::OfTheCurves,
+        threads: None,
+        pairs: cut::Pairs::OfTheBoxes,
+    };
     let graph = cut::cut(curves, cutting, &mut left);
     let faces = walk::faces(&graph, curves, tolerance, pieces, how.record);
     Walked {

@@ -331,6 +331,7 @@ What is under the pointer on the sheet of a sketch. The one job owned here: [`pi
   - `fn here(&self) -> Point2` - The sheet point under the pointer.
   - `fn point(&self) -> Option<SketchHit>` - A point, the middle of a line, a quadrant or a crossing of two curves within the reach of a point.
   - `fn crossings(&self, within: f64) -> Vec<Place>` - The places two curves passing within `within` of the pointer cross, where no point of the sketch stands: a point standing there is the thing the pointer takes, the ends two lines share among them.
+  - `fn reach_mm(&self, within: f64) -> f64` - How far `within` logical points and a margin reach on the sheet, mm.
   - `fn passing(&self, curve: &Curve, within: f64) -> Option<Passing>` - The place of `curve` nearest the pointer, where it passes within `within` logical points of it.
   - `fn stands(&self, at: Point2) -> bool` - Whether a point of the sketch stands at `at`: the place is that point, and only the point is offered there.
   - `fn places_of(&self, item: &SheetCurve, within: f64) -> Vec<Place>` - The middles and quadrants of a curve the tool takes within `within` of the pointer; where a point of the sketch stands, the point is offered instead to a tool that takes points.
@@ -340,7 +341,7 @@ What is under the pointer on the sheet of a sketch. The one job owned here: [`pi
   - `fn contour(&self) -> Option<Id<ContourRec>>` - The contour whose rim runs nearest within the reach of a curve, of the rims a click may take ([`crate::rims::rims_taken`]), else the smallest one around the pointer.
   - `fn axis(&self) -> Option<SketchHit>` - The nearest axis of the sheet within the reach of a guide, when the axes are drawn.
 - `pub(crate) struct CurveCrossing` - A place two curves of the sheet cross.
-- `pub(crate) fn crossings_among<'c>(near: &[&'c SheetCurve]) -> Vec<CurveCrossing<'c>>` - Every place two of the curves `near` cross by the sketch's stitch, as trim and the corners find them, each pair once, in the order of the list ([`meetings_among`]).
+- `pub(crate) fn crossings_among<'c>(near: &[&'c SheetCurve], about: Nearby) -> Vec<CurveCrossing<'c>>` - Every place about the pointer two of the curves `near` cross by the sketch's stitch, as trim and the corners find them, each pair once, in the order of the list ([`crossings_near`]).
 - `struct Place` - A place of the curves a pick may take: a middle, a quadrant or a crossing.
 - `pub(crate) fn quadrant_side(curve: &Curve, at: Point2) -> Option<QuadrantSide>` - Which quadrant of a round curve the point `at` of it is: the end of the curve's own axis it lies along.
 - `struct RoundAxes` - The centre and the two axes of a round curve.
@@ -371,8 +372,9 @@ Where the cursor snaps on the sheet while drawing. The one job owned here: [`sna
 - `impl<'s, 'a> Snapper<'s, 'a>`
   - `fn new(scene: &'s SheetScene<'a>, ask: &'s SnapAsk, reach: ReachTable) -> Snapper<'s, 'a>`
   - `fn off(&self, p: Point2) -> f64` - How far the sheet point `p` lands from the pointer.
-  - `fn moves(&self, p: Point2) -> bool` - Whether `p` stands where a moving point stands.
+  - `fn moves(&self, p: Point2) -> bool` - Whether `p` stands where a moving point stands, looked for among those of its x: a drawing of 4 593 points dragged whole, each place asked against each of them, measured 21 million distances a frame.
   - `fn vertex(&self) -> Best<f64, Snapped>` - The nearest point of the sketch or joint of two curves on a closed contour within reach.
+  - `fn joints(&self, best: &mut Best<f64, Snapped>)` - Offers `best` the joints of two curves on a closed contour within reach.
   - `fn touch(&self, from: Point2) -> Best<f64, Snapped>` - The nearest place within reach where the line drawn from `from` touches a curve near the pointer.
   - `fn inferred(&self) -> Option<Snapped>` - The best inferred place within reach: the place of the best rank, the nearest of that rank.
   - `fn offer(&self, offers: &mut Vec<Offer>, rank: Rank, snapped: Snapped)` - `snapped` offered at `rank` when it stands within reach of the pointer.
@@ -465,6 +467,7 @@ One pick in the 3D view: the scene, the camera, the pointer and the wish, and th
   - `pub(crate) fn ray(&self, s: ScreenPoint) -> SceneRay` - The ray of sight under the screen point `s`: from the near plane of the eye in perspective, where the drawing starts too, so nothing nearer than what is drawn is picked; the whole line of sight through the plane of the centre in an orthographic view, which reaches parts in front of the centre as well as behind.
   - `pub(crate) fn ahead(&self, t: f64) -> bool` - Whether the place `t` millimetres along the ray of sight under the pointer lies where the ray starts or beyond: anywhere on the line in a parallel view, past the near plane from an eye.
   - `pub(crate) fn surface_at(&self, s: ScreenPoint, which: Surfaces) -> Option<SurfaceHit>` - The nearest surface under the screen point `s` of the kind asked.
+  - `pub(crate) fn passes_by(&self, sketch: &SceneSketch, bounds: Box2, within: f64) -> bool` - WHETHER NOTHING IN `bounds` ON THE PLANE OF `sketch` COMES WITHIN `within` points of the pointer, judged by the box its corners make on the screen, which holds the whole of it.
   - `pub(crate) fn screen_of(&self, p: Point3) -> Option<ScreenPoint>` - Where the world point `p` lands on the screen; `None` for a point at or behind the eye.
   - `pub(crate) fn off(&self, p: Point3) -> Option<f64>` - How far `p` lands from the pointer, in logical points; `None` behind the eye.
   - `pub(crate) fn sag(&self) -> Length` - The sag the view lays curves with at the scale of its camera ([`tol::sag_on_screen`]): a curve is picked on the line drawn for it.
@@ -486,9 +489,9 @@ The regions of the sketches shown in the 3D view a pick takes: their texts, by t
 - `struct OnPlane` - Where the ray of sight under the pointer meets the plane of a sketch, ahead of where it starts.
 - `fn on_plane(probe: &Probe<'_>, sketch: &SceneSketch) -> Option<OnPlane>` - Where the ray of sight under the pointer meets the plane of `sketch`, when it does ahead of where the ray starts.
 - `pub(crate) fn text(probe: &Probe<'_>) -> Option<Hit>` - The nearest text whose box the pointer is on, or within the reach of a label of, measured on the screen; taken over a face that hides it, as its letters are drawn.
-- `struct Around` - A closed contour around the pointer: how far along the ray of sight its sketch's plane is met, its area, the hit.
+- `struct Around` - A closed contour around the pointer: how far along the ray of sight its sketch's plane is met, its outline, the hit.
 - `pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit>` - The closed contour whose rim runs nearest within the reach of a curve (taken over a face that hides it, as the rim is drawn) - of the contours around the pointer only, when it is inside any - else, of the sketches around the pointer where no face hides their plane, the one met first along the ray of sight and its smallest contour there: a ring on a plane above a circle of the same size below, seen from above, is the ring, and of nested contours of one plane the inner one is taken.
-- `fn nearest_plane_smallest(around: &[Around]) -> Option<Hit>` - Of the contours around the pointer, those of the plane met first along the ray (planes within [`tol::SKETCH_WELD`] of it one plane), the smallest.
+- `fn nearest_plane_smallest(around: &[Around<'_>]) -> Option<Hit>` - Of the contours around the pointer, those of the plane met first along the ray (planes within [`tol::SKETCH_WELD`] of it one plane), the smallest.
 - `fn nearest_in(bounds: Span2, p: Point2) -> Point2` - The point of the box `bounds` nearest `p`: `p` itself inside it.
 
 ## `qymcad_pick::space::surfaces`

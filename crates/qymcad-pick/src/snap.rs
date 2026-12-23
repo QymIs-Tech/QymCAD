@@ -19,8 +19,11 @@
 //! ago and was let go short (measured, 1 mm short of a 7 mm drag), and a rectangle led by its centre caught the
 //! middle of its own diagonal (led 12 mm, it came 10.7).
 
-use qymcad_curve2::{Curve, MeetReach, Segment2};
+use std::collections::BTreeSet;
+
+use qymcad_curve2::{Curve, MeetReach, Nearby, Segment2};
 use qymcad_doc::{EntityRec, Id, SketchPointRec};
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Best, Length, Point2, tol};
 
 use crate::sheet::{crossings_among, quadrant_side};
@@ -292,8 +295,8 @@ struct Snapper<'s, 'a> {
     grid: f64,
     /// The first node of a spline being drawn that a click back on closes it.
     closes_at: Option<Point2>,
-    moving: &'s [Id<SketchPointRec>],
-    /// Where the moving points stand.
+    moving: BTreeSet<Id<SketchPointRec>>,
+    /// Where the moving points stand, by their x.
     moving_at: Vec<Point2>,
     /// The curves near the pointer that the drag leaves where they are.
     near: Vec<&'s SheetCurve>,
@@ -307,13 +310,16 @@ impl<'s, 'a> Snapper<'s, 'a> {
         let within = reach.px(Reach::Snap).points;
         let scale = scene.sheet.scale.px_per_mm.max(tol::DIRECTION);
         let reach_mm = (within + NEAR_MARGIN) / scale;
-        let moving_at: Vec<Point2> =
-            scene.sketch.points.iter().filter(|p| ask.moving.contains(&p.id)).map(|p| p.at).collect();
+        // a drag of a whole drawing moves every point of it: each is looked up in a set, never walked for
+        let moving: BTreeSet<Id<SketchPointRec>> = ask.moving.iter().copied().collect();
+        let mut moving_at: Vec<Point2> =
+            scene.sketch.points.iter().filter(|p| moving.contains(&p.id)).map(|p| p.at).collect();
+        moving_at.sort_by(|one, other| one.x.total_cmp(&other.x));
         let near = scene
             .sketch
             .curves
             .iter()
-            .filter(|c| !c.stands_on.iter().any(|id| ask.moving.contains(id)))
+            .filter(|c| !c.stands_on.iter().any(|id| moving.contains(id)))
             .filter(|c| c.curve.nearest_within(here, Length::mm(reach_mm)).is_some())
             .collect();
         let near_centre_lines = centre_lines(scene.sketch)
@@ -328,7 +334,7 @@ impl<'s, 'a> Snapper<'s, 'a> {
             reach_mm,
             grid: ask.settings.grid.mm.max(GRID_LEAST),
             closes_at: ask.closes_at,
-            moving: &ask.moving,
+            moving,
             moving_at,
             near,
             near_centre_lines,
@@ -340,9 +346,15 @@ impl<'s, 'a> Snapper<'s, 'a> {
         self.scene.sheet.project(p).distance(self.at.screen)
     }
 
-    /// Whether `p` stands where a moving point stands.
+    /// Whether `p` stands where a moving point stands, looked for among those of its x: a drawing of 4 593 points
+    /// dragged whole, each place asked against each of them, measured 21 million distances a frame.
     fn moves(&self, p: Point2) -> bool {
-        self.moving_at.iter().any(|q| q.distance(p) <= tol::SAME_POINT.mm)
+        let same = tol::SAME_POINT.mm;
+        let from = self.moving_at.partition_point(|q| q.x < p.x - same);
+        self.moving_at[from..].iter().take_while(|q| q.x <= p.x + same).any(|q| {
+            did(WorkKind::PairTried, 1);
+            q.distance(p) <= same
+        })
     }
 
     /// The nearest point of the sketch or joint of two curves on a closed contour within reach.
@@ -357,17 +369,20 @@ impl<'s, 'a> Snapper<'s, 'a> {
             }
         }
         for point in &self.scene.sketch.points {
-            if self.moving.contains(&point.id) || self.moves(point.at) {
-                continue;
-            }
             let off = self.off(point.at);
-            if off > self.within {
+            if off > self.within || self.moving.contains(&point.id) || self.moves(point.at) {
                 continue;
             }
             let centre = self.scene.sketch.curves.iter().any(|c| c.centre == Some(point.id));
             let kind = if centre { SnapKind::Centre(point.id) } else { SnapKind::End(point.id) };
             best.offer(off, Snapped { point: point.at, kind });
         }
+        self.joints(&mut best);
+        best
+    }
+
+    /// Offers `best` the joints of two curves on a closed contour within reach.
+    fn joints(&self, best: &mut Best<f64, Snapped>) {
         // WHERE TWO CURVES MEET ON A CLOSED CONTOUR, and nowhere else along it:
         // the end of an edge whose neighbour is cut from another curve. Any other crossing of two curves is an inferred
         // snap, after the middle of a line (`inferred`), as the released sketch ranked it (4 of the inference)
@@ -376,17 +391,16 @@ impl<'s, 'a> Snapper<'s, 'a> {
             for (index, edge) in edges.iter().enumerate() {
                 let Some(next) = edges.get((index + 1) % edges.len()) else { continue };
                 let Some(ends) = edge.curve.ends() else { continue };
-                if next.tag == edge.tag || self.moves(ends.end) {
+                if next.tag == edge.tag {
                     continue;
                 }
                 let off = self.off(ends.end);
-                if off <= self.within {
+                if off <= self.within && !self.moves(ends.end) {
                     let kind = SnapKind::Crossing { curve: edge.tag, with: CrossedWith::Curve(next.tag) };
                     best.offer(off, Snapped { point: ends.end, kind });
                 }
             }
         }
-        best
     }
 
     /// The nearest place within reach where the line drawn from `from` touches a curve near the pointer.
@@ -409,7 +423,7 @@ impl<'s, 'a> Snapper<'s, 'a> {
         for item in &self.near {
             self.on_curve(item, &axes, &mut offers);
         }
-        for found in crossings_among(&self.near) {
+        for found in crossings_among(&self.near, Nearby { at: self.here, within: Length::mm(self.reach_mm) }) {
             let kind = SnapKind::Crossing { curve: found.first.id, with: CrossedWith::Curve(found.second.id) };
             self.offer(&mut offers, Rank::Marked, Snapped { point: found.meeting.at, kind });
         }

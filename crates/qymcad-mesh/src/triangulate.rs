@@ -7,7 +7,10 @@
 //! Here a bridge is taken only when it stays inside the material and crosses no side, a polygon with no ear is
 //! refused, and the triangles' area is checked against the polygon's before they are handed back.
 
-use qymcad_math::{Angle, Box2, Frame3, Plane, Point2, Point3, Unit3, Vec3, tol};
+use std::collections::BTreeSet;
+
+use qymcad_math::work::{WorkKind, did};
+use qymcad_math::{Angle, Box2, Frame3, Plane, PlaneAxis, Point2, Point3, Unit3, Vec3, tol};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
 /// A cross product of two sides below this share of the square of the polygon's size counts as zero. The cross
@@ -366,6 +369,18 @@ impl Neighbours {
         Neighbours { prev: ring[(k + n - 1) % n].point, tip: ring[k].point, next: ring[(k + 1) % n].point }
     }
 
+    /// True when `point` lies inside the triangle of the corner or on its border, up to `noise`.
+    fn covers(self, point: Point2, noise: f64) -> bool {
+        turn(Triad { first: self.prev, second: self.tip, third: point }) >= -noise
+            && turn(Triad { first: self.tip, second: self.next, third: point }) >= -noise
+            && turn(Triad { first: self.next, second: self.prev, third: point }) >= -noise
+    }
+
+    /// True when `point` is at the very place of one of the three points.
+    fn stands_at(self, point: Point2) -> bool {
+        [self.prev, self.tip, self.next].iter().any(|own| point.distance(*own) <= tol::SAME_POINT.mm)
+    }
+
     /// True when the direction from the tip toward `toward` runs into the material (the left of a ring with the
     /// material on its left), strictly away from both sides.
     fn opens_to(self, toward: Point2, noise: f64) -> bool {
@@ -460,30 +475,26 @@ fn blocks(meeting: Meeting, noise: f64) -> bool {
 
 /// The ears of a counter-clockwise polygon, clipped one by one.
 fn clip(polygon: Vec<Corner2>, noise: f64) -> Result<Vec<Triangle2>, TriangulateRefusal> {
-    let mut left = polygon;
-    let mut out = Vec::with_capacity(left.len());
-    let mut start = 0;
-    while left.len() > 3 {
-        match find_ear(&left, start, noise) {
-            Some(Ear::Cut(k)) => {
-                let n = left.len();
-                out.push(Triangle2 { corners: [left[(k + n - 1) % n], left[k], left[(k + 1) % n]] });
-                left.remove(k);
-                start = k.saturating_sub(1);
+    let mut out = Vec::with_capacity(polygon.len());
+    let mut left = Clipping::of(polygon, noise);
+    let mut start = left.head;
+    while left.count > 3 {
+        let Some(ear) = left.find_ear(start) else { return Err(TriangulateRefusal::Crossing) };
+        let at = match ear {
+            Ear::Cut(at) => {
+                out.push(left.triangle(at));
+                at
             }
-            Some(Ear::Straight(k)) => {
-                left.remove(k);
-                start = k.saturating_sub(1);
-            }
-            None => return Err(TriangulateRefusal::Crossing),
-        }
+            Ear::Straight(at) => at,
+        };
+        start = left.cut_off(at);
     }
-    let last = (left.len() == 3).then(|| Triangle2 { corners: [left[0], left[1], left[2]] });
+    let last = (left.count == 3).then(|| left.triangle(left.nodes[left.head].after));
     out.extend(last.filter(|t| t.signed_area() * 2.0 > noise));
     Ok(out)
 }
 
-/// A corner that can go.
+/// A corner that can go, by its place in the polygon.
 enum Ear {
     /// A convex corner with nothing of the polygon inside it: cut off as a triangle.
     Cut(usize),
@@ -492,40 +503,153 @@ enum Ear {
     Straight(usize),
 }
 
-fn find_ear(left: &[Corner2], start: usize, noise: f64) -> Option<Ear> {
-    let n = left.len();
-    let begin = start % n;
-    (begin..n).chain(0..begin).find_map(|k| {
-        let corner = Neighbours::at(left, k);
-        let bend = turn(Triad { first: corner.prev, second: corner.tip, third: corner.next });
-        if bend.abs() <= noise {
-            Some(Ear::Straight(k))
-        } else if bend > noise && !blocked(left, k, corner, noise) {
-            Some(Ear::Cut(k))
-        } else {
-            None
-        }
-    })
+/// A corner of the polygon being clipped, and the places of its neighbours among the corners left.
+struct Node {
+    corner: Corner2,
+    before: usize,
+    after: usize,
+    /// Its place in [`Clipping::stands`].
+    rank: usize,
 }
 
-/// True when a reflex corner of the polygon lies inside or on the ear at `k`. Only reflex corners can stop an ear;
-/// a convex corner lying on the ear's side is common once holes are bridged in and stops nothing. A reflex corner on
-/// the ear's border does stop it: otherwise the ear covers the notch (725 instead of 700 on a C-shaped profile).
-/// Corners at the very place of one of the ear's own (the two ends of a bridge) are skipped.
-fn blocked(left: &[Corner2], k: usize, ear: Neighbours, noise: f64) -> bool {
-    let n = left.len();
-    let own = |p: Point2| {
-        p.distance(ear.prev) <= tol::SAME_POINT.mm
-            || p.distance(ear.tip) <= tol::SAME_POINT.mm
-            || p.distance(ear.next) <= tol::SAME_POINT.mm
-    };
-    (0..n).filter(|&j| j != k && j != (k + 1) % n && j != (k + n - 1) % n).any(|j| {
-        let other = Neighbours::at(left, j);
-        let point = other.tip;
-        !own(point)
-            && turn(Triad { first: other.prev, second: other.tip, third: other.next }) < -noise
-            && turn(Triad { first: ear.prev, second: ear.tip, third: point }) >= -noise
-            && turn(Triad { first: ear.tip, second: ear.next, third: point }) >= -noise
-            && turn(Triad { first: ear.next, second: ear.prev, third: point }) >= -noise
-    })
+/// THE POLYGON BEING CLIPPED: its corners in a linked ring, so a corner goes without the others being moved, and its
+/// reflex corners, the only ones that may stop an ear, in the order they stand along the longer side of its box, so an
+/// ear is tried against those within its width there and not against all.
+/// Reported behaviour: the fill of a region of an imported drawing (some 3000 corners) took a third of a second at
+/// every drawing of the view.
+struct Clipping {
+    nodes: Vec<Node>,
+    /// The first corner left.
+    head: usize,
+    /// How many corners are left.
+    count: usize,
+    /// The longer side of the box of the polygon.
+    along: PlaneAxis,
+    /// Where every corner of the polygon stands along it, ascending, and which corner it is.
+    stands: Vec<Stand>,
+    /// The places in [`Clipping::stands`] of the corners left that are reflex.
+    reflex: BTreeSet<usize>,
+    noise: f64,
+}
+
+/// Where a corner stands along the longer side.
+struct Stand {
+    at: f64,
+    node: usize,
+}
+
+impl Clipping {
+    fn of(polygon: Vec<Corner2>, noise: f64) -> Clipping {
+        let count = polygon.len();
+        let size = Box2::of_points(polygon.iter().map(|c| c.point)).size();
+        let along = if size.y > size.x { PlaneAxis::Y } else { PlaneAxis::X };
+        let mut stands: Vec<Stand> =
+            polygon.iter().enumerate().map(|(node, c)| Stand { at: along.of(c.point), node }).collect();
+        stands.sort_by(|a, b| a.at.total_cmp(&b.at));
+        let mut nodes: Vec<Node> = polygon
+            .into_iter()
+            .enumerate()
+            .map(|(k, corner)| Node {
+                corner,
+                before: if k == 0 { count - 1 } else { k - 1 },
+                after: if k + 1 == count { 0 } else { k + 1 },
+                rank: 0,
+            })
+            .collect();
+        for (rank, stand) in stands.iter().enumerate() {
+            nodes[stand.node].rank = rank;
+        }
+        let mut clipping = Clipping { nodes, head: 0, count, along, stands, reflex: BTreeSet::new(), noise };
+        for at in 0..count {
+            clipping.turned(at);
+        }
+        clipping
+    }
+
+    /// Reads whether the corner at `at` is reflex, as its neighbours stand now.
+    fn turned(&mut self, at: usize) {
+        let corner = self.neighbours(at);
+        let rank = self.nodes[at].rank;
+        if turn(Triad { first: corner.prev, second: corner.tip, third: corner.next }) < -self.noise {
+            self.reflex.insert(rank);
+        } else {
+            self.reflex.remove(&rank);
+        }
+    }
+
+    /// The corner at `at` with the points before and after it.
+    fn neighbours(&self, at: usize) -> Neighbours {
+        let node = &self.nodes[at];
+        Neighbours {
+            prev: self.nodes[node.before].corner.point,
+            tip: node.corner.point,
+            next: self.nodes[node.after].corner.point,
+        }
+    }
+
+    /// The triangle the corner at `at` makes with its neighbours.
+    fn triangle(&self, at: usize) -> Triangle2 {
+        let node = &self.nodes[at];
+        Triangle2 { corners: [self.nodes[node.before].corner, node.corner, self.nodes[node.after].corner] }
+    }
+
+    /// Takes the corner at `at` out; the corner the next ear is looked for from: the one before it, or the new first
+    /// one where the first went.
+    fn cut_off(&mut self, at: usize) -> usize {
+        let Node { before, after, rank, .. } = self.nodes[at];
+        self.nodes[before].after = after;
+        self.nodes[after].before = before;
+        self.reflex.remove(&rank);
+        self.count -= 1;
+        self.turned(before);
+        self.turned(after);
+        if at == self.head {
+            self.head = after;
+            return after;
+        }
+        before
+    }
+
+    /// The first corner that can go, looked for from `start` round the polygon.
+    fn find_ear(&self, start: usize) -> Option<Ear> {
+        let mut at = start;
+        for _ in 0..self.count {
+            let corner = self.neighbours(at);
+            let bend = turn(Triad { first: corner.prev, second: corner.tip, third: corner.next });
+            if bend.abs() <= self.noise {
+                return Some(Ear::Straight(at));
+            }
+            if bend > self.noise && !self.blocked(at, bend) {
+                return Some(Ear::Cut(at));
+            }
+            at = self.nodes[at].after;
+        }
+        None
+    }
+
+    /// True when a reflex corner of the polygon lies inside or on the ear at `at`, whose corner bends by `bend`. Only
+    /// reflex corners can stop an ear; a convex corner lying on the ear's side is common once holes are bridged in and
+    /// stops nothing. A reflex corner on the ear's border does stop it: otherwise the ear covers the notch (725 instead
+    /// of 700 on a C-shaped profile). Corners at the very place of one of the ear's own (the two ends of a bridge) are
+    /// skipped.
+    fn blocked(&self, at: usize, bend: f64) -> bool {
+        let ear = self.neighbours(at);
+        self.reflex_within(ear, bend).any(|point| {
+            did(WorkKind::CornerTried, 1);
+            ear.covers(point, self.noise) && !ear.stands_at(point)
+        })
+    }
+
+    /// The reflex corners within the width of `ear` along the longer side. A corner is taken as inside the ear up to
+    /// the noise off each side, so it stands off the ear by at most twice the share the noise is of `bend`, of the
+    /// width; three times is looked over.
+    fn reflex_within(&self, ear: Neighbours, bend: f64) -> impl Iterator<Item = Point2> + '_ {
+        let [prev, tip, next] = [ear.prev, ear.tip, ear.next].map(|p| self.along.of(p));
+        let least = prev.min(tip).min(next);
+        let most = prev.max(tip).max(next);
+        let slack = 3.0 * (self.noise / bend) * (most - least) + tol::SAME_POINT.mm;
+        let from = self.stands.partition_point(|stand| stand.at < least - slack);
+        let to = self.stands.partition_point(|stand| stand.at <= most + slack);
+        self.reflex.range(from..to).map(|rank| self.nodes[self.stands[*rank].node].corner.point)
+    }
 }

@@ -213,6 +213,23 @@ impl Curve {
         shapes_impl::bounds(self)
     }
 
+    /// A BOX THE CURVE CANNOT LEAVE, read off its numbers without laying it: the ends of a segment, the square of the
+    /// whole circle of an arc, the square both half axes of an ellipse reach, the poles of a spline. Wider than
+    /// [`Curve::bounds`]: a curve whose box here lies inside another box does not reach out of that one.
+    #[must_use]
+    pub fn held_in(&self) -> Box2 {
+        let about = |centre: Point2, reach: f64| {
+            let reach = Vec2 { x: reach, y: reach };
+            Box2::of_points([centre - reach, centre + reach])
+        };
+        match self {
+            Curve::Line(line) => Box2::of_points([line.from, line.to]),
+            Curve::Round(arc) => about(arc.centre, arc.radius.abs()),
+            Curve::Oval(oval) => about(oval.centre, oval.major.length() + oval.minor.length()),
+            Curve::Spline(spline) => Box2::of_points(spline.poles().iter().copied()),
+        }
+    }
+
     /// The points of the curve laid with sag at most `sag` (see `qymcad_math::tol::sag_for_radius`), first and last
     /// point exactly at the ends.
     #[must_use]

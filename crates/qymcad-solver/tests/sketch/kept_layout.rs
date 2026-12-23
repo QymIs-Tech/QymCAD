@@ -319,6 +319,40 @@ fn a_constraint_laid_among_many_rectangles_poses_the_part_it_ties() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// A PART WITH EVERY POINT FIXED IS READ, NOT SOLVED: a level line and a sloping one held level, all their points fixed,
+/// beside one free line made level - the two are answered as they stand, held and not, and the free one alone is worked.
+#[test]
+fn a_part_with_nothing_to_move_is_read_where_it_stands() {
+    use qymcad_math::work::WorkKind;
+    use qymcad_solver::sketch::LineKeys;
+    let mut faults = Vec::new();
+    for place in PLACES {
+        for slope in [0.0, 1.0] {
+            let mut sketch = Sketch::new(place);
+            let from = sketch.fixed(Point2 { x: 0.0, y: 0.0 });
+            let to = sketch.fixed(Point2 { x: 10.0, y: slope });
+            sketch.hold(SolverConstraint::Horizontal(LineKeys { from, to }));
+            let from = sketch.free(Point2 { x: 0.0, y: 20.0 });
+            let to = sketch.free(Point2 { x: 10.0, y: 21.0 });
+            sketch.hold(SolverConstraint::Horizontal(LineKeys { from, to }));
+            let counted = qymcad_math::work::counted(|| solve(&sketch.problem, &whole(1)));
+            if counted.work.of(WorkKind::PartWorked) != 1 {
+                faults.push(format!("{place:?}, a slope of {slope}: {:?}", counted.work));
+            }
+            let holds = matches!(counted.answer.result(), qymcad_solver::sketch::SketchResult::Solved { .. });
+            if holds != (slope < 0.5) {
+                faults.push(format!("{place:?}, a slope of {slope}: solved {holds}"));
+            }
+            let now = moved_to(&sketch.problem, &counted.answer);
+            if now.points[1].at != sketch.problem.points[1].at || (now.points[2].at.y - now.points[3].at.y).abs() > 1e-9
+            {
+                faults.push(format!("{place:?}, a slope of {slope}: {:?}", now.points));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
 /// A key of a point or a row no other in `problem` has, past every one of them.
 fn fresh(problem: &SketchProblem, past: u64) -> u64 {
     let points = problem.points.iter().map(|p| p.key.raw);

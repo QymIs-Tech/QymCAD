@@ -5,12 +5,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use qymcad_curve2::arrange::{TaggedCurve, tied};
+use qymcad_curve2::arrange::{Pieces, TaggedCurve, tied};
 use qymcad_doc::{ContourRec, Edit, EntityRec, HeldAs, Id, LaidCurves, Refusal, SketchRec, StoreEdit};
 use qymcad_math::tol;
 
 use super::{
     Before, Found, KeptCurves, Refound, followed, found_in, found_with_texts, match_ids, matchable, settle_left,
+    write_found,
 };
 
 /// The fewest curves a frame looks for the group of what moved among: the group is found from the box of every curve,
@@ -39,6 +40,7 @@ pub(super) fn frame(
         let group = group.iter().filter_map(|k| now.get(*k).cloned()).collect();
         found_in(&followed(group, &mut kept.group))
     } else {
+        begun_from(edit, sketch.id, refound, kept);
         let arranged = Arc::new(followed(now.clone(), &mut kept.followed));
         // what the view asks of the sketch next is what was just worked out
         let held_as = if kept.followed.carried() { HeldAs::Followed } else { HeldAs::Exact };
@@ -79,6 +81,18 @@ pub(super) fn frame(
         kept.keep_found(found);
     }
     Ok(())
+}
+
+/// The first frame of a gesture follows the drawing it began from: the regions the sketch had are remembered with it,
+/// and a drawing dragged whole carries them from the first step on.
+fn begun_from(edit: &Edit<'_>, sketch: Id<SketchRec>, refound: &Refound<'_>, kept: &mut KeptCurves) {
+    if kept.followed.follows() {
+        return;
+    }
+    if let Some(was) = edit.base().view().sketch(sketch) {
+        let begun = was.arranged(LaidCurves::Over(refound.relaid), Pieces::Joined);
+        kept.followed.follow_from(&begun.curves, &begun.regions, tol::SKETCH_WELD, Pieces::Joined);
+    }
 }
 
 /// The geometry curves of a sketch before the frame and now: before only where the base holds the sketch with the
@@ -182,8 +196,7 @@ fn written_frame(sketch: &SketchRec, matched: &Matched<'_>) -> Result<SketchRec,
             mark: contour.mark,
             place: contour.place,
         };
-        drop(contours.remove(id));
-        contours.insert(record)?;
+        write_found(&mut contours, &sketch.contours, record)?;
     }
     Ok(written)
 }

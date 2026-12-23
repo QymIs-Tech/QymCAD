@@ -2084,5 +2084,5 @@ WHAT IS FOUND OF A SKETCH, remembered by the key of the document: its freedom an
   - `fn default() -> SketchMemory<T>`
 - `impl<T> SketchMemory<T>`
   - `pub(crate) fn found(&self, key: DocKey, sketch: Id<SketchRec>, find: impl FnOnce() -> Option<T>) -> Option<Arc<T>>` - What was found of `sketch` in the document of `key`: the one kept when it was found for them, else found by `find` now and kept.
-  - `fn kept(&self, key: DocKey, sketch: Id<SketchRec>) -> Option<Arc<T>>` - What was found of `sketch` in the document of `key` and is kept, without finding it.
+  - `pub(crate) fn kept(&self, key: DocKey, sketch: Id<SketchRec>) -> Option<Arc<T>>` - What was found of `sketch` in the document of `key` and is kept, without finding it.
 - `pub(crate) fn read(memory: &SketchMemory<Reading>, from: &ReadFrom<'_>) -> Option<Arc<Reading>>` - The reading of the sketch of `from`, kept in `memory`: `None` while no solve answers for it.

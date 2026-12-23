@@ -19,7 +19,7 @@
 //! ([`Curve::nearest`]), the one geometry the drawing and every tool read; a curve is never hit by a polyline that
 //! the drawing does not lay. Reported behaviour: a trimmed arc was caught where its cut half had been.
 
-use qymcad_curve2::{Contour, Curve, MeetReach, Meeting, meetings_among};
+use qymcad_curve2::{Contour, Curve, Meeting, Nearby, crossings_near};
 use qymcad_doc::{ContourRec, EntityRec, EntityUse, Id, SketchPointRec, SketchRec, TextRec};
 use qymcad_math::{Best, Length, Point2, Span2, Unit2, Vec2, tol};
 use qymcad_view::{ScreenPoint, ScreenRect, Sheet};
@@ -245,7 +245,8 @@ impl Look<'_, '_> {
     fn crossings(&self, within: f64) -> Vec<Place> {
         let near: Vec<&SheetCurve> =
             self.scene.sketch.curves.iter().filter(|item| self.passing(&item.curve, within).is_some()).collect();
-        crossings_among(&near)
+        let reach = Length::mm(self.reach_mm(within));
+        crossings_among(&near, Nearby { at: self.here(), within: reach })
             .into_iter()
             .filter(|found| !self.stands(found.meeting.at))
             .map(|found| {
@@ -255,10 +256,14 @@ impl Look<'_, '_> {
             .collect()
     }
 
+    /// How far `within` logical points and a margin reach on the sheet, mm.
+    fn reach_mm(&self, within: f64) -> f64 {
+        (within + NEAR_MARGIN) / self.scene.sheet.scale.px_per_mm.max(tol::DIRECTION)
+    }
+
     /// The place of `curve` nearest the pointer, where it passes within `within` logical points of it.
     fn passing(&self, curve: &Curve, within: f64) -> Option<Passing> {
-        let reach = (within + NEAR_MARGIN) / self.scene.sheet.scale.px_per_mm.max(tol::DIRECTION);
-        let at = curve.nearest_within(self.here(), Length::mm(reach))?.point;
+        let at = curve.nearest_within(self.here(), Length::mm(self.reach_mm(within)))?.point;
         let off = self.off(at);
         (off <= within).then_some(Passing { at, off })
     }
@@ -408,12 +413,11 @@ pub(crate) struct CurveCrossing<'c> {
     pub(crate) meeting: Meeting,
 }
 
-/// Every place two of the curves `near` cross by the sketch's stitch, as trim and the corners find them, each pair
-/// once, in the order of the list ([`meetings_among`]). The caller narrows `near` to the curves passing near the
-/// pointer first.
-pub(crate) fn crossings_among<'c>(near: &[&'c SheetCurve]) -> Vec<CurveCrossing<'c>> {
+/// Every place about the pointer two of the curves `near` cross by the sketch's stitch, as trim and the corners find
+/// them, each pair once, in the order of the list ([`crossings_near`]).
+pub(crate) fn crossings_among<'c>(near: &[&'c SheetCurve], about: Nearby) -> Vec<CurveCrossing<'c>> {
     let curves: Vec<&Curve> = near.iter().map(|c| &c.curve).collect();
-    meetings_among(&curves, MeetReach::Stitch)
+    crossings_near(&curves, about)
         .into_iter()
         .filter_map(|m| {
             Some(CurveCrossing { first: near.get(m.first)?, second: near.get(m.second)?, meeting: m.meeting })

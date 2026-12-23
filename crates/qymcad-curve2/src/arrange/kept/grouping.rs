@@ -1,15 +1,16 @@
 //! THE GROUPS OF THE CURVES OF A DRAWING FOUND AGAIN AND AGAIN: the boxes of reach of the curves kept on a grid from
 //! pass to pass, each curve known by its tag and the bits of its numbers. A curve gone, changed or added changes the
-//! groups it stood in and those its new box meets; those are joined again from their curves, asked of the grid, and
+//! groups it stood in and those its new box meets; those are joined again from the neighbours of their curves, and
 //! every other group stands as it was - the boxes of its curves met nothing new, so it is the group a pass over every
-//! pair of boxes finds. A change of the weld or the touch distance of the whole drawing lays every box again.
+//! pair of boxes finds. The neighbours of a curve are kept with it, so a group joined again, and the cut of it, try no
+//! pair twice. A change of the weld or the touch distance of the whole drawing lays every box again.
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use qymcad_math::{Box2, Groups, Joined, Length};
 
 use super::super::TaggedCurve;
-use super::super::boxes::{BoxGrid, Boxes, boxes_meet, typical_side};
+use super::super::boxes::{BoxGrid, BoxPair, Boxes, boxes_meet, typical_side};
 use super::super::cut::reach_box;
 use super::{curve_bits, hash_of};
 
@@ -23,6 +24,9 @@ pub(super) struct Grouping<T> {
     known: FxHashMap<u64, Vec<Known<T>>>,
     /// The box and the group of every curve known, by its number.
     held: FxHashMap<u64, Held>,
+    /// The curves whose boxes of reach meet the box of each curve known, told both ways. A line moved in a grid of 128
+    /// by 128 tried the 64 770 pairs of its group again, twice over.
+    beside: FxHashMap<u64, FxHashSet<u64>>,
     /// The curves of every group, by the group's number.
     members: FxHashMap<u64, Vec<u64>>,
     next: u64,
@@ -38,6 +42,7 @@ impl<T> Default for Grouping<T> {
             grid: BoxGrid::new(Length::mm(1.0)),
             known: FxHashMap::default(),
             held: FxHashMap::default(),
+            beside: FxHashMap::default(),
             members: FxHashMap::default(),
             next: 0,
             rejoined: None,
@@ -57,6 +62,15 @@ struct Added {
     place: usize,
     bits: Vec<u64>,
     hash: u64,
+}
+
+/// The curves of a pass against those known.
+struct Recognised {
+    /// The number of the curve known at each place; `None` for one not known before.
+    numbers: Vec<Option<u64>>,
+    added: Vec<Added>,
+    /// The numbers of the curves known that the pass does not hold.
+    gone: Vec<u64>,
 }
 
 /// A curve known: its tag, the bits of its numbers and its number.
@@ -81,10 +95,18 @@ pub(super) struct Reach {
     pub(super) touch: f64,
 }
 
+/// The groups of a drawing, and what each of its curves is known by.
+pub(super) struct Grouped {
+    /// The groups, each its places ascending, the groups by their first place.
+    pub(super) groups: Vec<Vec<usize>>,
+    /// The number of the curve at each place of the drawing.
+    pub(super) numbers: Vec<u64>,
+}
+
 impl<T: Copy + PartialEq> Grouping<T> {
     /// THE GROUPS OF `curves`, each its places ascending, the groups by their first place: the groups of the curves
     /// whose boxes of reach meet, closed over that, as [`super::super::cut::groups_of`] finds them.
-    pub(super) fn groups(&mut self, curves: &[TaggedCurve<T>], reach: Reach) -> Vec<Vec<usize>> {
+    pub(super) fn groups(&mut self, curves: &[TaggedCurve<T>], reach: Reach) -> Grouped {
         let numbers = self.numbered(curves, reach);
         let mut by_group: FxHashMap<u64, Vec<usize>> = FxHashMap::default();
         for (place, number) in numbers.iter().enumerate() {
@@ -94,7 +116,20 @@ impl<T: Copy + PartialEq> Grouping<T> {
         }
         let mut groups: Vec<Vec<usize>> = by_group.into_values().collect();
         groups.sort_unstable_by_key(|g| g.first().copied());
-        groups
+        Grouped { groups, numbers }
+    }
+
+    /// THE PAIRS OF THE CURVES `numbers`, one group in the order of its places, whose boxes of reach meet, by places in
+    /// the group: what [`super::super::meeting_boxes`] finds among those boxes, in its order, with no pair tried.
+    pub(super) fn pairs_of(&self, numbers: &[u64]) -> Vec<BoxPair> {
+        let place: FxHashMap<u64, usize> = numbers.iter().enumerate().map(|(k, number)| (*number, k)).collect();
+        let mut pairs: Vec<BoxPair> = Vec::new();
+        for (first, number) in numbers.iter().enumerate() {
+            let beside = self.beside.get(number).into_iter().flatten().filter_map(|other| place.get(other));
+            pairs.extend(beside.filter(|k| **k > first).map(|k| BoxPair { first, second: *k }));
+        }
+        pairs.sort_unstable();
+        pairs
     }
 
     /// THE PLACES OF THE CURVES WHOSE GROUPS CHANGED since the pass before, its groups taken to `curves`: the groups a
@@ -127,6 +162,8 @@ impl<T: Copy + PartialEq> Grouping<T> {
         *self = Grouping { next: self.next, ..Grouping::default() };
         self.grid = BoxGrid::new(typical_side(&boxes));
         let numbers: Vec<u64> = curves.iter().zip(&boxes).map(|(c, b)| self.add(c, *b)).collect();
+        let tried = numbers.iter().zip(&boxes).map(|(number, reach)| self.meet_beside(*number, *reach)).sum();
+        qymcad_math::work::did(qymcad_math::work::WorkKind::PairTried, tried);
         self.join(&numbers);
         numbers
     }
@@ -135,6 +172,42 @@ impl<T: Copy + PartialEq> Grouping<T> {
     /// or those added are more than half the curves (a curve changed is one gone and one added), and every group is
     /// joined again.
     fn again(&mut self, curves: &[TaggedCurve<T>], margin: Length) -> Option<Vec<u64>> {
+        let Recognised { mut numbers, added, gone } = self.recognised(curves);
+        if 2 * added.len().max(gone.len()) > curves.len() {
+            return None;
+        }
+        let mut touched = self.taken_out(&gone);
+        let gone_set: FxHashSet<u64> = gone.into_iter().collect();
+        let mut tried = 0;
+        self.known.values_mut().for_each(|bucket| bucket.retain(|known| !gone_set.contains(&known.number)));
+        let mut joined_anew = Vec::with_capacity(added.len());
+        for Added { place, bits, hash } in added {
+            let curve = curves.get(place)?;
+            let reach = reach_box(&curve.curve, margin);
+            let number = self.add_known(Known { tag: curve.tag, bits, number: 0 }, hash, reach);
+            if let Some(slot) = numbers.get_mut(place) {
+                *slot = Some(number);
+            }
+            joined_anew.push(number);
+            tried += self.meet_beside(number, reach);
+            let beside = self.beside.get(&number).into_iter().flatten().chain([&number]);
+            touched.extend(beside.filter_map(|n| self.held.get(n)).map(|held| held.group));
+        }
+        touched.sort_unstable();
+        touched.dedup();
+        qymcad_math::work::did(qymcad_math::work::WorkKind::PairTried, tried);
+        let mut again: Vec<u64> = touched.iter().filter_map(|g| self.members.remove(g)).flatten().collect();
+        again.extend(joined_anew);
+        again.retain(|n| self.held.contains_key(n));
+        again.sort_unstable();
+        again.dedup();
+        self.join(&again);
+        self.rejoined = Some(again.iter().copied().collect());
+        numbers.into_iter().collect()
+    }
+
+    /// Which curves of the pass are known, each known curve taken once: two of the same numbers are two curves.
+    fn recognised(&self, curves: &[TaggedCurve<T>]) -> Recognised {
         let mut claimed: FxHashMap<u64, Vec<bool>> = FxHashMap::default();
         let mut numbers: Vec<Option<u64>> = Vec::with_capacity(curves.len());
         let mut added: Vec<Added> = Vec::new();
@@ -169,51 +242,20 @@ impl<T: Copy + PartialEq> Grouping<T> {
                     .map(|(_, known)| known.number)
             })
             .collect();
-        if 2 * added.len().max(gone.len()) > curves.len() {
-            return None;
-        }
-        let gone_set: FxHashSet<u64> = gone.iter().copied().collect();
-        let mut tried = 0;
-        let mut touched: Vec<u64> = Vec::new();
-        for number in &gone {
+        Recognised { numbers, added, gone }
+    }
+
+    /// The boxes of the curves `gone` off the grid and the curves from beside the others: the groups they stood in.
+    fn taken_out(&mut self, gone: &[u64]) -> Vec<u64> {
+        let mut touched = Vec::with_capacity(gone.len());
+        for number in gone {
             if let Some(held) = self.held.remove(number) {
                 self.grid.take(*number, held.reach);
+                self.part(*number);
                 touched.push(held.group);
             }
         }
-        self.known.values_mut().for_each(|bucket| bucket.retain(|known| !gone_set.contains(&known.number)));
-        let mut joined_anew = Vec::with_capacity(added.len());
-        for Added { place, bits, hash } in added {
-            let curve = curves.get(place)?;
-            let reach = reach_box(&curve.curve, margin);
-            let number = self.add_known(Known { tag: curve.tag, bits, number: 0 }, hash, reach);
-            if let Some(slot) = numbers.get_mut(place) {
-                *slot = Some(number);
-            }
-            joined_anew.push(number);
-            let near = self.grid.near(reach);
-            tried += near.len();
-            // the grid offers by whole cells: a box offered is a group touched only where the two boxes meet, or a
-            // group beside the curve is joined and cut again for nothing
-            for near in near {
-                if let Some(held) = self.held.get(&near)
-                    && boxes_meet(Boxes { one: reach, other: held.reach })
-                {
-                    touched.push(held.group);
-                }
-            }
-        }
-        touched.sort_unstable();
-        touched.dedup();
-        qymcad_math::work::did(qymcad_math::work::WorkKind::PairTried, tried);
-        let mut again: Vec<u64> = touched.iter().filter_map(|g| self.members.remove(g)).flatten().collect();
-        again.extend(joined_anew);
-        again.retain(|n| self.held.contains_key(n));
-        again.sort_unstable();
-        again.dedup();
-        self.join(&again);
-        self.rejoined = Some(again.iter().copied().collect());
-        numbers.into_iter().collect()
+        touched
     }
 
     /// A curve known anew, its box put on the grid in a group of its own: its number.
@@ -234,27 +276,41 @@ impl<T: Copy + PartialEq> Grouping<T> {
         number
     }
 
-    /// The curves `numbers` joined into the groups their boxes of reach make, asked of the grid; a box meets only the
-    /// boxes of its own group, so the boxes asked are those of the curves joined.
-    fn join(&mut self, numbers: &[u64]) {
-        let mut place: FxHashMap<u64, usize> = FxHashMap::default();
-        for (k, number) in numbers.iter().enumerate() {
-            let _was = place.insert(*number, k);
+    /// The curves on the grid whose boxes meet `reach`, the box of the curve `number`, kept as those beside it and it as
+    /// beside them: how many were tried. The grid offers by whole cells: a box offered is beside the curve only where
+    /// the two boxes meet, or a group near it is joined and cut again for nothing.
+    fn meet_beside(&mut self, number: u64, reach: Box2) -> usize {
+        let offered = self.grid.near(reach);
+        let tried = offered.len();
+        let held = &self.held;
+        let meets = |other: &u64| held.get(other).is_some_and(|h| boxes_meet(Boxes { one: reach, other: h.reach }));
+        let met: FxHashSet<u64> = offered.into_iter().filter(|other| *other != number && meets(other)).collect();
+        for other in &met {
+            let _new = self.beside.entry(*other).or_default().insert(number);
         }
-        let mut union = Groups::new(numbers.len());
-        let mut tried = 0;
-        for (k, number) in numbers.iter().enumerate() {
-            let Some(here) = self.held.get(number).map(|h| h.reach) else { continue };
-            let near = self.grid.near(here);
-            tried += near.len();
-            for other in near {
-                let Some(&j) = place.get(&other) else { continue };
-                if self.held.get(&other).is_some_and(|h| boxes_meet(Boxes { one: here, other: h.reach })) {
-                    union.join(Joined { one: k, other: j });
-                }
+        let _was = self.beside.insert(number, met);
+        tried
+    }
+
+    /// The curve `number` gone from beside every curve.
+    fn part(&mut self, number: u64) {
+        for other in self.beside.remove(&number).into_iter().flatten() {
+            if let Some(beside) = self.beside.get_mut(&other) {
+                let _gone = beside.remove(&number);
             }
         }
-        qymcad_math::work::did(qymcad_math::work::WorkKind::PairTried, tried);
+    }
+
+    /// The curves `numbers` joined into the groups those beside one another make; a curve is beside only curves of its
+    /// own group, so the curves joined hold all of them.
+    fn join(&mut self, numbers: &[u64]) {
+        let place: FxHashMap<u64, usize> = numbers.iter().enumerate().map(|(k, number)| (*number, k)).collect();
+        let mut union = Groups::new(numbers.len());
+        for (k, number) in numbers.iter().enumerate() {
+            for j in self.beside.get(number).into_iter().flatten().filter_map(|other| place.get(other)) {
+                union.join(Joined { one: k, other: *j });
+            }
+        }
         let mut members: FxHashMap<usize, Vec<u64>> = FxHashMap::default();
         for (k, number) in numbers.iter().enumerate() {
             members.entry(union.group(k)).or_default().push(*number);

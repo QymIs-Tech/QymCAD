@@ -717,6 +717,7 @@ THE SOLVE DOOR: a sketch split into parts, each solved alone in stages, the answ
 - `struct Task`
 - `impl Task<'_>`
   - `fn stands_free(&self) -> bool` - WHETHER THE PART STANDS AS IT IS, answered without its layout, the threads spread over the parts that solve: a part holding no constraint and no drag, and a part a drag leaves.
+  - `fn stands_fixed(&self, accepted: &Accepted<'_>) -> bool` - WHETHER THE PART HAS NOTHING TO MOVE: every point of it fixed, no radius and no copy in it, no pointer leading it.
 - `pub(crate) struct PartAnswer` - What a part came to: where its points and radii came to, its residual and its outcome.
 - `enum Placed` - Where the points and the radii of a part came to.
 - `pub(crate) struct Taken` - What a solve runs on: the problem, what the accept took of it, its parts, and the keys of the points of each part in the order of the part (what the report of the part names).
@@ -729,10 +730,13 @@ THE SOLVE DOOR: a sketch split into parts, each solved alone in stages, the answ
 - `pub(crate) fn part_keys(accepted: &Accepted<'_>, parts: &[Part]) -> Vec<Arc<[PointKey]>>` - The keys of the points of every part, in the order of the part.
 - `enum Way` - How the answer of a part is come to.
 - `pub(crate) fn solve_split(taken: Taken<'_>, request: &SolveRequest<'_>, split: Split<'_>) -> SketchSolution` - The solve of what the accept took of a problem, split into parts: the rest of [`solve`], and what a kept layout ([`super::KeptLayout`]) solves its split by, with the answers of its parts remembered in `memory`.
+- `struct Remembered` - What a kept split remembers of its parts, and the scale they are asked at.
+- `fn ways_of<'m>(tasks: &[Task<'_>], taken: Taken<'_>, request: &SolveRequest<'_>, remembered: Option<Remembered<'m>>) -> Vec<Way<'m>>` - How the answer of each of `tasks` is come to.
 - `struct Worked` - An answer worked out in a solve, and the place of its part.
 - `fn asked_of(job: Job, request: &SolveRequest<'_>, scale: Scale) -> Asked` - What the solve asks of a part with the job `job`, besides the part.
 - `fn as_it_stands(task: &Task<'_>, request: &SolveRequest<'_>) -> PartAnswer` - The answer of a part that holds no constraint and no drag: as it stands, of no residual - what [`answer`] gives it through [`left`].
 - `fn answer(accepted: &Accepted<'_>, task: &Task<'_>, request: &SolveRequest<'_>, scale: Scale) -> PartAnswer`
+- `fn read_fixed(own: &Own<'_>, scale: Scale) -> PartAnswer` - The answer of a part with nothing to move: as it stands, solved where its constraints hold there - what [`solve_own`] ends at with no unknown.
 - `fn context<'p>(own: &'p Own<'p>, layout: &'p Layout, drag: Option<Drag>, sizes: SizeHold) -> PartCtx<'p>` - The context of a part: its layout, the constraints that hold, the drag.
 - `fn left(own: &Own<'_>, outcome: PartOutcome) -> PartAnswer` - A part left as it stands, with its residual there.
 - `fn solve_own(own: &Own<'_>, drag: Option<Drag>, request: &SolveRequest<'_>, scale: Scale) -> PartAnswer`
@@ -744,10 +748,7 @@ THE SOLVE DOOR: a sketch split into parts, each solved alone in stages, the answ
   - `fn settled(&self, start: &[f64]) -> Option<Ran>` - A PART THAT HOLDS ALREADY, as every stage would leave it: where its rows square to less than the settle stops at and no radius is to be lifted, the settle stops before its first step and so does the polish after it, and the part comes out as it stands with the residual read there.
   - `fn holds_something(&self) -> bool` - Whether a run holds anything softly that may fight a dimension: arms of angle dimensions, or circle sizes.
   - `fn flips(&self, x: &[f64]) -> Vec<Flip>` - The axis dimensions the geometry at `x` misses, as flips of their free point to the other side of the other: the residual `\|delta\| - d` has a barrier at zero a local method never crosses.
-- `enum Axis` - An axis of the sketch.
-- `impl Axis`
-  - `fn of(self, p: Point2) -> f64`
-  - `fn column(self, columns: super::layout::Columns) -> usize`
+- `fn column(axis: PlaneAxis, columns: super::layout::Columns) -> usize` - The column of the coordinate along `axis`.
 - `struct Flip` - One coordinate mirrored about a value.
 - `fn gather(taken: Taken<'_>, tasks: &[Task<'_>], answers: &[Option<Cow<'_, PartAnswer>>]) -> SketchSolution` - The answers of the parts put together into the solution and its verdict.
 - `pub(crate) fn verdict_of(reports: &[PartReport]) -> SolveVerdict`

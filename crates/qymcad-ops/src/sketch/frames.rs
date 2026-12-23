@@ -40,8 +40,9 @@ pub struct DragHold {
     settle: SettleLayouts,
     /// The problem the drag of the frame before put to the solver, patched to the next.
     problem: KeptProblem,
-    /// The radius of every circle and arc of the sketch as the gesture began: what a frame holds a round to.
-    radii: BTreeMap<Id<EntityRec>, f64>,
+    /// The radius of every circle and arc of the sketch as the gesture began: what a frame holds a round to; `None`
+    /// before the first frame reads them.
+    radii: Option<BTreeMap<Id<EntityRec>, f64>>,
     /// The last frame written, for where it led the first point to ([`super::items::DragDoors::led`]).
     led: Option<DragPoints>,
 }
@@ -64,7 +65,7 @@ impl DragHold {
             drag: KeptLayout::default(),
             settle: SettleLayouts::default(),
             problem: KeptProblem::default(),
-            radii: BTreeMap::new(),
+            radii: None,
             led: None,
         }
     }
@@ -90,9 +91,9 @@ impl DragHold {
             return Err(refusal);
         }
         let values = Arc::clone(&edit.base().evaluation);
-        if self.radii.is_empty() {
-            self.radii = edit.base().view().sketch(op.sketch).map(super::items::round_radii).unwrap_or_default();
-        }
+        let floor = self.radii.get_or_insert_with(|| {
+            edit.base().view().sketch(op.sketch).map(super::items::round_radii).unwrap_or_default()
+        });
         let threads = ctx.settle.budget();
         let drag = &mut self.drag;
         let kept = &mut self.problem;
@@ -101,7 +102,7 @@ impl DragHold {
                 SolveAnswer::Solved(drag.solve(problem, &crate::probe::drag_request(threads, led)))
             },
             problem: &mut |sketch, evaluation| kept.problem(sketch, evaluation),
-            floor: &self.radii,
+            floor,
             led: self.led.as_ref().filter(|last| last.grip == op.grip).map(|last| last.to),
         };
         let applied = super::items::drag_solving(edit, op, &values, doors)?;

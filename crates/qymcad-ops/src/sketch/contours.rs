@@ -17,7 +17,7 @@ use qymcad_curve2::weld::chains;
 use qymcad_curve2::{Closure, Contour, Curve, TaggedEdge};
 use qymcad_doc::{
     AnyId, ArrangedCurves, ContourClosure, ContourRec, DependencyIndex, Edit, EntityRec, Evaluation, GlyphOf, Id,
-    LaidCurves, NameLinks, Refusal, RegionMark, SketchRec, StoreEdit,
+    LaidCurves, NameLinks, Refusal, RegionMark, SketchRec, Store, StoreEdit,
 };
 use qymcad_math::{Best, Box2, Point2, Span2, tol};
 use qymcad_threads::ThreadBudget;
@@ -151,11 +151,26 @@ fn whole(
                 mark: contour.mark,
                 place: contour.place,
             };
-            drop(contours.remove(id));
-            contours.insert(record)?;
+            write_found(&mut contours, &sketch.contours, record)?;
         }
     }
     settle_left(edit, written, &left)
+}
+
+/// `record` WRITTEN AMONG `contours` where `was`, the contours before the pass, holds another under its id or none: a
+/// contour written as it stood names it in the log of the store, and what reads the log reads every contour of the
+/// sketch for one line moved.
+fn write_found(
+    contours: &mut StoreEdit<'_, ContourRec>,
+    was: &Store<ContourRec>,
+    record: ContourRec,
+) -> Result<(), Refusal> {
+    if was.get(record.id) == Some(&record) {
+        return Ok(());
+    }
+    drop(contours.remove(record.id));
+    contours.insert(record)?;
+    Ok(())
 }
 
 /// THE SKETCH `written` PUT IN ITS SLOT with the contours `left` without a region settled ([`left_behind`]): those a
@@ -228,8 +243,8 @@ pub(crate) struct KeptCurves {
 /// Curves laid and what they were laid from, and what the whole pass found in them where a frame made it.
 #[derive(Clone, Debug)]
 struct LaidFrom {
-    points: qymcad_doc::Store<qymcad_doc::SketchPointRec>,
-    entities: qymcad_doc::Store<EntityRec>,
+    points: Store<qymcad_doc::SketchPointRec>,
+    entities: Store<EntityRec>,
     relaid: BTreeMap<Id<EntityRec>, Curve>,
     curves: Vec<TaggedCurve<Id<EntityRec>>>,
     found: Option<Vec<Found>>,

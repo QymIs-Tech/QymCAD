@@ -240,7 +240,10 @@ impl SketchBench {
 
     /// What `sketch` is known by in the panel and the card: its reading and the lines of its lineage.
     fn known(&self, view: &BenchView<'_>, sketch: &SketchRec) -> Known {
-        let lineage = self.lineage.found(view.key, sketch.id, || Some(card::lineage(view, sketch)));
+        // while a gesture is held the lineage of the head is shown: no drag changes what a sketch stands on, and an
+        // add-on that seats it elsewhere in a gesture of its own is read at the end of it
+        let before = if view.key == view.head { None } else { self.lineage.kept(view.head, sketch.id) };
+        let lineage = before.or_else(|| self.lineage.found(view.key, sketch.id, || Some(card::lineage(view, sketch))));
         Known { reading: self.read(view, sketch), lineage: lineage.unwrap_or_default() }
     }
 }

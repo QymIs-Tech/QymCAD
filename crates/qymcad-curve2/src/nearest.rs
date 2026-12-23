@@ -1,7 +1,7 @@
 //! The place of a curve nearest a point, and the marked places a person snaps to: quadrants and the point half way
 //! along. One door for "nearest point on a curve" ([`Curve::nearest`]); every mark here is found through it.
 
-use qymcad_math::{Box2, Bracket, Length, Point2, Tried, Vec2, golden_least, tol};
+use qymcad_math::{Bracket, Length, Point2, Tried, Vec2, golden_least, tol};
 
 use crate::{Curve, Segment2, Span, Sweep};
 
@@ -107,8 +107,7 @@ impl Curve {
     #[must_use]
     pub fn nearest_within(&self, p: Point2, within: Length) -> Option<At> {
         let away = match self {
-            Curve::Spline(b) => Box2::of_points(b.poles().iter().copied()).distance(p),
-            Curve::Oval(oval) => p.distance(oval.centre) - oval.major.length() - oval.minor.length(),
+            Curve::Spline(_) | Curve::Oval(_) => self.held_in().distance(p),
             Curve::Line(_) | Curve::Round(_) => 0.0,
         };
         if away > within.mm + tol::SAME_POINT.mm {

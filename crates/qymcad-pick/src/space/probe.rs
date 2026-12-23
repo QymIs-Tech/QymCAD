@@ -5,10 +5,12 @@
 use std::collections::BTreeMap;
 
 use qymcad_doc::ItemRef;
-use qymcad_math::{AxisLine, Length, Point3, Relative, tol};
+use qymcad_math::{AxisLine, Box2, Length, Point2, Point3, Relative, tol};
 use qymcad_rebuild::Sheetness;
-use qymcad_scene::{ConeReach, DrawnPiece, EdgeProbe, Pass, RayStart, Scene, SceneItem, SceneRay, SurfaceHit};
-use qymcad_view::{Camera, Facing, ScreenPoint};
+use qymcad_scene::{
+    ConeReach, DrawnPiece, EdgeProbe, Pass, RayStart, Scene, SceneItem, SceneRay, SceneSketch, SurfaceHit,
+};
+use qymcad_view::{Camera, Facing, Lens, ScreenPoint};
 
 use crate::space::SpaceScene;
 use crate::{PickScope, Reach, ReachTable, Wants};
@@ -25,6 +27,8 @@ const FACES_ALONG: usize = 16;
 pub(crate) struct Probe<'s> {
     pub(crate) scene: &'s Scene,
     pub(crate) camera: &'s Camera,
+    /// The camera ready to project many points: a pick projects every laid point of every rim shown.
+    lens: Lens,
     /// The pointer.
     pub(crate) at: ScreenPoint,
     pub(crate) wants: &'s Wants,
@@ -61,7 +65,8 @@ impl<'s> Probe<'s> {
     /// The pick of `scene` at the pointer `at`.
     pub(crate) fn new(scene: &SpaceScene<'s>, at: ScreenPoint, wants: &'s Wants, reach: &'s ReachTable) -> Probe<'s> {
         let items = scene.scene.items().iter().map(|item| (item.item(), item)).collect();
-        Probe { scene: scene.scene, camera: scene.camera, at, wants, reach, items, faces: scene.faces }
+        let camera = scene.camera;
+        Probe { scene: scene.scene, camera, lens: camera.lens(), at, wants, reach, items, faces: scene.faces }
     }
 
     /// The item of the scene `item`.
@@ -123,14 +128,26 @@ impl<'s> Probe<'s> {
         self.scene.cast(self.ray(s), &keep).hit
     }
 
+    /// WHETHER NOTHING IN `bounds` ON THE PLANE OF `sketch` COMES WITHIN `within` points of the pointer, judged by the
+    /// box its corners make on the screen, which holds the whole of it. A box behind the eye whole is not seen; one
+    /// with a corner behind it may come near.
+    pub(crate) fn passes_by(&self, sketch: &SceneSketch, bounds: Box2, within: f64) -> bool {
+        let Some(corners) = bounds.corners() else { return true };
+        let on_screen: Vec<Point2> =
+            corners.iter().filter_map(|p| self.screen_of(sketch.lift(*p)).map(|s| Point2 { x: s.x, y: s.y })).collect();
+        let whole = on_screen.len() == corners.len();
+        let far = Box2::of_points(on_screen.iter().copied()).distance(Point2 { x: self.at.x, y: self.at.y }) > within;
+        on_screen.is_empty() || (whole && far)
+    }
+
     /// Where the world point `p` lands on the screen; `None` for a point at or behind the eye.
     pub(crate) fn screen_of(&self, p: Point3) -> Option<ScreenPoint> {
-        if let Some(eye) = self.camera.eye()
-            && (p - eye).dot(self.camera.basis().forward.get()) <= 0.0
+        if let Some(eye) = self.lens.eye()
+            && (p - eye).dot(self.lens.forward().get()) <= 0.0
         {
             return None;
         }
-        Some(self.camera.project(p).screen)
+        Some(self.lens.project(p).screen)
     }
 
     /// How far `p` lands from the pointer, in logical points; `None` behind the eye.

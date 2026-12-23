@@ -384,3 +384,23 @@ fn a_line_crossing_a_wide_circle_far_from_its_nearest_place_meets_it_where_it_cr
     assert!(crossing.at.distance(p!(1.4812, -55.9105)) <= 1e-3, "{crossing:?}");
     assert!(side.at(crossing.on_first).distance(wide.at(crossing.on_second)) <= tol::SAME_POINT.mm, "{crossing:?}");
 }
+
+/// TWO STROKES RUNNING SIDE BY SIDE ARE SEARCHED FOR NO MEETING where they stand apart by more than they bow: a thin
+/// stroke of a drawing, its two sides 3 sags apart, and the same sides crossed by a third curve, which are met there.
+#[test]
+fn two_strokes_side_by_side_are_searched_for_no_meeting() {
+    use qymcad_math::work::{WorkKind, counted};
+    for lift in [0.2, 0.5, 1.0] {
+        let stroke = arch(lift);
+        let apart = 3.0 * tol::sag_for_radius(Length::mm(stroke.length() / TAU)).mm;
+        let beside = stroke.mapped(qymcad_curve2::Map2::shift(Vec2 { x: 0.0, y: apart }));
+        for reach in [MeetReach::Touch, MeetReach::Stitch] {
+            let met = counted(|| stroke.meet(&beside, reach));
+            let settled = met.work.of(WorkKind::StartSettled);
+            assert!(settled <= 4, "{lift}, {reach:?}: {settled} starts settled along a stroke {apart} wide");
+            let across = arch(-lift).mapped(qymcad_curve2::Map2::shift(Vec2 { x: 0.0, y: 0.6 * lift }));
+            assert_eq!(across.meet(&stroke, reach).len(), 2, "{lift}, {reach:?}: the third crosses each side twice");
+            assert_eq!(across.meet(&beside, reach).len(), 2, "{lift}, {reach:?}: the third crosses each side twice");
+        }
+    }
+}

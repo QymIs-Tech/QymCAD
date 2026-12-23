@@ -41,7 +41,7 @@ pub use circle::{Circle2, ThreePoints, circle_round, circle_through};
 pub use contour::{Closure, Contour, ContourRefusal, Station, TaggedEdge, Winding};
 pub use corner::{ArmPair, ChamferCut, ChamferLegs, Half, Rounding, chamfer, rounding, rounding_within};
 pub use map::{Frames, Map2};
-pub use meet::{ListedMeeting, MeetReach, Meeting, meetings_among};
+pub use meet::{ListedMeeting, MeetReach, Meeting, Nearby, crossings_near};
 pub use nearest::At;
 pub use offset::{LineJoints, LoopsRefusal, Offset, OffsetRefusal, OffsetSide, regions_by_depth};
 pub use shapes::{Arc2, ArcRun, Conjugate, Curve, EllipseArc2, Ends2, Segment2, Span, Sweep};

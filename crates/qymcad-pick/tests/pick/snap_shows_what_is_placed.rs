@@ -204,3 +204,27 @@ fn the_cursor_snaps_to_a_corner_and_a_middle_off_the_grid_to_the_grid_and_to_an_
     faults.extend(snap_faults(&empty, &empty_rows));
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// A SHEET DRAGGED WHOLE IS NOT WALKED FOR EACH OF ITS POINTS: 900 points led all together, the pointer on one of them,
+/// the snap measures the places within its reach alone against the points that move, and still catches nothing that
+/// moves. Reported behaviour: an imported drawing could not be moved, every frame of its drag stood still.
+#[test]
+fn a_drawing_dragged_whole_snaps_without_trying_every_point_against_every_other() {
+    let mut board = Board::new();
+    let origin = board.origin();
+    let count = 450_u32;
+    for k in 0..count {
+        let at = p!(100.0 + 7.0 * f64::from(k % 25), 100.0 + 7.0 * f64::from(k / 25));
+        board.curve(Curve::Line(Segment2 { from: at, to: p!(at.x + 3.3, at.y + 2.1) }), EntityUse::Geometry);
+    }
+    let scene = board.scene();
+    let moving: Vec<_> = scene.sketch.points.iter().map(|p| p.id).filter(|id| *id != origin).collect();
+    assert!(moving.len() >= 900, "GUARD: every end of the lines moves");
+    let all = moving.len();
+    let mut ask = snap_ask(board.pointer(p!(100.0, 100.0)), None);
+    ask.moving = moving;
+    let done = qymcad_math::work::counted(|| snap_sheet(&scene, &ask, &NORMAL));
+    let tried = usize::try_from(done.work.of(qymcad_math::work::WorkKind::PairTried)).expect("a count");
+    assert!(tried <= all / 10, "{tried} places tried for {all} points led");
+    assert!(!matches!(done.answer.kind, SnapKind::End(_)), "the snap caught a point that moves: {:?}", done.answer);
+}
