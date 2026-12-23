@@ -7,7 +7,7 @@ use qymcad_curve2::arrange::Region;
 use qymcad_math::{Length, Point2, Point3, Span2};
 
 use super::planner::{Planner, Walking};
-use super::walk::{Sheet, Touched};
+use super::walk::{Reached, Sheet, Touched};
 use super::{LaidAt, Plan, Stretch};
 use crate::cut::Layer;
 use crate::entry::plunge;
@@ -30,6 +30,18 @@ pub(crate) struct Stands<'a> {
     pub(crate) clears: Length,
     /// The way the rings go through it.
     pub(crate) rings: RingsGo,
+    /// The thinnest layer on the walls that is cut, at most half the radius of the cutter; none (0) where every one is.
+    pub(crate) ignored: Length,
+}
+
+/// What a room holds for the cutter.
+pub(crate) enum Standing {
+    /// Its plan.
+    Planned(Plan),
+    /// Nothing but a layer too thin to be cut.
+    TooThin,
+    /// Material no way of the cutter gets to.
+    NotReached,
 }
 
 /// Which ring of a room is cut first.
@@ -65,19 +77,21 @@ impl Plan {
 impl<T: Copy> PocketJob<'_, T> {
     /// THE PLAN OF THE ROOM `room` OF THE CENTRE OF THE CUTTER, cleared of what `stands` in it: by rings
     /// ([`Planner::laps`]) or by the adaptive walk and the stretches along its walls that took something. An adaptive
-    /// clearing with no room for the circle down is cleared by rings, gone down into along one of them. `None` where
-    /// nothing stands.
+    /// clearing with no room for the circle down is cleared by rings, gone down into along one of them.
     ///
     /// # Errors
     ///
     /// The refusals of [`PocketJob::toolpath`] for one region.
-    pub(crate) fn plan_standing(&self, room: &Region<T>, stands: Stands<'_>) -> Result<Option<Plan>, PocketRefusal> {
+    pub(crate) fn plan_standing(&self, room: &Region<T>, stands: Stands<'_>) -> Result<Standing, PocketRefusal> {
         let radius = self.tool.radius();
         let walls = self.room(room.clone())?;
-        let sheet = Sheet::standing(stands.over, radius, &walls, stands.at).map_err(|_| PocketRefusal::PieceNotLaid)?;
+        // a layer as thin on a wall stands past the reach of a cutter that much smaller run along the same walls
+        let paint = Length::mm(radius.mm - stands.ignored.mm.min(radius.mm / 2.0));
+        let sheet = Sheet::standing(&walls, Reached { over: stands.over, radius, paint }, stands.at)
+            .map_err(|_| PocketRefusal::PieceNotLaid)?;
         let sheet = sheet.cleared_within(stands.clears);
         if sheet.area() <= 0.0 {
-            return Ok(None);
+            return Ok(Standing::TooThin);
         }
         let step = self.stepover.length().mm.min(radius.mm * super::STEP_OF_RADIUS).max(2.0 * sheet.cell());
         let centres = std::slice::from_ref(room);
@@ -95,7 +109,10 @@ impl<T: Copy> PocketJob<'_, T> {
                 }
             }
         };
-        Ok((!every.is_empty()).then_some(Plan { every, last: Vec::new(), back: None }))
+        if every.is_empty() {
+            return Ok(Standing::NotReached);
+        }
+        Ok(Standing::Planned(Plan { every, last: Vec::new(), back: None }))
     }
 
     /// The stretches of the adaptive walk of `planner`, those along the walls of `walls` that took something, and those

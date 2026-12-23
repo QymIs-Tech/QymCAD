@@ -189,16 +189,16 @@ THE MOVES OF ONE OPERATION THAT GO WRONG as its row in the plan and its path in 
 
 ## `qymcad_machining::clear_fields`
 
-How a pocket takes its material, as its tool shows it: by rings or adaptive, chosen in the section of its passes,
+How a pocket takes its material and what of it, as its tool shows it: by rings or adaptive, all of it or what the
 
 - `pub(crate) const CLEARING: OpChoice<ClearBy>` - THE WAY A POCKET TAKES ITS MATERIAL: by rings until adaptive is chosen.
-- `pub(crate) fn put_on(spec: &mut ToolSpec, sort: CutSort) -> Result<(), KitFault>` - The choice put on the spec of a tool of a cut of `sort`: a pocket's alone.
-- `pub(crate) fn row(spec: &ToolSpec) -> Option<BoxRow>` - The row of the choice in the box of the tool of `spec`; `None` for a tool that has no such choice.
-- `pub(crate) fn chosen(state: &ToolState) -> Option<ModeIs>` - What is chosen, as a request carries it.
+- `pub(crate) fn put_on(spec: &mut ToolSpec, sort: CutSort) -> Result<(), KitFault>` - The choices put on the spec of a tool of a cut of `sort`: a pocket's alone.
+- `pub(crate) fn rows(spec: &ToolSpec) -> impl Iterator<Item = BoxRow>` - The rows of the choices in the box of the tool of `spec`: what is cut, then how; none for a tool that has none.
+- `pub(crate) fn chosen(state: &ToolState) -> impl Iterator<Item = ModeIs>` - What is chosen, as a request carries it.
 - `pub(crate) fn cases(sort: CutSort, made: &Outcome) -> Result<Vec<ModeCase>, KitFault>` - What the contract of a tool of a cut of `sort` chooses, each making what `made` says.
-- `pub(crate) fn asked(request: &SectionRequest) -> ClearBy` - What `request` asks.
+- `pub(crate) fn of_pocket(request: &SectionRequest, record: PocketRecord) -> PocketRecord` - `record` with what `request` asks.
 - `pub(crate) fn words(state: &ToolState) -> Option<OptionWords>` - What the field of the stepover is called while adaptive is chosen in `state`: the load.
-- `pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState` - `state` with the choice of the pocket `kind` put back; another operation leaves it as it is.
+- `pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState` - `state` with the choices of the pocket `kind` put back; another operation leaves it as it is.
 
 ## `qymcad_machining::command`
 
@@ -443,6 +443,9 @@ A VALUE THE MACHINING HAS COMPUTED OFF THE WINDOW'S THREAD, as a frame finds it:
 
 - `pub(crate) enum Seen` - A value computed off the window's thread, as a frame finds it.
 - `pub(crate) fn seen<T: Any + Clone + Send + Sync>(facts: &dyn DerivedFacts, ask: &DeriveAsk<'_>, unfinished: Key) -> Seen<T>` - THE VALUE ASKED UNDER `ask`, whose job gives a `T`: computed once for its key, read by every frame after; the words `unfinished` for a job that ended with nothing.
+- `pub(crate) struct KnownAsk` - A value asked for by its key alone.
+- `pub(crate) fn seen_before<T: Any + Clone + Send + Sync>(facts: &dyn DerivedFacts, ask: KnownAsk) -> Option<Seen<T>>` - THE VALUE OF `ask` IF IT WAS ASKED BEFORE ([`seen`]), landed or on its way; `None` for one never asked: only then is what it is computed from gathered.
+- `fn read_back<T: Any + Clone + Send + Sync>(answer: DerivedAnswer, unfinished: Key) -> Seen<T>` - The answer of the seat read back as the `T` it is.
 
 ## `qymcad_machining::doc_desk`
 
@@ -1863,6 +1866,12 @@ WHAT COOLS THE CUT OF AN OPERATION, chosen at its tool: off, a flood or a mist. 
 
 - `pub(crate) const COOLANT: OpChoice<Coolant>` - THE COOLANT OF AN OPERATION, off until chosen.
 
+## `qymcad_machining::op_cuts`
+
+WHAT OF ITS PLACE A CUT TAKES, chosen at the tool of a pocket and of a roughing: all of it, or the rest - what the
+
+- `pub(crate) const CUTS: OpChoice<CutsWhat>` - WHAT IS CUT, all of it until the rest is chosen.
+
 ## `qymcad_machining::op_heights`
 
 THE HEIGHTS OF AN OPERATION in the section "Heights" of its box: the clearance the cutter travels at between chains
@@ -2049,15 +2058,26 @@ The path of an operation as the Machining shows and writes it: computed by the o
 - `pub(crate) fn aside(mut run: Overlay) -> Overlay` - `run` of a path as it stands aside: while another path is the one looked at.
 - `pub(crate) struct PathFound` - The path of an operation, computed.
 - `struct PathKeyed` - What the path of one operation is held under, and the setup it is computed in, or why it has no zero to be cut from.
+- `struct StockKeyed` - What the stock of a setup is held under.
 - `pub(crate) struct PathKeys` - THE KEYS OF THE PATHS OF EVERY OPERATION OF A SECTION, worked out in one walk of it: every number of an operation, of its tool and of its parts goes into its key, and the plan, the marks, the programs and the run of a setup ask for it in every frame.
 - `impl PathKeys`
   - `pub(crate) fn of(held: &CamSection) -> PathKeys` - The keys of the operations of `held`, each with its setup as the facings above it in the plan leave it.
+- `struct KeysWork` - The keys of a section being worked out.
+- `impl KeysWork<'_>`
+  - `fn stock_of(&mut self, setup: SetupId) -> Result<StockKeyed, CamRefusal>` - The keys of the stock of `setup` and of the operations worked in it, worked out once: the setup whose rest it takes first.
+  - `fn start_of(&mut self, setup: SetupId) -> Result<u128, CamRefusal>` - What the stock `setup` starts from is held under: its numbers and its kind - a box and the bar in it stand in one box -, the copy of the body it is, what the setup before it leaves.
+  - `fn cut_from(&mut self, setup: SetupId, start: u128) -> Result<u128, CamRefusal>` - The operations worked in `setup` keyed one after another from the stock `start`; what the stock they leave is held under.
+  - `fn keyed(&self, entry: OperationEntry<'_>, found: Result<u128, CamRefusal>) -> Result<PathKeyed, CamRefusal>` - What the path of `entry`, which finds the stock held under `found`, is held under.
 - `pub(crate) struct Paths` - THE PATHS OF THE OPERATIONS OF A SECTION, ready to be asked for: the section and the keys worked out of it once.
 - `impl<'a> Paths<'a>`
   - `pub(crate) fn new(of: BodiesOf<'a>, keys: Arc<PathKeys>) -> Paths<'a>` - The paths of the section of `of`, their keys `keys` worked out of it.
+  - `pub(crate) fn keys(self) -> Arc<PathKeys>` - The keys, to ask with another reading of the same section.
   - `pub(crate) fn at(&self, entry: OperationEntry<'a>) -> Result<PathAt<'a>, CamRefusal>` - The operation `entry`, its setup as the facings above it in the plan leave it.
   - `pub(crate) fn seen(&self, entry: OperationEntry<'a>, facts: &dyn DerivedFacts) -> Seen<Arc<PathFound>>` - The path at rest of the operation `entry` ([`PathAt::seen`]), or why there is none to ask for.
   - `pub(crate) fn key_of(&self, operation: OperationId) -> Result<u128, CamRefusal>` - What the path of `operation` is held under: equal keys, equal paths.
+  - `pub(crate) fn stock_start(&self, setup: SetupId) -> Result<u128, CamRefusal>` - What the stock `setup` starts its work from is held under.
+  - `pub(crate) fn stock_before(&self, setup: SetupId, before: Before) -> Result<u128, CamRefusal>` - WHAT THE STOCK AN OPERATION OF `setup` FINDS standing `before` is held under: equal keys, equal stock.
+  - `fn stock_keyed(&self, setup: SetupId) -> Result<StockKeyed, CamRefusal>` - What was worked out of the stock of `setup`.
   - `fn keyed(&self, operation: OperationId) -> Result<PathKeyed, CamRefusal>` - What was worked out of `operation`.
 - `pub(crate) struct PathAt` - THE OPERATION `op` OF A SECTION READY TO BE ASKED FOR ITS PATH ([`Paths::at`]): its tool found, its setup measured, and the key its path and what is worked out of it are held under.
 - `impl<'a> PathAt<'a>`
@@ -2069,7 +2089,11 @@ The path of an operation as the Machining shows and writes it: computed by the o
 - `fn operation_in(hash: &mut Fnv128, asked: PathAsked<'_>, held: &CamSection)` - What the path of an operation is computed from put into the key `hash` ([`inputs_in`]), of an operation held.
 - `struct PathInputs` - What the path of an operation is computed from, held or drafted by a tool alike.
 - `fn inputs_in(hash: &mut Fnv128, inputs: PathInputs<'_>, held: &CamSection)` - `inputs` put into the key `hash`: the digest of the kind with its values, of the copies, of the tool, of the turn of the spindle and of every part of `held` it cuts ([`qymcad_doc::record_digest`]) - equal keys, equal paths; a tool changed in the table changes the key, a name given to the operation does not.
-- `pub(crate) fn draft_seen(op: &OperationDraft, of: BodiesOf<'_>, facts: &dyn DerivedFacts, place: u32, before: Before) -> Seen<Arc<PathFound>>` - THE PATH OF THE DRAFT `op` OF A TOOL IN HAND, asked of the seat of derived values under the key the operation held would have ([`PathAt`]): computed once by a job off the window's thread and read by the preview of the tool and its check before Enter alike, however often the tool is refreshed; once applied, the path at rest is the one computed.
+- `pub(crate) fn draft_seen(op: &OperationDraft, paths: &Paths<'_>, facts: &dyn DerivedFacts, place: u32, before: Before) -> Seen<Arc<PathFound>>` - THE PATH OF THE DRAFT `op` OF A TOOL IN HAND, asked of the seat of derived values under the key the operation held would have ([`PathAt`]): computed once by a job off the window's thread and read by the preview of the tool and its check before Enter alike, however often the tool is refreshed; once applied, the path at rest is the one computed.
+- `struct StockAsked` - The stock an operation is to find, as its keys were worked out.
+- `fn stock_found(kind: &OperationKind, asked: StockAsked<'_>, facts: &dyn DerivedFacts) -> Seen<Option<Arc<StockLeft>>>` - THE STOCK THE OPERATION OF `kind` IS CUT FROM: what the operations before it left for one that cuts the rest ([`found_seen`]), nothing asked for any other.
+- `const DRAFT_SUBJECTS: u128` - Where the subjects of the drafts of a tool begin among those the stock found is kept one of: past every id of an operation.
+- `const STOCK_TAG: &str` - What tells the stock of a setup apart from another value the Machining derives under its digest.
 - `const NOT_MESHED: CamRefusal` - What is said of an operation over a part with no shape to mesh.
 - `const DRAFT_TAG: &str` - What tells the drafts of a tool in hand apart among the values kept one of a subject.
 - `pub(crate) enum PathSaid` - Why a tool in hand does not apply for its path.
@@ -2768,6 +2792,31 @@ The tool "Setup": the copies of parts selected before the command are taken at o
   - `fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
   - `fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block brought into the Machining, a click on its copy makes a setup of it - one record more in the section, no side file more, one step named "Make setup"; a click on nothing is a miss.
 
+## `qymcad_machining::setup_work`
+
+THE WORK OF A SETUP UP TO AN OPERATION OF IT, and the stock it leaves there. The one job owned here: the operations,
+
+- `const FOUND_TAG: &str` - What tells the stock an operation finds apart from another value the Machining derives, and the name it is kept under, one of each operation.
+- `pub(crate) struct WorkAsked` - The work asked for.
+- `enum StartOf` - What the stock of a setup starts from beside its box, the setup whose rest it takes held as `W`.
+- `pub(crate) struct WorkPlanned` - THE WORK OF A SETUP PLANNED: all of it but its operations, which are drafted only when it is to be done ([`WorkPlanned::made`]) - a frame asks for a plan whose stock is held already.
+- `pub(crate) struct WorkMade` - THE WORK OF A SETUP READY TO BE DONE off the window's thread.
+- `pub(crate) fn work_planned(asked: WorkAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<WorkPlanned>, CamRefusal>` - THE WORK `asked` PLANNED; `None` while a part or a body of it is being drawn.
+- `fn worked_before(held: &CamSection, setup: SetupId, until: Before) -> impl Iterator<Item = qymcad_cam::OperationEntry<'_>>` - The operations worked in `setup` before `until`, in the order they are cut.
+- `impl WorkPlanned`
+  - `pub(crate) fn laid(&self) -> SetupLaid` - The setup as it stands.
+  - `pub(crate) fn made(self, held: &CamSection) -> WorkMade` - The work, its operations drafted off `held`.
+- `impl WorkMade`
+  - `pub(crate) fn setup(&self) -> SetupLaid` - The setup as it stands.
+  - `pub(crate) fn operations(&self) -> &[SimOperation]` - Its operations, in the order they are cut.
+  - `pub(crate) fn left_at_end(&self, stop: &dyn Stop) -> Result<StockLeft, CamRefusal>` - THE STOCK THE WORK LEAVES: what the setup after it starts from and is drawn as, and what an operation after it finds.
+  - `pub(crate) fn started<R>(&self, stop: &dyn Stop, done: impl FnOnce(StockStart<'_>) -> Result<R, CamRefusal>) -> Result<R, CamRefusal>` - What `done` makes of the stock the work starts from: the box or the bar, the body laid from its triangles, or what the setup before leaves, cut first.
+- `pub(crate) struct FoundAsked` - The stock an operation finds, asked for.
+- `pub(crate) fn found_seen(asked: FoundAsked<'_>, facts: &dyn DerivedFacts) -> Seen<Arc<StockLeft>>` - THE STOCK THE OPERATIONS BEFORE LEFT, computed by a job off the window's thread and kept one of each operation: a value typed at a cut by the rest asks the path again and not the work before it.
+- `struct FoundMade` - The work before an operation, done to tell what it leaves.
+- `impl Derive for FoundMade`
+  - `fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
+
 ## `qymcad_machining::setup_zero`
 
 THE ZERO OF THE TOOL "SET UP": the 27 points of the box of the stock laid as balls on the view, a click on one
@@ -2873,14 +2922,60 @@ THE SIDES OF A BOX IN WORDS, "40 x 30 x 15 mm": the one job owned here, for the 
 
 - `pub(crate) fn sides_said(sides: Vec3) -> Phrase` - THE SIDES `sides`, mm along X, Y and Z, IN WORDS: the unit is written once, after the last.
 
+## `qymcad_machining::sim_colours`
+
+WHAT THE STOCK OF A SIMULATION IS COLOURED BY, as its tool shows it: its material, or how it stands against the
+
+- `const WITHIN: &str` - The field of the tolerance.
+- `const USUAL_WITHIN: f64` - The tolerance until another is typed, mm: what a finish of a router is asked to hold.
+- `const LEAST_WITHIN: f64` - The least tolerance taken, mm: under it a height of the grid is rounding.
+- `const MOST_WITHIN: f64` - The greatest tolerance taken, mm: past it a cut into the part of a millimetre would be told as good.
+- `pub(crate) enum ColourBy` - What the surface of the stock is coloured by.
+- `pub(crate) const COLOURS: OpChoice<ColourBy>` - THE COLOURS OF THE STOCK, its material until the parts are chosen.
+- `pub(crate) fn put_on(spec: &mut ToolSpec) -> Result<(), KitFault>` - The choice and the field of the tolerance put on the spec of the tool.
+- `pub(crate) fn typical() -> Result<FieldCase, KitFault>` - The tolerance as the contract of the tool types it: another than the one it opens with.
+- `pub(crate) fn rows(spec: &ToolSpec) -> impl Iterator<Item = BoxRow>` - The rows of the choice and of its field in the box of the tool of `spec`.
+- `pub(crate) struct Colouring` - How the stock is coloured now, and what is said of it.
+- `pub(crate) fn colouring(state: &ToolState, read: &ToolRead<'_>, shown: &Arc<RunShown>) -> Colouring` - THE COLOURS OF THE STOCK OF `shown` AS `state` ASKS THEM: its material, also while the comparison is worked out and for parts with no shape to compare with.
+- `fn comparing() -> Notice` - The comparison is still being worked out.
+- `fn legend(within: Length) -> Vec<LegendRow>` - What the colours mean at the tolerance `within`.
+- `fn greatest(off: OffParts, within: Length) -> Vec<Notice>` - The greatest value of each side at the end of the work, a cut into a part past the tolerance `within` as an error.
+
+## `qymcad_machining::sim_tiles`
+
+THE STOCK LEFT DRAWN TILE BY TILE, each place of it in the look of what it is: material and a cut into a part, or
+
+- `pub(crate) enum Coloured` - What the surface of the stock is coloured by.
+- `impl Coloured`
+  - `fn sorts_as(&self, other: &Coloured) -> bool` - Whether a tile sorted by `other` is sorted alike by this.
+- `enum TilePart` - The cells of a tile that are drawn together.
+- `impl TilePart`
+  - `const ALL: [TilePart; 4]` - Every one.
+  - `fn tag(self) -> &'static str` - The tag its bodies are laid under, by the number of the tile.
+  - `fn look(self) -> LaidLook` - How it looks.
+- `type TileMesh` - A mesh of a tile; none for one with nothing to show.
+- `struct PartShown` - The cells of one part of a tile, drawn.
+- `struct TileDrawn` - A tile of the stock drawn: its heights and the meshes of the parts it has.
+- `pub(crate) struct StockDrawn` - THE STOCK DRAWN LAST: its tiles, and what they were sorted by.
+- `pub(crate) struct TilesOf` - What the tiles of the stock are sorted from.
+- `impl StockDrawn`
+  - `pub(crate) fn retile(&mut self, of: TilesOf<'_>)` - The tiles of `of` drawn: those whose heights are the very ones drawn last, sorted by the same, are kept.
+  - `pub(crate) fn bodies(&self, world: Placement) -> impl Iterator<Item = Result<Option<LaidBody>, &MeshRefusal>>` - Its bodies standing at `world`, none for a part of a tile with nothing to show, or why no mesh holds it.
+- `impl TilesOf<'_>`
+  - `fn part_at(&self, at: CellAt) -> TilePart` - What the cell `at` shows.
+  - `fn drawn(&self, number: usize, heights: &Arc<HeightTile>) -> TileDrawn` - The tile `number`, its heights `heights`, drawn: the cells of each part by themselves.
+- `pub(crate) fn tile_solid(left: &BlockLeft, number: usize, heights: &[f32]) -> Result<Mesh, MeshRefusal>` - THE MATERIAL OF THE TILE `number` of `left`, `heights` its heights, as one mesh: its heights over the bottom, or its layers ([`BlockLeft::tile_material`]) each a slab closed by itself, so a hollow open on a wall of the block or cut into from above shows as air.
+- `fn height_field<'a>(left: &BlockLeft, first: CellAt, heights: &'a [f32]) -> HeightField<'a>` - THE FIELD OF THE TILE of `left` that begins at the cell `first`, `heights` its heights: the one place a tile of a block left is laid out for a mesh.
+- `fn one_face(mesh: Mesh) -> Result<Option<Arc<Built<NameId>>>, MeshRefusal>` - `mesh` of a tile as a body of one face: it has no edges to be found, and nothing of it is picked by its faces; `None` for a tile cut through whole, which has nothing to show.
+
 ## `qymcad_machining::sim_view`
 
 THE RUN OF A SETUP AS THE VIEW SHOWS IT: computed off the window's thread by the one door of the CAM's data
 
 - `const RUN_TAG: &str` - What tells the run of a setup apart from another value the Machining derives under its digest.
-- `const STOCK: &str` - The tag the tiles of a stock being cut are laid under, each by its number.
 - `const REST_TAG: &str` - The name the rest a setup leaves is kept under among the derived values.
-- `const GOUGE: &str` - The tag the places of a tile cut into a part are laid under, by the number of the tile.
+- `const COMPARED_TAG: &str` - The name the comparison of the stock shown with its parts is kept under.
+- `const OFF_TAG: &str` - The name the worst places of the stock shown are kept under.
 - `const FIXTURE: &str` - The tag the clamps of a run are laid under, each by its id: a tag of its own, so a clamp of the run is no record of the plan the view selects.
 - `const CUTTER: &str` - The tag the cutter is laid under.
 - `const CUTTER_OVER: f64` - How far the cutter drawn stands over the top of the stock at its deepest, in its diameters.
@@ -2891,27 +2986,21 @@ THE RUN OF A SETUP AS THE VIEW SHOWS IT: computed off the window's thread by the
 - `pub(crate) struct RestShown` - THE BLOCK A SETUP LEAVES, as the veils of its tiles in the world, laid once when its run is made: a rest of a fine grid holds millions of triangles, and the view draws it at every frame.
 - `impl RestShown`
   - `pub(crate) fn veils(&self) -> Vec<Overlay>` - Its tiles as veils of the stock in the world: shared, not laid again.
-- `struct RestMade` - The run of a setup made to tell what it leaves.
+- `struct RestMade` - The work of a setup, done to tell what it leaves.
 - `impl Derive for RestMade`
   - `fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
 - `struct Planned` - A run ready to be made: the key of what it is made from, and all of it but its operations.
 - `impl Planned`
   - `fn made(self, held: &CamSection) -> RunMade` - The run, its operations drafted off `held`.
-- `fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<Planned>, CamRefusal>` - THE RUN OF THE SETUP `asked` AS IT IS TO BE MADE: what it is run from, its key, and the stock it starts from - the copy of a body drawn, or the run of the setup whose rest it takes, planned the same way.
-- `fn meshes_worked(setup: SetupId, of: BodiesOf<'_>, facts: &dyn DerivedFacts) -> Option<BTreeMap<OperationId, Vec<PartMesh>>>` - THE MESHES THE PATHS OF THE OPERATIONS OF `setup` ARE COMPUTED OVER, by operation, one of a part with no shape left out; `None` while one is being drawn.
-- `fn start_of(asked: RunAsked<'_>, form: StockForm, facts: &dyn DerivedFacts, hash: &mut Fnv128) -> Result<Option<StartMade>, CamRefusal>` - THE STOCK THE RUN OF `asked` STARTS FROM, its stock of the form `form`, put in `hash`: the copy of a body drawn, or the run of the setup whose rest it takes; `None` while a copy is being drawn.
+- `fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<Planned>, CamRefusal>` - THE RUN OF THE SETUP `asked` AS IT IS TO BE MADE: what it is run from and its key.
 - `pub(crate) enum PartsSeen` - Whether the cuts of a run are held against its parts.
 - `struct RunMade` - The run of a setup, computed off the window's thread.
-- `enum StartMade` - What the stock of a run starts from beside its box.
 - `impl RunMade`
-  - `fn left_at_end(&self, stop: &dyn Stop) -> Result<StockAt, CamRefusal>` - THE STOCK THE RUN LEAVES AT ITS END: what the setup after it starts from, and is drawn as.
-  - `fn simulated(&self, parts: Option<&SimParts>, stop: &dyn Stop) -> Result<Simulation, CamRefusal>` - THE RUN, from its stock as it starts: the box or the bar, the body laid from its triangles, or what the run of the setup before leaves at its end.
+  - `fn simulated(&self, parts: Option<&SimParts>, stop: &dyn Stop) -> Result<Simulation, CamRefusal>` - THE RUN, from its stock as it starts.
 - `impl Derive for RunMade`
   - `fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
 - `pub(crate) struct RunShown` - A RUN AND WHAT IS DRAWN OF IT: the meshes of the time shown last are kept, as a run is shown at one time at once.
 - `struct Kept` - What was drawn last.
-- `struct TileDrawn` - A tile of the stock drawn: its heights and its meshes, none for what has no cell.
-- `type TileMesh` - A mesh of a tile; none for one with nothing to show.
 - `struct CutterDrawn` - The tool of an operation drawn whole - its cutter, shank and holder as the run checks them - its tip at the origin.
 - `pub(crate) struct RunLaid` - What stands in the view at a time of a run.
 - `impl RunLaid`
@@ -2920,18 +3009,18 @@ THE RUN OF A SETUP AS THE VIEW SHOWS IT: computed off the window's thread by the
   - `pub(crate) fn run(&self) -> &Simulation` - The run.
   - `pub(crate) fn parts(&self) -> PartsSeen` - Whether its cuts are held against its parts.
   - `pub(crate) fn outline(&self) -> &[Overlay]` - THE EDGES OF THE PARTS OVER THE STOCK, in the world: the part stands inside the stock, and seen through it tells where the cutter may go.
-  - `pub(crate) fn laid(&self, time: f64) -> RunLaid` - THE STOCK AS IT IS LEFT AND THE CUTTER OVER IT `time` seconds from the start, laid in the world.
+  - `pub(crate) fn laid(&self, time: f64, coloured: &Coloured) -> RunLaid` - THE STOCK AS IT IS LEFT AND THE CUTTER OVER IT `time` seconds from the start, laid in the world, the surface of the stock coloured by `coloured`.
   - `fn cutter_laid<'a>(&self, at: CutterAt, held: &'a mut Option<CutterDrawn>) -> Result<LaidBody, &'a MeshRefusal>` - The tool where it stands `at`, drawn again into `held` when it is the tool of another operation: whole, as the run checks it, where the run holds its operation; its cutter alone where it does not.
   - `fn tall(&self, shape: CutterShape) -> Length` - How tall the cutter `shape` is drawn: over the top of the stock even at its bottom.
-- `enum TilePart` - The cells of a tile that are drawn together.
-- `impl RunShown`
-  - `fn retile(&self, left: &BlockLeft, tiles: &mut Vec<TileDrawn>)` - The tiles of `left` drawn into `tiles`: those whose heights are the very ones drawn last are kept.
-  - `fn tile_drawn(&self, left: &BlockLeft, number: usize, heights: &Arc<HeightTile>) -> TileDrawn` - The tile `number` of `left`, its heights `heights`, drawn: the cells cut into a part by themselves.
-- `fn tile_mesh(left: &BlockLeft, number: usize, heights: &[f32]) -> TileMesh` - The tile `number` of `left`, `heights` its heights, as a mesh.
-- `fn tile_solid(left: &BlockLeft, number: usize, heights: &[f32]) -> Result<Mesh, MeshRefusal>` - THE MATERIAL OF THE TILE `number` of `left`, `heights` its heights, as one mesh: its heights over the bottom, or its layers ([`BlockLeft::tile_material`]) each a slab closed by itself, so a hollow open on a wall of the block or cut into from above shows as air.
-- `fn height_field<'a>(left: &BlockLeft, first: CellAt, heights: &'a [f32]) -> HeightField<'a>` - THE FIELD OF THE TILE of `left` that begins at the cell `first`, `heights` its heights: the one place a tile of a block left is laid out for a mesh.
+- `pub(crate) fn off_seen(shown: &Arc<RunShown>, facts: &dyn DerivedFacts) -> Seen<OffParts>` - THE WORST PLACES OF THE STOCK AT THE END OF THE RUN `shown`, worked out by a job off the window's thread once its colours are asked, whatever the tolerance; one kept at a time, as one run is shown.
+- `struct OffMade` - A run whose stock is to be measured against its parts.
+- `impl Derive for OffMade`
+  - `fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
+- `pub(crate) fn compared_seen(shown: &Arc<RunShown>, within: Length, facts: &dyn DerivedFacts) -> Option<Seen<Arc<PartsCompared>>>` - THE PARTS OF THE RUN `shown` READY TO BE COMPARED WITH ITS STOCK within `within`, worked out by a job off the window's thread; one kept at a time, as one run is shown.
+- `struct ComparedMade` - A run whose parts are to be compared with its stock.
+- `impl Derive for ComparedMade`
+  - `fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
 - `fn cutter_drawn(outline: &[qymcad_math::Point2]) -> Result<qymcad_kernel_port::Drawn, MeshRefusal>` - The tool turned from `outline`, its tip at the origin.
-- `fn one_face(mesh: Mesh) -> Result<Option<Arc<Built<NameId>>>, MeshRefusal>` - `mesh` of a tile as a body of one face: it has no edges to be found, and nothing of it is picked by its faces; `None` for a tile cut through whole, which has nothing to show.
 
 ## `qymcad_machining::simulate_tool`
 
@@ -2960,7 +3049,7 @@ The tool "Simulate": a setup played without a machine. While it is in hand the s
 - `struct ShownAt` - What the bar and the view show a run from.
 - `struct At` - A run and what its time is read from.
 - `fn speed_group(speed: &ModeKey) -> Result<ModeGroup, KitFault>` - The group of the speeds.
-- `fn box_rows(setup: &SetupChoice, speed: &ModeKey, stops: &SwitchKey) -> Vec<BoxRow>` - The rows of the box over the time: what is played and how, set once, so the bar keeps to the player on one line.
+- `fn box_rows(spec: &ToolSpec, setup: &SetupChoice, speed: &ModeKey, stops: &SwitchKey) -> Vec<BoxRow>` - The rows of the box of `spec` over the time: what is played and how, set once, so the bar keeps to the player on one line, then what the stock is coloured by.
 - `fn presses(playing: &FactKey) -> Result<Vec<PressSpec>, KitFault>` - The buttons of the player: "Play" while it stands, "Pause" while it plays.
 - `impl SimulateTool`
   - `pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<SimulateTool, KitFault>` - The tool of the workbench `bench`.
@@ -3408,7 +3497,7 @@ What the tools of the Machining share: the spec of a number a field takes, the b
 - `pub(crate) fn section_draft(state: &ToolState, read: &ToolRead<'_>, ask: DraftAsk<'_>) -> Draft` - THE REQUEST A TOOL OF THE SECTION HOLDS NOW: the picks of its slot, the numbers its fields read (a formula of the document's names worked out here, as the section reads no names; a field not worked out yet, and one the tool itself offers that nobody typed, left out: the reading takes what it offers now), its choices and switches; reopened on an operation, it changes that operation, named in its slot, else it makes one.
 - `pub(crate) struct Drafted` - What a tool holds now, read off the section, with the data it was read against.
 - `impl<A> Drafted<A>`
-  - `pub(crate) fn of(&self) -> BodiesOf<'_>` - Where the parts of what it asks are read from.
+  - `pub(crate) fn paths(&self) -> Paths<'_>` - The paths of the section it is read against, and where its parts are read from.
 - `pub(crate) fn drafted<A>(draft: Draft, read: &ToolRead<'_>, own: &OwnSection, asked: impl FnOnce(&SectionRequest, ChainRead<'_>) -> Result<A, Refusal>) -> Result<Option<Drafted<A>>, Refusal>` - WHAT THE REQUEST `draft` OF A TOOL ASKS, read by `asked` off the section `own` of the document `read` shows: what the preview draws.
 - `pub(crate) fn operation_drafted(draft: Draft, read: &ToolRead<'_>, own: &OwnSection, sort: OperationSort) -> Result<Option<Drafted<OperationAsked>>, Refusal>` - THE OPERATION OF `sort` A TOOL HOLDS NOW: its request `draft` read ([`drafted`]) by the one reading of an operation.
 - `pub(crate) fn operations_drafted(draft: Draft, read: &ToolRead<'_>, own: &OwnSection, sort: OperationSort) -> Vec<Result<Option<Drafted<OperationAsked>>, Refusal>>` - THE OPERATIONS OF `sort` A TOOL HOLDS NOW, one to each request its add is read as ([`crate::cuts::asks_of`]: for holes on several copies, one to a copy), each read by [`operation_drafted`]; the first is what the bar shows.
@@ -3417,7 +3506,7 @@ What the tools of the Machining share: the spec of a number a field takes, the b
 - `pub(crate) fn drafts_drawn<'o>(mut derived: Derived, ops: impl Iterator<Item = &'o qymcad_cam::OperationDraft>, at: DraftsAt<'_>) -> Derived` - THE PATHS OF THE DRAFTS `ops` OF ONE TOOL drawn into `derived`, each asked of the seat at its place from `at.first` on ([`draft_seen`]): its runs laid, nothing while it is computed, its refusal said.
 - `pub(crate) struct DraftsAt` - Where the drafts of one tool are asked for their paths: the section, the seat, and the place of the first.
 - `fn refusal_of(seen: crate::derived::Seen<Arc<PathFound>>) -> Option<Refusal>` - Why the path `seen` keeps Enter from applying: refused, or still being computed; `None` once it stands.
-- `pub(crate) fn paths_refused<'o>(ops: impl Iterator<Item = &'o qymcad_cam::OperationDraft>, of: BodiesOf<'_>, facts: &dyn DerivedFacts, before: Before) -> Option<Refusal>` - THE FIRST REFUSAL OF THE PATHS OF `ops`, drafts of one tool in their order, asked of the seat `facts` ([`draft_seen`]): refused, or still being computed; `None` once every one stands.
+- `pub(crate) fn paths_refused<'o>(ops: impl Iterator<Item = &'o qymcad_cam::OperationDraft>, paths: &Paths<'_>, facts: &dyn DerivedFacts, before: Before) -> Option<Refusal>` - THE FIRST REFUSAL OF THE PATHS OF `ops`, drafts of one tool in their order, asked of the seat `facts` ([`draft_seen`]): refused, or still being computed; `None` once every one stands.
 - `struct DraftAt` - Where the path of a draft is asked: the seat of derived values, and the place of the draft among those of its tool.
 - `fn drawn_into(mut derived: Derived, path: &crate::derived::Seen<Arc<PathFound>>) -> Derived` - `path` drawn into `derived`: its runs laid in the world and what it leaves uncut said, nothing while it is computed, its refusal said.
 - `pub(crate) fn checked_each(drafted: Rest<'_>, draft: impl FnOnce() -> Draft) -> Draft` - THE REQUESTS OF A TOOL CHECKED BEFORE ENTER, each as [`checked`] checks one: the request `draft` makes while every operation `drafted` reads and computes its path; else the first refusal.

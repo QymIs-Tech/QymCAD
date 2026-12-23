@@ -1,13 +1,14 @@
 //! THE HOUSING CUT OVER ITS WHOLE SURFACE IN THE CHAIN OF REAL USE: roughed by layers, its steep walls finished by
-//! levels, its surface by rows and its inner corners by a pencil, each made and undone. The one job owned here: the
-//! steps of the cuts over the surface of a part.
+//! levels, its surface by rows and its inner corners by a pencil, each made and undone; and the stock of its simulation
+//! coloured by what is left on it. The one job owned here: the steps of the surface of a part.
 
-use qymcad_tool::{Aim, Code, code};
+use qymcad_tool::{Aim, ChoiceKey, Code, ModeIs, ModeKey, code};
 
 use super::holds;
 use crate::check::{StepKind, Watch};
 use crate::driver::Driver;
-use crate::fixture::machining::{RunEnds, RunOn, run_on};
+use crate::error::DriverError;
+use crate::fixture::machining::{RunEnds, RunOn, laid_volume, run_on};
 
 /// A cut over a surface and what its steps are told as.
 struct CutOver {
@@ -47,4 +48,18 @@ pub(super) fn cut_over_and_undo(driver: &mut Driver, watch: &mut Watch, side: &A
         let back = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 5));
         watch.step(driver, undone, back.map(|_| StepKind::Undo));
     }
+}
+
+/// THE STOCK COLOURED BY WHAT IS LEFT ON THE PART: "Simulate" taken, the colours of the part chosen - all of the whole
+/// stock is material left - and Esc gives the copies back.
+pub(super) fn colour_by_what_is_left(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    driver.run_named(qymcad::harness::MACHINING, code!("simulate"))?;
+    driver.settle()?;
+    let whole = laid_volume(driver, "machining-stock")?;
+    driver.set_mode(&ModeIs { group: ModeKey::of(code!("colours")), choice: ChoiceKey::of(code!("parts")) })?;
+    driver.settle()?;
+    let left = laid_volume(driver, "machining-stock-left")?;
+    driver.escape()?;
+    driver.settle()?;
+    if left > 0.0 { Ok(StepKind::Look) } else { Err(DriverError::NothingCut { whole, left }) }
 }

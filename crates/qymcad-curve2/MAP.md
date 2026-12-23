@@ -189,6 +189,8 @@ The regions a set of plane curves encloses: THE regions door of the program ([`r
   - `pub fn contains(&self, p: Point2) -> bool` - True when `p` lies in the region: inside its outer loop and inside none of its holes ([`Contour::contains`]).
   - `pub fn distance_to(&self, p: Point2) -> Option<f64>` - HOW FAR `p` STANDS FROM THE WALLS of the region: the nearest of its outer loop and its holes ([`Contour::distance_to`]); `None` for a region of no edge.
   - `pub fn area(&self) -> f64` - THE AREA OF THE REGION: that of its outer loop less those of its holes ([`Contour::signed_area`]).
+  - `pub fn transformed(&self, map: Map2) -> Region<T>` - The region carried by `map`, every wall of it ([`Contour::transformed`]).
+  - `pub fn untagged(&self) -> Region<()>` - The region with no tags on its edges ([`Contour::untagged`]).
 - `pub struct Regions` - What [`regions`] found.
 - `pub struct LeftCurve` - A curve the arrangement left out.
 - `pub enum LeftReason` - Why a curve was left out of the arrangement.
@@ -516,6 +518,7 @@ A chain of exact plane curves with a tag per edge: the one form a profile, a reg
   - `pub fn edges(&self) -> &[TaggedEdge<T>]` - The edges in running order.
   - `pub fn closure(&self) -> Closure` - Whether the contour is closed.
   - `pub fn transformed(&self, map: Map2) -> Contour<T>` - The contour carried by `map`: every edge mapped as the curve it is, tags kept.
+  - `pub fn untagged(&self) -> Contour<()>` - The contour with no tags on its edges: contours of several owners are laid out together.
   - `pub fn canonical(&self, winding: Winding) -> Contour<T>` - The contour running the way `winding` says: a closed contour that runs the other way is reversed (its edges in the opposite order, each run backwards, tags kept).
   - `pub fn signed_area(&self) -> f64` - The signed area, in mm^2: positive for a counter-clockwise contour.
   - `pub fn contains(&self, p: Point2) -> bool` - True when `p` lies inside a closed contour, by the count of crossings of a ray along +X with the laid edges ([`crate::polygon::holds_all`]).
@@ -598,6 +601,7 @@ Rigid maps of the plane (shift, turn, mirror and any chain of them) and a curve 
   - `pub fn between(frames: Frames) -> Option<Map2>` - THE MAP OF THE PLANE OF `from` ONTO THE PLANE OF `to`, the two one plane in space: a point in the 2D coordinates of `from` goes to the 2D coordinates of `to` that name the same point, turned over where their normals face apart.
   - `fn y(self) -> Vec2` - The image of the second axis: `x` turned a quarter turn, the way the handedness says.
   - `pub fn point(self, p: Point2) -> Point2` - Where point `p` goes.
+  - `pub fn point_over(self, p: Point3) -> Point3` - Where the point `p` over the plane goes: carried along it, its height kept.
   - `pub fn vector(self, v: Vec2) -> Vec2` - Where displacement `v` goes: turned (or turned over), the shift left out.
   - `pub fn handedness(self) -> Handedness` - Whether the map keeps the handedness of the plane or mirrors it (every way round then goes the other way).
   - `pub fn then(self, next: Map2) -> Map2` - This map, then `next`.

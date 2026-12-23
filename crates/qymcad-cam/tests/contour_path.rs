@@ -518,6 +518,7 @@ fn engraving_on_the_part(placed: Placement) -> Result<(), TestCaseError> {
             setup,
             parts: &OperationParts::of(&section, &kind),
             turn: CW,
+            found: qymcad_cam::StockFound::AsSetup,
         },
         &|| false,
     )
@@ -685,7 +686,14 @@ fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
     ];
     for Cut { what, kind, tool } in cuts {
         let path = operation_path(
-            OperationInput { kind: &kind, tool: &tool, setup, parts: &OperationParts::of(&section, &kind), turn: CW },
+            OperationInput {
+                kind: &kind,
+                tool: &tool,
+                setup,
+                parts: &OperationParts::of(&section, &kind),
+                turn: CW,
+                found: qymcad_cam::StockFound::AsSetup,
+            },
             &|| false,
         )
         .unwrap_or_else(|refused| panic!("the {what} from below: {refused:?}"));

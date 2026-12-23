@@ -1,44 +1,42 @@
 //! THE RUN OF A SETUP AS THE VIEW SHOWS IT: computed off the window's thread by the one door of the CAM's data
 //! ([`qymcad_cam::simulate()`]), and at any time of it the stock as it is left and the cutter over it, made meshes. The
-//! one job owned here: the run asked of the seat of derived values, and its stock kept as meshes tile by tile, so a
-//! frame of a run played makes again only the tiles the cutter touched, the places cut into a part apart from the rest.
+//! one job owned here: the run asked of the seat of derived values, and what stands in the view of it at a time; its
+//! stock is drawn by [`crate::sim_tiles`], the work it is made of planned by [`crate::setup_work`].
 
 use std::any::Any;
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use qymcad_cam::{
-    CamRefusal, CamSection, CutterAt, FixtureId, FixturesLaid, OperationId, OperationParts, PartMesh, RestBefore,
-    SetupId, SetupLaid, SimAsk, SimOperation, SimParts, Simulation, StockAt, StockForm, StockStart,
+    Before, CamRefusal, CamSection, CutterAt, FixtureId, FixturesLaid, OffAsk, OffParts, OperationId, PartsCompared,
+    RestBefore, SetupId, SetupLaid, SimAsk, SimParts, Simulation, StockAt, off_parts,
 };
-use qymcad_doc::{LaidRef, NameId};
-use qymcad_kernel_port::{FaceKinds, FaceName, FaceRole, NameSource, NodeKey, Stop};
+use qymcad_doc::LaidRef;
+use qymcad_kernel_port::{NodeKey, Stop};
 use qymcad_math::{Fnv128, Length, Placement, Rotation3};
-use qymcad_mesh::{Built, FaceTriangles, Floors, HeightField, Mesh, MeshRefusal, Triangle3};
+use qymcad_mesh::{Mesh, MeshRefusal};
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, LastOf};
 use qymcad_phrase::{Phrase, Said, key};
 use qymcad_raster::Overlay;
 use qymcad_rebuild::drawn_mesh;
 use qymcad_scene::{LaidBody, LaidLook};
-use qymcad_toolpath::{BlockLeft, CellAt, CutterShape, HeightTile, TILE, TileLayer, TileMaterial, TilePlace};
+use qymcad_toolpath::CutterShape;
 
-use crate::derived::{Seen, seen};
+use crate::derived::{KnownAsk, Seen, seen, seen_before};
 use crate::kit::{Flying, KitFrom};
 use crate::marks::STOCK_LOOK;
-use crate::path_view::{setup_in, setup_measured};
-use crate::setup_bodies::{
-    BodiesOf, ClampsOf, FixturesHeld, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of, viewed,
-};
-use crate::surfaces::{MeshesRead, cut_fineness, meshes_of};
+use crate::setup_bodies::{BodiesOf, ClampsOf, FixturesHeld, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of};
+use crate::setup_work::{WorkAsked, WorkMade, WorkPlanned, work_planned};
+use crate::sim_tiles::{Coloured, StockDrawn, TilesOf, tile_solid};
+use crate::surfaces::cut_fineness;
 
 /// What tells the run of a setup apart from another value the Machining derives under its digest.
 const RUN_TAG: &str = "machining-run";
-/// The tag the tiles of a stock being cut are laid under, each by its number.
-const STOCK: &str = "machining-stock";
 /// The name the rest a setup leaves is kept under among the derived values.
 const REST_TAG: &str = "machining-rest";
-/// The tag the places of a tile cut into a part are laid under, by the number of the tile.
-const GOUGE: &str = "machining-gouge";
+/// The name the comparison of the stock shown with its parts is kept under.
+const COMPARED_TAG: &str = "machining-compared";
+/// The name the worst places of the stock shown are kept under.
+const OFF_TAG: &str = "machining-worst";
 /// The tag the clamps of a run are laid under, each by its id: a tag of its own, so a clamp of the run is no record
 /// of the plan the view selects.
 const FIXTURE: &str = "machining-run-fixture";
@@ -85,14 +83,23 @@ pub(crate) fn run_seen(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<
 ///
 /// The setup is gone or does not measure, the tool of one of its operations is gone.
 pub(crate) fn rest_seen(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Seen<Arc<RestShown>>, CamRefusal> {
-    let Some(planned) = run_planned(asked, facts)? else { return Ok(Seen::Waiting) };
+    let of = BodiesOf { held: asked.held, sides: asked.from.sides };
+    let (setup, rates) = (asked.setup, asked.flying.rapids.rates);
+    let key = asked.from.own.paths_of(of).stock_before(setup, Before::End)?;
     let mut hash = Fnv128::new();
     hash.bytes(REST_TAG.as_bytes());
-    hash.bytes(&planned.key.to_le_bytes());
-    let make = || -> Arc<dyn Derive> { Arc::new(RestMade { run: planned.clone().made(asked.held) }) };
-    let keeps = Keeps::LastOf(LastOf { name: REST_TAG, of: u128::from(asked.setup.raw()) });
-    let ask = DeriveAsk { key: hash.value(), make: &make, keeps };
-    Ok(seen(facts, &ask, key!("cam-sim-unfinished")))
+    hash.bytes(&key.to_le_bytes());
+    let key = hash.value();
+    let keeps = Keeps::LastOf(LastOf { name: REST_TAG, of: u128::from(setup.raw()) });
+    let unfinished = key!("cam-sim-unfinished");
+    if let Some(held) = seen_before(facts, KnownAsk { key, keeps, unfinished }) {
+        return Ok(held);
+    }
+    let Some(planned) = work_planned(WorkAsked { of, setup, until: Before::End, rates }, facts)? else {
+        return Ok(Seen::Waiting);
+    };
+    let make = || -> Arc<dyn Derive> { Arc::new(RestMade { work: planned.clone().made(asked.held) }) };
+    Ok(seen(facts, &DeriveAsk { key, make: &make, keeps }, unfinished))
 }
 
 /// THE BLOCK A SETUP LEAVES, as the veils of its tiles in the world, laid once when its run is made: a rest of a fine
@@ -109,16 +116,15 @@ impl RestShown {
     }
 }
 
-/// The run of a setup made to tell what it leaves.
+/// The work of a setup, done to tell what it leaves.
 struct RestMade {
-    run: RunMade,
+    work: WorkMade,
 }
 
 impl Derive for RestMade {
     fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
-        let end = self.run.left_at_end(stop).map_err(|refusal| refusal.phrase())?;
-        let left = end.left();
-        let frame = self.run.setup.frame;
+        let end = self.work.left_at_end(stop).map_err(|refusal| refusal.phrase())?;
+        let RestBefore { left, frame } = end.rest();
         let veils = left
             .tiles()
             .iter()
@@ -134,63 +140,47 @@ impl Derive for RestMade {
 #[derive(Clone)]
 struct Planned {
     key: u128,
-    setup: SetupId,
-    laid: SetupLaid,
+    work: WorkPlanned,
     flying: Flying,
     parts: Option<Vec<PartDrawn>>,
-    /// The meshes the paths cut over a surface are computed from, by operation.
-    meshes: BTreeMap<OperationId, Vec<PartMesh>>,
-    start: StartMade,
     fixtures: FixturesHeld,
 }
 
 impl Planned {
     /// The run, its operations drafted off `held`.
     fn made(self, held: &CamSection) -> RunMade {
-        let setups = held.setups_found();
-        let operations = held
-            .worked_in(self.setup)
-            .filter_map(|entry| {
-                // an operation whose meshes could not be read has none here: its path says so
-                let meshes = self.meshes.get(&entry.id).cloned().unwrap_or_default();
-                let parts = OperationParts::of(held, &entry.op.kind).meshed(meshes);
-                let left_top = setups.get(&entry.id)?.ok()?.found.left_top;
-                Some(SimOperation { id: entry.id, asked: held.draft(entry.op)?, parts, left_top })
-            })
-            .collect();
-        let fixtures = self.fixtures.laid(self.laid);
+        let fixtures = self.fixtures.laid(self.work.laid());
         RunMade {
-            setup: self.laid,
-            operations,
+            key: self.key,
+            work: self.work.made(held),
             flying: self.flying,
             parts: self.parts,
-            start: self.start,
             fixtures,
             held_fixtures: self.fixtures,
         }
     }
 }
 
-/// THE RUN OF THE SETUP `asked` AS IT IS TO BE MADE: what it is run from, its key, and the stock it starts from - the
-/// copy of a body drawn, or the run of the setup whose rest it takes, planned the same way. `None` while a copy is
-/// being drawn.
+/// THE RUN OF THE SETUP `asked` AS IT IS TO BE MADE: what it is run from and its key. `None` while a copy is being
+/// drawn.
 ///
 /// # Errors
 ///
 /// The setup is gone or does not measure, the tool of one of its operations is gone.
 fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<Planned>, CamRefusal> {
     let RunAsked { setup, held, flying, .. } = asked;
-    let laid = setup_measured(setup, held)?;
+    let of = BodiesOf { held, sides: asked.from.sides };
     let mut hash = Fnv128::new();
     hash.bytes(RUN_TAG.as_bytes());
-    let paths = asked.from.own.paths_of(BodiesOf { held, sides: asked.from.sides });
+    let paths = asked.from.own.paths_of(of);
+    // the numbers of the setup and all its stock starts from
+    hash.bytes(&paths.stock_start(setup)?.to_le_bytes());
     for entry in held.worked_in(setup) {
         hash.bytes(&entry.id.raw().to_le_bytes());
         hash.bytes(&paths.key_of(entry.id)?.to_le_bytes());
     }
-    let of = BodiesOf { held, sides: asked.from.sides };
-    let Some(meshes) = meshes_worked(setup, of, facts) else { return Ok(None) };
-    setup_in(&mut hash, laid);
+    // each path is computed again from the meshes it is shown from; the key of the path holds what makes them
+    let work = work_planned(WorkAsked { of, setup, until: Before::End, rates: flying.rapids.rates }, facts)?;
     flying.key_in(&mut hash);
     let on = held.setup(setup).map(|kept| kept.parts.clone()).unwrap_or_default();
     let Some(fixtures) = fixtures_held(of, facts, ClampsOf::Kept(setup)) else { return Ok(None) };
@@ -203,69 +193,7 @@ fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<P
     for part in parts.iter().flatten() {
         part.key_in(&mut hash);
     }
-    let Some(start) = start_of(asked, laid.form, facts, &mut hash)? else { return Ok(None) };
-    Ok(Some(Planned { key: hash.value(), setup, laid, flying: flying.clone(), parts, meshes, start, fixtures }))
-}
-
-/// THE MESHES THE PATHS OF THE OPERATIONS OF `setup` ARE COMPUTED OVER, by operation, one of a part with no shape left
-/// out; `None` while one is being drawn. Each path is computed again from the meshes it is shown from, and its key
-/// holds what makes them.
-fn meshes_worked(
-    setup: SetupId,
-    of: BodiesOf<'_>,
-    facts: &dyn DerivedFacts,
-) -> Option<BTreeMap<OperationId, Vec<PartMesh>>> {
-    let mut meshes = BTreeMap::new();
-    let mut waits: usize = 0;
-    // every one is asked before the wait is told, so they are drawn beside one another
-    for entry in of.held.worked_in(setup) {
-        match meshes_of(&entry.op.kind, of, facts) {
-            MeshesRead::Read(read) => {
-                meshes.insert(entry.id, read);
-            }
-            MeshesRead::Waiting => waits += 1,
-            MeshesRead::Unread => {}
-        }
-    }
-    (waits == 0).then_some(meshes)
-}
-
-/// THE STOCK THE RUN OF `asked` STARTS FROM, its stock of the form `form`, put in `hash`: the copy of a body drawn, or
-/// the run of the setup whose rest it takes; `None` while a copy is being drawn.
-///
-/// # Errors
-///
-/// The setup before is gone or does not measure, the tool of one of its operations is gone.
-fn start_of(
-    asked: RunAsked<'_>,
-    form: StockForm,
-    facts: &dyn DerivedFacts,
-    hash: &mut Fnv128,
-) -> Result<Option<StartMade>, CamRefusal> {
-    let RunAsked { setup, held, .. } = asked;
-    let of = BodiesOf { held, sides: asked.from.sides };
-    let start = match form {
-        StockForm::Block | StockForm::Bar(_) => StartMade::OfSetup,
-        // a body not drawn starts the run from its box: more stock than there is, never less
-        StockForm::Body(copy) => match drawn_of(of, facts, &[copy], &viewed) {
-            PartsRead::Drawn(body) => {
-                for part in &body {
-                    part.key_in(hash);
-                }
-                // the body stands round the parts as in the CAD, not where its copy lies on the table
-                let by = held.setup(setup).map_or(Ok(qymcad_math::Vec3::ZERO), |kept| held.body_stands_by(kept))?;
-                StartMade::Body(body.iter().map(|part| part.moved(by)).collect())
-            }
-            PartsRead::Unread => StartMade::OfSetup,
-            PartsRead::Waiting => return Ok(None),
-        },
-        StockForm::Rest(after) => {
-            let Some(before) = run_planned(RunAsked { setup: after, ..asked }, facts)? else { return Ok(None) };
-            hash.bytes(&before.key.to_le_bytes());
-            StartMade::Rest(Box::new(before.made(held)))
-        }
-    };
-    Ok(Some(start))
+    Ok(work.map(|work| Planned { key: hash.value(), work, flying: flying.clone(), parts, fixtures }))
 }
 
 /// Whether the cuts of a run are held against its parts.
@@ -278,89 +206,54 @@ pub(crate) enum PartsSeen {
 }
 
 /// The run of a setup, computed off the window's thread.
-#[derive(Clone)]
 struct RunMade {
-    setup: SetupLaid,
-    operations: Vec<SimOperation>,
+    key: u128,
+    /// The setup, its operations and what its stock starts from.
+    work: WorkMade,
     flying: Flying,
     /// Its parts; `None` for parts with no shape to read.
     parts: Option<Vec<PartDrawn>>,
-    /// What its stock starts from beside its box.
-    start: StartMade,
     /// Its clamps, laid in its axes.
     fixtures: FixturesLaid,
     /// Its clamps as the view draws them.
     held_fixtures: FixturesHeld,
 }
 
-/// What the stock of a run starts from beside its box.
-#[derive(Clone)]
-enum StartMade {
-    /// The box or the bar of the setup.
-    OfSetup,
-    /// The copy of a body, drawn.
-    Body(Vec<PartDrawn>),
-    /// The run of the setup whose rest it takes, made first.
-    Rest(Box<RunMade>),
-}
-
 impl RunMade {
-    /// THE STOCK THE RUN LEAVES AT ITS END: what the setup after it starts from, and is drawn as.
-    ///
-    /// # Errors
-    ///
-    /// The stock lays no grid; the run was stopped.
-    fn left_at_end(&self, stop: &dyn Stop) -> Result<StockAt, CamRefusal> {
-        let run = self.simulated(None, stop)?;
-        Ok(run.stock_at(run.total(), None))
-    }
-
-    /// THE RUN, from its stock as it starts: the box or the bar, the body laid from its triangles, or what the run of
-    /// the setup before leaves at its end.
+    /// THE RUN, from its stock as it starts.
     ///
     /// # Errors
     ///
     /// The stock lays no grid; the run was stopped.
     fn simulated(&self, parts: Option<&SimParts>, stop: &dyn Stop) -> Result<Simulation, CamRefusal> {
-        let frame = self.setup.frame;
-        let body: Vec<Triangle3>;
-        let left: StockAt;
-        let start = match &self.start {
-            StartMade::OfSetup => StockStart::OfSetup,
-            StartMade::Body(drawn) => {
-                body = parts_of(drawn, frame).triangles;
-                StockStart::Body(&body)
-            }
-            StartMade::Rest(before) => {
-                left = before.left_at_end(stop)?;
-                StockStart::Rest(RestBefore { left: left.left(), frame: before.setup.frame })
-            }
-        };
-        let ask = SimAsk {
-            setup: self.setup,
-            operations: &self.operations,
-            rates: self.flying.rapids.rates,
-            parts,
-            start,
-            fixtures: &self.fixtures,
-            nose: self.flying.nose.as_ref(),
-            stopped: &|| stop.asked(),
-        };
-        qymcad_cam::simulate(ask)
+        self.work.started(stop, |start| {
+            qymcad_cam::simulate(SimAsk {
+                setup: self.work.setup(),
+                operations: self.work.operations(),
+                rates: self.flying.rapids.rates,
+                parts,
+                start,
+                fixtures: &self.fixtures,
+                nose: self.flying.nose.as_ref(),
+                stopped: &|| stop.asked(),
+            })
+        })
     }
 }
 
 impl Derive for RunMade {
     fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
-        let SetupLaid { frame, .. } = self.setup;
+        let setup = self.work.setup();
+        let SetupLaid { frame, block, .. } = setup;
         let parts = self.parts.as_deref().map(|parts| parts_of(parts, frame));
         let seen = if parts.is_some() { PartsSeen::Held } else { PartsSeen::Unread };
         let run = self.simulated(parts.as_ref(), stop).map_err(|refusal| refusal.phrase())?;
         let outline = self.parts.iter().flatten().flat_map(PartDrawn::outline).collect();
-        let height = self.setup.block.max.z - self.setup.block.min.z;
+        let height = block.max.z - block.min.z;
         let item = |id: FixtureId| LaidRef::new(FIXTURE, id.raw());
-        let fixtures = self.held_fixtures.bodies(self.setup, &item);
-        let shown = RunShown { run, parts: seen, outline, frame, height, fixtures, drawn: Mutex::default() };
+        let fixtures = self.held_fixtures.bodies(setup, &item);
+        let key = self.key;
+        let shown = RunShown { key, run, parts: seen, outline, frame, height, fixtures, drawn: Mutex::default() };
         Ok(Arc::new(Arc::new(shown)))
     }
 }
@@ -368,6 +261,8 @@ impl Derive for RunMade {
 /// A RUN AND WHAT IS DRAWN OF IT: the meshes of the time shown last are kept, as a run is shown at one time at once.
 #[derive(Debug)]
 pub(crate) struct RunShown {
+    /// What it is held under.
+    key: u128,
     run: Simulation,
     parts: PartsSeen,
     /// The edges of the parts, in the world.
@@ -385,22 +280,9 @@ pub(crate) struct RunShown {
 #[derive(Debug, Default)]
 struct Kept {
     stock: Option<StockAt>,
-    tiles: Vec<TileDrawn>,
+    tiles: StockDrawn,
     cutter: Option<CutterDrawn>,
 }
-
-/// A tile of the stock drawn: its heights and its meshes, none for what has no cell.
-#[derive(Debug)]
-struct TileDrawn {
-    heights: Arc<HeightTile>,
-    /// Where it is cut as it should be.
-    sound: TileMesh,
-    /// Where it is cut into a part.
-    gouged: TileMesh,
-}
-
-/// A mesh of a tile; none for one with nothing to show.
-type TileMesh = Result<Option<Arc<Built<NameId>>>, MeshRefusal>;
 
 /// The tool of an operation drawn whole - its cutter, shank and holder as the run checks them - its tip at the origin.
 #[derive(Debug)]
@@ -445,27 +327,16 @@ impl RunShown {
         &self.outline
     }
 
-    /// THE STOCK AS IT IS LEFT AND THE CUTTER OVER IT `time` seconds from the start, laid in the world.
-    pub(crate) fn laid(&self, time: f64) -> RunLaid {
+    /// THE STOCK AS IT IS LEFT AND THE CUTTER OVER IT `time` seconds from the start, laid in the world, the surface of
+    /// the stock coloured by `coloured`.
+    pub(crate) fn laid(&self, time: f64, coloured: &Coloured) -> RunLaid {
         let mut drawn = self.drawn.lock().unwrap_or_else(PoisonError::into_inner);
         let Kept { stock, tiles, cutter } = &mut *drawn;
         let now = self.run.stock_at(time, stock.as_ref());
-        self.retile(now.left(), tiles);
+        tiles.retile(TilesOf { run: &self.run, left: now.left(), coloured });
         let mut laid = RunLaid { bodies: self.fixtures.clone(), refused: None };
-        for (number, tile) in tiles.iter().enumerate() {
-            let number = u64::from(qymcad_value::count32(number));
-            // no lines of its edges: the steps of a surface cut in cells are no edges
-            let body = |tag: &str, built: &Arc<Built<NameId>>, look: LaidLook| LaidBody {
-                item: LaidRef::new(tag, number),
-                built: Arc::clone(built),
-                kinds: FaceKinds::default(),
-                lines: Arc::default(),
-                vertices: Arc::default(),
-                world: self.frame,
-                look,
-            };
-            laid.put(tile.sound.as_ref().map(|mesh| mesh.as_ref().map(|built| body(STOCK, built, LaidLook::Stock))));
-            laid.put(tile.gouged.as_ref().map(|mesh| mesh.as_ref().map(|built| body(GOUGE, built, LaidLook::Gouge))));
+        for body in tiles.bodies(self.frame) {
+            laid.put(body);
         }
         if let Some(at) = self.run.cutter_at(time) {
             laid.put(self.cutter_laid(at, cutter).map(Some));
@@ -510,105 +381,64 @@ impl RunShown {
     }
 }
 
-/// The cells of a tile that are drawn together.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum TilePart {
-    /// Those cut as they should be.
-    Sound,
-    /// Those cut into a part.
-    Gouged,
+/// THE WORST PLACES OF THE STOCK AT THE END OF THE RUN `shown`, worked out by a job off the window's thread once its
+/// colours are asked, whatever the tolerance; one kept at a time, as one run is shown.
+pub(crate) fn off_seen(shown: &Arc<RunShown>, facts: &dyn DerivedFacts) -> Seen<OffParts> {
+    let mut hash = Fnv128::new();
+    hash.bytes(OFF_TAG.as_bytes());
+    hash.bytes(&shown.key.to_le_bytes());
+    let make = || -> Arc<dyn Derive> { Arc::new(OffMade { shown: Arc::clone(shown) }) };
+    let ask = DeriveAsk { key: hash.value(), make: &make, keeps: Keeps::Last(OFF_TAG) };
+    seen(facts, &ask, key!("cam-sim-unfinished"))
 }
 
-impl RunShown {
-    /// The tiles of `left` drawn into `tiles`: those whose heights are the very ones drawn last are kept.
-    fn retile(&self, left: &BlockLeft, tiles: &mut Vec<TileDrawn>) {
-        tiles.truncate(left.tiles().len());
-        for (number, heights) in left.tiles().iter().enumerate() {
-            match tiles.get_mut(number) {
-                Some(held) if Arc::ptr_eq(&held.heights, heights) => {}
-                Some(held) => *held = self.tile_drawn(left, number, heights),
-                None => tiles.push(self.tile_drawn(left, number, heights)),
-            }
-        }
-    }
+/// A run whose stock is to be measured against its parts.
+struct OffMade {
+    shown: Arc<RunShown>,
+}
 
-    /// The tile `number` of `left`, its heights `heights`, drawn: the cells cut into a part by themselves.
-    fn tile_drawn(&self, left: &BlockLeft, number: usize, heights: &Arc<HeightTile>) -> TileDrawn {
-        let part_of = |place: usize| {
-            let at = left.grid().tile_cell(TilePlace { number, place });
-            if self.run.gouged(left, at) { TilePart::Gouged } else { TilePart::Sound }
-        };
-        let parts: Vec<TilePart> = (0..heights.heights().len()).map(part_of).collect();
-        if !parts.contains(&TilePart::Gouged) {
-            let sound = tile_mesh(left, number, heights.heights());
-            return TileDrawn { heights: Arc::clone(heights), sound, gouged: Ok(None) };
-        }
-        // a cell at the bottom holds nothing: those of the other part are open in this one, and one cut through the
-        // part to the bottom is shown by a skin a cell thick, or the worst gouge of all would have no colour
-        let skin = left.bottom() + qymcad_math::single(left.grid().cell().size());
-        let only = |wanted: TilePart, least: f32| -> Vec<f32> {
-            let cells = heights.heights().iter().zip(&parts);
-            cells.map(|(height, part)| if *part == wanted { height.max(least) } else { left.bottom() }).collect()
-        };
-        TileDrawn {
-            heights: Arc::clone(heights),
-            sound: tile_mesh(left, number, &only(TilePart::Sound, left.bottom())),
-            gouged: tile_mesh(left, number, &only(TilePart::Gouged, skin)),
-        }
+impl Derive for OffMade {
+    fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        let run = &self.shown.run;
+        let asked = run.asked().ok_or_else(|| Phrase::new(key!("cam-sim-parts-unread")))?;
+        let end = run.stock_at(run.total(), None);
+        let off = off_parts(OffAsk { left: end.left(), asked, stopped: &|| stop.asked() });
+        Ok(Arc::new(off.map_err(|refusal| refusal.phrase())?))
     }
 }
 
-/// The tile `number` of `left`, `heights` its heights, as a mesh.
-fn tile_mesh(left: &BlockLeft, number: usize, heights: &[f32]) -> TileMesh {
-    tile_solid(left, number, heights).and_then(one_face)
+/// THE PARTS OF THE RUN `shown` READY TO BE COMPARED WITH ITS STOCK within `within`, worked out by a job off the
+/// window's thread; one kept at a time, as one run is shown. `None` for parts with no shape to read.
+pub(crate) fn compared_seen(
+    shown: &Arc<RunShown>,
+    within: Length,
+    facts: &dyn DerivedFacts,
+) -> Option<Seen<Arc<PartsCompared>>> {
+    shown.run.asked()?;
+    let mut hash = Fnv128::new();
+    hash.bytes(COMPARED_TAG.as_bytes());
+    hash.bytes(&shown.key.to_le_bytes());
+    hash.bytes(&within.mm.to_le_bytes());
+    let make = || -> Arc<dyn Derive> { Arc::new(ComparedMade { shown: Arc::clone(shown), within }) };
+    let ask = DeriveAsk { key: hash.value(), make: &make, keeps: Keeps::Last(COMPARED_TAG) };
+    Some(seen(facts, &ask, key!("cam-sim-unfinished")))
 }
 
-/// THE MATERIAL OF THE TILE `number` of `left`, `heights` its heights, as one mesh: its heights over the bottom, or
-/// its layers ([`BlockLeft::tile_material`]) each a slab closed by itself, so a hollow open on a wall of the block or
-/// cut into from above shows as air.
-fn tile_solid(left: &BlockLeft, number: usize, heights: &[f32]) -> Result<Mesh, MeshRefusal> {
-    let field = height_field(left, left.grid().tile_cell(TilePlace { number, place: 0 }), heights);
-    match left.tile_material(number, heights) {
-        TileMaterial::Whole => Mesh::of_heights(&field),
-        TileMaterial::Layered(layers) => {
-            let slab = |layer: &TileLayer| {
-                Mesh::of_heights(&HeightField { heights: layer.tops(), floors: Floors::Cells(layer.floors()), ..field })
-            };
-            Mesh::joined(&layers.iter().map(slab).collect::<Result<Vec<Mesh>, MeshRefusal>>()?)
-        }
-    }
+/// A run whose parts are to be compared with its stock.
+struct ComparedMade {
+    shown: Arc<RunShown>,
+    within: Length,
 }
 
-/// THE FIELD OF THE TILE of `left` that begins at the cell `first`, `heights` its heights: the one place a tile of a
-/// block left is laid out for a mesh.
-fn height_field<'a>(left: &BlockLeft, first: CellAt, heights: &'a [f32]) -> HeightField<'a> {
-    let grid = left.grid();
-    HeightField {
-        heights,
-        stride: TILE,
-        columns: (grid.columns() - first.column).min(TILE),
-        rows: (grid.rows() - first.row).min(TILE),
-        cell: grid.cell(),
-        corner: grid.corner_of(first),
-        far: grid.far(),
-        bottom: left.bottom(),
-        floors: Floors::Flat,
+impl Derive for ComparedMade {
+    fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        let asked = self.shown.run.asked().ok_or_else(|| Phrase::new(key!("cam-sim-parts-unread")))?;
+        let parts = PartsCompared::of(asked, self.within, &|| stop.asked()).map_err(|refusal| refusal.phrase())?;
+        Ok(Arc::new(Arc::new(parts)))
     }
 }
 
 /// The tool turned from `outline`, its tip at the origin.
 fn cutter_drawn(outline: &[qymcad_math::Point2]) -> Result<qymcad_kernel_port::Drawn, MeshRefusal> {
     drawn_mesh(Mesh::turned(outline, CUTTER_SIDES)?, NodeKey::from_bits(0))
-}
-
-/// `mesh` of a tile as a body of one face: it has no edges to be found, and nothing of it is picked by its faces;
-/// `None` for a tile cut through whole, which has nothing to show.
-fn one_face(mesh: Mesh) -> Result<Option<Arc<Built<NameId>>>, MeshRefusal> {
-    let name = FaceName::whole(NodeKey::from_bits(0), FaceRole::Placed, NameSource::Index { index: 0 });
-    let triangles: Vec<_> = mesh.triangle_indices().collect();
-    if triangles.is_empty() {
-        return Ok(None);
-    }
-    let faces = vec![FaceTriangles { name: NameId::of_face(&name), triangles }];
-    Built::new(mesh, faces, Vec::new()).map(|built| Some(Arc::new(built)))
 }

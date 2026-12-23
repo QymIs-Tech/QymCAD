@@ -1,10 +1,11 @@
 //! What a tool that plays something over time shows: the bodies it lays in the view in place of those of the workbench,
-//! and the track its time is dragged along. The one job owned here: these records of what a tool works out; the
-//! scene lays the bodies, the bar draws the track.
+//! the track its time is dragged along and what the colours of the bodies mean. The one job owned here: these records
+//! of what a tool works out; the scene lays the bodies, the bar draws the track, the plate the legend.
 
 use qymcad_notice::Notice;
 use qymcad_phrase::Phrase;
 use qymcad_scene::LaidBody;
+use qymcad_scheme::Role;
 
 use crate::FieldKey;
 
@@ -50,4 +51,13 @@ pub struct TrackMark {
     pub at: f64,
     /// Its words and its tone, the colour of the mark.
     pub said: Notice,
+}
+
+/// A ROW OF THE LEGEND OF A TOOL: a colour what it lays in the view is drawn in, and what it means there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LegendRow {
+    /// The colour, by its role in the scheme.
+    pub colour: Role,
+    /// What it means.
+    pub says: Phrase,
 }

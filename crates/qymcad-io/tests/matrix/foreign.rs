@@ -113,9 +113,9 @@ fn obj_of(soup: &Soup, forms: &[ObjCorner], counting: &[Counted]) -> Vec<u8> {
         out.push('f');
         for j in 0..3 {
             let pick = k * 3 + j;
-            let from_start = written - 2 + j;
+            let started = written - 2 + j;
             let index = match counting[pick % counting.len()] {
-                Counted::FromStart => format!("{from_start}"),
+                Counted::FromStart => format!("{started}"),
                 Counted::FromEnd => format!("-{}", 3 - j),
             };
             let corner = match forms[pick % forms.len()] {

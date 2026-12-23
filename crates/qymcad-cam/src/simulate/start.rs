@@ -11,8 +11,7 @@ use crate::{BarAxis, CamRefusal, SetupLaid, StockForm};
 #[derive(Clone, Copy, Debug)]
 pub enum StockStart<'a> {
     /// The box or the bar of the setup ([`StockForm::Block`], [`StockForm::Bar`]): nothing more is needed. For a body
-    /// or
-    /// a rest whose shape is not read, the box whole: more stock than there is, a cut through air rather than one
+    /// or a rest whose shape is not read, the box whole: more stock than there is, a cut through air rather than one
     /// unseen.
     OfSetup,
     /// A body: its triangles in the axes of the setup.
@@ -38,16 +37,18 @@ pub struct RestBefore<'a> {
 pub(crate) fn untouched(setup: SetupLaid, cell: Length, start: StockStart<'_>) -> Result<BlockLeft, CamRefusal> {
     let refused = |block: BlockRefusal| CamRefusal::Block { block };
     let ask = BlockAsk { span: setup.block, cell };
-    match setup.form {
-        StockForm::Bar(axis) => return BlockLeft::topped(ask, |at| bar_top(setup, axis, at)).map_err(refused),
-        StockForm::Block | StockForm::Body(_) | StockForm::Rest(_) => {}
-    }
-    match start {
-        StockStart::OfSetup => BlockLeft::whole(ask).map_err(refused),
-        StockStart::Body(triangles) => Ok(BlockLeft::whole(ask).map_err(refused)?.standing(triangles)),
-        StockStart::Rest(before) => {
+    match (start, setup.form) {
+        // what is told of the stock stands before the form it was sawn to
+        (StockStart::Body(triangles), _) => Ok(BlockLeft::whole(ask).map_err(refused)?.standing(triangles)),
+        (StockStart::Rest(before), _) => {
             let reading = RestReading::of(setup, before, cell);
             BlockLeft::columned(ask, |at| reading.column(at)).map_err(refused)
+        }
+        (StockStart::OfSetup, StockForm::Bar(axis)) => {
+            BlockLeft::topped(ask, |at| bar_top(setup, axis, at)).map_err(refused)
+        }
+        (StockStart::OfSetup, StockForm::Block | StockForm::Body(_) | StockForm::Rest(_)) => {
+            BlockLeft::whole(ask).map_err(refused)
         }
     }
 }
@@ -104,13 +105,14 @@ impl<'a> RestReading<'a> {
     }
 
     /// THE MATERIAL OF THE REST in the column over `at` of this setup. Where both look down the same way the middle of
-    /// the cell is carried into the axes of the setup before and the height left there carried back, with the gaps
-    /// that column keeps. Where the parts were turned between them, the column is walked down from the top of this
-    /// box a cell at a time, each point carried into the axes of the setup before: the first that stands in the
-    /// material left there tops it, a step above, and every run of points under that top which stand in none is a
-    /// gap of air - a pocket of the setup before seen from under or from a side - from its lowest point to its
-    /// highest, the bottom of the box walked last: a step narrower at each end than the material either side. A cut the grid does not see is taken for material, never the material for a cut: a
-    /// cut through air rather than a gouge unseen. A column that meets no material is empty.
+    /// the cell is carried into the axes of the setup before and the height left there carried back, with the gaps that
+    /// column keeps. Where the parts were turned between them, the column is walked down from the top of this box a
+    /// cell at a time, each point carried into the axes of the setup before: the first that stands in the material left
+    /// there tops it, a step above, and every run of points under that top which stand in none is a gap of air - a
+    /// pocket of the setup before seen from under or from a side - from its lowest point to its highest, the bottom of
+    /// the box walked last: a step narrower at each end than the material either side. A cut the grid does not see is
+    /// taken for material, never the material for a cut: a cut through air rather than a gouge unseen. A column that
+    /// meets no material is empty.
     fn column(&self, at: Point2) -> Column {
         if self.same_way {
             let probe = self.into_before.point(Point3 { x: at.x, y: at.y, z: self.top });

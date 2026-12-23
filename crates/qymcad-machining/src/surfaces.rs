@@ -11,7 +11,9 @@ use qymcad_ops::DerivedFacts;
 use qymcad_tool::SectionRequest;
 
 use crate::chain::ChainRead;
+use crate::clear_fields::CLEARING;
 use crate::cuts::{DEPTH, DIAMETER, OperationAsked, length_typed};
+use crate::op_cuts::CUTS;
 use crate::section::told;
 use crate::setup_bodies::{BodiesOf, PartsRead, drawn_of};
 use crate::surface_fields::{FLATS, LOW_BETWEEN, ORDER, ROWS};
@@ -40,7 +42,8 @@ pub(crate) fn surface_asked(
     let mut record = crate::surface_fields::asked(request, sort.fresh(on, &tool), &tool)?;
     match &mut record.way {
         SurfaceWay::Rough(way) => {
-            way.clearing = crate::clear_fields::asked(request);
+            way.cuts = CUTS.asked(request);
+            way.clearing = CLEARING.asked(request);
             way.direction = crate::wall_fields::direction_asked(request);
             way.entry = crate::entry_fields::entry_asked(request, &tool)?;
             way.flats = FLATS.asked(request);

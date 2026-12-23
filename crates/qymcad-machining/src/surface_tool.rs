@@ -26,6 +26,7 @@ use crate::kept::OwnSection;
 use crate::laid::{CopiesRead, copy_hit, copy_whole, whole_copies};
 use crate::named::{OperationSort, RowSort, kind_of, record_of};
 use crate::op_bar::{OpBar, TwoClicks};
+use crate::op_cuts::CUTS;
 use crate::op_heights::HeightsOf;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
@@ -76,7 +77,7 @@ fn put_choices(spec: &mut ToolSpec, picked: &SlotKey, sort: SurfaceSort) -> Resu
     }
     match sort {
         SurfaceSort::Rough => {
-            spec.modes.extend([crate::clear_fields::CLEARING.spec()?, FLATS.spec()?, ORDER.spec()?]);
+            spec.modes.extend([CUTS.spec()?, crate::clear_fields::CLEARING.spec()?, FLATS.spec()?, ORDER.spec()?]);
             spec.modes.push(LOW_BETWEEN.spec()?);
             crate::entry_fields::put_down(spec, picked)?;
             crate::wall_fields::put_direction(spec).map(Some)
@@ -282,6 +283,7 @@ impl Tool for SurfaceTool {
             SurfaceWay::Rough(way) => {
                 let state = crate::clear_fields::CLEARING.put(turned(state, way.direction), way.clearing);
                 let state = LOW_BETWEEN.put(ORDER.put(FLATS.put(state, way.flats), way.order), way.between);
+                let state = CUTS.put(state, way.cuts);
                 crate::entry_fields::entry_again(state, way.entry)
             }
             SurfaceWay::Waterline(way) => LOW_BETWEEN.put(turned(state, way.direction), way.between),
@@ -332,7 +334,8 @@ impl crate::command::Offered for SurfaceTool {
         let pick = if project { Aim::Edge(crate::engrave_tool::SKETCH_LINE) } else { Aim::Face(TOP) };
         let choices = match self.sort {
             SurfaceSort::Rough => {
-                let own = [FLATS.cases(&made)?, ORDER.cases(&made)?, LOW_BETWEEN.cases(&made)?].concat();
+                let own =
+                    [CUTS.cases(&made)?, FLATS.cases(&made)?, ORDER.cases(&made)?, LOW_BETWEEN.cases(&made)?].concat();
                 [crate::clear_fields::CLEARING.cases(&made)?, own, crate::entry_fields::down_cases(&made)?].concat()
             }
             SurfaceSort::Waterline => LOW_BETWEEN.cases(&made)?,

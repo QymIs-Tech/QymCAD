@@ -5,6 +5,8 @@
 //! operation is a program of its own, and where the machine stands between two of them nobody here knows: a change of
 //! tool and the way to the first place of a path are neither timed nor checked.
 
+mod hollows;
+mod leave;
 mod start;
 
 use std::sync::Arc;
@@ -16,6 +18,8 @@ use qymcad_toolpath::{
     Spent, SpindleNose, Stretch, Sweep3, TOUCHED, ToolPiece, ToolReach,
 };
 
+use hollows::{Hollow, hollows_drawn};
+pub use leave::{LeaveAsk, StockFound, StockLeft, left_after};
 pub(crate) use start::untouched;
 pub use start::{RestBefore, StockStart};
 
@@ -34,8 +38,7 @@ const FINEST_CELL: f64 = 0.05;
 const CELLS_BETWEEN: u64 = 1_000_000;
 /// How deep a cut may go into a part and say nothing, mm: a floor is cut at the very height of its face, so all that is
 /// left under it is rounding; a hundredth is what a mill is set to. The same hundredth over the bottom makes a column
-/// of
-/// the stock a setup before left material: a cell cut through stands at the bottom to the rounding of f32.
+/// of the stock a setup before left material: a cell cut through stands at the bottom to the rounding of f32.
 pub(crate) const GOUGED: f64 = 0.01;
 
 /// An operation to run: the row it is, what it asks and the parts it cuts.
@@ -196,7 +199,7 @@ pub struct Simulation {
     events: Vec<SimEvent>,
     left_out: Vec<SimLeftOut>,
     total: f64,
-    parts: Option<BlockLeft>,
+    parts: Option<PartsHeld>,
 }
 
 /// A run being made: the stock as it is cut on, the parts as the cuts meant to go into them leave them, and the cells
@@ -222,8 +225,9 @@ struct Running<'a> {
 pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
     let whole = whole_stock(ask.setup, ask.start)?;
     let parts = ask.parts.map(|parts| {
-        let engraved = whole.left.standing(&parts.triangles).drawn_in(parts.strays);
-        PartsHeld { allowed: engraved.clone(), engraved }
+        let asked = whole.left.standing(&parts.triangles);
+        let engraved = asked.drawn_in(parts.strays);
+        PartsHeld { allowed: engraved.clone(), engraved, asked }
     });
     // the clamps on a ground of their own, past the stock by the widest tool; the parts stand in the stock, so the
     // holder over a part is the holder over the stock
@@ -247,29 +251,55 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
     };
     let mut runs: Vec<SimRun> = Vec::new();
     let mut left_out = Vec::new();
+    // the first operation with no path: one after it that cuts the rest does not know what it would find
+    let mut uncut: Option<OperationId> = None;
     let mut total = 0.0;
     for (one, reach) in ask.operations.iter().zip(reaches) {
         running.wanted()?;
-        let OperationDraft { kind, tool, copies, turn, .. } = &one.asked;
-        let setup = ask.setup.faced_to(one.left_top);
-        let input = OperationInput { kind, tool, setup, parts: &one.parts, turn: *turn };
-        let path = match crate::laid_path(input, copies, ask.stopped) {
+        let before = RestBefore { left: &running.now.left, frame: ask.setup.frame };
+        let path = match path_in(ask.setup, one, StockFound::after(before, uncut), ask.stopped) {
             Ok(path) => path,
             // a run given up is no operation left out
             Err(CamRefusal::Stopped) => return Err(CamRefusal::Stopped),
             Err(refusal) => {
+                uncut = uncut.or_else(|| leave::unknown_after(one.id, &refusal));
                 left_out.push(SimLeftOut { operation: one.id, refusal });
                 continue;
             }
         };
         let clocked = path.clocked(ask.rates).starting(total);
-        let run = SimRun { operation: one.id, cutter: tool.record.shape, reach, start: total, clocked };
-        running.run(&run, GoesIn::of(&one.asked), &grounds)?;
+        let run = SimRun { operation: one.id, cutter: one.asked.tool.record.shape, reach, start: total, clocked };
+        let into = GoesIn::of(&one.asked);
+        let hollows = match into {
+            GoesIn::Meant => hollows_drawn(&one.input_in(ask.setup), &one.asked.copies)?,
+            GoesIn::UpTo(_) | GoesIn::Never => Vec::new(),
+        };
+        running.run(&run, Going { into, hollows: &hollows }, &grounds)?;
         total += run.clocked.total();
         runs.push(run);
     }
     let Running { parts, kept, events, .. } = running;
-    Ok(Simulation { runs, whole, kept, events, left_out, total, parts: parts.map(|parts| parts.allowed) })
+    Ok(Simulation { runs, whole, kept, events, left_out, total, parts })
+}
+
+/// THE PATH OF `one` OF THE SETUP `setup` as a run cuts it, finding the stock `found`: the one path of the simulation
+/// and of the stock an operation after it finds.
+fn path_in(
+    setup: SetupLaid,
+    one: &SimOperation,
+    found: StockFound<'_>,
+    stopped: &dyn Fn() -> bool,
+) -> Result<PathOf, CamRefusal> {
+    crate::laid_path(OperationInput { found, ..one.input_in(setup) }, &one.asked.copies, stopped)
+}
+
+impl SimOperation {
+    /// What its path is computed from in the setup `setup`, its stock whole.
+    fn input_in(&self, setup: SetupLaid) -> OperationInput<'_> {
+        let OperationDraft { kind, tool, turn, .. } = &self.asked;
+        let setup = setup.faced_to(self.left_top);
+        OperationInput { kind, tool, setup, parts: &self.parts, turn: *turn, found: StockFound::AsSetup }
+    }
 }
 
 /// How an operation goes into the parts.
@@ -284,6 +314,13 @@ enum GoesIn {
     UpTo(Length),
     /// Not at all.
     Never,
+}
+
+/// How an operation goes into the parts, and the hollows it is drawn as.
+#[derive(Clone, Copy)]
+struct Going<'a> {
+    into: GoesIn,
+    hollows: &'a [Hollow],
 }
 
 impl GoesIn {
@@ -403,7 +440,8 @@ impl Running<'_> {
     /// # Errors
     ///
     /// [`CamRefusal::Stopped`] for a run wanted no more.
-    fn run(&mut self, run: &SimRun, into: GoesIn, grounds: &ClashGrounds) -> Result<(), CamRefusal> {
+    fn run(&mut self, run: &SimRun, going: Going<'_>, grounds: &ClashGrounds) -> Result<(), CamRefusal> {
+        let Going { into, hollows } = going;
         let mut last: Option<SimEventKind> = None;
         let before = self.parts.clone();
         let stock = self.now.left.clone();
@@ -438,6 +476,7 @@ impl Running<'_> {
             }
         }
         if let (GoesIn::Meant | GoesIn::UpTo(_), Some(parts), Some(before)) = (into, &mut self.parts, &before) {
+            parts.ask_hollows(hollows, self.stopped)?;
             parts.after(before, &stock);
         }
         Ok(())
@@ -470,13 +509,16 @@ impl Running<'_> {
     }
 }
 
-/// THE PARTS A RUN IS HELD AGAINST, drawn in from their walls.
-#[derive(Clone)]
+/// THE PARTS A RUN IS HELD AGAINST, drawn in from their walls but for [`PartsHeld::asked`].
+#[derive(Clone, Debug)]
 struct PartsHeld {
     /// With what was engraved into them: what a cut is weighed against.
     engraved: BlockLeft,
     /// With the cones the points of the drills left too: what is under them is spoilt.
     allowed: BlockLeft,
+    /// As they are asked to come out, their walls where they stand: the shape of the CAD with what is cut into it as
+    /// meant. What the stock left is compared with.
+    asked: BlockLeft,
 }
 
 impl PartsHeld {
@@ -488,6 +530,7 @@ impl PartsHeld {
             GoesIn::Meant => {
                 self.engraved.cut(swept);
                 self.allowed.cut(swept);
+                self.asked.cut(swept);
                 return false;
             }
             GoesIn::UpTo(most) => most.mm + GOUGED,
@@ -496,8 +539,27 @@ impl PartsHeld {
         let deepest = self.engraved.met(swept).deepest;
         if matches!(into, GoesIn::UpTo(_)) && deepest > 0.0 && deepest <= most {
             self.allowed.cut(swept);
+            self.asked.cut(swept);
         }
         deepest > most
+    }
+
+    /// THE HOLLOWS A POCKET WAS DRAWN AS asked of the parts whole: what its cutter left in their corners is material
+    /// left, not the shape asked for.
+    ///
+    /// # Errors
+    ///
+    /// [`CamRefusal::Stopped`] once `stopped`, asked at every hollow and in it, says so.
+    fn ask_hollows(&mut self, hollows: &[Hollow], stopped: &dyn Fn() -> bool) -> Result<(), CamRefusal> {
+        for hollow in hollows {
+            if let Box2::Spanned(over) = hollow.region.outer.bounds() {
+                let _top = self.asked.sink(over, hollow.bottom, |p| !stopped() && hollow.region.contains(p));
+            }
+            if stopped() {
+                return Err(CamRefusal::Stopped);
+            }
+        }
+        Ok(())
     }
 
     /// The parts after an operation, `before` as they stood before it with `stock` over them: what was spoilt then
@@ -505,6 +567,7 @@ impl PartsHeld {
     fn after(&mut self, before: &PartsHeld, stock: &BlockLeft) {
         let spoilt = |at: CellAt| stands_in(&before.allowed, at, stock);
         self.allowed = self.allowed.with_cells_of(&before.allowed, spoilt);
+        self.asked = self.asked.with_cells_of(&before.asked, spoilt);
     }
 }
 
@@ -551,7 +614,14 @@ impl Simulation {
     /// to.
     #[must_use]
     pub fn gouged(&self, left: &BlockLeft, at: CellAt) -> bool {
-        self.parts.as_ref().is_some_and(|parts| stands_in(parts, at, left))
+        self.parts.as_ref().is_some_and(|parts| stands_in(&parts.allowed, at, left))
+    }
+
+    /// THE PARTS AS THE WORK IS TO LEAVE THEM, to compare the stock with ([`crate::PartsCompared::of`]); `None` for
+    /// parts with no shape to read.
+    #[must_use]
+    pub fn asked(&self) -> Option<&BlockLeft> {
+        self.parts.as_ref().map(|parts| &parts.asked)
     }
 
     /// The operations left out, their paths refused.

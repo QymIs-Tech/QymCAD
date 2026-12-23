@@ -35,6 +35,23 @@ the view say what happened and what to do. While **Stop at problems** is on, pla
 - **The cutter, a rapid or the holder in a clamp**: a clamp of the setup stands in the way. Move it, or change the
   operation.
 
+## What is left on the part
+
+1. In the box, at **Colours**, choose **What is left on the part**.
+2. Type the **Tolerance**: how far the surface may be from the part (0.1 mm at first).
+3. Go to the end of the work with **To end**.
+
+Blue is what is not cut yet, green is within the tolerance, red is a cut into the part; the words in the corner of the
+view say what each colour means. They also say the most that stays on the part at the end of the work and the deepest cut
+into it. Material on the walls of the part and in the corners of its through windows is counted in that number;
+the scrap round the part and the pieces cut out of its windows are not, though they are blue too.
+
+A slot, an engraving and a contour along a sketch are compared with what the cutter itself cut: they are shown green. A
+pocket along a sketch is compared with its drawing: the corners the cutter did not reach stay blue.
+
+The numbers are good to a cell of the stock: about 0.1 mm on a part of 100 mm. Material under overhanging walls is not
+shown.
+
 ## What the simulation does not know
 
 - The machine itself: collisions with its spindle, its table and its doors are not checked. The clamps are checked

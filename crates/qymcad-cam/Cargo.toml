@@ -23,14 +23,14 @@ qymcad-mesh.workspace = true
 qymcad-home.workspace = true
 # a template of operations is a record of a library of the person's (`cam/templates`)
 qymcad-tooling.workspace = true
+# the cells of a stock are counted as numbers
+qymcad-value.workspace = true
 serde.workspace = true
 ron.workspace = true
 
 [dev-dependencies]
 # seeded runs of operations over the whole range of a section (tests/runs.rs)
 proptest.workspace = true
-# the part a run is held against is laid from heights (tests/simulate.rs)
-qymcad-value.workspace = true
 
 [lints]
 workspace = true

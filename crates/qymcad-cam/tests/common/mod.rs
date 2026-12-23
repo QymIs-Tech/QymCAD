@@ -1,6 +1,9 @@
 //! What the checks of the section share: parts brought in and set up, the rows of the plan put on them, and the text of
 //! a section written now, written again as an older version wrote it.
 
+pub(crate) mod bench;
+pub(crate) mod solid;
+
 use std::sync::Arc;
 
 use qymcad_cam::{
@@ -270,7 +273,14 @@ fn laid_as(
     let laid = held.section.measured(&setup).expect("measured");
     let parts = OperationParts::of(&held.section, cut.kind);
     qymcad_cam::laid_path(
-        OperationInput { kind: cut.kind, tool: cut.tool, setup: laid, parts: &parts, turn },
+        OperationInput {
+            kind: cut.kind,
+            tool: cut.tool,
+            setup: laid,
+            parts: &parts,
+            turn,
+            found: qymcad_cam::StockFound::AsSetup,
+        },
         copies,
         &|| false,
     )

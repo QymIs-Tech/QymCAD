@@ -385,6 +385,8 @@ impl Scope<'_> {
             // nor a frame of its own for the view
             stand: None,
             track: None,
+            // nor a legend: it lays no bodies to be coloured
+            legend: Vec::new(),
             // nor a field greyed: a field a plugin's tool does not use is hidden by its conditions
             inactive: Vec::new(),
             names: Vec::new(),

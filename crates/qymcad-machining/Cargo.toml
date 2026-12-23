@@ -22,6 +22,7 @@ qymcad-math.workspace = true
 qymcad-mesh.workspace = true
 qymcad-rebuild.workspace = true
 qymcad-scene.workspace = true
+qymcad-scheme.workspace = true
 qymcad-pick.workspace = true
 # the stock and the zero of a setup are laid over the view (`marks.rs`)
 qymcad-raster.workspace = true

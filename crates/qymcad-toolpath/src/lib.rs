@@ -72,6 +72,7 @@ mod rough;
 mod said;
 mod slope;
 mod spelt;
+mod stock_rooms;
 mod surface;
 mod sweep;
 mod tabs;
@@ -112,7 +113,7 @@ pub use offset::WorkOffset;
 pub use order::{shortest_order, way_length};
 pub use parallel::{ParallelJob, ParallelRefusal, RowsApart};
 pub use pencil::{JointAngle, PencilJob, PencilRefusal, SidePasses};
-pub use pocket::{ClearBy, PocketJob, PocketRefusal};
+pub use pocket::{ClearBy, PocketJob, PocketRefusal, RestBar, RestPocket, RestRefusal};
 pub use preset::{CutterPreset, PresetChip, PresetFor};
 pub use profile::{Direction, ProfileJob, ProfileRefusal, Side, SidedChain};
 pub use program::{

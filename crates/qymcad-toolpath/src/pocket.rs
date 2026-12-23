@@ -4,6 +4,10 @@
 //! down keep farther from the walls, and the ring along the walls is run at the last level alone, at the full depth.
 //! The one job owned here: the moves of a pocket.
 
+mod rest;
+
+pub use rest::{RestBar, RestPocket, RestRefusal};
+
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Closure, Contour, OffsetRefusal, OffsetSide, Winding};
 use qymcad_math::{Length, Point2, Point3, tol};

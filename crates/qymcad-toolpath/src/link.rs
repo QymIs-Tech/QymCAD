@@ -83,15 +83,13 @@ impl Links<'_> {
             }
         }
     }
+}
 
-    /// Up to the clearance from the last cut.
-    pub(crate) fn away(&self, writer: &mut ToolpathWriter) -> Result<(), MoveRefusal> {
-        match writer.at() {
-            Start::At(from) => {
-                writer.push(rapid(MoveKind::Retract, Point3::at(from.flat(), self.heights.clearance()))?)
-            }
-            Start::Unknown => Ok(()),
-        }
+/// Up to the clearance of `heights` from the last cut.
+pub(crate) fn away(writer: &mut ToolpathWriter, heights: Heights) -> Result<(), MoveRefusal> {
+    match writer.at() {
+        Start::At(from) => writer.push(rapid(MoveKind::Retract, Point3::at(from.flat(), heights.clearance()))?),
+        Start::Unknown => Ok(()),
     }
 }
 

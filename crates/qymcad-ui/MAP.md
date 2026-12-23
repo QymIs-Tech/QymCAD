@@ -402,9 +402,12 @@ WHERE A TOOL SPEAKS: one plate in the lower left corner of the view, each senten
 - `const PLATE_GAP: f32` - The gap between the plate and the corner of the view, in points.
 - `const PLATE_SHARE: f32` - The share of the width of the view the plate may take; it is never narrower than [`PLATE_MIN_WIDTH`].
 - `const PLATE_MIN_WIDTH: f32` - The narrowest plate, in points: a sentence of a refusal on one or two lines.
+- `const SWATCH: f32` - The side of the square of a colour in the legend, in points: a letter of the words beside it.
+- `const SWATCH_ROUND: CornerRadius` - How round its corners are, in points.
 - `pub struct PlateLook` - What the plate is drawn with.
 - `pub fn plate_words(view: &ToolView<'_>) -> Vec<Notice>` - THE WORDS ON THE PLATE, in the order said: the gate's standing words (a refusal, a check running), the answer to the last event, what the tool derived to say.
 - `pub fn draw_plate(ctx: &Context, view: &ToolView<'_>, look: &PlateLook<'_>, state: &mut ToolFrameState)` - Lays the plate of the tool in hand in the lower left corner of the view, the hint of `look` last: the gate's standing words lead, as the released plate laid them before the tool's own; nothing to say, nothing is laid.
+- `fn legend_row(ui: &mut Ui, row: &LegendRow, look: &PlateLook<'_>)` - A row of the legend: the square of its colour, then what it means.
 - `fn stands_at(ctx: &Context, now: Option<Rect>, state: &mut ToolFrameState)` - Keeps in `state` that the plate stands at `now`, nowhere for `None`; one that moved asks for the next frame at once, so the boxes laid before it in this frame keep off where it stands.
 
 ## `qymcad_ui::frame::rows`

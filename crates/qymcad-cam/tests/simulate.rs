@@ -9,64 +9,23 @@ mod common;
 
 use std::cell::Cell;
 
-use common::{brought, chain, rates, span};
+use common::bench::{Bench, bench, under_stock};
+use common::{chain, rates};
 use proptest::prelude::{ProptestConfig, prop_assert};
 use proptest::test_runner::TestRunner;
 use qymcad_cam::{
-    CamRefusal, CamSection, CamTool, ContourRecord, CopyPick, CurveRun, CurvesFrom, CurvesTaken, DrillCycleKind,
-    DrillRecord, EngraveRecord, FaceRecord, FixturesLaid, HeightAt, HeightFrom, HoleEndKept, HoleMouthKept, HoleTaken,
-    HolesFrom, HolesTaken, OperationDraft, OperationId, OperationKind, OperationParts, PartCopyId, PocketRecord, Setup,
-    SetupId, SetupLaid, SetupSide, SimAsk, SimEventKind, SimOperation, SimParts, SimStep, Simulation, SketchSource,
-    StockAt, StockStart, simulate,
+    CamRefusal, CamTool, ContourRecord, CopyPick, CurveRun, CurvesFrom, CurvesTaken, DrillCycleKind, DrillRecord,
+    EngraveRecord, FaceRecord, FixturesLaid, HeightAt, HeightFrom, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom,
+    HolesTaken, OperationId, OperationKind, PocketRecord, SetupSide, SimAsk, SimEventKind, SimOperation, SimStep,
+    Simulation, SketchSource, StockAt, StockStart, simulate,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::IdAlloc;
 use qymcad_math::work::{WorkDone, WorkKind, counted};
-use qymcad_math::{Frame3, Length, Point2, Point3, Unit3, Vec3};
-use qymcad_mesh::{Floors, HeightField, Mesh, Triangle3};
-use qymcad_toolpath::{BlockLeft, BlockRefusal, CellAt, Coolant, Spent, Sweep3};
-use qymcad_value::CellSide;
-
-/// The part brought in and its setup.
-struct Bench {
-    section: CamSection,
-    part: PartCopyId,
-    setup: SetupLaid,
-}
-
-/// The part 20 x 20 x 10 in a setup of its own, seen from `side`.
-fn bench(side: SetupSide) -> Bench {
-    let held = brought(&[span(Point3::ORIGIN, Vec3 { x: 20.0, y: 20.0, z: 10.0 })]);
-    let part = held.parts[0];
-    let setup = held.section.measured(&Setup { side, ..Setup::of(vec![part]) }).expect("a setup measured");
-    Bench { section: held.section, part, setup }
-}
+use qymcad_math::{Frame3, Length, Point2, Point3, Unit3};
+use qymcad_toolpath::{BlockLeft, BlockRefusal, Spent, Sweep3};
 
 impl Bench {
-    /// `kind` cut with `tool` as the row `row` of the plan.
-    fn operation(&self, row: u64, tool: CamTool, kind: OperationKind) -> SimOperation {
-        let parts = OperationParts::of(&self.section, &kind);
-        let asked = OperationDraft {
-            zero: qymcad_cam::OpZero::AsSetup,
-            copies: qymcad_cam::OpCopies::One,
-            setup: SetupId::of_raw(0),
-            name: None,
-            coolant: Coolant::Off,
-            turn: qymcad_toolpath::SpindleTurn::Clockwise,
-            tool,
-            kind,
-        };
-        SimOperation { id: OperationId::of_raw(row), asked, parts, left_top: self.setup.left_top }
-    }
-
-    /// The wall of the part round, from the top of the stock down through it.
-    fn wall(&self) -> SimOperation {
-        let mill = CamTool::fresh_end_mill();
-        let mut record = ContourRecord::of(vec![chain(self.part, 4)], &mill);
-        record.heights.bottom = under_stock(-11.0);
-        self.operation(1, mill, OperationKind::Contour(record))
-    }
-
     /// The whole top of the part cleared 4 mm under the top of the stock.
     fn pocket(&self) -> SimOperation {
         let mill = CamTool::fresh_end_mill();
@@ -120,74 +79,11 @@ impl Bench {
         record.step_down = Length::mm(2.0);
         self.operation(4, CamTool::fresh_end_mill(), OperationKind::Engrave(record))
     }
-
-    fn run(&self, operations: &[SimOperation]) -> Simulation {
-        simulate(SimAsk {
-            stopped: &|| false,
-            setup: self.setup,
-            operations,
-            rates: rates(),
-            parts: None,
-            start: StockStart::OfSetup,
-            fixtures: &FixturesLaid::default(),
-            nose: None,
-        })
-        .expect("a run")
-    }
-
-    /// A run of `operations` held against the part `shape`.
-    fn run_on(&self, shape: &SimParts, operations: &[SimOperation]) -> Simulation {
-        simulate(SimAsk {
-            stopped: &|| false,
-            setup: self.setup,
-            operations,
-            rates: rates(),
-            parts: Some(shape),
-            start: StockStart::OfSetup,
-            fixtures: &FixturesLaid::default(),
-            nose: None,
-        })
-        .expect("a run")
-    }
-
-    /// The part 20 x 20 in squares of 5, `tops` their heights row by row, as its triangles stand in the setup.
-    fn shape(&self, tops: [f32; 16]) -> SimParts {
-        let field = HeightField {
-            heights: &tops,
-            stride: 4,
-            columns: 4,
-            rows: 4,
-            cell: CellSide::new(5.0).expect("a side"),
-            corner: Point2 { x: 0.0, y: 0.0 },
-            far: Point2 { x: 20.0, y: 20.0 },
-            bottom: 0.0,
-            floors: Floors::Flat,
-        };
-        let mesh = Mesh::of_heights(&field).expect("a mesh");
-        let stands = |one: Triangle3| Triangle3 { corners: one.corners.map(|corner| self.setup.in_setup(corner)) };
-        SimParts { triangles: mesh.placed_triangles().map(stands).collect(), strays: Length::mm(0.0) }
-    }
-
-    /// The height left over the place `at` of the part seen from above in the world, under the top of the stock.
-    fn under_top(&self, left: &BlockLeft, at: Point2) -> f64 {
-        let seen = self.setup.in_setup(Point3 { x: at.x, y: at.y, z: 5.0 }).flat();
-        let grid = left.grid();
-        let cells = (0..grid.rows()).flat_map(|row| (0..grid.columns()).map(move |column| CellAt { column, row }));
-        let nearest = cells
-            .min_by(|a, b| grid.middle_of(*a).distance(seen).total_cmp(&grid.middle_of(*b).distance(seen)))
-            .expect("a cell");
-        f64::from(left.height(nearest).expect("a cell of the grid")) - self.setup.stock_top()
-    }
 }
 
 /// The line along X at the height `y`.
 fn across(y: f64) -> Segment2 {
     Segment2 { from: Point2 { x: 4.0, y }, to: Point2 { x: 16.0, y } }
-}
-
-/// A height `offset` from the top of the stock.
-fn under_stock(offset: f64) -> HeightAt {
-    HeightAt { from: HeightFrom::StockTop, offset: Length::mm(offset) }
 }
 
 /// The heights of every cell of `left`.
@@ -218,7 +114,7 @@ fn off(got: &StockAt, wanted: &BlockLeft) -> f32 {
 #[test]
 fn the_stock_left_stands_where_the_operations_of_the_setup_leave_it() {
     let bench = bench(SetupSide::Top);
-    let run = bench.run(&[bench.wall(), bench.pocket(), bench.hole()]);
+    let run = bench.run(&[bench.wall(1), bench.pocket(), bench.hole()]);
     assert!(run.left_out().is_empty(), "{:?}", run.left_out());
     assert!(run.events().is_empty(), "{:?}", run.events());
     let end = run.stock_at(run.total(), None).left().clone();
@@ -243,7 +139,7 @@ fn the_stock_left_stands_where_the_operations_of_the_setup_leave_it() {
 #[test]
 fn a_run_wanted_no_more_is_stopped_at_the_next_move_with_the_rest_of_the_stock_unswept() {
     let bench = bench(SetupSide::Top);
-    let operations = [bench.wall(), bench.pocket(), bench.hole()];
+    let operations = [bench.wall(1), bench.pocket(), bench.hole()];
     let clamps = FixturesLaid::default();
     let run_until = |after: u32| {
         let asked = Cell::new(0_u32);
@@ -295,7 +191,7 @@ fn a_facing_takes_the_whole_top_of_the_stock_down_to_the_part_and_no_deeper() {
         let end = run.stock_at(run.total(), None);
         // the cells of the grid alone: the tiles run on past the stock
         let grid = end.left().grid();
-        let cells = (0..grid.rows()).flat_map(|row| (0..grid.columns()).map(move |column| CellAt { column, row }));
+        let cells = grid.cells();
         let heights = cells.map(|cell| end.left().height(cell).expect("a cell of the grid"));
         let top = bench.setup.stock_top();
         // 1 mm of stock over the part, gone from corner to corner
@@ -307,7 +203,7 @@ fn a_facing_takes_the_whole_top_of_the_stock_down_to_the_part_and_no_deeper() {
 #[test]
 fn a_setup_turned_over_is_run_from_its_own_side() {
     let bench = bench(SetupSide::Bottom);
-    let run = bench.run(&[bench.wall()]);
+    let run = bench.run(&[bench.wall(1)]);
     let end = run.stock_at(run.total(), None).left().clone();
     for (at, wanted) in [(Point2 { x: 10.0, y: 10.0 }, 0.0), (Point2 { x: 10.0, y: -1.0 }, -11.0)] {
         let left = bench.under_top(&end, at);
@@ -327,7 +223,7 @@ fn a_flight_through_material_and_a_mill_fed_straight_down_are_named_once_with_th
     assert_eq!(named(&low), [flight, plunge, flight, plunge]);
     let high = bench.run(&[bench.grooves(&[across(4.0), across(16.0)], 3.0)]);
     assert_eq!(named(&high), [SimEventKind::PlungeInStock, SimEventKind::PlungeInStock]);
-    let alone = bench.run(&[bench.wall(), bench.grooves(&[across(10.0)], 3.0)]);
+    let alone = bench.run(&[bench.wall(1), bench.grooves(&[across(10.0)], 3.0)]);
     assert_eq!(named(&alone), [SimEventKind::PlungeInStock], "one mill fed down once");
     assert_eq!(alone.events()[0].operation, OperationId::of_raw(4));
     let time = alone.events()[0].time;
@@ -344,7 +240,7 @@ fn kinds(run: &Simulation) -> Vec<SimEventKind> {
 fn gouged(run: &Simulation) -> f64 {
     let end = run.stock_at(run.total(), None);
     let grid = end.left().grid();
-    let cells = (0..grid.rows()).flat_map(|row| (0..grid.columns()).map(move |column| CellAt { column, row }));
+    let cells = grid.cells();
     cells.filter(|at| run.gouged(end.left(), *at)).map(|_| grid.cell().size().powi(2)).sum()
 }
 
@@ -361,13 +257,13 @@ fn a_wall_cut_into_the_part_through_to_the_bottom_is_told_past_what_its_triangle
             corner.x = middle.x + grown * (corner.x - middle.x);
             corner.y = middle.y + grown * (corner.y - middle.y);
         }
-        let told = bench.run_on(&shape, &[bench.wall()]);
+        let told = bench.run_on(&shape, &[bench.wall(1)]);
         assert!(kinds(&told).contains(&SimEventKind::Gouge), "{side:?}: {:?}", told.events());
         // a ring 1 mm wide round 20 x 20, its corners and a cell a side aside
         let area = gouged(&told);
         assert!((70.0..84.0).contains(&area), "{side:?}: {area} mm^2 of a ring of 84");
         shape.strays = Length::mm(1.0);
-        let strays = bench.run_on(&shape, &[bench.wall()]);
+        let strays = bench.run_on(&shape, &[bench.wall(1)]);
         assert_eq!((kinds(&strays), gouged(&strays)), (Vec::new(), 0.0), "{side:?}");
     }
 }
@@ -419,7 +315,7 @@ fn a_cut_into_the_part_is_named_and_one_down_to_its_faces_is_not() {
     for side in SetupSide::PLAIN {
         let bench = bench(side);
         let shape = bench.shape(whole);
-        let fair = bench.run_on(&shape, &[bench.wall()]);
+        let fair = bench.run_on(&shape, &[bench.wall(1)]);
         assert_eq!((kinds(&fair), gouged(&fair)), (Vec::new(), 0.0), "the wall of the part from {side:?}");
     }
     let bench = bench(SetupSide::Top);
@@ -551,7 +447,7 @@ fn an_engraving_and_the_point_of_a_drill_go_into_the_part_and_a_deeper_hole_is_n
 #[test]
 fn an_operation_whose_path_is_refused_is_left_out_with_its_reason_and_the_others_run() {
     let bench = bench(SetupSide::Top);
-    let mut stale = bench.wall();
+    let mut stale = bench.wall(1);
     if let OperationKind::Contour(record) = &mut stale.asked.kind {
         record.curves = vec![chain(bench.part, 4).as_of(9)];
     }
@@ -569,7 +465,7 @@ fn an_operation_whose_path_is_refused_is_left_out_with_its_reason_and_the_others
 #[test]
 fn the_stock_at_any_time_is_what_every_move_before_it_leaves() {
     let bench = bench(SetupSide::Top);
-    let run = bench.run(&[bench.wall(), bench.pocket(), bench.hole()]);
+    let run = bench.run(&[bench.wall(1), bench.pocket(), bench.hole()]);
     let config = ProptestConfig { cases: 12, failure_persistence: None, ..ProptestConfig::default() };
     let checked = TestRunner::new(config).run(&(0.0..=1.0_f64, 0.0..=1.0_f64), |(share, earlier)| {
         let time = share * run.total();
@@ -609,7 +505,7 @@ fn a_cutter_going_up_from_the_end_of_its_cut_flies_through_nothing() {
 #[test]
 fn a_jump_to_any_time_cuts_a_little_of_the_work_again() {
     let bench = bench(SetupSide::Top);
-    let asked = [bench.wall(), bench.pocket(), bench.hole()];
+    let asked = [bench.wall(1), bench.pocket(), bench.hole()];
     let whole = counted(|| bench.run(&asked));
     let swept = |done: WorkDone| done.of(WorkKind::CellSwept);
     let all = swept(whole.work);
@@ -626,7 +522,7 @@ fn a_jump_to_any_time_cuts_a_little_of_the_work_again() {
 #[test]
 fn a_stock_of_another_run_is_not_cut_on() {
     let bench = bench(SetupSide::Top);
-    let cut = bench.run(&[bench.wall()]);
+    let cut = bench.run(&[bench.wall(1)]);
     let grooved = bench.run(&[bench.grooves(&[across(10.0)], 3.0)]);
     let time = 0.5 * grooved.total().min(cut.total());
     let held = cut.stock_at(time, None);
@@ -659,7 +555,7 @@ fn a_setup_whose_stock_has_no_height_is_refused() {
 #[test]
 fn steps_on_and_back_meet_every_move_and_every_operation_once() {
     let bench = bench(SetupSide::Top);
-    let run = bench.run(&[bench.wall(), bench.pocket(), bench.hole()]);
+    let run = bench.run(&[bench.wall(1), bench.pocket(), bench.hole()]);
     let mut moves: Vec<f64> =
         run.runs().iter().flat_map(|one| one.clocked.stretches()).map(|stretch| stretch.start).collect();
     moves.dedup();
@@ -689,7 +585,7 @@ fn steps_on_and_back_meet_every_move_and_every_operation_once() {
 #[test]
 fn an_event_is_told_on_its_move_and_nowhere_before() {
     let bench = bench(SetupSide::Top);
-    let run = bench.run(&[bench.wall(), bench.grooves(&[across(5.0), across(15.0)], -1.0)]);
+    let run = bench.run(&[bench.wall(1), bench.grooves(&[across(5.0), across(15.0)], -1.0)]);
     let mut longest = 0;
     for event in run.events() {
         assert!(event.until > event.time, "{event:?} takes no time");

@@ -8,7 +8,8 @@ use qymcad_curve2::Map2;
 use qymcad_doc::{PatternNumbers, pattern_maps};
 use serde::{Deserialize, Serialize};
 
-use crate::{CamRefusal, DrillCycles, OperationInput, PathOf, PathWork, operation_path};
+use crate::path::path_at;
+use crate::{CamRefusal, CutsWhat, DrillCycles, OperationInput, PathOf, PathWork, operation_path};
 
 /// The most copies an operation is laid at, the original counted: a sheet of 2440 x 1220 mm under parts of 50 x 50 mm
 /// laid 5 mm apart is 44 x 22 = 968 copies; 2 000 leaves room while the path of a contour of 2 000 moves stays under
@@ -77,8 +78,9 @@ impl OpCopies {
 }
 
 /// THE PATH OF AN OPERATION AT EVERY COPY of `copies`: the path of one ([`operation_path`]) moved to each copy, the
-/// copies one after another in the order of their maps - one change of the cutter for all of them. Given up once
-/// `stopped` says so.
+/// copies one after another in the order of their maps - one change of the cutter for all of them. One that cuts the
+/// rest is planned at every copy at once against the one stock it finds, as what is left differs from copy to copy.
+/// Given up once `stopped` says so.
 ///
 /// # Errors
 ///
@@ -89,10 +91,16 @@ pub fn laid_path(
     stopped: &dyn Fn() -> bool,
 ) -> Result<PathOf, CamRefusal> {
     qymcad_math::work::did(qymcad_math::work::WorkKind::PathComputed, 1);
-    let path = operation_path(input, stopped)?;
     if copies.is_one() {
-        return Ok(path);
+        return operation_path(input, stopped);
     }
+    if input.kind.cuts() == CutsWhat::Rest {
+        return match copies.refused() {
+            Some(refusal) => Err(refusal),
+            None => path_at(&input, &copies.maps(), stopped),
+        };
+    }
+    let path = operation_path(input, stopped)?;
     if let Some(refusal) = copies.refused() {
         return Err(refusal);
     }

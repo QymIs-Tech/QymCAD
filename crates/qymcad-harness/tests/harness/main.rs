@@ -67,6 +67,7 @@ mod machining_pocket;
 mod machining_program;
 mod machining_programs;
 mod machining_rates;
+mod machining_rest;
 mod machining_rows;
 mod machining_setup;
 mod machining_setup_sheet;
@@ -402,6 +403,14 @@ pub(crate) fn applied_on_top(driver: &mut Driver, command: qymcad_tool::Code) {
     let aim = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
     let run = qymcad_harness::RunOn { aim: &aim, command, ends: qymcad_harness::RunEnds::Applied };
     qymcad_harness::run_on(driver, run).expect("the command applied on the top of the block");
+}
+
+/// The tool in hand applied by Enter and what it made let go, the program come to rest.
+pub(crate) fn entered(driver: &mut Driver) {
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    driver.clear_selection().expect("the selection let go");
+    driver.settle().expect("the program comes to rest");
 }
 
 /// "Write the program" of the menu of the row showing `words` pressed, the program come to rest.

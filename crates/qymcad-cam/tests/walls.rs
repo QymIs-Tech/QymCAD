@@ -33,6 +33,7 @@ fn cut_places(change: impl FnOnce(&mut ContourRecord)) -> Vec<Point3> {
             setup,
             parts: &parts,
             turn: qymcad_toolpath::SpindleTurn::Clockwise,
+            found: qymcad_cam::StockFound::AsSetup,
         },
         &|| false,
     )

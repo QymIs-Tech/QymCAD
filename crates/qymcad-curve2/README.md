@@ -23,6 +23,7 @@ Plane geometry of sketches, profiles and drawings: one exact curve type and one 
 - `Region::shrunk` - a region with holes shrunk by a distance, as the regions it leaves (its outer loop laid in, its holes grown, joined and taken out, a place they close round kept): the rings a pocket is cleared along
 - `Region::grown` - the same grown: every place no farther than a distance from it, a hole the growth fills gone: where a cutter may go past the open edges of a flat area
 - `OffsetSide::other` - the other side of a curve
+- `Region::transformed`, `Region::untagged`, `Contour::untagged` - a region or a contour carried by a map, or with no tags on its edges
 - `Region::common` - what two regions both cover, as regions
 - `Contour::as_lines` - a contour laid as straight lines within a sag, each line keeping the tag of its edge: what a strategy reads many times runs on exact, cheap distances
 - `Contour::widened` - a contour as wide as a stroke: everything within half the width of it, as regions, round at the ends of an open one: a slot wider than its cutter
@@ -34,7 +35,7 @@ Plane geometry of sketches, profiles and drawings: one exact curve type and one 
 - `QuadraticBezier`, `CubicBezier::raised` - a quadratic Bezier (a TrueType glyph, an SVG path) raised to the cubic it is
 - `BSpline::inserted`, `BSpline::without_knot`, `BSpline::piece`, `BSpline::clamped_over`, `BSpline::over`, `BSpline::joined`, `BSpline::closed`, `BSpline::reversed`, `BSpline::mapped` - knot insertion and removal, a piece, a reparameterisation, two splines joined
 - `BSpline::knots`, `BSpline::poles`, `BSpline::inner_knots`, `BSpline::spans`, `BSpline::derivatives`, `Derivatives` - what a spline holds and its first two derivatives
-- `Map2::shift`, `Map2::turn`, `Map2::mirror`, `Map2::between`, `Frames`, `Map2::then`, `Map2::inverse`, `Map2::point`, `Map2::vector`, `Map2::handedness`, `Map2::same_as` - a rigid map of the plane; the map that lays the 2D coordinates of one plane frame on those of a coplanar one
+- `Map2::shift`, `Map2::turn`, `Map2::mirror`, `Map2::between`, `Frames`, `Map2::then`, `Map2::inverse`, `Map2::point`, `Map2::point_over` (a point over the plane, its height kept), `Map2::vector`, `Map2::handedness`, `Map2::same_as` - a rigid map of the plane; the map that lays the 2D coordinates of one plane frame on those of a coplanar one
 - `Contour::new`, `TaggedEdge`, `Closure`, `Winding`, `Winding::of_signed`, `Contour::edges`, `Contour::closure`, `Contour::canonical`, `Contour::transformed` - a chain of exact curves with a tag per edge, turned to a winding or carried by a map
 - `Contour::signed_area`, `Contour::centroid`, `Contour::bounds`, `Contour::length`, `Contour::contains`, `Contour::holds_whole`, `Contour::smallest_holder`, `Contour::points`, `Contour::as_circle`, `Contour::at_length`, `Contour::nearest_station`, `Station`, `Contour::distance_to` - what is read off a contour, the place at a length along it, the place nearest a point and how far a point stands from it; `holds_whole` - whether the whole of another loop lies inside (a stroke laid over a letter is no hole of it); `smallest_holder` - the smallest of other loops that holds it whole
 - `Contour::of_bulges`, `Contour::bulges`, `Bulge` - a contour from a bulge polyline and back

@@ -53,11 +53,9 @@ fn source_of(view: DocView<'_>, from: ContourFrom) -> Result<Contour<()>, Refusa
         ContourFrom::Sketch(at) => {
             let sketch = view.sketch(at.sketch).ok_or_else(gone)?;
             let contour = sketch.contours.get(at.contour).ok_or_else(gone)?;
-            let outline = sketch
-                .contour_outline(contour, LaidCurves::Nothing)
-                .ok_or_else(|| said(Phrase::new(key!("free-contour-broken")), RefusalPlace::Whole))?;
-            Contour::new(outline.edges().iter().map(|e| TaggedEdge { curve: e.curve.clone(), tag: () }).collect())
-                .map_err(|_| said(Phrase::new(key!("free-contour-broken")), RefusalPlace::Whole))
+            let outline = sketch.contour_outline(contour, LaidCurves::Nothing);
+            let broken = || said(Phrase::new(key!("free-contour-broken")), RefusalPlace::Whole);
+            Ok(outline.ok_or_else(broken)?.untagged())
         }
     }
 }

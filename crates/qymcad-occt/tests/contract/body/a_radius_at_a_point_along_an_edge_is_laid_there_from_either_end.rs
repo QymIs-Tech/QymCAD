@@ -94,14 +94,14 @@ fn a_radius_at_a_point_along_every_edge_is_laid_there_from_either_end() {
                     transition,
                 };
                 out += 2;
-                let from_start = taken(&mut k, out, info.edge.name, law(info.edge.start, share));
+                let started = taken(&mut k, out, info.edge.name, law(info.edge.start, share));
                 let from_end = taken(&mut k, out + 1, info.edge.name, law(info.edge.end, 1.0 - share));
                 let want = integrated(Piece { from: END_RADIUS, to: POINT_RADIUS, length: share * SIDE }, transition)
                     + integrated(
                         Piece { from: POINT_RADIUS, to: END_RADIUS, length: (1.0 - share) * SIDE },
                         transition,
                     );
-                match (&from_start, &from_end) {
+                match (&started, &from_end) {
                     // a smooth law is laid by a curve through its points, its ball leaning off the sections, so it
                     // takes at least the law; a straight one is laid exactly (3.7e-8 off it)
                     (Ok(a), Ok(b))
@@ -111,7 +111,7 @@ fn a_radius_at_a_point_along_every_edge_is_laid_there_from_either_end() {
                                 RadiusTransition::Straight => (a - want).abs() <= STRAIGHT_WITHIN * want,
                             } => {}
                     _ => faults.push(format!(
-                        "edge {i}, {transition:?} at {share}: from its start {from_start:?}, from its end {from_end:?}, \
+                        "edge {i}, {transition:?} at {share}: from its start {started:?}, from its end {from_end:?}, \
                          the law {want}"
                     )),
                 }

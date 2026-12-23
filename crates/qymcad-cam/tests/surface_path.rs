@@ -9,6 +9,7 @@ mod common;
 use std::cell::Cell;
 use std::sync::Arc;
 
+use common::solid::{HEIGHTS, SIDE, heights_solid};
 use common::{Brought, SetUp, SurfaceBy, brought, of_every_way, span};
 use proptest::prelude::*;
 use qymcad_cam::{
@@ -17,51 +18,12 @@ use qymcad_cam::{
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_math::{Length, Point2, Point3, Span3, Vec3, tol};
-use qymcad_mesh::{Built, Mesh, Triangle, Triangle3, VertexIndex};
+use qymcad_mesh::{Built, Mesh, Triangle3};
 use qymcad_toolpath::{CutterSwept, PencilRefusal, SpindleTurn, WaterlineRefusal};
 use qymcad_value::real;
 
-/// How many heights stand along a side of a part.
-const HEIGHTS: usize = 6;
-/// A side of a part, mm.
-const SIDE: f64 = 20.0;
 /// How far apart the points a part is laid as stand, mm.
 const GRAIN: f64 = 0.4;
-
-/// A part 20 x 20 mm: `heights` over a grid, its walls and its foot.
-fn solid(heights: &[f64]) -> Mesh {
-    let at = |k: usize| SIDE * real(k) / real(HEIGHTS - 1);
-    let mut verts = Vec::new();
-    for foot in [false, true] {
-        for (place, height) in heights.iter().enumerate() {
-            let z = if foot { 0.0 } else { *height };
-            verts.push(Point3 { x: at(place % HEIGHTS), y: at(place / HEIGHTS), z });
-        }
-    }
-    let count = HEIGHTS * HEIGHTS;
-    let mut faces = Vec::new();
-    let mut quad = |corners: [usize; 4]| {
-        let [a, b, c, d] = corners.map(|corner| VertexIndex::new(qymcad_value::count32(corner)));
-        faces.extend([Triangle { corners: [a, b, c] }, Triangle { corners: [a, c, d] }]);
-    };
-    for y in 0..HEIGHTS - 1 {
-        for x in 0..HEIGHTS - 1 {
-            let k = y * HEIGHTS + x;
-            quad([k, k + 1, k + HEIGHTS + 1, k + HEIGHTS]);
-            quad([count + k, count + k + HEIGHTS, count + k + HEIGHTS + 1, count + k + 1]);
-        }
-    }
-    let last = HEIGHTS * (HEIGHTS - 1);
-    for k in 0..HEIGHTS - 1 {
-        for [from, to] in [[k, k + 1], [last + k + 1, last + k]] {
-            quad([count + from, count + to, to, from]);
-        }
-        for [from, to] in [[(k + 1) * HEIGHTS, k * HEIGHTS], [k * HEIGHTS + HEIGHTS - 1, (k + 2) * HEIGHTS - 1]] {
-            quad([count + from, count + to, to, from]);
-        }
-    }
-    Mesh::new(verts, faces).expect("a mesh")
-}
 
 /// One part on one setup with its mesh.
 struct Held {
@@ -104,7 +66,14 @@ fn path(held: &Held, cut: &SurfaceBy, asked: Asked<'_>) -> Result<PathOf, CamRef
     let kind = OperationKind::Surface(cut.record.clone());
     let parts = OperationParts::of(section, &kind).meshed(asked.mesh.cloned().into_iter().collect());
     let setup = section.measured(&setup).expect("measured");
-    let input = OperationInput { kind: &kind, tool: &cut.tool, setup, parts: &parts, turn: SpindleTurn::Clockwise };
+    let input = OperationInput {
+        kind: &kind,
+        tool: &cut.tool,
+        setup,
+        parts: &parts,
+        turn: SpindleTurn::Clockwise,
+        found: qymcad_cam::StockFound::AsSetup,
+    };
     laid_path(input, &OpCopies::One, asked.stopped)
 }
 
@@ -196,7 +165,7 @@ proptest! {
         heights in prop::collection::vec(2.0..12.0_f64, HEIGHTS * HEIGHTS),
         side in prop::sample::select(vec![SetupSide::Top, SetupSide::Bottom]),
     ) {
-        let held = held(solid(&heights), 0.0);
+        let held = held(heights_solid(&heights), 0.0);
         for cut in coarse(&held) {
             let asked = Asked { side, mesh: Some(&held.mesh), stopped: WANTED };
             let path = match path(&held, &cut, asked) {
@@ -222,7 +191,7 @@ fn hill() -> Mesh {
     let middle = |place: usize| (2..HEIGHTS - 2).contains(&place);
     let heights: Vec<f64> =
         (0..HEIGHTS * HEIGHTS).map(|k| if middle(k % HEIGHTS) && middle(k / HEIGHTS) { 12.0 } else { 4.0 }).collect();
-    solid(&heights)
+    heights_solid(&heights)
 }
 
 #[test]

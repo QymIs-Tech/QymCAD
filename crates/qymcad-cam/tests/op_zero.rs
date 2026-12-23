@@ -106,7 +106,14 @@ impl Bench {
         let tool = self.section.tool(op.tool).expect("its tool");
         let parts = OperationParts::of(&self.section, &op.kind);
         let path = laid_path(
-            OperationInput { kind: &op.kind, tool, setup, parts: &parts, turn: op.turn },
+            OperationInput {
+                kind: &op.kind,
+                tool,
+                setup,
+                parts: &parts,
+                turn: op.turn,
+                found: qymcad_cam::StockFound::AsSetup,
+            },
             &op.copies,
             &|| false,
         )

@@ -24,7 +24,7 @@ mod surface_steps;
 pub(super) use drill_steps::holes_of_two_parts;
 
 use chosen::{cleared_adaptive, faced_from_its_feed_height, faced_staying_down, led_in_by_an_arc};
-use surface_steps::cut_over_and_undo;
+use surface_steps::{colour_by_what_is_left, cut_over_and_undo};
 
 /// The floor of the housing shelled 2 from its top: its bottom stands 2 thick.
 const FLOOR: f64 = 2.0;
@@ -132,6 +132,8 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     watch.step(driver, "the manual step dragged above the first operation, which keeps its name", led);
     let played = play_the_setup(driver);
     watch.step(driver, "the setup simulated to its end: less of the stock is left, the document untouched", played);
+    let coloured = colour_by_what_is_left(driver);
+    watch.step(driver, "the setup simulated again, its stock coloured by what is left on the part", coloured);
     copy_into_the_libraries(driver, watch);
     let written = write_the_setup(driver);
     watch.step(driver, "the programs of the setup written into a folder, one for each operation", written);

@@ -110,6 +110,23 @@ pub enum CamRefusal {
         /// The part.
         part: PartCopyId,
     },
+    /// A cut by the rest after an operation of its setup that has no path: what it would find is not known.
+    RestAfterUncut {
+        /// That operation.
+        operation: OperationId,
+    },
+    /// A cut by the rest with a cutter too small for the cells the stock of its setup is kept in.
+    RestCoarse {
+        /// The side of a cell.
+        cell: Length,
+        /// The least diameter of the cutter taken with it.
+        least: Length,
+    },
+    /// The strategy of a cut by the rest refused.
+    Rest {
+        /// Why, in the toolpath's words.
+        rest: qymcad_toolpath::RestRefusal,
+    },
     /// The rest of a setup asked of one that does not stand before it, or that runs back to it.
     RestNotBefore {
         /// The setup the rest is asked of.
@@ -366,6 +383,16 @@ fn with_most(key: Key, most: Arg) -> Phrase {
     Phrase::new(key).with("most", most)
 }
 
+/// The words of `key`, the `number` it is about said in them.
+fn with_number(key: Key, number: u32) -> Phrase {
+    Phrase::new(key).with("number", Arg::count(number))
+}
+
+/// The words of a chamfer cut `off` past its outline.
+fn past_outline(off: Length) -> Phrase {
+    Phrase::new(key!("cam-chamfer-past-outline")).with("off", Arg::length(off.mm))
+}
+
 impl Said for CamRefusal {
     fn phrase(&self) -> Phrase {
         match self {
@@ -399,15 +426,18 @@ impl Said for CamRefusal {
             CamRefusal::Stock { fault } => Phrase::new(fault.key()),
             CamRefusal::StockIsPart { .. } => Phrase::new(key!("cam-setup-stock-is-part")),
             CamRefusal::RestNotBefore { .. } => Phrase::new(key!("cam-setup-rest-not-before")),
+            CamRefusal::RestAfterUncut { .. } => Phrase::new(key!("cam-rest-after-uncut")),
+            CamRefusal::RestCoarse { cell, least } => Phrase::new(key!("cam-rest-coarse"))
+                .with("cell", Arg::length(cell.mm))
+                .with("least", Arg::length(least.mm)),
+            CamRefusal::Rest { rest } => rest.phrase(),
             CamRefusal::ZeroOffParts { .. } => Phrase::new(key!("cam-setup-zero-off-parts")),
             CamRefusal::FaceOffParts { .. } => Phrase::new(key!("cam-setup-face-off-parts")),
             CamRefusal::Fixture { fixture } => fixture.phrase(),
             CamRefusal::NoSuchFixture { .. } => Phrase::new(key!("cam-no-such-fixture")),
             CamRefusal::FixtureUnchanged { .. } => Phrase::new(key!("cam-fixture-unchanged")),
             CamRefusal::PartIsFixture { .. } => Phrase::new(key!("cam-part-is-fixture")),
-            CamRefusal::ProgramNumberOutOfRange { number } => {
-                Phrase::new(key!("cam-program-number-range")).with("number", Arg::count(*number))
-            }
+            CamRefusal::ProgramNumberOutOfRange { number } => with_number(key!("cam-program-number-range"), *number),
             CamRefusal::ProgramEmpty => Phrase::new(key!("cam-program-empty")),
             CamRefusal::SheetNothingWorked => Phrase::new(key!("cam-sheet-nothing-worked")),
             CamRefusal::SheetPathMissing { .. } => Phrase::new(key!("cam-sheet-path-missing")),
@@ -430,9 +460,7 @@ impl Said for CamRefusal {
             CamRefusal::ToolInUse { .. } => Phrase::new(key!("cam-tool-in-use")),
             CamRefusal::ToolUnchanged { .. } => Phrase::new(key!("cam-tool-unchanged")),
             CamRefusal::ToolTwice { .. } => Phrase::new(key!("cam-tool-twice")),
-            CamRefusal::NumberHeld { number } => {
-                Phrase::new(key!("cam-tool-number-held")).with("number", Arg::count(*number))
-            }
+            CamRefusal::NumberHeld { number } => with_number(key!("cam-tool-number-held"), *number),
             CamRefusal::NothingToAdd => Phrase::new(key!("cam-nothing-to-add")),
             CamRefusal::CopiesBad { most } => with_most(key!("cam-copies-bad"), Arg::count(*most)),
             CamRefusal::StepBlank => Phrase::new(key!("cam-manual-blank")),
@@ -455,9 +483,7 @@ impl Said for CamRefusal {
             CamRefusal::TouchFace { fault } => Phrase::new(fault.key()),
             CamRefusal::Path { path } => path.phrase(),
             CamRefusal::Pocket { pocket } => pocket.phrase(),
-            CamRefusal::ChamferPastOutline { off } => {
-                Phrase::new(key!("cam-chamfer-past-outline")).with("off", Arg::length(off.mm))
-            }
+            CamRefusal::ChamferPastOutline { off } => past_outline(*off),
             CamRefusal::Carve { carve } => carve.phrase(),
             CamRefusal::Bore { bore } => bore.phrase(),
             CamRefusal::Thread { thread } => thread.phrase(),
@@ -505,6 +531,8 @@ impl Said for CamRefusal {
             | CamRefusal::Stock { .. }
             | CamRefusal::StockIsPart { .. }
             | CamRefusal::RestNotBefore { .. }
+            | CamRefusal::RestAfterUncut { .. }
+            | CamRefusal::RestCoarse { .. }
             | CamRefusal::ZeroOffParts { .. }
             | CamRefusal::FaceOffParts { .. }
             | CamRefusal::NoSuchFixture { .. }
@@ -555,6 +583,7 @@ impl Said for CamRefusal {
             CamRefusal::Facing { facing } => facing.tone(),
             CamRefusal::Moves { moves } => moves.tone(),
             CamRefusal::Block { block } => block.tone(),
+            CamRefusal::Rest { rest } => rest.tone(),
             CamRefusal::Unreadable | CamRefusal::Unwritable | CamRefusal::NoMoreIds => Tone::Error,
         }
     }

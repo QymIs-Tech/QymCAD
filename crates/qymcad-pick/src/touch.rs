@@ -78,8 +78,8 @@ fn lean_at(curve: &Curve, ask: LeanAsk) -> Option<Lean> {
     let way = velocity.unit()?.get();
     let acceleration = curve.acceleration(ask.t);
     let turning = (acceleration - way * acceleration.dot(way)) * (1.0 / speed);
-    let from_start = curve.at(ask.t) - ask.from;
-    Some(Lean { off: from_start.cross(way), slope: from_start.cross(turning) })
+    let started = curve.at(ask.t) - ask.from;
+    Some(Lean { off: started.cross(way), slope: started.cross(turning) })
 }
 
 #[cfg(test)]

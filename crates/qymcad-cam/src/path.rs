@@ -14,11 +14,13 @@ use qymcad_toolpath::{
 
 use crate::curves::{RunsSorted, contours_of, regions_bound};
 use crate::height_refs::{HeightRefs, fed_from, feed_level, heights_of, specified};
+use crate::rest_path::{RestAt, rest_pocket_path};
 use crate::surface_path::PartMesh;
 use crate::uncut::Uncut;
 use crate::{
-    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FlatPasses, FlatTaken, FlatsRecord,
-    ImportedPart, OpHeights, OperationKind, PartCopyId, PartPoint, PocketRecord, SetupLaid, SlotRecord,
+    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, CutsWhat, FlatPasses, FlatTaken,
+    FlatsRecord, ImportedPart, OpHeights, OperationKind, PartCopyId, PartPoint, PocketRecord, SetupLaid, SlotRecord,
+    StockFound,
 };
 
 /// What a path is computed from: the operation, the setup it is cut in as measured, the part its chain lies on.
@@ -144,24 +146,43 @@ pub struct OperationInput<'a> {
     pub parts: &'a OperationParts,
     /// The way the spindle turns as it cuts: climb and conventional are told from it.
     pub turn: SpindleTurn,
+    /// The stock it finds: read by one that cuts the rest alone ([`OperationKind::cuts`]).
+    pub found: StockFound<'a>,
 }
 
 /// THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program
 /// written read a path by, each kind computed by its strategy ([`contour_path`], [`pocket_path`],
 /// [`crate::drill_cycles`]). Given up once `stopped` says so: a cut over a surface of hundreds of thousands of
-/// triangles runs for seconds, and a value typed again asks another. Only such a cut asks `stopped`.
+/// triangles runs for seconds, and a value typed again asks another. Such a cut and a pocket by the rest ask `stopped`.
 ///
 /// # Errors
 ///
 /// The refusal of the strategy of its kind; [`CamRefusal::Stopped`].
 pub fn operation_path(input: OperationInput<'_>, stopped: &dyn Fn() -> bool) -> Result<PathOf, CamRefusal> {
-    let OperationInput { kind, tool, setup, parts, turn } = input;
+    path_at(&input, &[Map2::IDENTITY], stopped)
+}
+
+/// The path of [`operation_path`], one that cuts the rest laid at every map of `at` at once: what is left at one copy
+/// is not what is left at another. Any other operation is laid where it was made.
+pub(crate) fn path_at(
+    input: &OperationInput<'_>,
+    at: &[Map2],
+    stopped: &dyn Fn() -> bool,
+) -> Result<PathOf, CamRefusal> {
+    let OperationInput { kind, tool, setup, parts, turn, found } = *input;
+    let rest = RestAt { found, at };
     // an operation of one part reads its part by the id its record names; a contour and a pocket read the part of
     // each taking
     let one = |part: PartCopyId| parts.part(part).ok_or(CamRefusal::NoSuchPart { part });
     match kind {
         OperationKind::Contour(contour) => contour_path(PathInput { contour, tool, setup, parts, turn }),
-        OperationKind::Pocket(pocket) => pocket_path(PocketInput { pocket, tool, setup, parts, turn }),
+        OperationKind::Pocket(pocket) => {
+            let input = PocketInput { pocket, tool, setup, parts, turn };
+            match pocket.cuts {
+                CutsWhat::Whole => pocket_path(input),
+                CutsWhat::Rest => rest_pocket_path(input, rest, stopped),
+            }
+        }
         OperationKind::Flats(flats) => flats_path(FlatsInput { flats, tool, setup, parts, turn }),
         OperationKind::Face(face) => crate::face_path::face_path(crate::face_path::FaceInput {
             face,
@@ -189,9 +210,10 @@ pub fn operation_path(input: OperationInput<'_>, stopped: &dyn Fn() -> bool) -> 
         OperationKind::Chamfer(chamfer) => {
             crate::carve::chamfer_path(crate::carve::ChamferInput { chamfer, tool, setup, parts, turn })
         }
-        OperationKind::Surface(record) => {
-            crate::surface_path::surface_path(crate::SurfaceInput { record, tool, setup, parts, turn }, stopped)
-        }
+        OperationKind::Surface(record) => crate::surface_path::surface_path(
+            crate::SurfaceInput { record, tool, setup, parts, turn, found, at },
+            stopped,
+        ),
         OperationKind::Drill(drill) => {
             let cycles = crate::drill_cycles(crate::DrillInput { drill, tool, setup, part: one(drill.holes.part)? })?;
             Ok(PathOf { work: PathWork::Cycles(cycles), frame: setup.frame, uncut: None })
@@ -413,33 +435,58 @@ pub struct PocketInput<'a> {
 /// [`CamRefusal::Value`] for a value or the order of the heights refused,
 /// [`CamRefusal::Pocket`] for the refusal of the strategy.
 pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
-    let PocketInput { pocket, tool, setup, parts, turn } = input;
-    let LaidTakings { takings, refs } = takings_laid(&pocket.curves, setup, parts)?;
+    let toolpath = pocket_laid(input)?.job(input)?.toolpath().map_err(|pocket| CamRefusal::Pocket { pocket })?;
+    Ok(PathOf::moves(toolpath, input.setup))
+}
+
+/// The curves of a pocket laid in its setup.
+pub(crate) struct PocketLaid {
+    /// The regions they bound, in the order taken.
+    pub(crate) regions: Vec<Region<u32>>,
+    /// What the heights are measured from.
+    pub(crate) refs: HeightRefs,
+}
+
+/// The curves of `input` laid in its setup, each taking from its own part, all at the level of the first.
+pub(crate) fn pocket_laid(input: PocketInput<'_>) -> Result<PocketLaid, CamRefusal> {
+    let LaidTakings { takings, refs } = takings_laid(&input.pocket.curves, input.setup, input.parts)?;
     let mut regions: Vec<Region<u32>> = Vec::new();
     for taking in takings {
         regions.extend(regions_bound(&taking.runs)?);
     }
-    let value = |value| CamRefusal::Value { value };
-    let values = pocket.job_values(tool).map_err(value)?;
-    let job = PocketJob {
-        regions: &regions,
-        tool: values.tool,
-        heights: heights_of(pocket.heights, refs).map_err(value)?,
-        step_down: values.step_down,
-        stepover: pocket.stepover(tool).map_err(value)?,
-        clearing: pocket.clearing,
-        stock_to_leave: pocket.stock_to_leave,
-        finish: pocket.finishing(tool).map_err(value)?,
-        entry: pocket.entry.entry().map_err(value)?,
-        corners: pocket.corners,
-        feeds: values.feeds,
-        direction: pocket.direction,
-        spindle: turn,
-        between: pocket.between,
-        leads: pocket.leads.leads().map_err(value)?,
-    };
-    let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;
-    Ok(PathOf::moves(toolpath, setup))
+    Ok(PocketLaid { regions, refs })
+}
+
+impl PocketLaid {
+    /// Its regions laid at every map of `at`: at every copy of the operation.
+    pub(crate) fn at_every(self, at: &[Map2]) -> PocketLaid {
+        let regions = at.iter().flat_map(|map| self.regions.iter().map(|region| region.transformed(*map))).collect();
+        PocketLaid { regions, ..self }
+    }
+
+    /// The 2D pocket the record of `input` asks over them.
+    pub(crate) fn job(&self, input: PocketInput<'_>) -> Result<PocketJob<'_, u32>, CamRefusal> {
+        let PocketInput { pocket, tool, turn, .. } = input;
+        let value = |value| CamRefusal::Value { value };
+        let values = pocket.job_values(tool).map_err(value)?;
+        Ok(PocketJob {
+            regions: &self.regions,
+            tool: values.tool,
+            heights: heights_of(pocket.heights, self.refs).map_err(value)?,
+            step_down: values.step_down,
+            stepover: pocket.stepover(tool).map_err(value)?,
+            clearing: pocket.clearing,
+            stock_to_leave: pocket.stock_to_leave,
+            finish: pocket.finishing(tool).map_err(value)?,
+            entry: pocket.entry.entry().map_err(value)?,
+            corners: pocket.corners,
+            feeds: values.feeds,
+            direction: pocket.direction,
+            spindle: turn,
+            between: pocket.between,
+            leads: pocket.leads.leads().map_err(value)?,
+        })
+    }
 }
 
 /// What the path of a slot is computed from: the record, its tool, the setup as it stands, the part its line lies on.
@@ -533,7 +580,7 @@ fn flats_path(input: FlatsInput<'_>) -> Result<PathOf, CamRefusal> {
 ///
 /// The refusal of the path of the areas.
 pub fn flats_unreached(input: OperationInput<'_>) -> Result<usize, CamRefusal> {
-    let OperationInput { kind, tool, setup, parts, turn } = input;
+    let OperationInput { kind, tool, setup, parts, turn, found: _ } = input;
     let OperationKind::Flats(flats) = kind else { return Ok(0) };
     let input = FlatsInput { flats, tool, setup, parts, turn };
     let areas = flat_areas(input)?;

@@ -526,8 +526,8 @@ impl Arc2 {
     #[must_use]
     pub fn share_of(&self, p: Point2) -> f64 {
         let sweep = self.sweep.radians();
-        let from_start = (p - self.centre).heading().to_radians() - self.start.to_radians();
-        (from_start * sweep.signum()).rem_euclid(TAU) / sweep.abs()
+        let started = (p - self.centre).heading().to_radians() - self.start.to_radians();
+        (started * sweep.signum()).rem_euclid(TAU) / sweep.abs()
     }
 
     /// THE ARC ABOUT `centre` FROM `ends.start` TO `ends.end`, turning `winding`: its radius the distance of the start

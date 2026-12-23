@@ -8,7 +8,7 @@
 //! for the original; the moves are carried as they are.
 
 use qymcad_curve2::Map2;
-use qymcad_math::{Handedness, Point3};
+use qymcad_math::Handedness;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 
 use crate::{DrillCycle, DrillSpec, InputRefusal, Toolpath};
@@ -35,12 +35,6 @@ impl Said for MovedRefusal {
             MovedRefusal::Mirrored | MovedRefusal::Cycle(_) => Tone::Error,
         }
     }
-}
-
-/// `p` carried by `map` in XY, its Z kept.
-pub(crate) fn carried(map: Map2, p: Point3) -> Point3 {
-    let flat = map.point(p.flat());
-    Point3 { x: flat.x, y: flat.y, z: p.z }
 }
 
 /// Why `map` does not move a path: a mirror.

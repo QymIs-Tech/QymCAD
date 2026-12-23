@@ -25,7 +25,7 @@ use qymcad_math::{Box2, Length, Point2, tol};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 
 use crate::weld::WeldRefusal;
-use crate::{Contour, ContourRefusal, Curve, Ends2};
+use crate::{Contour, ContourRefusal, Curve, Ends2, Map2};
 
 /// A curve given to the arrangement, with the tag its pieces carry into the regions.
 #[derive(Clone, Debug, PartialEq)]
@@ -64,6 +64,19 @@ impl<T: Copy> Region<T> {
     #[must_use]
     pub fn area(&self) -> f64 {
         self.outer.signed_area().abs() - self.holes.iter().map(|hole| hole.signed_area().abs()).sum::<f64>()
+    }
+
+    /// The region carried by `map`, every wall of it ([`Contour::transformed`]).
+    #[must_use]
+    pub fn transformed(&self, map: Map2) -> Region<T> {
+        let holes = self.holes.iter().map(|hole| hole.transformed(map)).collect();
+        Region { outer: self.outer.transformed(map), holes }
+    }
+
+    /// The region with no tags on its edges ([`Contour::untagged`]).
+    #[must_use]
+    pub fn untagged(&self) -> Region<()> {
+        Region { outer: self.outer.untagged(), holes: self.holes.iter().map(Contour::untagged).collect() }
     }
 }
 

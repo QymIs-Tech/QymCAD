@@ -191,6 +191,7 @@ impl KindV4 {
                     rates,
                     direction,
                     windows: crate::WindowsIn::PassedOver,
+                    cuts: crate::CutsWhat::Whole,
                     entry: OpEntry::default(),
                     corners: InnerCorners::Rounded,
                     between: qymcad_toolpath::Between::Lift,

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::entries::{OpEntry, OpLeads};
 use crate::stored::PocketStored;
 use crate::values::CutAsk;
-use crate::{CamTool, CurvesTaken, JobValues, OpHeights, OpRates};
+use crate::{CamTool, CurvesTaken, CutsWhat, JobValues, OpHeights, OpRates};
 
 /// THE 2D POCKET as the document keeps it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -39,6 +39,8 @@ pub struct PocketRecord {
     pub direction: Direction,
     /// What it does with the holes going down through its floor.
     pub windows: WindowsIn,
+    /// All of it, or what the operations before left in it alone.
+    pub cuts: CutsWhat,
     /// How the cutter goes down into the material.
     pub entry: OpEntry,
     /// What is done at the inner corners of its walls.
@@ -100,6 +102,7 @@ impl PocketRecord {
             rates: OpRates::DEFAULT,
             direction: Direction::Climb,
             windows: WindowsIn::PassedOver,
+            cuts: CutsWhat::Whole,
             entry: OpEntry::default(),
             corners: InnerCorners::Rounded,
             between: qymcad_toolpath::Between::Lift,

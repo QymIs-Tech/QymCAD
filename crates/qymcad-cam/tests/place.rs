@@ -196,6 +196,7 @@ fn a_contour_of_a_part_turned_on_the_table_stays_on_the_part() {
             setup: laid,
             parts: &parts,
             turn: qymcad_toolpath::SpindleTurn::Clockwise,
+            found: qymcad_cam::StockFound::AsSetup,
         };
         places(&operation_path(input, &|| false).expect("a path"), RunKind::Cut)
     };

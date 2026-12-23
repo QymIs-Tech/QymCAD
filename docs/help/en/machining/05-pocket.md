@@ -46,6 +46,18 @@ takes the material pass after pass, goes from one pass to the next over the floo
 and runs round the walls and the islands last. The field **Stepover** is then called **Optimal load**: the widest the
 cutter takes from the side. The load on the cutter stays even, so the **Step down** can be the whole of its flutes.
 
+**What is cut** in the same section: **All of it** clears the whole pocket; **Only what is left** takes the cutter only
+where the operations above it in the **Work plan** of the same setup left material. So a small cutter takes only the
+corners and the narrow places after a large one:
+
+1. Clear the pocket with the large cutter and press Enter.
+2. Select the same floor, press **Clear pocket** and choose a smaller cutter on the bar.
+3. Under **What is cut** choose **Only what is left**: the path stays in the corners and where the large cutter did not
+   get in.
+
+Change the operation above, move it or leave it out of the work, and the path of the rest is computed again. A finishing
+pass, leads and relieved corners do not work with the rest.
+
 **Stock to leave** is what stays on the walls and round the islands; a number below 0 cuts past them.
 **Finishing pass** on the bar: the rings by the step down leave the thickness typed in the box, and one last ring at
 the full depth takes it along the walls and round the islands, so the steps leave no marks. Where the cutter could not
@@ -127,5 +139,11 @@ it. A double click on the row of the pocket in the **Work plan** opens **Clear p
 - **"An adaptive clearing would take more than ... steps".** Type a larger optimal load.
 - **"The tip of the cutter is rounded: it leaves a foot ...".** The pocket goes through the part with a bull nose. Set
   the **Depth** the message names, or take a cutter with a flat tip.
+- **"The operations before left nothing here to cut".** The operations above it in the **Work plan** have taken all
+  that this cutter gets to. Take a smaller cutter, type a greater **Depth**, or delete the pocket from the plan.
+- **"An operation before this one in the setup has no path...".** Open it by a double click and mend it, or leave it out
+  of the work.
+- **"The stock is counted in cells of ...".** The stock is too large for so thin a cutter: take one of at least the size
+  named, or choose **All of it**.
 - **The path is not drawn and a message at the tool says why.** The cutter is too big for the pocket, or the depth runs
   past its flutes: type a smaller cutter or a smaller depth. Enter adds nothing while the path is refused.

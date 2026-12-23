@@ -42,7 +42,7 @@ impl BlockLeft {
     /// THE BLOCK SUNK TO `level` where `inside` holds, of the cells whose middle stands in `over`: what a cutter clears
     /// of a room, the ring along its walls aside; the highest of those cells before it, `None` where it lowers none. A
     /// gap the level breaks into falls to its bottom, as a cut does.
-    pub(crate) fn sink(&mut self, over: Span2, level: f64, inside: impl Fn(Point2) -> bool) -> Option<f64> {
+    pub fn sink(&mut self, over: Span2, level: f64, inside: impl Fn(Point2) -> bool) -> Option<f64> {
         let grid = self.grid;
         let level = single(level);
         let mut top: Option<f32> = None;
@@ -99,13 +99,28 @@ impl BlockLeft {
     /// stray from it by no more than `by`, and a slope lies under it.
     #[must_use]
     pub fn drawn_in(&self, by: Length) -> BlockLeft {
-        let side = self.grid.cell.size();
-        let reach = steps_of(Stride { span: by.mm + side, step: side }, CountRange { min: 1, max: MOST_CELLS });
-        let Some(reach) = reach.and_then(|reach| usize::try_from(reach).ok()) else {
-            return self.laid(|_| self.bottom);
-        };
+        let Some(reach) = self.cells_past(by) else { return self.laid(|_| self.bottom) };
         let along_x = self.laid(|at| self.lowest(at.column, |column| CellAt { column, row: at.row }, reach));
         along_x.laid(|at| along_x.lowest(at.row, |row| CellAt { column: at.column, row }, reach))
+    }
+
+    /// THE BODY DRAWN OUT FROM ITS WALLS by `by` and one cell more: every cell at the highest of those about it that
+    /// far along X and Y. A stock over it stands over the body by more than `by` whichever way it is measured.
+    #[must_use]
+    pub fn drawn_out(&self, by: Length) -> BlockLeft {
+        let Some(reach) = self.cells_past(by) else {
+            let top = self.tiles.iter().flat_map(|tile| tile.heights.iter().copied()).fold(self.bottom, f32::max);
+            return self.laid(|_| top);
+        };
+        let along_x = self.laid(|at| self.highest(at.column, |column| CellAt { column, row: at.row }, reach));
+        along_x.laid(|at| along_x.highest(at.row, |row| CellAt { column: at.column, row }, reach))
+    }
+
+    /// How many cells `by` and one cell more reach over; `None` past the whole of a grid.
+    fn cells_past(&self, by: Length) -> Option<usize> {
+        let side = self.grid.cell.size();
+        let reach = steps_of(Stride { span: by.mm + side, step: side }, CountRange { min: 1, max: MOST_CELLS });
+        reach.and_then(|reach| usize::try_from(reach).ok())
     }
 
     /// This block with the cells `takes` names as `other` of its grid has them.
@@ -124,6 +139,12 @@ impl BlockLeft {
         (first..=middle + reach)
             .map(|place| self.height(cell(place)).unwrap_or(self.bottom))
             .fold(f32::INFINITY, f32::min)
+    }
+
+    /// The highest cell of those `cell` names from `middle - reach` to `middle + reach`, those off the grid left out.
+    fn highest(&self, middle: usize, cell: impl Fn(usize) -> CellAt, reach: usize) -> f32 {
+        let about = middle.saturating_sub(reach)..=middle + reach;
+        about.filter_map(|place| self.height(cell(place))).fold(self.bottom, f32::max)
     }
 
     /// A block of this grid and bottom, `height` over every cell, tile by tile: it keeps no hollow, as the bodies of

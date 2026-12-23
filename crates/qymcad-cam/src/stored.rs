@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::codec::StoredFault;
 use crate::{
-    ContourRecord, ContourSide, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, OpEntry, OpHeights, OpLead,
-    OpLeads, OpRates, OpTabs, PartCopyId, PartPoint, PocketRecord, WindowsIn,
+    ContourRecord, ContourSide, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, CutsWhat, OpEntry, OpHeights,
+    OpLead, OpLeads, OpRates, OpTabs, PartCopyId, PartPoint, PocketRecord, WindowsIn,
 };
 
 /// One edge of a chain: the copy's name of it and its curve in the plane of the chain, in running order.
@@ -232,6 +232,8 @@ pub(crate) struct PocketStored {
     direction: Direction,
     #[serde(default, skip_serializing_if = "WindowsIn::passed_over")]
     windows: WindowsIn,
+    #[serde(default, skip_serializing_if = "CutsWhat::is_whole")]
+    cuts: CutsWhat,
     #[serde(default, skip_serializing_if = "OpEntry::is_usual")]
     entry: OpEntry,
     #[serde(default, skip_serializing_if = "crate::entries::rounded")]
@@ -260,6 +262,7 @@ impl TryFrom<PocketStored> for PocketRecord {
             rates,
             direction,
             windows,
+            cuts,
             entry,
             corners,
             between,
@@ -282,6 +285,7 @@ impl TryFrom<PocketStored> for PocketRecord {
             rates,
             direction,
             windows,
+            cuts,
             entry,
             corners,
             between,
@@ -303,6 +307,7 @@ impl From<PocketRecord> for PocketStored {
             rates,
             direction,
             windows,
+            cuts,
             entry,
             corners,
             between,
@@ -323,6 +328,7 @@ impl From<PocketRecord> for PocketStored {
             rates,
             direction,
             windows,
+            cuts,
             entry,
             corners,
             between,

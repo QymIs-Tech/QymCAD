@@ -264,6 +264,10 @@ roles! {
     MachineCutter = "machine_cutter", "scheme-color-machine-cutter", Body, (206, 212, 222);
     /// Where the stock of a simulation is cut into a part: a red no material has.
     MachineGouge = "machine_gouge", "scheme-color-machine-gouge", Body, (226, 60, 52);
+    /// Where the stock of a simulation compared with its parts stands on them: a clear blue, not enough taken off.
+    MachineLeft = "machine_left", "scheme-color-machine-left", Body, (64, 132, 246);
+    /// Where it is off them within the tolerance: a green, as it should be.
+    MachineWithin = "machine_within", "scheme-color-machine-within", Body, (96, 190, 110);
     /// The edges of a part in the stock of a simulation, seen through it: the light of a blueprint, read over the stock
     /// and over the places cut into the part.
     MachinePart = "machine_part", "scheme-color-machine-part", Body, (150, 220, 255);

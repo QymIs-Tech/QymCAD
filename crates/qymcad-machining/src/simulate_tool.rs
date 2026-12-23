@@ -1,8 +1,8 @@
 //! The tool "Simulate": a setup played without a machine. While it is in hand the stock as it is cut and the cutter
-//! over it stand in the view in place of the parts; its bar holds the buttons of a player and the track of the time
-//! with a mark where something goes wrong, its box the time, the setup and the speed. It makes nothing and changes
-//! nothing. The one job owned here: the tool, its spec, its command and its contract, and where its time stands; the
-//! run and what is drawn of it are [`crate::sim_view`]'s.
+//! over it stand in the view in place of the parts, coloured as [`crate::sim_colours`] says; its bar holds the buttons
+//! of a player and the track of the time with a mark where something goes wrong, its box the time, the setup and the
+//! speed. It makes nothing and changes nothing. The one job owned here: the tool, its spec, its command and its
+//! contract, and where its time stands; the run and what is drawn of it are [`crate::sim_view`]'s.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -36,6 +36,7 @@ use crate::op_setup::SetupChoice;
 use crate::picked::{OnePicked, PlanPicked};
 use crate::row_state::said_in_setup;
 use crate::section::told;
+use crate::sim_colours::{COLOURS, Colouring, colouring};
 use crate::sim_view::{PartsSeen, RunAsked, RunShown, run_seen};
 use crate::stage::nothing_worked;
 use crate::table::stand_in;
@@ -233,7 +234,7 @@ struct Showing {
 #[derive(Clone, Copy)]
 struct ShownAt<'a> {
     showing: &'a Showing,
-    shown: &'a RunShown,
+    shown: &'a Arc<RunShown>,
     read: &'a ToolRead<'a>,
 }
 
@@ -256,14 +257,17 @@ fn speed_group(speed: &ModeKey) -> Result<ModeGroup, KitFault> {
     Ok(ModeGroup { caption, ..ModeGroup::plain(speed.clone(), choices, first) })
 }
 
-/// The rows of the box over the time: what is played and how, set once, so the bar keeps to the player on one line.
-fn box_rows(setup: &SetupChoice, speed: &ModeKey, stops: &SwitchKey) -> Vec<BoxRow> {
+/// The rows of the box of `spec` over the time: what is played and how, set once, so the bar keeps to the player on one
+/// line, then what the stock is coloured by.
+fn box_rows(spec: &ToolSpec, setup: &SetupChoice, speed: &ModeKey, stops: &SwitchKey) -> Vec<BoxRow> {
     let of = |caption: Key, group: &ModeKey| BoxRow::captioned(builtin(caption)).option(BoxOption::Mode(group.clone()));
-    vec![
+    let mut rows = vec![
         of(key!("cam-op-setup"), setup.group()),
         of(key!("cam-sim-speed"), speed),
         BoxRow::bare().option(BoxOption::Switch(stops.clone())),
-    ]
+    ];
+    rows.extend(crate::sim_colours::rows(spec));
+    rows
 }
 
 /// The buttons of the player: "Play" while it stands, "Pause" while it plays.
@@ -305,7 +309,7 @@ impl SimulateTool {
             number: NumberKind::Real,
             zero: ZeroRule::Takes,
         };
-        let spec = ToolSpec {
+        let mut spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
             head: HEAD.tool_head()?,
             flow: Flow::Command,
@@ -337,8 +341,11 @@ impl SimulateTool {
             remembers: Remember::Nothing,
             box_place: BoxPlace::ViewCorner,
             preview: PreviewKind::InputsOnly,
-            layout: BoxLayout { sections: vec![BoxSection::plain(box_rows(&setup, &speed, &stops))], foot: Vec::new() },
+            layout: BoxLayout::default(),
         };
+        crate::sim_colours::put_on(&mut spec)?;
+        let rows = box_rows(&spec, &setup, &speed, &stops);
+        spec.layout = BoxLayout { sections: vec![BoxSection::plain(rows)], foot: Vec::new() };
         Ok(SimulateTool { spec, section: section.clone(), setup, time, speed, stops, playing })
     }
 
@@ -439,7 +446,8 @@ impl SimulateTool {
         let ShownAt { showing, shown, read } = at;
         let run = shown.run();
         let time = self.time(state, At { run, read });
-        let laid = shown.laid(time);
+        let Colouring { by, legend, says: greatest } = colouring(state, read, shown);
+        let laid = shown.laid(time, &by);
         let named = |id: OperationId| name_of_operation(&showing.section, id);
         let mut bar_says =
             vec![Phrase::new(key!("cam-sim-time-of")).with("now", clock(time)).with("total", clock(run.total()))];
@@ -461,6 +469,7 @@ impl SimulateTool {
         if shown.parts() == PartsSeen::Unread {
             says.push(Notice { tone: Tone::Warning, phrase: Phrase::new(key!("cam-sim-parts-unread")) });
         }
+        says.extend(greatest);
         says.extend(laid.refused.map(|refusal| Notice::of(&refusal)));
         let marks = run.events().iter().map(|event| TrackMark { at: event.time, said: event_said(event.kind) });
         Derived {
@@ -469,6 +478,7 @@ impl SimulateTool {
             inputs: shown.outline().iter().cloned().fold(OverlayList::default(), OverlayList::with),
             lays: Some(ToolLaid { bodies: laid.bodies }),
             stand: showing.stand,
+            legend,
             track: Some(Track {
                 field: self.time.clone(),
                 at: time,
@@ -642,12 +652,14 @@ impl crate::command::Offered for SimulateTool {
             let mode = ModeIs { group: self.speed.clone(), choice: ChoiceKey::new(speed.code)? };
             modes.push(ModeCase { mode, outcome: ModeOutcome::Builds(Outcome::Unchanged) });
         }
+        modes.extend(COLOURS.cases(&Outcome::Unchanged)?);
         let switches = vec![SwitchCase {
             switch: SwitchIs { key: self.stops.clone(), is: Lit::Off },
             mode: None,
             outcome: ModeOutcome::Builds(Outcome::Unchanged),
         }];
-        let typical = vec![FieldCase { field: self.time.clone(), typical: 5.0, outcome: Outcome::Unchanged }];
+        let mut typical = vec![FieldCase { field: self.time.clone(), typical: 5.0, outcome: Outcome::Unchanged }];
+        typical.push(crate::sim_colours::typical()?);
         let on = ContractOn { fixture: "block-on-setup", picks: Vec::new() };
         Ok(ToolContract { typical, modes, switches, ..crate::tool_parts::unchanged_contract(&self.spec, on)? })
     }

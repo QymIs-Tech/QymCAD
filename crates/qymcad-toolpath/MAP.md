@@ -45,13 +45,14 @@ The clearing of a room where material stands in places only: a block with a part
 
 - `const BRIDGED: f64` - The longest stretch of air a loop is run through at the feed, in diameters of the cutter: over a longer one the cutter goes straight, or up and over.
 - `pub(crate) struct Stands` - What stands in a room and how its rings go.
+- `pub(crate) enum Standing` - What a room holds for the cutter.
 - `pub(crate) enum RingsGo` - Which ring of a room is cut first.
 - `pub(crate) enum LevelFrom` - Where a level is come to from.
 - `impl Plan`
   - `pub(crate) fn begins(&self) -> Option<Point2>` - Where the cutter comes to run it.
   - `pub(crate) fn sinks(&self) -> bool` - Whether it goes down into the material where it begins, rather than beside it.
 - `impl<T: Copy> PocketJob<'_, T>`
-  - `pub(crate) fn plan_standing(&self, room: &Region<T>, stands: Stands<'_>) -> Result<Option<Plan>, PocketRefusal>` - THE PLAN OF THE ROOM `room` OF THE CENTRE OF THE CUTTER, cleared of what `stands` in it: by rings ([`Planner::laps`]) or by the adaptive walk and the stretches along its walls that took something.
+  - `pub(crate) fn plan_standing(&self, room: &Region<T>, stands: Stands<'_>) -> Result<Standing, PocketRefusal>` - THE PLAN OF THE ROOM `room` OF THE CENTRE OF THE CUTTER, cleared of what `stands` in it: by rings ([`Planner::laps`]) or by the adaptive walk and the stretches along its walls that took something.
   - `fn by_walk(&self, mut planner: Planner<'_, T>, room: &Region<T>, walls: &Room<T>) -> Result<Vec<Stretch>, PocketRefusal>` - The stretches of the adaptive walk of `planner`, those along the walls of `walls` that took something, and those of the rings of `room` where a round corner left a ridge.
   - `fn by_laps(&self, mut planner: Planner<'_, T>, room: &Region<T>, go: RingsGo) -> Result<Vec<Stretch>, PocketRefusal>` - The stretches of the rings of `room` in their turn.
   - `fn bridged(&self) -> f64` - The longest stretch of air a loop is run through, mm.
@@ -69,6 +70,7 @@ The walk of an adaptive clearing over one layer of material: the material as cel
 - `const STANDING: f32` - The height of the material standing in the layer; the floor is at zero.
 - `const RIMMED: f64` - The height of what the rim of a cutter of a round corner passed and its flat did not: no material in the way of the cutter, a ridge still to clear.
 - `pub(crate) struct Sheet` - A LAYER OF MATERIAL over the places the cutter reaches, and the cutter seen from it.
+- `pub(crate) struct Reached` - What the layer of a room is read by ([`Sheet::standing`]).
 - `pub(crate) enum Touched` - Where along a loop the cutter takes something.
 - `const ON_THE_SPOT: f64` - How far a cutter asked where it stands is taken to go, mm: far under a cell.
 - `const RIM_CELLS: u32` - The most cells the rim of a cutter rounds onto beside a place it cut: one was met of the 3660 it stands over.
@@ -79,7 +81,7 @@ The walk of an adaptive clearing over one layer of material: the material as cel
 - `impl Sheet`
   - `pub(crate) fn over(span: Span2, radius: Length, reached: impl Fn(Point2) -> bool) -> Result<Sheet, BlockRefusal>` - THE LAYER OVER `span`: cells of a thirtieth of the radius of the cutter (longer where the grid would pass its most), material over every cell whose middle `reached` holds, none elsewhere.
   - `pub(crate) fn with(&self, more: impl Fn(Point2) -> bool) -> Sheet` - The layer with material laid again over every cell whose middle `more` holds: the stock of a finishing pass, which the walk was not asked to take.
-  - `pub(crate) fn standing<T: Copy>(span: Span2, radius: Length, room: &Room<T>, stands: impl Fn(Point2) -> bool) -> Result<Sheet, BlockRefusal>` - THE LAYER OF A ROOM WHERE MATERIAL STANDS IN PLACES, over `span`: every cell whose middle a cutter with its centre in `room` reaches and `stands` holds.
+  - `pub(crate) fn standing<T: Copy>(room: &Room<T>, reached: Reached, stands: impl Fn(Point2) -> bool) -> Result<Sheet, BlockRefusal>` - THE LAYER OF A ROOM WHERE MATERIAL STANDS IN PLACES, over the box of `reached`: every cell whose middle a cutter with its centre in `room` reaches and `stands` holds.
   - `pub(crate) fn cleared_within(self, radius: Length) -> Sheet` - The layer cut by a cutter whose floor stands clear within `radius` of its axis alone: past it the round of its corner leaves a ridge.
   - `pub(crate) fn leaves_ridges(&self) -> bool` - Whether the round of the corner of the cutter leaves ridges ([`Sheet::cleared_within`]).
   - `pub(crate) fn area(&self) -> f64` - The area of the material standing in the layer, mm^2: none where it is zero.
@@ -685,12 +687,15 @@ A body that stands on the grid of a block: the height of its top over every cell
 - `impl BlockLeft`
   - `pub fn standing(&self, triangles: &[Triangle3]) -> BlockLeft` - THE BODY OF `triangles` ON THE GRID OF THIS BLOCK: over the middle of every cell the highest of them, held to the bottom of the block; at the bottom where none is.
   - `pub fn topped(ask: BlockAsk, top: impl Fn(Point2) -> Option<f64>) -> Result<BlockLeft, BlockRefusal>` - A BLOCK OF THE BOX `ask` WITH A TOP OF ITS OWN: over the middle of every cell the height `top` gives there, held between the bottom and the top of the box; the bottom where `top` gives none.
-  - `pub(crate) fn sink(&mut self, over: Span2, level: f64, inside: impl Fn(Point2) -> bool) -> Option<f64>` - THE BLOCK SUNK TO `level` where `inside` holds, of the cells whose middle stands in `over`: what a cutter clears of a room, the ring along its walls aside; the highest of those cells before it, `None` where it lowers none.
+  - `pub fn sink(&mut self, over: Span2, level: f64, inside: impl Fn(Point2) -> bool) -> Option<f64>` - THE BLOCK SUNK TO `level` where `inside` holds, of the cells whose middle stands in `over`: what a cutter clears of a room, the ring along its walls aside; the highest of those cells before it, `None` where it lowers none.
   - `pub(crate) fn top_under(&self, swept: &Sweep3) -> Option<f64>` - The highest cell the cutter `swept` passes over, whatever it takes off it; `None` where it passes over none.
   - `pub(crate) fn over_level(&self, level: f64) -> Option<Span3>` - WHAT OF THE BLOCK STANDS OVER `level`: the box of those cells and the highest of them; `None` where none does.
   - `pub fn drawn_in(&self, by: Length) -> BlockLeft` - THE BODY DRAWN IN FROM ITS WALLS by `by` and one cell more: every cell at the lowest of those about it that far along X and Y, the bottom where the grid ends.
+  - `pub fn drawn_out(&self, by: Length) -> BlockLeft` - THE BODY DRAWN OUT FROM ITS WALLS by `by` and one cell more: every cell at the highest of those about it that far along X and Y. A stock over it stands over the body by more than `by` whichever way it is measured.
+  - `fn cells_past(&self, by: Length) -> Option<usize>` - How many cells `by` and one cell more reach over; `None` past the whole of a grid.
   - `pub fn with_cells_of(&self, other: &BlockLeft, takes: impl Fn(CellAt) -> bool) -> BlockLeft` - This block with the cells `takes` names as `other` of its grid has them.
   - `fn lowest(&self, middle: usize, cell: impl Fn(usize) -> CellAt, reach: usize) -> f32` - The lowest cell of those `cell` names from `middle - reach` to `middle + reach`; the bottom where one is off the grid.
+  - `fn highest(&self, middle: usize, cell: impl Fn(usize) -> CellAt, reach: usize) -> f32` - The highest cell of those `cell` names from `middle - reach` to `middle + reach`, those off the grid left out.
   - `pub(crate) fn laid(&self, mut height: impl FnMut(CellAt) -> f32) -> BlockLeft` - A block of this grid and bottom, `height` over every cell, tile by tile: it keeps no hollow, as the bodies of the parts and the blocks made of them by [`BlockLeft::drawn_in`] and [`BlockLeft::with_cells_of`] have none.
   - `fn raise(&mut self, triangle: Triangle3)` - The cells under `triangle` raised to it, only those of every row it is over tried: the top of a plate with many holes is cut into long slivers whose boxes hold the whole plate.
 - `fn across(triangle: Triangle3, y: f64) -> Option<Reach>` - Where `triangle`, seen from above, crosses the line along X at `y`.
@@ -714,6 +719,7 @@ What is left of a block of material as a cutter passes over it: one height for e
 - `impl BlockGrid`
   - `pub fn columns(&self) -> usize` - The cells along X.
   - `pub fn rows(&self) -> usize` - The cells along Y.
+  - `pub fn cells(&self) -> impl Iterator<Item = CellAt> + use<>` - Every cell of the grid, row by row.
   - `pub fn cell(&self) -> CellSide` - The side of a cell.
   - `pub fn far(&self) -> Point2` - The far corner of the block: the last column and row end there, short of a whole cell.
   - `pub fn corner_of(&self, at: CellAt) -> Point2` - The lower corner of the cell `at`.
@@ -751,7 +757,7 @@ From one cut over a part to the next: low, where the way there keeps off the par
   - `pub(crate) fn low(&self, writer: &mut ToolpathWriter, to: Point3) -> Result<Went, MoveRefusal>` - THE WAY LOW to `to` from where the cutter stands: straight where it does not go down steeper than along, else up to the higher of the two, across and straight down; each checked against the part, nothing moved where neither keeps off it.
   - `pub(crate) fn above(&self, writer: &mut ToolpathWriter, at: Point2) -> Result<(), MoveRefusal>` - Up from where the cutter stands to the retract plane, across, and down to the feed height over `at`; the first time over the part at the clearance.
   - `pub(crate) fn to(&self, writer: &mut ToolpathWriter, to: Point3) -> Result<(), MoveRefusal>` - The way to `to`, low where it may be, else from above and straight down.
-  - `pub(crate) fn away(&self, writer: &mut ToolpathWriter) -> Result<(), MoveRefusal>` - Up to the clearance from the last cut.
+- `pub(crate) fn away(writer: &mut ToolpathWriter, heights: Heights) -> Result<(), MoveRefusal>` - Up to the clearance of `heights` from the last cut.
 - `fn fed(kind: MoveKind, to: Point3) -> Result<Move, MoveRefusal>` - A straight move of `kind` to `to` at the feed of the cut.
 - `fn down(to: Point3) -> Result<Move, MoveRefusal>` - Straight down to `to`.
 - `pub(crate) fn fed_along(writer: &mut ToolpathWriter, kind: MoveKind, path: &[Point3]) -> Result<(), MoveRefusal>` - The straight feeds along `path`, its first place left out: the cutter stands there.
@@ -766,7 +772,6 @@ A TOOLPATH AND A DRILLING CYCLE MOVED IN THE PLANE OF THE SETUP by a rigid map t
 - `impl Said for MovedRefusal`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-- `pub(crate) fn carried(map: Map2, p: Point3) -> Point3` - `p` carried by `map` in XY, its Z kept.
 - `fn mirrored(map: Map2) -> Result<(), MovedRefusal>` - Why `map` does not move a path: a mirror.
 - `impl Toolpath`
   - `pub fn moved(&self, map: Map2) -> Result<Toolpath, MovedRefusal>` - THE TOOLPATH MOVED BY `map`: every end and every centre carried, Z kept, each arc turning as before, the feeds and the spans of compensation kept.
@@ -1145,6 +1150,25 @@ The pieces a profile pass runs along: the lines and arcs a controller moves by, 
 - `pub(crate) fn place_at(pieces: &[Piece], far: f64) -> Option<Place>` - The place `far` along the course `pieces`, its end for one past it; `None` for no piece.
 - `pub(crate) fn far_along(pieces: &[Piece], at: Place) -> f64` - How far along the course `pieces` its place `at` stands: [`place_at`] the other way.
 
+## `qymcad_toolpath::pocket::rest`
+
+THE POCKET BY THE REST: a pocket cleared of what the operations before left in it alone - the corners and the necks
+
+- `pub struct RestPocket` - A 2D pocket cleared of what stands in it.
+- `pub enum RestBar` - What a pocket asks that the rest does not do: it runs over stretches of rings, not round whole ones.
+- `pub enum RestRefusal` - Why a pocket by the rest was not laid.
+- `impl From<RoomsRefusal> for RestRefusal`
+  - `fn from(refusal: RoomsRefusal) -> RestRefusal`
+- `impl Said for RestRefusal`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `impl<T: Copy> RestPocket<'_, T>`
+  - `pub fn toolpath(&self, stopped: &dyn Fn() -> bool) -> Result<RoughPath, RestRefusal>` - THE TOOLPATH OF THE REST: at every level from the top down, room after room, the cutter taken only to where material stands in the reach of the pocket; one hollow to its bottom before the next.
+  - `fn planned(&self, rooms: StockRooms, stopped: &dyn Fn() -> bool) -> Result<Planned, RestRefusal>` - Every room of every region planned, level after level from the top.
+  - `fn rooms(&self, stopped: &dyn Fn() -> bool) -> Result<Vec<Region<()>>, RestRefusal>` - Where the centre of the cutter may stand in the pocket, region after region.
+  - `fn barred(&self) -> Result<(), RestRefusal>` - Whether the pocket asks what the rest does not do.
+  - `fn clearing(&self) -> StockRooms` - How its rooms are cleared.
+
 ## `qymcad_toolpath::pocket`
 
 The 2D pocket: the material inside a region - an outline less its islands - cleared down to a depth, level by level,
@@ -1504,59 +1528,25 @@ The levels a roughing is cut at: the step down from the top to the bottom, and b
 - `pub(super) struct LevelAsk` - What the levels are laid from.
 - `pub(super) fn levels(ask: LevelAsk, part: &Surface) -> Result<Vec<f64>, RoughRefusal>` - THE HEIGHTS THE TIP STANDS AT, in the order cut: each level of the step down ([`Heights::levels`]), then what lies between it and the one above, from the lower up - the floors of `part` with what is left on them, and the fine steps counted up from the level.
 
-## `qymcad_toolpath::rough::order`
-
-The order the rooms of a roughing are cut in: a room after every one over it. The one job owned here: which rooms
-
-- `pub(super) struct NodeAt` - Where a room stands: the place of its level in the order cut from the top, its box and where the cutter comes to it.
-- `pub(super) fn after(nodes: &[Node], near: Length, stopped: &dyn Fn() -> bool) -> Result<Vec<Vec<usize>>, RoughRefusal>` - FOR EVERY ROOM, THOSE CUT BEFORE IT whatever the order asked: the rooms of the levels before its own whose cutter passes within `near` of it.
-- `struct Pair` - Two rooms weighed against each other.
-- `impl Pair<'_>`
-  - `fn meets(self, near: Length) -> bool` - Whether they stand within `near` of each other: a corner of one as near the other, or a piece they share.
-- `pub(super) struct InOrder` - THE ROOMS GIVEN OUT ONE BY ONE, each once every room before it is out: of those that may go, by region the deepest, by depth the highest, and of one level the nearest.
-- `impl<'a> InOrder<'a>`
-  - `pub(super) fn new(places: &'a [NodeAt], after: Vec<Vec<usize>>, order: RoughOrder) -> InOrder<'a>` - The rooms `places`, each after those of its row of `after`.
-  - `pub(super) fn next(&mut self, from: Option<Point2>) -> Option<usize>` - The next room for a cutter standing at `from`; `None` once all are out.
-
 ## `qymcad_toolpath::rough`
 
 THE ROUGHING OF A PART BY LAYERS: the stock taken away level by level down to what is left on the part, round it and
 
-- `const LIP: f64` - Material no higher than this over a level is none, mm: the rounding of the heights of a block (6e-5 mm at a metre) and of the levels of a mesh stand under it, any layer worth a pass over it.
-- `const MOST_RIDGE: f64` - The most a ridge between two passes stands, as a share of the step down, where the flat of the tip does not reach from one to the next: a tenth, so the next level takes little more than its step.
-- `const STAY_DOWN: f64` - The longest way over a cleared floor from one room to the next, in diameters of the cutter; over a longer one it is quicker up and over at a rapid.
-- `const PAST_STOCK: f64` - How far past the material the centre of the cutter may go, in its radii: a whole cutter and a quarter more, room to come down beside the stock.
-- `const ASKED: u32` - How many places along each side of the stock are asked how far from the part they stand.
 - `pub enum FlatLevels` - Whether the level floors of the part are given levels of their own.
 - `pub enum RoughOrder` - Which room is cut next.
 - `pub struct RoughJob` - A roughing by layers asked, in the axes of the setup.
 - `pub struct RoughPath` - A roughing laid.
 - `pub enum RoughRefusal` - Why a roughing was not laid.
-- `struct Node` - A room planned: where it stands, its layer and its stretches.
-- `struct Planned` - The rooms planned and how many were not got into.
-- `struct Standing` - Where the cutter stands after a room: the room and the place at its level.
-- `struct RoomAsk` - What a room is planned from.
 - `impl RoughJob<'_>`
   - `pub fn toolpath(&self, stopped: &dyn Fn() -> bool) -> Result<RoughPath, RoughRefusal>` - THE ROUGHING LAID: at every level, from the top down, every room where the tip may stand that holds material, cleared; between two levels, from the lower one up, the floors of the part and the fine steps on its slopes.
+  - `fn clearing(&self) -> StockRooms` - How its rooms are cleared.
   - `fn checked(&self) -> Result<(), RoughRefusal>` - The values checked against each other.
-  - `fn clears(&self) -> Length` - How far off its axis the cutter leaves a floor clear, but for a ridge of [`MOST_RIDGE`].
-  - `fn cutter(&self) -> CutterSwept` - The cutter as the stock and the part see it.
-  - `fn over_part(&self) -> Result<Dropped<'_>, RoughRefusal>` - The cutter over the part with what it leaves on it.
-  - `fn planned(&self, stopped: &dyn Fn() -> bool) -> Result<Planned, RoughRefusal>` - EVERY ROOM PLANNED, level after level.
-  - `fn rooms(&self, z: f64, over: Span2) -> Result<Vec<Region<()>>, RoughRefusal>` - Where the centre of the cutter may stand with its tip at `z`, in the box `over`.
-  - `fn plan_room(&self, left: &mut BlockLeft, planned: &mut Planned, at: RoomAt<'_>) -> Result<(), RoughRefusal>` - The room of `at` planned into `planned` and the stock `left` sunk under it; a room with nothing in it is let be, one the cutter does not get into counted.
-  - `fn sunk(&self, left: &mut BlockLeft, walls: &Room<()>, z: f64) -> Option<f64>` - The stock `left` sunk to `z` under the cutter going everywhere in the room `walls`; the highest of what it took from.
-  - `fn opened(&self, ask: RoomAsk<'_>, stands: &dyn Fn(Point2) -> bool) -> Result<Option<Opened>, RoughRefusal>` - THE ROOM OF `ask` WITH ITS OUTER WALL MOVED OUT for the rings, where that wall is the box the level was read in, in the air all round the material: so far that every ring in the material is a ring round the part: they come in from the outside, each along the part, the last along its wall.
-  - `fn pocket(&self, layer: Layer) -> Result<PocketJob<'static, ()>, RoughRefusal>` - The 2D pocket that clears a room in `layer`: come down to at a rapid as near the top of its material as the feed height stands over the top of the stock.
-  - `fn write(&self, writer: &mut ToolpathWriter, nodes: &[Node], stopped: &dyn Fn() -> bool) -> Result<(), RoughRefusal>` - The moves of `nodes` in their order, from the clearance and back to it.
-  - `fn over_floor(&self, nodes: &[Node], stood: Standing, node: &Node) -> Option<FloorWay>` - THE WAY OVER THE FLOOR JUST CLEARED from where the cutter stood to the start of `node`, asked to stay down ([`Between::StayDown`]): the centre kept in the room it stands in, all of it clear at its level, no longer than [`STAY_DOWN`].
-- `struct RoomAt` - A room at its place among the levels.
-- `struct Opened` - A room opened for its rings.
-- `struct FloorWay` - A way over a floor at the level `z`.
-- `fn go(writer: &mut ToolpathWriter, way: &FloorWay, stood: Standing) -> Result<(), RoughRefusal>` - The moves along `way` from where the cutter `stood`.
-- `fn push(writer: &mut ToolpathWriter, step: Result<Move, MoveRefusal>) -> Result<(), RoughRefusal>` - The move `step` written.
-- `fn wanted(stopped: &dyn Fn() -> bool) -> Result<(), RoughRefusal>` - Whether the roughing is still wanted: [`RoughRefusal::Stopped`] once `stopped` says it is not.
-- `fn widest_step(tool: EndMill, ridge: Length) -> Length` - HOW FAR APART THE RINGS OF `tool` MAY STAND with no ridge between them higher than `ridge`, at a corner of theirs as sharp as 60 deg, where a place stands as far from both as the rings from each other: the radius of the flat of the tip, and past it what the round of its corner stands lower than the ridge by.
+  - `fn over_part(&self, rooms: StockRooms) -> Result<Dropped<'_>, RoughRefusal>` - The cutter over the part with what it leaves on it.
+  - `fn planned(&self, rooms: StockRooms, stopped: &dyn Fn() -> bool) -> Result<Planned, RoughRefusal>` - EVERY ROOM PLANNED, level after level.
+  - `fn free_at(&self, part: &Dropped<'_>, at: FreeAt) -> Result<Vec<Region<()>>, RoughRefusal>` - Where the centre of the cutter may stand over `part` with its tip at the level of `at`.
+- `struct FreeAt` - A level the rooms are read at, and the box they are read in.
+- `impl From<RoomsRefusal> for RoughRefusal`
+  - `fn from(refusal: RoomsRefusal) -> RoughRefusal`
 
 ## `qymcad_toolpath::said::over_surface`
 
@@ -1672,6 +1662,56 @@ A drilling cycle spelt out: the rapids, the feeds, the pauses and the turns of t
   - `pub fn spelt_out(&self) -> Vec<CycleMove>` - THE CYCLE SPELT OUT: every hole in order - across to over it at the level the drill stands at (the start level over the first), down to the retract plane at a rapid, the strokes down at the feed (back to the retract plane between pecks of [`Peck::Steps`], back by 0.254 mm between pecks of [`Peck::ChipBreak`], a pause at the bottom of [`Peck::WholeDwell`] and of [`Peck::FedOut`] where asked), out of the hole - at the feed to the retract plane for [`Peck::FedOut`], so for [`Peck::Tapped`] with the spindle turned back at the bottom and on again at the top, at a rapid for the rest - and up to the level of [`CycleReturn`].
   - `fn depth_of(&self, stroke: u32) -> f64` - The level the stroke `stroke` (from 1) goes down to: a step below the retract plane for each, the last to the bottom itself - the count of strokes allows a hair of slack.
   - `pub fn toolpath(&self, feeds: FeedTable) -> Result<Toolpath, MoveRefusal>` - THE CYCLE AS A TOOLPATH, to be drawn ([`Toolpath::drawn`]): its moves spelt out, the rapids up as retracts, the feeds as plunges, the pauses left out (a pause draws no line).
+
+## `qymcad_toolpath::stock_rooms::order`
+
+The order the rooms are cut in: a room after every one over it. The one job owned here: which rooms
+
+- `pub(super) struct NodeAt` - Where a room stands: the place of its level in the order cut from the top, its box and where the cutter comes to it.
+- `pub(super) fn after(nodes: &[Node], near: Length, stopped: &dyn Fn() -> bool) -> Result<Vec<Vec<usize>>, RoomsRefusal>` - FOR EVERY ROOM, THOSE CUT BEFORE IT whatever the order asked: the rooms of a turn before its own whose cutter passes within `near` of it.
+- `struct Pair` - Two rooms weighed against each other.
+- `impl Pair<'_>`
+  - `fn meets(self, near: Length) -> bool` - Whether they stand within `near` of each other: a corner of one as near the other, or a piece they share.
+- `pub(super) struct InOrder` - THE ROOMS GIVEN OUT ONE BY ONE, each once every room before it is out: of those that may go, by region the deepest, by depth the highest, and of one level the nearest.
+- `impl<'a> InOrder<'a>`
+  - `pub(super) fn new(places: &'a [NodeAt], after: Vec<Vec<usize>>, order: RoughOrder) -> InOrder<'a>` - The rooms `places`, each after those of its row of `after`.
+  - `pub(super) fn next(&mut self, from: Option<Point2>) -> Option<usize>` - The next room for a cutter standing at `from`; `None` once all are out.
+
+## `qymcad_toolpath::stock_rooms`
+
+ROOMS CLEARED OF THE STOCK THAT STANDS IN THEM, level after level: a roughing of a part by layers and a pocket by
+
+- `const LIP: f64` - Material no higher than this over a level is none, mm: the rounding of the heights of a block (6e-5 mm at a metre) and of the levels of a mesh stand under it, any layer worth a pass over it.
+- `const MOST_RIDGE: f64` - The most a ridge between two passes stands, as a share of the step down, where the flat of the tip does not reach from one to the next: a tenth, so the next level takes little more than its step.
+- `const STAY_DOWN: f64` - The longest way over a cleared floor from one room to the next, in diameters of the cutter; over a longer one it is quicker up and over at a rapid.
+- `const ASKED: u32` - How many places along each side of the stock are asked how far from the part they stand.
+- `pub(crate) const PAST_STOCK: f64` - How far past the material the centre of the cutter may go, in its radii: a whole cutter and a quarter more, room to come down beside the stock.
+- `pub(crate) struct StockRooms` - How a cutter clears rooms of the stock in them: what is the same for every one of them.
+- `pub(crate) enum RoomsRefusal` - Why the rooms were not cleared.
+- `pub(crate) struct Node` - A room planned: where it stands, its layer and its stretches.
+- `pub(crate) struct Planned` - The rooms planned and the places not got into.
+- `impl Planned`
+  - `pub(crate) fn unreached(&self) -> usize` - How many places the cutter does not get into.
+  - `fn not_reached(&mut self, outer: &Contour<()>)` - The room of the walls `outer` not got into: a place of its own, or one told already at a level over it.
+- `struct Stood` - Where the cutter stands after a room: the room and the place at its level.
+- `pub(crate) struct RoomAsk` - What a room is planned from.
+- `impl StockRooms`
+  - `pub(crate) fn clears(&self) -> Length` - How far off its axis the cutter leaves a floor clear, but for a ridge of [`MOST_RIDGE`].
+  - `pub(crate) fn cutter(&self) -> CutterSwept` - The cutter as the stock and a part see it.
+  - `pub(crate) fn plan_room(&self, left: &mut BlockLeft, planned: &mut Planned, at: RoomAt<'_>) -> Result<(), RoomsRefusal>` - The room of `at` planned into `planned` and the stock `left` sunk under it; a room with nothing in it is let be, one the cutter does not get into counted.
+  - `fn sunk(&self, left: &mut BlockLeft, walls: &Room<()>, z: f64) -> Option<f64>` - The stock `left` sunk to `z` under the cutter going everywhere in the room `walls`; the highest of what it took from.
+  - `fn opened(&self, ask: RoomAsk<'_>, stands: &dyn Fn(Point2) -> bool) -> Result<Option<Opened>, RoomsRefusal>` - THE ROOM OF `ask` WITH ITS OUTER WALL MOVED OUT for the rings, where that wall is the box the level was read in, in the air all round the material: so far that every ring in the material is a ring round the part: they come in from the outside, each along the part, the last along its wall.
+  - `fn pocket(&self, layer: Layer) -> Result<PocketJob<'static, ()>, RoomsRefusal>` - The 2D pocket that clears a room in `layer`: come down to at a rapid as near the top of its material as the feed height stands over the top of the stock.
+  - `pub(crate) fn write(&self, writer: &mut ToolpathWriter, nodes: &[Node], stopped: &dyn Fn() -> bool) -> Result<(), RoomsRefusal>` - The moves of `nodes` in their order, from the clearance and back to it.
+  - `fn over_floor(&self, nodes: &[Node], stood: Stood, node: &Node) -> Option<FloorWay>` - THE WAY OVER THE FLOOR JUST CLEARED from where the cutter stood to the start of `node`, asked to stay down ([`Between::StayDown`]): the centre kept in the room it stands in, all of it clear at its level, no longer than [`STAY_DOWN`].
+- `pub(crate) struct RoomAt` - A room at its place among the levels.
+- `struct Opened` - A room opened for its rings.
+- `struct FloorWay` - A way over a floor at the level `z`.
+- `fn go(writer: &mut ToolpathWriter, way: &FloorWay, stood: Stood) -> Result<(), RoomsRefusal>` - The moves along `way` from where the cutter `stood`.
+- `fn push(writer: &mut ToolpathWriter, step: Result<Move, MoveRefusal>) -> Result<(), RoomsRefusal>` - The move `step` written.
+- `pub(crate) fn clear_at(left: &BlockLeft, z: f64) -> f64` - THE HEIGHT NOTHING IS LEFT TO CUT UNDER at the level `z` of the stock `left`: a lip over the level, or over the bottom of the block where the level goes under it - a cell cut through stands at the bottom and holds nothing.
+- `pub(crate) fn wanted(stopped: &dyn Fn() -> bool) -> Result<(), RoomsRefusal>` - Whether the clearing is still wanted: [`RoomsRefusal::Stopped`] once `stopped` says it is not.
+- `fn widest_step(tool: EndMill, ridge: Length) -> Length` - HOW FAR APART THE RINGS OF `tool` MAY STAND with no ridge between them higher than `ridge`, at a corner of theirs as sharp as 60 deg, where a place stands as far from both as the rings from each other: the radius of the flat of the tip, and past it what the round of its corner stands lower than the ridge by.
 
 ## `qymcad_toolpath::surface::floors`
 

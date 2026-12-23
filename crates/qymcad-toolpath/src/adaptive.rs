@@ -8,7 +8,7 @@ mod planner;
 mod standing;
 mod walk;
 
-pub(crate) use standing::{LevelFrom, RingsGo, Stands};
+pub(crate) use standing::{LevelFrom, RingsGo, Standing, Stands};
 pub(crate) use walk::swept_at;
 
 use qymcad_curve2::OffsetSide;

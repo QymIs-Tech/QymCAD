@@ -1209,6 +1209,7 @@ THE HOUSING CUT OVER ITS WHOLE SURFACE IN THE CHAIN OF REAL USE: roughed by laye
 
 - `struct CutOver` - A cut over a surface and what its steps are told as.
 - `pub(super) fn cut_over_and_undo(driver: &mut Driver, watch: &mut Watch, side: &Aim)` - THE HOUSING CUT by the side clicked in every way that takes a part whole: one record more, and undone, the document as it was before.
+- `pub(super) fn colour_by_what_is_left(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE STOCK COLOURED BY WHAT IS LEFT ON THE PART: "Simulate" taken, the colours of the part chosen - all of the whole stock is material left - and Esc gives the copies back.
 
 ## `qymcad_harness::user_case::machining`
 

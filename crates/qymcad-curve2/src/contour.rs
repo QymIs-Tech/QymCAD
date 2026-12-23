@@ -218,6 +218,16 @@ impl<T: Copy> Contour<T> {
         }
     }
 
+    /// The contour with no tags on its edges: contours of several owners are laid out together.
+    #[must_use]
+    pub fn untagged(&self) -> Contour<()> {
+        Contour {
+            edges: self.edges.iter().map(|e| TaggedEdge { curve: e.curve.clone(), tag: () }).collect(),
+            closure: self.closure,
+            laid: self.laid.clone(),
+        }
+    }
+
     /// The contour running the way `winding` says: a closed contour that runs the other way is reversed (its edges in
     /// the opposite order, each run backwards, tags kept). An open contour is returned as it is. A whole circle or
     /// ellipse has no way of its own (`Sweep::Whole` runs counter-clockwise), so a contour of one stays as it is.

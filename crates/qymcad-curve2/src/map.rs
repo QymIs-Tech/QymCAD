@@ -3,7 +3,7 @@
 //! [`Map2`] keeps lengths by construction: its fields are private and every constructor makes its linear part a
 //! rotation or a reflection, so a curve through it stays the same kind and the same size.
 
-use qymcad_math::{Angle, Frame3, Handedness, Point2, Vec2, tol};
+use qymcad_math::{Angle, Frame3, Handedness, Point2, Point3, Vec2, tol};
 
 use crate::{Arc2, BSpline, Curve, EllipseArc2, Segment2};
 
@@ -80,6 +80,12 @@ impl Map2 {
     #[must_use]
     pub fn point(self, p: Point2) -> Point2 {
         Point2::ORIGIN + self.shift + self.vector(p.to_vec())
+    }
+
+    /// Where the point `p` over the plane goes: carried along it, its height kept.
+    #[must_use]
+    pub fn point_over(self, p: Point3) -> Point3 {
+        Point3::at(self.point(p.flat()), p.z)
     }
 
     /// Where displacement `v` goes: turned (or turned over), the shift left out.

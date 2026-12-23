@@ -164,6 +164,7 @@ fn an_area_at_the_top_of_the_stock_is_left_out_and_one_too_narrow_is_counted() {
         setup: laid,
         parts: &parts,
         turn: qymcad_toolpath::SpindleTurn::Clockwise,
+        found: qymcad_cam::StockFound::AsSetup,
     };
     assert_eq!(flats_unreached(input), Ok(1), "the recess narrower than the cutter is not counted");
 }

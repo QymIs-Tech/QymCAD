@@ -46,8 +46,10 @@ fn the_roles_nothing_drew_are_gone() {
     // then the paths set aside while another is selected, `toolpath_aside` (`OverlayRole::PathAside`);
     // then the edges of a part seen through the stock of a simulation, `machine_part` (`OverlayRole::PartInStock`);
     // then the clamps of a setup, `machine_fixture` (`LaidLook::Fixture`), and the moves of a path that strike them,
-    // `toolpath_clash` (`OverlayRole::PathClash`)
-    assert_eq!(Role::ALL.len(), 154, "a role was added or removed: update this count with the reason");
+    // `toolpath_clash` (`OverlayRole::PathClash`); then the stock of a simulation coloured by the part under it,
+    // `machine_left` where material still stands over it and `machine_within` where it is off by no more than the
+    // tolerance (`LaidLook::StockLeft`, `LaidLook::StockWithin`), beside the `machine_gouge` cut into it
+    assert_eq!(Role::ALL.len(), 156, "a role was added or removed: update this count with the reason");
     for gone in [
         "cam_op1",
         "cam_plunge",

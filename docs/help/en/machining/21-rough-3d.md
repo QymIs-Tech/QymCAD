@@ -36,8 +36,11 @@ The lists **Flat floors** and **Order** stand in the folded section **Floors and
   side is open it comes in from beside the stock instead.
 - **Between levels**: **Stay down** goes on over the floor already cut; **Lift** rises every time.
 
-Every roughing starts from the untouched stock of the setup: a second one with a smaller cutter also goes where the first
-has cut already.
+### A second roughing with a smaller cutter
+
+**What is cut**: **All of it** starts from the untouched stock of the setup; **Only what is left** goes where the
+operations above it in the **Work plan** left material. For a second roughing with a smaller cutter choose **Only what is
+left**.
 
 The feeds, the speed, the **Setup** and the **Tool** on the bar, Enter, Esc and a double click on the row in the **Work
 plan** work as in **Cut contour**.

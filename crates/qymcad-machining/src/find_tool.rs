@@ -29,6 +29,7 @@ use crate::kit::KitAt;
 use crate::laid::{CopiesRead, copies_alone, copy_hit};
 use crate::op_coolant::COOLANT;
 use crate::op_setup::SetupChoice;
+use crate::path_view::Paths;
 use crate::sketch_rows::KINDS;
 use crate::tool_parts::{Drafted, DraftsAt, drafted, drafts_drawn};
 
@@ -120,7 +121,7 @@ impl FindTool {
             Ok(None) => return Derived::default(),
             Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
         };
-        let Drafted { asked: found, held, sides, .. } = drafted;
+        let Drafted { asked: found, held, sides, keys, .. } = drafted;
         let goes = found.operations().first().map(|op| op.setup);
         let mut derived = goes
             .map(|goes| self.setup.shown_in(state, &held, KitAt::of_read(read, &self.section, goes)))
@@ -130,12 +131,8 @@ impl FindTool {
         }
         // what stands before Enter is the paths alone
         derived.inputs = OverlayList::default();
-        let at = DraftsAt {
-            of: crate::setup_bodies::BodiesOf { held: &held, sides: sides.as_ref() },
-            facts: read.facts,
-            first: 0,
-            before: Before::End,
-        };
+        let paths = Paths::new(crate::setup_bodies::BodiesOf { held: &held, sides: sides.as_ref() }, keys);
+        let at = DraftsAt { paths: &paths, facts: read.facts, first: 0, before: Before::End };
         let mut derived = drafts_drawn(derived, found.operations().iter(), at);
         if found.left > 0 {
             derived.says.push(Notice::of(&FoundSaid::Left { count: found.left }));
@@ -186,7 +183,7 @@ impl Tool for FindTool {
         match self.drafted(state, read) {
             Ok(Some(drafted)) => {
                 let ops = drafted.asked.operations();
-                match crate::tool_parts::paths_refused(ops.iter(), drafted.of(), read.facts, Before::End) {
+                match crate::tool_parts::paths_refused(ops.iter(), &drafted.paths(), read.facts, Before::End) {
                     None => self.drafted_request(state),
                     Some(refusal) => refused(refusal),
                 }

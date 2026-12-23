@@ -257,6 +257,15 @@ it is made from, and only the tiles of the stock a step changed are meshed again
 let go. `derived.rs` is the one reading of a value computed so - ready, waited for or refused - for the paths and for
 the run.
 
+"Colours" in the box of "Simulate" (`sim_colours.rs`) colours the stock by what is left on the parts within the
+tolerance typed: material left, within it, cut into, with the legend and the greatest values at the end of the work in
+the corner of the view; the comparison is `qymcad_cam::PartsCompared`, worked out in the job of the session and laid tile by tile
+(`sim_tiles.rs`).
+
+"What is cut" of a pocket and of a roughing (`op_cuts.rs`) - all of it, or only what is left. An operation by the rest
+is asked for with the stock the worked operations before it in its setup leave (`stock_found`, a value of its own in the
+seat, `setup_work.rs`), and only its key holds the keys of those operations in their order (`PathKeys`).
+
 An operation is cut with a tool of the table of its section, chosen on its bar from a live list (`tools.rs`): a fresh
 tool of the diameter typed, a tool of the table as it is, or a cutter of a library of the shelf copied into the table
 under the next number, where it came from kept; a reopened operation opens on its own tool.

@@ -33,15 +33,9 @@ fn cut() -> impl Strategy<Value = Sweep3> {
     })
 }
 
-/// Every cell of the grid of `left`.
-fn cells(left: &BlockLeft) -> impl Iterator<Item = CellAt> {
-    let (columns, rows) = (left.grid().columns(), left.grid().rows());
-    (0..rows).flat_map(move |row| (0..columns).map(move |column| CellAt { column, row }))
-}
-
 /// The heights of every cell.
 fn heights(left: &BlockLeft) -> Vec<f32> {
-    cells(left).map(|at| left.height(at).expect("a cell of the grid")).collect()
+    left.grid().cells().map(|at| left.height(at).expect("a cell of the grid")).collect()
 }
 
 proptest! {
@@ -55,7 +49,7 @@ proptest! {
         for one in &cuts {
             left.cut(one);
         }
-        for at in cells(&left) {
+        for at in left.grid().cells() {
             let middle = left.grid().middle_of(at);
             let lowest = cuts.iter().filter_map(|one| one.lowest_over(middle)).fold(0.0, f64::min).max(-10.0);
             let held = f64::from(left.height(at).expect("a cell"));
@@ -78,7 +72,7 @@ proptest! {
         let done = left.cut(&one);
         prop_assert_eq!(&heights(&whole), &before, "a cut of a copy lowered the block it was copied from");
         let mut lowered = 0_u32;
-        for at in cells(&left) {
+        for at in left.grid().cells() {
             lowered += u32::from(left.height(at) < whole.height(at));
         }
         prop_assert_eq!(done.lowered, lowered);
@@ -113,14 +107,14 @@ fn a_body_stands_on_the_grid_as_its_triangles_do_and_drawn_in_it_stands_inside()
         .collect();
     assert_eq!(heights(&body), heights(&left.standing(&turned)));
     let over = |x: f64, ridge: f64| ridge - 8.0 * (x - 15.0).abs() / 20.0;
-    for at in cells(&body) {
+    for at in body.grid().cells() {
         let wanted = over(body.grid().middle_of(at).x, -2.0);
         let held = f64::from(body.height(at).expect("a cell"));
         assert!((held - wanted).abs() < 1e-5, "{at:?}: {held} of {wanted}");
     }
     // by 0.6 mm and a cell more: three cells of 0.5
     let inside = body.drawn_in(Length::mm(0.6));
-    for at in cells(&inside) {
+    for at in inside.grid().cells() {
         let middle = inside.grid().middle_of(at);
         let off = [at.column, at.row, 79 - at.column, 59 - at.row].into_iter().min().expect("four sides");
         let wanted = if off < 3 { -10.0 } else { over(middle.x, -2.0) - 1.5 * 0.4 };
@@ -297,7 +291,7 @@ proptest! {
         for one in cuts.iter().rev() {
             turned.cut(one);
         }
-        for at in cells(&left) {
+        for at in left.grid().cells() {
             let middle = left.grid().middle_of(at);
             let lowest = cuts.iter().filter_map(|one| one.lowest_over(middle)).fold(0.0, f64::min).max(-10.0);
             let in_band = (hollow.from..=hollow.to).contains(&middle.x);

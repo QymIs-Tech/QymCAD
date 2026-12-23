@@ -85,8 +85,18 @@ pub(crate) fn path_in_world(
     let setup = section.measured_to_cut(entry.op.zero_in(entry.id)).expect("the setup measured");
     let tool = section.tool(entry.op.tool).expect("its tool");
     let parts = OperationParts::of(section, kind);
-    let path = operation_path(OperationInput { kind, tool, setup, parts: &parts, turn: entry.op.turn }, &|| false)
-        .expect("its path");
+    let path = operation_path(
+        OperationInput {
+            kind,
+            tool,
+            setup,
+            parts: &parts,
+            turn: entry.op.turn,
+            found: qymcad_cam::StockFound::AsSetup,
+        },
+        &|| false,
+    )
+    .expect("its path");
     let mut runs = path.drawn(qymcad_math::tol::SAG_MIN);
     for at in runs.iter_mut().flat_map(|run| run.points.iter_mut()) {
         *at = path.frame.point(*at);

@@ -21,7 +21,7 @@ use crate::cut::{Layer, LoopDown, Stand, down_round, way_round};
 use crate::entry::{Descent, RampOn, WayDown, go_down};
 use crate::input::OverNumbers;
 use crate::lead::{Leading, LedLoop, helix_down};
-use crate::link::{Links, TooHigh, Went, under_flight};
+use crate::link::{Links, TooHigh, Went, away, under_flight};
 use crate::over::Over;
 use crate::piece::Piece;
 use crate::surface::{Dropped, SurfaceRefusal};
@@ -127,7 +127,7 @@ impl WaterlineJob<'_> {
             }
             self.cut(&mut writer, &links, wall)?;
         }
-        links.away(&mut writer).map_err(WaterlineRefusal::Move)?;
+        away(&mut writer, links.heights).map_err(WaterlineRefusal::Move)?;
         Ok(writer.finish())
     }
 

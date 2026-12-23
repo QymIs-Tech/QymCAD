@@ -14,13 +14,6 @@ use qymcad_tooling::{HolderLibrary, MaterialLibrary, ToolLibrary, built_in_holde
 
 use crate::machining::{block_in_hand, cam_section};
 
-/// The contour in hand applied.
-fn applied(driver: &mut Driver) {
-    driver.enter().expect("Enter");
-    driver.settle().expect("the program comes to rest");
-    driver.clear_selection().expect("the selection let go");
-}
-
 /// The window opened on the part `tab`.
 pub(crate) fn open(driver: &mut Driver, tab: Key) {
     driver.run_named(qymcad::harness::MACHINING, code!("kits")).expect("the command of the window");
@@ -59,7 +52,7 @@ fn rates(section: &CamSection, at: usize) -> [f64; 3] {
 #[test]
 fn a_cutter_copied_into_my_library_is_edited_written_taken_for_the_operation_and_put_in_place_of_a_tool() {
     let mut driver = block_in_hand("machining-library-cutter", code!("contour"));
-    applied(&mut driver);
+    crate::entered(&mut driver);
     let t1 = cam_section(&driver).tools().next().map(|entry| entry.id).expect("the fresh end mill");
     let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
     qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
@@ -82,7 +75,7 @@ fn a_cutter_copied_into_my_library_is_edited_written_taken_for_the_operation_and
     let in_hand = driver.harness().held(|tool| tool.spec.id.tool.as_str().to_owned());
     assert_eq!(in_hand.as_deref(), Some("contour"), "the window put the tool down");
     crate::windows::close_libraries(&mut driver);
-    applied(&mut driver);
+    crate::entered(&mut driver);
     let section = cam_section(&driver);
     let second = section.operations().nth(1).and_then(|entry| section.tool(entry.op.tool)).expect("its tool");
     assert_eq!(second.record, record, "the contour is not cut with the cutter taken");
@@ -220,12 +213,12 @@ fn a_material_is_given_a_diameter_of_the_chip_and_a_class_and_both_are_taken_awa
 #[test]
 fn a_material_chosen_in_set_up_offers_the_rates_of_its_operations_and_keeps_those_typed() {
     let mut driver = block_in_hand("machining-library-rates", code!("contour"));
-    applied(&mut driver);
+    crate::entered(&mut driver);
     let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
     qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
         .expect("a second contour in hand");
     driver.type_number(&FieldKey::of(code!("feed")), 777.0).expect("the feed typed");
-    applied(&mut driver);
+    crate::entered(&mut driver);
     let before = cam_section(&driver);
 
     let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
@@ -251,14 +244,14 @@ fn a_material_chosen_in_set_up_offers_the_rates_of_its_operations_and_keeps_thos
 #[test]
 fn a_feed_typed_and_taken_out_of_its_field_is_the_one_offered_again() {
     let mut driver = block_in_hand("machining-library-cleared", code!("contour"));
-    applied(&mut driver);
+    crate::entered(&mut driver);
     let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
     qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
         .expect("a second contour in hand");
     let feed = FieldKey::of(code!("feed"));
     driver.type_number(&feed, 777.0).expect("the feed typed");
     driver.type_field(&feed, "").expect("the field emptied");
-    applied(&mut driver);
+    crate::entered(&mut driver);
     let section = cam_section(&driver);
     driver.quit();
     assert!((rates(&section, 1)[0] - rates(&section, 0)[0]).abs() < 1e-9, "{:?}", rates(&section, 1));
@@ -332,12 +325,12 @@ fn a_feed_typed_before_and_taken_out_of_a_reopened_operation_is_the_one_offered(
     let mut driver = block_in_hand("machining-library-reopened", code!("contour"));
     let feed = FieldKey::of(code!("feed"));
     driver.type_number(&feed, 777.0).expect("the feed typed");
-    applied(&mut driver);
+    crate::entered(&mut driver);
     let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     driver.double_click_words(&row).expect("the row of the contour double-clicked");
     driver.settle().expect("the program comes to rest");
     driver.type_field(&feed, "").expect("the field emptied");
-    applied(&mut driver);
+    crate::entered(&mut driver);
     let section = cam_section(&driver);
     driver.quit();
     assert!((rates(&section, 0)[0] - 777.0).abs() > 1.0, "the number taken out came back as offered");
@@ -447,7 +440,7 @@ fn frames_with_the_cutters_offered_on_a_bar_and_the_window_of_the_libraries_open
         .expect("Cut contour on the top");
     let mode = crate::machining_tools::tool_named(&driver, "Flat end mill 6 mm, 3 flutes");
     driver.set_mode(&mode).expect("a cutter of the library chosen");
-    applied(&mut driver);
+    crate::entered(&mut driver);
     let before = qymcad_math::work::done_here();
     qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
         .expect("Cut contour on the top again");
@@ -663,7 +656,7 @@ fn a_face_mill_is_offered_for_facing_not_for_a_contour_and_its_card_turns_its_in
     let face_mill = driver.mode_named(&group, FACE_MILL);
     let facing = face_mill.is_some();
     driver.set_mode(&face_mill.expect("the face mill offered for facing")).expect("the face mill chosen");
-    applied(&mut driver);
+    crate::entered(&mut driver);
     let section = cam_section(&driver);
     let faced = section.operations().count() == 1
         && section.tools().any(|held| matches!(held.tool.record.shape, qymcad_toolpath::CutterShape::FaceMill(_)));
@@ -716,7 +709,7 @@ fn a_preset_given_to_a_cutter_on_its_card_is_written_and_gives_the_rates_of_a_cu
     let presets = own.records()[0].record.presets.clone();
     pressed(&mut driver, key!("cam-lib-take"));
     crate::windows::close_libraries(&mut driver);
-    applied(&mut driver);
+    crate::entered(&mut driver);
     let section = cam_section(&driver);
     driver.quit();
     let turns = |preset: &qymcad_toolpath::CutterPreset| match preset.spindle {

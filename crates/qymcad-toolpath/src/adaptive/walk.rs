@@ -53,6 +53,17 @@ pub(crate) struct Sheet {
     clearing: Option<CutterSwept>,
 }
 
+/// What the layer of a room is read by ([`Sheet::standing`]).
+#[derive(Clone, Copy)]
+pub(crate) struct Reached {
+    /// The box of the plane it is read in.
+    pub(crate) over: Span2,
+    /// The radius of the cutter that clears it.
+    pub(crate) radius: Length,
+    /// The radius its reach is painted with: the cutter's, or less by the layer on the walls that is let stand.
+    pub(crate) paint: Length,
+}
+
 /// Where along a loop the cutter takes something.
 #[derive(Debug)]
 pub(crate) enum Touched {
@@ -132,22 +143,22 @@ impl Sheet {
         Sheet { left, ..self.clone() }
     }
 
-    /// THE LAYER OF A ROOM WHERE MATERIAL STANDS IN PLACES, over `span`: every cell whose middle a cutter with its
-    /// centre in `room` reaches and `stands` holds. The reach is painted - the room itself and a cutter run round its
-    /// walls - not measured a cell at a time: a room read off a mesh has thousands of edges.
+    /// THE LAYER OF A ROOM WHERE MATERIAL STANDS IN PLACES, over the box of `reached`: every cell whose middle a cutter
+    /// with its centre in `room` reaches and `stands` holds. The reach is painted - the room itself and a cutter run
+    /// round its walls - not measured a cell at a time: a room read off a mesh has thousands of edges.
     ///
     /// # Errors
     ///
     /// [`BlockRefusal`] for a box that lays no grid.
     pub(crate) fn standing<T: Copy>(
-        span: Span2,
-        radius: Length,
         room: &Room<T>,
+        reached: Reached,
         stands: impl Fn(Point2) -> bool,
     ) -> Result<Sheet, BlockRefusal> {
-        let mut unreached = Sheet::over(span, radius, |p| !room.region.contains(p))?;
+        let Reached { over, radius, paint } = reached;
+        let mut unreached = Sheet::over(over, paint, |p| !room.region.contains(p))?;
         unreached.cut_along(room.loops.iter().flatten());
-        Sheet::over(span, radius, |p| !unreached.stands(p) && stands(p))
+        Sheet::over(over, radius, |p| !unreached.stands(p) && stands(p))
     }
 
     /// The layer cut by a cutter whose floor stands clear within `radius` of its axis alone: past it the round of its

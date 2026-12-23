@@ -553,6 +553,9 @@ pub struct Derived {
     pub stand: Option<crate::Stand>,
     /// The track of one of its fields, drawn on the bar.
     pub track: Option<crate::Track>,
+    /// What the colours of the bodies it lays mean, row by row on the plate under its words; empty for bodies whose
+    /// colours say nothing.
+    pub legend: Vec<crate::LegendRow>,
 }
 
 /// The words an option of the bar shows for this take, and what it says under the pointer.

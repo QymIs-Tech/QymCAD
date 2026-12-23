@@ -115,6 +115,7 @@ fn a_hole_standing_aside_a_drill_wider_than_its_hole_and_holes_of_an_earlier_cop
         setup,
         parts: &OperationParts::of(&section, &kind),
         turn: qymcad_toolpath::SpindleTurn::Clockwise,
+        found: qymcad_cam::StockFound::AsSetup,
     };
     let path = operation_path(input, &|| false).expect("the path of the drilling");
     assert!(matches!(path.work, PathWork::Cycles(_)), "a drilling gives no cycles");

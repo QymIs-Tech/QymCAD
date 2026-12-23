@@ -8,6 +8,8 @@
 //! facts through its read view, so a field's default derived from the geometry (a thread's length is the span of
 //! its face) reads what the check of the operation reads.
 
+mod nothing;
+
 use qymcad_curve2::Curve;
 use qymcad_doc::{
     AnyId, AttachPoint, BodyRef, ComponentRec, ConnectorAnchor, ConnectorRec, DocState, DocView, EdgeName, Id,
@@ -20,6 +22,7 @@ use qymcad_meshfit::RecogniseSettings;
 use qymcad_phrase::Phrase;
 
 use crate::{ProjSource, PullMechanism};
+pub use nothing::NothingDerived;
 
 /// The facts of the derived data an operation may read. Given by the session from its latest derived data.
 pub trait DerivedFacts {
@@ -216,6 +219,11 @@ pub trait DerivedFacts {
     /// what landed, or [`DerivedAnswer::Waiting`] while a job of the next tick computes it once - a frame never
     /// computes it. The facts a check of an operation reads derive nothing: [`DerivedAnswer::Unfinished`].
     fn derived(&self, ask: &DeriveAsk<'_>) -> DerivedAnswer;
+
+    /// THE VALUE UNDER `key` IF IT WAS ASKED BEFORE ([`DerivedFacts::derived`]), kept from now on as `keeps` says:
+    /// landed or on its way; `None` for a key never asked, of which nothing is noted. What gathers what a value is
+    /// computed from - itself asked of this seat, or long - asks this first: a value held waits for none of it.
+    fn derived_known(&self, key: u128, keeps: Keeps) -> Option<DerivedAnswer>;
 
     /// How many freedoms the whole stack of joints, mates and relations leaves a component where the last solve put
     /// it: the motions of the chain that move it counted, not only the joints standing on it (a part held rigidly to a
@@ -619,182 +627,4 @@ pub struct ProjectedEdge {
     pub name: EdgeName,
     /// The edge as a curve of the sketch, in sketch units.
     pub curve: Curve,
-}
-
-/// The table of names of a document nothing was built for.
-static NO_NAMES: NameTable = NameTable::EMPTY;
-
-/// Derived facts of a document nothing was derived for yet: every question answers `None`, a copy stands where its
-/// original stands, and the table of names is empty.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct NothingDerived;
-
-impl DerivedFacts for NothingDerived {
-    fn solved_placement(&self, _component: Id<ComponentRec>) -> Option<Placement> {
-        None
-    }
-
-    fn solved_world(&self, _view: &DocView<'_>, _component: Id<ComponentRec>) -> Option<Placement> {
-        None
-    }
-
-    fn slot_reading(&self, _slot: RelationSlot) -> Option<f64> {
-        None
-    }
-
-    fn part_body(&self, _part: Id<ComponentRec>) -> Option<BodyRef> {
-        None
-    }
-
-    fn body_outline(&self, _body: BodyRef, _plane: Frame3) -> Vec<Point2> {
-        Vec::new()
-    }
-
-    fn body_recipe(&self, _body: BodyRef) -> Option<qymcad_math::Bits128> {
-        None
-    }
-
-    fn part_body_after(&self, _part: Id<ComponentRec>, _node: Id<Node>) -> Option<BodyRef> {
-        None
-    }
-
-    fn passed_on(&self, _view: DocView<'_>, _node: Id<Node>) -> Option<BodyRef> {
-        None
-    }
-
-    fn stands_in(&self, _node: Id<Node>, asked: BodyRef) -> BodyRef {
-        asked
-    }
-
-    fn shown_bodies(&self) -> Vec<ShownBody> {
-        Vec::new()
-    }
-
-    fn standing_body(&self, _body: BodyRef) -> Option<BodyRef> {
-        None
-    }
-
-    fn part_box(&self, _component: Id<ComponentRec>) -> Option<Box3> {
-        None
-    }
-
-    fn free_place_beside(&self, _component: Id<ComponentRec>, _clear_of: &[Box3]) -> Placement {
-        Placement::IDENTITY
-    }
-
-    fn connector_frame(&self, _connector: Id<ConnectorRec>) -> Option<Frame3> {
-        None
-    }
-
-    fn anchor_frame(&self, _ask: AnchorAsk<'_>) -> Option<Frame3> {
-        None
-    }
-
-    fn edge_at(&self, _body: BodyRef, _edge: &TopoRef, _share: Relative) -> Option<EdgeAt> {
-        None
-    }
-
-    fn edge_out(&self, _body: BodyRef, _edge: &TopoRef, _share: Relative) -> Option<Unit3> {
-        None
-    }
-
-    fn edge_vertices(&self, _body: BodyRef, _edge: &TopoRef) -> Option<EdgeVertices> {
-        None
-    }
-
-    fn face_place(&self, _body: BodyRef, _face: &TopoRef) -> Option<FacePlace> {
-        None
-    }
-
-    fn edges_in_sketch(&self, _sketch: Id<SketchRec>, _source: &ProjSource) -> Option<Vec<ProjectedEdge>> {
-        None
-    }
-
-    fn projection_refusal(&self, _sketch: Id<SketchRec>, _source: &ProjSource) -> Option<Refusal> {
-        None
-    }
-
-    fn projected_curves(&self, _sketch: Id<SketchRec>) -> Option<Vec<ProjectedEdge>> {
-        None
-    }
-
-    fn sketch_plane(&self, _sketch: Id<SketchRec>) -> Option<Frame3> {
-        None
-    }
-
-    fn body_facts(&self, _body: BodyRef) -> Option<BodyFacts> {
-        None
-    }
-
-    fn face_facts(&self, _body: BodyRef, _face: &TopoRef) -> Option<FaceFacts> {
-        None
-    }
-
-    fn edge_facts(&self, _body: BodyRef, _edge: &TopoRef) -> Option<EdgeFacts> {
-        None
-    }
-
-    fn vertex_at(&self, _body: BodyRef, _vertex: &TopoRef) -> Option<Point3> {
-        None
-    }
-
-    fn edges_on_face(&self, _body: BodyRef, _face: NameId) -> Vec<NameId> {
-        Vec::new()
-    }
-
-    fn drawn_shape(&self, _side: &qymcad_doc::SideFile, _fineness: Fineness) -> ShapeDrawn {
-        ShapeDrawn::Unfinished
-    }
-
-    fn body_drawn(&self, _body: BodyRef) -> ShapeDrawn {
-        ShapeDrawn::Unfinished
-    }
-
-    fn derived(&self, _ask: &DeriveAsk<'_>) -> DerivedAnswer {
-        DerivedAnswer::Unfinished
-    }
-
-    fn seen_place(&self, _body: BodyRef, _name: NameId) -> Option<PlaceHint> {
-        None
-    }
-
-    fn names_now(&self, _body: BodyRef, _reference: &TopoRef) -> Option<Vec<NameId>> {
-        None
-    }
-
-    fn blend_chain(&self, _ask: BlendChainAsk<'_>) -> ChainFacts {
-        ChainFacts::NotDerived
-    }
-
-    fn clashes(&self, _assembly: Id<ComponentRec>) -> ClashFacts {
-        ClashFacts::NotDerived
-    }
-
-    fn pull(&self, _ask: PullAsk) -> PullFacts {
-        PullFacts::NotDerived
-    }
-
-    fn surface_kinds(&self, _ask: KindsAsk) -> KindFacts {
-        KindFacts::NotDerived
-    }
-
-    fn freedom(&self, _component: Id<ComponentRec>) -> Option<u32> {
-        None
-    }
-
-    fn rule_state(&self, _rule: AnyId) -> RuleState {
-        RuleState::NotDerived
-    }
-
-    fn datum_at(&self, _datum: AnyId) -> Option<DatumAt> {
-        None
-    }
-
-    fn names(&self) -> &NameTable {
-        &NO_NAMES
-    }
-
-    fn joint_side(&self, _joint: Id<JointRec>) -> Option<SideChoice> {
-        None
-    }
 }

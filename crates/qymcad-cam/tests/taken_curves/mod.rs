@@ -114,6 +114,7 @@ fn a_path_is_the_same_whether_its_curves_were_taken_from_a_face_or_from_a_sketch
                 setup: setup_of(placed),
                 parts: &parts,
                 turn: qymcad_toolpath::SpindleTurn::Clockwise,
+                found: qymcad_cam::StockFound::AsSetup,
             },
             &|| false,
         )

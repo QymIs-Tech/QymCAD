@@ -5,9 +5,9 @@
 
 use std::sync::Arc;
 
-use qymcad_curve2::Contour;
+use qymcad_curve2::{Contour, Map2};
 use qymcad_doc::NameId;
-use qymcad_math::{Length, Placement};
+use qymcad_math::{Box2, Box3, Length, Placement, Point3, Span2};
 use qymcad_mesh::{Built, Triangle3};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 use qymcad_toolpath::{
@@ -20,7 +20,8 @@ use crate::height_refs::{HeightRefs, heights_of};
 use crate::path::{PathOf, plane_laid, runs_laid};
 use crate::surface_ways::CutLaid;
 use crate::{
-    CamRefusal, CamSection, CamTool, OperationParts, PartCopyId, SetupId, SetupLaid, SurfaceRecord, SurfaceWay,
+    CamRefusal, CamSection, CamTool, OperationParts, PartCopyId, SetupId, SetupLaid, StockFound, SurfaceRecord,
+    SurfaceWay,
 };
 
 /// THE MESH OF THE COPY OF A PART, meshed as finely as a cut over it asks ([`SurfaceRecord::facets`]). Shared: the
@@ -48,6 +49,13 @@ pub enum SurfaceFault {
         strays: Length,
         /// The tolerance asked.
         tolerance: Length,
+    },
+    /// The parts at all the copies cut at once have more triangles than are laid at once.
+    TooMany {
+        /// How many there are at least.
+        triangles: usize,
+        /// The most laid.
+        most: usize,
     },
     /// The triangles of the parts, or the cutter over them, make no surface.
     Unread {
@@ -91,6 +99,9 @@ impl Said for SurfaceFault {
                 .with("tolerance", Arg::length(tolerance.mm))
                 // half of the tolerance is left to the facets ([`SurfaceRecord::facets`])
                 .with("least", Arg::length(strays.mm / SurfaceRecord::FACETS_SHARE)),
+            SurfaceFault::TooMany { most, .. } => {
+                Phrase::new(key!("cam-surface-too-many")).with("most", Arg::count(*most))
+            }
             SurfaceFault::Unread { refusal } => refusal.phrase(),
             SurfaceFault::Rough { refusal } => refusal.phrase(),
             SurfaceFault::Waterline { refusal } => refusal.phrase(),
@@ -102,7 +113,10 @@ impl Said for SurfaceFault {
 
     fn tone(&self) -> Tone {
         match self {
-            SurfaceFault::NoPart | SurfaceFault::NotMeshed | SurfaceFault::Coarse { .. } => Tone::Refusal,
+            SurfaceFault::NoPart
+            | SurfaceFault::NotMeshed
+            | SurfaceFault::Coarse { .. }
+            | SurfaceFault::TooMany { .. } => Tone::Refusal,
             SurfaceFault::Unread { refusal } => refusal.tone(),
             SurfaceFault::Rough { refusal } => refusal.tone(),
             SurfaceFault::Waterline { refusal } => refusal.tone(),
@@ -126,6 +140,10 @@ pub struct SurfaceInput<'a> {
     pub parts: &'a OperationParts,
     /// The way the spindle turns.
     pub turn: SpindleTurn,
+    /// The stock it finds: read by a roughing by the rest alone.
+    pub found: StockFound<'a>,
+    /// The map of every copy it is laid at at once, the original first: more than one for a roughing by the rest alone.
+    pub at: &'a [Map2],
 }
 
 /// THE ONE ASKING OF EVERY STRATEGY OVER A SURFACE, all of it in the axes of the setup.
@@ -145,6 +163,8 @@ pub struct SurfaceCut<'a> {
     pub heights: Heights,
     /// The setup it stands in, with its stock.
     pub setup: SetupLaid,
+    /// The stock it finds.
+    pub found: StockFound<'a>,
     /// What is left on the surface.
     pub leave: Length,
     /// How far the path may stray from the triangles: what the facets of the parts leave of the tolerance.
@@ -191,20 +211,10 @@ impl CamSection {
 /// [`CamRefusal::PartUnmeasured`]; [`CamRefusal::Value`] for a value or the order of the heights;
 /// [`CamRefusal::Stopped`] once `stopped` says so.
 pub fn surface_path(input: SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Result<PathOf, CamRefusal> {
-    let SurfaceInput { record, tool, setup, parts, turn } = input;
+    let SurfaceInput { record, tool, setup, parts, turn, found, .. } = input;
     let value = |value| CamRefusal::Value { value };
     let values = record.job_values(tool).map_err(value)?;
-    let mut top = f64::NEG_INFINITY;
-    let mut triangles = Vec::new();
-    let mut strays: f64 = 0.0;
-    for part in &record.parts {
-        let held = parts.part(*part).ok_or(CamRefusal::NoSuchPart { part: *part })?;
-        top = top.max(levels_of(held, *part, setup)?.top);
-        let mesh = parts.mesh(*part).ok_or(CamRefusal::Surface { fault: SurfaceFault::NotMeshed })?;
-        strays = strays.max(mesh.strays.mm);
-        let stands: Placement = held.placed.then(setup.frame.inverse());
-        triangles.extend(mesh.built.mesh().placed_triangles().map(|one| one.moved(stands)));
-    }
+    let PartsLaid { triangles, top, strays } = parts_laid(&input, stopped)?;
     let left = record.tolerance.mm - strays;
     if left <= 0.0 {
         return Err(CamRefusal::Surface {
@@ -219,6 +229,7 @@ pub fn surface_path(input: SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Resu
         cutter: values.tool,
         heights: heights_of(record.heights, HeightRefs::of(setup, top)).map_err(value)?,
         setup,
+        found,
         leave: record.leave,
         tolerance: Length::mm(left),
         feeds: values.feeds,
@@ -229,6 +240,60 @@ pub fn surface_path(input: SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Resu
     }
     let CutLaid { path, uncut } = cut.laid(stopped)?;
     Ok(PathOf { uncut, ..PathOf::moves(path, setup) })
+}
+
+/// How near the stock a copy of a part stands to be laid, in diameters of the cutter: its axis goes a diameter and an
+/// eighth past the stock at most, and what the cutter meets there stands a radius on.
+const NEAR_STOCK: f64 = 2.0;
+
+/// The most triangles the parts of one cut are laid as at all its copies: 72 bytes each, 0.6 GB in all, and as much
+/// again for the boxes they are found by.
+const MOST_TRIANGLES: usize = 8_000_000;
+
+/// The parts a cut goes over, laid in the axes of its setup.
+struct PartsLaid {
+    triangles: Vec<Triangle3>,
+    /// The highest corner of them.
+    top: f64,
+    /// How far their meshes stray from them, mm.
+    strays: f64,
+}
+
+/// THE PARTS OF `input` LAID AT EVERY COPY of the operation that comes near the stock: a copy past it is cut through air,
+/// and two thousand copies of a mesh do not fit in the memory.
+fn parts_laid(input: &SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Result<PartsLaid, CamRefusal> {
+    let SurfaceInput { record, tool, setup, parts, at, .. } = *input;
+    let mut laid = PartsLaid { triangles: Vec::new(), top: f64::NEG_INFINITY, strays: 0.0 };
+    let stock = Box2::Spanned(Span2 { min: setup.block.min.flat(), max: setup.block.max.flat() });
+    let near = stock.grown(Length::mm(NEAR_STOCK * tool.record.shape.diameter().mm));
+    for part in &record.parts {
+        let held = parts.part(*part).ok_or(CamRefusal::NoSuchPart { part: *part })?;
+        laid.top = laid.top.max(levels_of(held, *part, setup)?.top);
+        let mesh = parts.mesh(*part).ok_or(CamRefusal::Surface { fault: SurfaceFault::NotMeshed })?;
+        laid.strays = laid.strays.max(mesh.strays.mm);
+        let stands: Placement = held.placed.then(setup.frame.inverse());
+        let one: Vec<Triangle3> = mesh.built.mesh().placed_triangles().map(|one| one.moved(stands)).collect();
+        // the box of a turned copy holds that of the part turned: a copy it leaves in is laid for nothing, none is lost
+        let Box3::Spanned(whole) = Box3::of_points(one.iter().flat_map(|one| one.corners)) else { continue };
+        let corners = whole.corners().map(Point3::flat);
+        for map in at {
+            if stopped() {
+                return Err(CamRefusal::Stopped);
+            }
+            // a copy lies in the XY of its setup
+            let copy = |one: &Triangle3| Triangle3 { corners: one.corners.map(|corner| map.point_over(corner)) };
+            let over = Box2::of_points(corners.iter().map(|corner| map.point(*corner)));
+            if at.len() == 1 || over.meets(near) {
+                let triangles = laid.triangles.len() + one.len();
+                if at.len() > 1 && triangles > MOST_TRIANGLES {
+                    let fault = SurfaceFault::TooMany { triangles, most: MOST_TRIANGLES };
+                    return Err(CamRefusal::Surface { fault });
+                }
+                laid.triangles.extend(one.iter().map(copy));
+            }
+        }
+    }
+    Ok(laid)
 }
 
 /// The curves projected, laid in the XY plane of the setup; none for another way.

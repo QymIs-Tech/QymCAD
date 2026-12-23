@@ -11,7 +11,7 @@ use qymcad_math::{Length, Point2, Point3, tol};
 
 use crate::entry::plunge;
 use crate::input::{Cut, passes, positive};
-use crate::link::{Links, TooHigh, fed_along, under_flight};
+use crate::link::{Links, TooHigh, away, fed_along, under_flight};
 use crate::over::{Over, held_over};
 use crate::surface::{Dropped, SurfaceRefusal};
 use crate::{Between, FeedTable, Heights, InputRefusal, MoveKind, MoveRefusal, StepDown, Toolpath, ToolpathWriter};
@@ -214,7 +214,7 @@ impl<T: Copy> ProjectJob<'_, T> {
                 fed_along(writer, MoveKind::Cut, &path)?;
             }
         }
-        links.away(writer)
+        away(writer, links.heights)
     }
 
     /// `path` as much as `depth` lower, no lower than the bottom.

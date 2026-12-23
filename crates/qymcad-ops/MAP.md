@@ -566,6 +566,57 @@ The outline of a flat face of a body as a region of a plane: which edges lie on 
 - `pub struct FaceLaidOn` - Where the outline of a face is laid: the plane, and the placement the points of the body are first carried by.
 - `pub fn face_outline(face: &FaceDrawn<'_>, on: FaceLaidOn) -> Option<Region<NameId>>` - THE OUTLINE OF THE FACE `face` LAID IN THE PLANE `on`: its edges laid flat, arranged into regions with points closer than `tol::SKETCH_WELD` taken as one, and the face's own region - the one of the greatest area, whose outer loop holds the others, since inside a hole lies a region too - its outer loop and holes.
 
+## `qymcad_ops::facts::nothing`
+
+The facts of a document nothing was derived for: every question answers that there is nothing yet. The one job owned
+
+- `static NO_NAMES: NameTable` - The table of names of a document nothing was built for.
+- `pub struct NothingDerived` - Derived facts of a document nothing was derived for yet: every question answers `None`, a copy stands where its original stands, and the table of names is empty.
+- `impl DerivedFacts for NothingDerived`
+  - `fn solved_placement(&self, _component: Id<ComponentRec>) -> Option<Placement>`
+  - `fn solved_world(&self, _view: &DocView<'_>, _component: Id<ComponentRec>) -> Option<Placement>`
+  - `fn slot_reading(&self, _slot: RelationSlot) -> Option<f64>`
+  - `fn part_body(&self, _part: Id<ComponentRec>) -> Option<BodyRef>`
+  - `fn body_outline(&self, _body: BodyRef, _plane: Frame3) -> Vec<Point2>`
+  - `fn body_recipe(&self, _body: BodyRef) -> Option<qymcad_math::Bits128>`
+  - `fn part_body_after(&self, _part: Id<ComponentRec>, _node: Id<Node>) -> Option<BodyRef>`
+  - `fn passed_on(&self, _view: DocView<'_>, _node: Id<Node>) -> Option<BodyRef>`
+  - `fn stands_in(&self, _node: Id<Node>, asked: BodyRef) -> BodyRef`
+  - `fn shown_bodies(&self) -> Vec<ShownBody>`
+  - `fn standing_body(&self, _body: BodyRef) -> Option<BodyRef>`
+  - `fn part_box(&self, _component: Id<ComponentRec>) -> Option<Box3>`
+  - `fn free_place_beside(&self, _component: Id<ComponentRec>, _clear_of: &[Box3]) -> Placement`
+  - `fn connector_frame(&self, _connector: Id<ConnectorRec>) -> Option<Frame3>`
+  - `fn anchor_frame(&self, _ask: AnchorAsk<'_>) -> Option<Frame3>`
+  - `fn edge_at(&self, _body: BodyRef, _edge: &TopoRef, _share: Relative) -> Option<EdgeAt>`
+  - `fn edge_out(&self, _body: BodyRef, _edge: &TopoRef, _share: Relative) -> Option<Unit3>`
+  - `fn edge_vertices(&self, _body: BodyRef, _edge: &TopoRef) -> Option<EdgeVertices>`
+  - `fn face_place(&self, _body: BodyRef, _face: &TopoRef) -> Option<FacePlace>`
+  - `fn edges_in_sketch(&self, _sketch: Id<SketchRec>, _source: &ProjSource) -> Option<Vec<ProjectedEdge>>`
+  - `fn projection_refusal(&self, _sketch: Id<SketchRec>, _source: &ProjSource) -> Option<Refusal>`
+  - `fn projected_curves(&self, _sketch: Id<SketchRec>) -> Option<Vec<ProjectedEdge>>`
+  - `fn sketch_plane(&self, _sketch: Id<SketchRec>) -> Option<Frame3>`
+  - `fn body_facts(&self, _body: BodyRef) -> Option<BodyFacts>`
+  - `fn face_facts(&self, _body: BodyRef, _face: &TopoRef) -> Option<FaceFacts>`
+  - `fn edge_facts(&self, _body: BodyRef, _edge: &TopoRef) -> Option<EdgeFacts>`
+  - `fn vertex_at(&self, _body: BodyRef, _vertex: &TopoRef) -> Option<Point3>`
+  - `fn edges_on_face(&self, _body: BodyRef, _face: NameId) -> Vec<NameId>`
+  - `fn drawn_shape(&self, _side: &qymcad_doc::SideFile, _fineness: Fineness) -> ShapeDrawn`
+  - `fn body_drawn(&self, _body: BodyRef) -> ShapeDrawn`
+  - `fn derived(&self, _ask: &DeriveAsk<'_>) -> DerivedAnswer`
+  - `fn derived_known(&self, _key: u128, _keeps: Keeps) -> Option<DerivedAnswer>`
+  - `fn seen_place(&self, _body: BodyRef, _name: NameId) -> Option<PlaceHint>`
+  - `fn names_now(&self, _body: BodyRef, _reference: &TopoRef) -> Option<Vec<NameId>>`
+  - `fn blend_chain(&self, _ask: BlendChainAsk<'_>) -> ChainFacts`
+  - `fn clashes(&self, _assembly: Id<ComponentRec>) -> ClashFacts`
+  - `fn pull(&self, _ask: PullAsk) -> PullFacts`
+  - `fn surface_kinds(&self, _ask: KindsAsk) -> KindFacts`
+  - `fn freedom(&self, _component: Id<ComponentRec>) -> Option<u32>`
+  - `fn rule_state(&self, _rule: AnyId) -> RuleState`
+  - `fn datum_at(&self, _datum: AnyId) -> Option<DatumAt>`
+  - `fn names(&self) -> &NameTable`
+  - `fn joint_side(&self, _joint: Id<JointRec>) -> Option<SideChoice>`
+
 ## `qymcad_ops::facts`
 
 The facts of the derived data a check or an apply may read: what the rebuild and the solvers worked out, which the
@@ -603,51 +654,6 @@ The facts of the derived data a check or an apply may read: what the rebuild and
 - `pub struct EdgeVertices` - The vertices at the two ends of an edge, as the body walks it ([`DerivedFacts::edge_vertices`]).
 - `pub struct FacePlace` - Where a planar face stood when it was last built, in world space: the one place of a face the rebuild seats a sketch on, drills a hole from and offsets a datum plane from, so a click turned into a shift from this place lands where the rebuild builds it.
 - `pub struct ProjectedEdge` - One edge of a body laid into a sketch.
-- `static NO_NAMES: NameTable` - The table of names of a document nothing was built for.
-- `pub struct NothingDerived` - Derived facts of a document nothing was derived for yet: every question answers `None`, a copy stands where its original stands, and the table of names is empty.
-- `impl DerivedFacts for NothingDerived`
-  - `fn solved_placement(&self, _component: Id<ComponentRec>) -> Option<Placement>`
-  - `fn solved_world(&self, _view: &DocView<'_>, _component: Id<ComponentRec>) -> Option<Placement>`
-  - `fn slot_reading(&self, _slot: RelationSlot) -> Option<f64>`
-  - `fn part_body(&self, _part: Id<ComponentRec>) -> Option<BodyRef>`
-  - `fn body_outline(&self, _body: BodyRef, _plane: Frame3) -> Vec<Point2>`
-  - `fn body_recipe(&self, _body: BodyRef) -> Option<qymcad_math::Bits128>`
-  - `fn part_body_after(&self, _part: Id<ComponentRec>, _node: Id<Node>) -> Option<BodyRef>`
-  - `fn passed_on(&self, _view: DocView<'_>, _node: Id<Node>) -> Option<BodyRef>`
-  - `fn stands_in(&self, _node: Id<Node>, asked: BodyRef) -> BodyRef`
-  - `fn shown_bodies(&self) -> Vec<ShownBody>`
-  - `fn standing_body(&self, _body: BodyRef) -> Option<BodyRef>`
-  - `fn part_box(&self, _component: Id<ComponentRec>) -> Option<Box3>`
-  - `fn free_place_beside(&self, _component: Id<ComponentRec>, _clear_of: &[Box3]) -> Placement`
-  - `fn connector_frame(&self, _connector: Id<ConnectorRec>) -> Option<Frame3>`
-  - `fn anchor_frame(&self, _ask: AnchorAsk<'_>) -> Option<Frame3>`
-  - `fn edge_at(&self, _body: BodyRef, _edge: &TopoRef, _share: Relative) -> Option<EdgeAt>`
-  - `fn edge_out(&self, _body: BodyRef, _edge: &TopoRef, _share: Relative) -> Option<Unit3>`
-  - `fn edge_vertices(&self, _body: BodyRef, _edge: &TopoRef) -> Option<EdgeVertices>`
-  - `fn face_place(&self, _body: BodyRef, _face: &TopoRef) -> Option<FacePlace>`
-  - `fn edges_in_sketch(&self, _sketch: Id<SketchRec>, _source: &ProjSource) -> Option<Vec<ProjectedEdge>>`
-  - `fn projection_refusal(&self, _sketch: Id<SketchRec>, _source: &ProjSource) -> Option<Refusal>`
-  - `fn projected_curves(&self, _sketch: Id<SketchRec>) -> Option<Vec<ProjectedEdge>>`
-  - `fn sketch_plane(&self, _sketch: Id<SketchRec>) -> Option<Frame3>`
-  - `fn body_facts(&self, _body: BodyRef) -> Option<BodyFacts>`
-  - `fn face_facts(&self, _body: BodyRef, _face: &TopoRef) -> Option<FaceFacts>`
-  - `fn edge_facts(&self, _body: BodyRef, _edge: &TopoRef) -> Option<EdgeFacts>`
-  - `fn vertex_at(&self, _body: BodyRef, _vertex: &TopoRef) -> Option<Point3>`
-  - `fn edges_on_face(&self, _body: BodyRef, _face: NameId) -> Vec<NameId>`
-  - `fn drawn_shape(&self, _side: &qymcad_doc::SideFile, _fineness: Fineness) -> ShapeDrawn`
-  - `fn body_drawn(&self, _body: BodyRef) -> ShapeDrawn`
-  - `fn derived(&self, _ask: &DeriveAsk<'_>) -> DerivedAnswer`
-  - `fn seen_place(&self, _body: BodyRef, _name: NameId) -> Option<PlaceHint>`
-  - `fn names_now(&self, _body: BodyRef, _reference: &TopoRef) -> Option<Vec<NameId>>`
-  - `fn blend_chain(&self, _ask: BlendChainAsk<'_>) -> ChainFacts`
-  - `fn clashes(&self, _assembly: Id<ComponentRec>) -> ClashFacts`
-  - `fn pull(&self, _ask: PullAsk) -> PullFacts`
-  - `fn surface_kinds(&self, _ask: KindsAsk) -> KindFacts`
-  - `fn freedom(&self, _component: Id<ComponentRec>) -> Option<u32>`
-  - `fn rule_state(&self, _rule: AnyId) -> RuleState`
-  - `fn datum_at(&self, _datum: AnyId) -> Option<DatumAt>`
-  - `fn names(&self) -> &NameTable`
-  - `fn joint_side(&self, _joint: Id<JointRec>) -> Option<SideChoice>`
 
 ## `qymcad_ops::feature::apply`
 

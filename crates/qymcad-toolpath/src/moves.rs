@@ -193,7 +193,7 @@ impl Move {
 
     /// The move carried by `map` in XY, its Z, its kind, its feed and its way round kept.
     pub(crate) fn carried(self, map: qymcad_curve2::Map2) -> Move {
-        let to = |p: Point3| crate::moved::carried(map, p);
+        let to = |p: Point3| map.point_over(p);
         let motion = match self.motion {
             Motion::Rapid { to: end } => Motion::Rapid { to: to(end) },
             Motion::Line { to: end, feed } => Motion::Line { to: to(end), feed },

@@ -123,6 +123,12 @@ impl BlockGrid {
         self.rows
     }
 
+    /// Every cell of the grid, row by row.
+    pub fn cells(&self) -> impl Iterator<Item = CellAt> + use<> {
+        let columns = self.columns;
+        (0..self.rows).flat_map(move |row| (0..columns).map(move |column| CellAt { column, row }))
+    }
+
     /// The side of a cell.
     #[must_use]
     pub fn cell(&self) -> CellSide {

@@ -20,6 +20,7 @@ Colour roles:
 - `Role::name`, `Role::from_name` - the name a scheme file writes for a role, and back
 - `Role::key`, `Role::group` - the catalogue key of the role's caption and its group in the scheme editor
 - `Role::dark` - the colour of the role in the dark scheme
+- `Role::MachineLeft`, `Role::MachineWithin` - the stock left over a part and the stock within the tolerance, beside `Role::MachineGouge`
 - `Role::token`, `Role::from_token`, `Role::tokens` - the icon token (`icon-stroke`, `--icon-stroke`) a role answers, the role of a token, every token
 - `RoleGroup`, `RoleGroup::ALL`, `RoleGroup::key`, `RoleGroup::roles`, `RoleGroup::section` - the groups of the scheme editor, their captions, their roles in order, the heading each stands under
 - `RoleSection`, `RoleSection::key` - a heading of the scheme editor that holds several groups

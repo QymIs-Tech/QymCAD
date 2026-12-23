@@ -36,6 +36,7 @@ here for the harness to drive. No egui and no words: the frame is drawn by the i
 - `Remember`, `Remember::AppliedModes` - what a tool remembers of its last use: nothing, its choices and fields till the program ends, or the choices Enter applied, kept for the next run
 - `placement_code` - the code of the field of a number of the gizmo of a placement
 - `Derived::stand` - the plate and the frame of the view (`Stand`) the tool in hand asks in place of its workbench's
+- `Derived::legend`, `LegendRow` - what the colours the tool in hand lays in the view mean, a colour of the scheme and its words a row
 - `Derived::track`, `Track`, `TrackMark`, `ToolEvent::Tracked`, `Tracked` - a line of a value field on the bar, with the
   places marked on it: pressed or dragged, the field takes the value under the pointer
 - `usual::value_words`, `usual::slot_said`, `usual::slot_asks`, `usual::slot_words`, `usual::slot_readout`, `usual::named_readout`, `usual::SlotNaming`, `OptionOf::Slot` - what a slot holds

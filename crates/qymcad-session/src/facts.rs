@@ -560,6 +560,11 @@ impl DerivedFacts for Facts {
         seat.add_on_values.lock().unwrap_or_else(PoisonError::into_inner).answer(ask)
     }
 
+    fn derived_known(&self, key: u128, keeps: qymcad_ops::Keeps) -> Option<qymcad_ops::DerivedAnswer> {
+        let seat = self.seat.as_ref()?;
+        seat.add_on_values.lock().unwrap_or_else(PoisonError::into_inner).known(key, keeps)
+    }
+
     fn drawn_shape(&self, side: &qymcad_doc::SideFile, fineness: Fineness) -> qymcad_ops::ShapeDrawn {
         let Some(seat) = &self.seat else { return qymcad_ops::ShapeDrawn::Unfinished };
         seat.drawings.lock().unwrap_or_else(PoisonError::into_inner).answer(side, fineness)

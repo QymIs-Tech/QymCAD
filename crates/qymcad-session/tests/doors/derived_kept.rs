@@ -182,3 +182,42 @@ fn a_value_kept_for_the_document_outlives_the_next_key_of_a_subject_it_was_also_
         assert_eq!(told.times.load(Ordering::SeqCst), 2, "document first {document_first}: computed again");
     }
 }
+
+/// A VALUE TWO SUBJECTS OF ONE NAME ASK STAYS WHILE ONE OF THEM ASKS IT: the stock the draft of a tool finds is the one
+/// its operation finds once applied, under one key.
+#[test]
+fn a_value_two_subjects_share_is_let_go_when_neither_asks_it() {
+    let mut bench = Bench::new("derived-kept-shared");
+    let told = Arc::new(Told::default());
+    let of = |subject: u128| Keeps::LastOf(LastOf { name: "stock", of: subject });
+    let draft = landed(&mut bench, 1, of(1), &told);
+    let _operation = landed(&mut bench, 1, of(2), &told);
+    let _next = landed(&mut bench, 3, of(1), &told);
+    assert!(draft.upgrade().is_some(), "the next draft lets the value of the operation go");
+    let _changed = landed(&mut bench, 4, of(2), &told);
+    assert!(draft.upgrade().is_none(), "a value nobody asks is held");
+    assert_eq!(told.times.load(Ordering::SeqCst), 3, "a value is computed more than once");
+}
+
+/// A VALUE ASKED BY ITS KEY ALONE ANSWERS AS IT STANDS, and one never asked is neither noted nor computed; asked so to
+/// be kept for the document, it outlives the next key of the subject it was first kept under.
+#[test]
+fn a_value_known_answers_by_its_key_and_one_never_asked_is_not_noted() {
+    let mut bench = Bench::new("derived-known");
+    let told = Arc::new(Told::default());
+    let draft = Keeps::LastOf(LastOf { name: "draft", of: 1 });
+    let known = |bench: &Bench, key: u128| bench.session.read().facts().derived_known(key, Keeps::Document);
+    assert!(known(&bench, 1).is_none(), "a key never asked answers");
+    bench.settle();
+    assert!(known(&bench, 1).is_none(), "a key asked of what is known is noted");
+    let _waiting = asked(&bench, 1, draft, &told);
+    assert!(matches!(known(&bench, 1), Some(DerivedAnswer::Waiting)), "one on its way");
+    bench.settle();
+    let held = match known(&bench, 1) {
+        Some(DerivedAnswer::Ready(value)) => Arc::downgrade(&value),
+        _ => panic!("one landed does not answer"),
+    };
+    let _next = landed(&mut bench, 2, draft, &told);
+    assert!(held.upgrade().is_some(), "kept for the document it is let go by the next of its subject");
+    assert_eq!(told.times.load(Ordering::SeqCst), 2, "a value is computed more than once");
+}

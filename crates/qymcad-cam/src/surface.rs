@@ -16,8 +16,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::values::CutAsk;
 use crate::{
-    CamRefusal, CamTool, CurvesTaken, HeightAt, HeightFrom, JobValues, OpEntry, OpHeights, OpRates, PartCopyId,
-    TakenFrom,
+    CamRefusal, CamTool, CurvesTaken, CutsWhat, HeightAt, HeightFrom, JobValues, OpEntry, OpHeights, OpRates,
+    PartCopyId, TakenFrom,
 };
 
 /// THE CUT OVER A SURFACE as the document keeps it.
@@ -79,6 +79,9 @@ pub struct RoughWay {
     pub order: RoughOrder,
     /// How the cutter goes from one room to the next.
     pub between: Between,
+    /// All of the stock, or what the operations before left of it alone.
+    #[serde(default, skip_serializing_if = "CutsWhat::is_whole")]
+    pub cuts: CutsWhat,
 }
 
 /// The values of a waterline.
@@ -254,6 +257,7 @@ impl SurfaceWay {
             leave_floors: None,
             order: RoughOrder::ByRegion,
             between: Between::StayDown,
+            cuts: CutsWhat::Whole,
         })
     }
 

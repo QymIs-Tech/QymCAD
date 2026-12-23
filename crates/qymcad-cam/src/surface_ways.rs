@@ -11,11 +11,10 @@ use qymcad_toolpath::{
     Scallop, SidePasses, StepDown, Stepover, Surface, SurfaceRefusal, Toolpath, WaterlineJob, WaterlineRefusal,
 };
 
-use crate::simulate::{cell_of, untouched};
 use crate::uncut::Uncut;
 use crate::{
-    CamRefusal, ParallelWay, PencilWay, ProjectWay, RoughWay, StockStart, SurfaceCut, SurfaceFault, SurfaceStep,
-    SurfaceWay, WaterlineWay,
+    CamRefusal, CutsWhat, ParallelWay, PencilWay, ProjectWay, RoughWay, StockFound, SurfaceCut, SurfaceFault,
+    SurfaceStep, SurfaceWay, WaterlineWay,
 };
 
 /// The way low from a pass to the next, in radii of the cutter: farther apart the rise takes less time than the feed.
@@ -29,9 +28,6 @@ const LEAD: f64 = 0.5;
 
 /// The shortest joint run along, in radii of the tip.
 const SHORTEST: f64 = 0.5;
-
-/// How many cells of the stock a radius of a roughing cutter is read by at most: 0.25 mm under a cutter of 6 mm.
-const CELLS_IN_RADIUS: f64 = 12.0;
 
 /// How much of a drawing off the part is told, in tolerances: an end of a line on the very edge strays by one.
 const OFF_TOLD: f64 = 2.0;
@@ -142,16 +138,24 @@ impl SurfaceCut<'_> {
         })
     }
 
-    /// THE ROUGHING of `way` out of the stock of the setup, untouched: what an operation before took is cut through as
-    /// air. The stock is read in cells no finer than a part of the cutter, as a grid of the simulation shows a whole
-    /// run and this one asks where material stands. The rooms the cutter does not get into are told.
+    /// THE ROUGHING of `way` out of the stock of the setup, untouched - what an operation before took is cut through as
+    /// air - or, by the rest, out of what the operations before left. The rooms the cutter does not get into are told.
     fn rough(&self, way: RoughWay, stopped: &dyn Fn() -> bool) -> Result<CutLaid, CamRefusal> {
         let part = Surface::of(&self.triangles).map_err(unread)?;
-        let cell = Length::mm(cell_of(self.setup.block).mm.max(self.form.radius.mm / CELLS_IN_RADIUS));
-        let stock = untouched(self.setup, cell, StockStart::OfSetup)?;
+        let found = match way.cuts {
+            CutsWhat::Whole => StockFound::AsSetup,
+            CutsWhat::Rest => self.found,
+        };
+        let read = found.read(self.setup, self.form.radius)?;
+        let ignored = match found {
+            StockFound::AsSetup => Length::mm(0.0),
+            // a wall read off the part strays by the tolerance, one read off the stock by a cell
+            StockFound::Left(_) | StockFound::Unknown { .. } => Length::mm(read.cell.mm + self.tolerance.mm),
+        };
         let job = RoughJob {
             part: &part,
-            stock: &stock,
+            stock: &read.left,
+            ignored,
             tool: self.cutter,
             heights: self.heights,
             step_down: StepDown::new(way.step_down).map_err(value)?,
@@ -181,7 +185,7 @@ impl SurfaceCut<'_> {
             | RoughRefusal::Pocket(_)
             | RoughRefusal::Move(_)) => CamRefusal::Surface { fault: SurfaceFault::Rough { refusal } },
         })?;
-        let uncut = (laid.unreached > 0).then_some(Uncut::Rooms { count: laid.unreached });
+        let uncut = Uncut::rooms(laid.unreached);
         Ok(CutLaid { path: laid.path, uncut })
     }
 

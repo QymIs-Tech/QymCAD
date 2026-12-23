@@ -132,6 +132,10 @@ pub enum LaidLook {
     Table,
     /// What is left of a stock as it is cut: [`Role::MachineStock`].
     Stock,
+    /// The stock compared with the parts, where it stands on them: [`Role::MachineLeft`].
+    StockLeft,
+    /// The stock compared with the parts, where it is off them within the tolerance: [`Role::MachineWithin`].
+    StockWithin,
     /// The cutter over it: [`Role::MachineCutter`].
     Cutter,
     /// The stock where it is cut into a part: [`Role::MachineGouge`].
@@ -157,7 +161,13 @@ impl LaidLook {
     pub fn offers_elements(self) -> bool {
         match self {
             LaidLook::Part { .. } => true,
-            LaidLook::Table | LaidLook::Stock | LaidLook::Cutter | LaidLook::Gouge | LaidLook::Fixture => false,
+            LaidLook::Table
+            | LaidLook::Stock
+            | LaidLook::StockLeft
+            | LaidLook::StockWithin
+            | LaidLook::Cutter
+            | LaidLook::Gouge
+            | LaidLook::Fixture => false,
         }
     }
 
@@ -168,9 +178,13 @@ impl LaidLook {
     pub fn pickable(self) -> Pickable {
         match self {
             LaidLook::Table => Pickable::Passed,
-            LaidLook::Part { .. } | LaidLook::Stock | LaidLook::Cutter | LaidLook::Gouge | LaidLook::Fixture => {
-                Pickable::Taken
-            }
+            LaidLook::Part { .. }
+            | LaidLook::Stock
+            | LaidLook::StockLeft
+            | LaidLook::StockWithin
+            | LaidLook::Cutter
+            | LaidLook::Gouge
+            | LaidLook::Fixture => Pickable::Taken,
         }
     }
 
@@ -180,7 +194,13 @@ impl LaidLook {
     pub fn frames_the_view(self) -> bool {
         match self {
             LaidLook::Part { .. } => true,
-            LaidLook::Table | LaidLook::Stock | LaidLook::Cutter | LaidLook::Gouge | LaidLook::Fixture => false,
+            LaidLook::Table
+            | LaidLook::Stock
+            | LaidLook::StockLeft
+            | LaidLook::StockWithin
+            | LaidLook::Cutter
+            | LaidLook::Gouge
+            | LaidLook::Fixture => false,
         }
     }
 }
@@ -219,6 +239,8 @@ pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCac
         LaidLook::Part { of } => lifted(rules.view.colours().of_part(of, rules.view.components()), input.palette),
         LaidLook::Table => input.palette.colour(Role::MachineTable),
         LaidLook::Stock => input.palette.colour(Role::MachineStock),
+        LaidLook::StockLeft => input.palette.colour(Role::MachineLeft),
+        LaidLook::StockWithin => input.palette.colour(Role::MachineWithin),
         LaidLook::Cutter => input.palette.colour(Role::MachineCutter),
         LaidLook::Gouge => input.palette.colour(Role::MachineGouge),
         LaidLook::Fixture => input.palette.colour(Role::MachineFixture),

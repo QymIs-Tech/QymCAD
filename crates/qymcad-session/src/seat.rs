@@ -56,20 +56,25 @@ impl<K: Ord, W, A: Clone> JobSeat<K, W, A> {
     /// The answer of `key`: what landed, or that it waits; a key never asked is noted as wanted, its job made of what
     /// `want` gives - called only then.
     pub(crate) fn answer(&mut self, key: K, want: impl FnOnce() -> W) -> Asked<A> {
-        match self.asked.get(&key) {
-            Some(Stand::Answered(answer)) => Asked::Landed(answer.clone()),
-            Some(Stand::Wanted(_) | Stand::Running(_)) => Asked::Waiting,
-            // asked again before its job ended: its answer is wanted after all
-            Some(Stand::Forgotten(id)) => {
-                let id = *id;
-                self.asked.insert(key, Stand::Running(id));
-                Asked::Waiting
-            }
-            None => {
-                self.asked.insert(key, Stand::Wanted(want()));
-                Asked::Waiting
-            }
+        if let Some(asked) = self.known(&key) {
+            return asked;
         }
+        self.asked.insert(key, Stand::Wanted(want()));
+        Asked::Waiting
+    }
+
+    /// The answer of `key` asked before: what landed, or that it waits; `None` for a key never asked, or forgotten.
+    pub(crate) fn known(&mut self, key: &K) -> Option<Asked<A>> {
+        let stand = self.asked.get_mut(key)?;
+        Some(match stand {
+            Stand::Answered(answer) => Asked::Landed(answer.clone()),
+            Stand::Wanted(_) | Stand::Running(_) => Asked::Waiting,
+            // asked again before its job ended: its answer is wanted after all
+            Stand::Forgotten(id) => {
+                *stand = Stand::Running(*id);
+                Asked::Waiting
+            }
+        })
     }
 
     /// The answer of `key` forgotten: dropped now, or when its job ends.

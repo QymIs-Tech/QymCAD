@@ -1,34 +1,37 @@
-//! The order the rooms of a roughing are cut in: a room after every one over it. The one job owned here: which rooms
+//! The order the rooms are cut in: a room after every one over it. The one job owned here: which rooms
 //! stand over which, and the next one by the order asked.
 
 use qymcad_curve2::Contour;
 use qymcad_curve2::arrange::Region;
 use qymcad_math::{Box2, Length, Point2};
 
-use super::{Node, RoughOrder, RoughRefusal};
+use super::{Node, RoomsRefusal};
+use crate::RoughOrder;
 use crate::flats::{CoverAsk, covered_from};
 
 /// Where a room stands: the place of its level in the order cut from the top, its box and where the cutter comes to it.
 #[derive(Clone, Copy)]
 pub(super) struct NodeAt {
     pub(super) level: usize,
+    /// Its turn among the rooms near it ([`super::RoomAt`]).
+    pub(super) turn: usize,
     pub(super) bounds: Box2,
     pub(super) begins: Option<Point2>,
 }
 
-/// FOR EVERY ROOM, THOSE CUT BEFORE IT whatever the order asked: the rooms of the levels before its own whose cutter
+/// FOR EVERY ROOM, THOSE CUT BEFORE IT whatever the order asked: the rooms of a turn before its own whose cutter
 /// passes within `near` of it. A room read off the stock as those left it meets no other material.
 ///
 /// # Errors
 ///
-/// [`RoughRefusal::Stopped`] once `stopped`, asked at every room, says so: a thousand rooms are half a million pairs.
-pub(super) fn after(nodes: &[Node], near: Length, stopped: &dyn Fn() -> bool) -> Result<Vec<Vec<usize>>, RoughRefusal> {
+/// [`RoomsRefusal::Stopped`] once `stopped`, asked at every room, says so: a thousand rooms are half a million pairs.
+pub(super) fn after(nodes: &[Node], near: Length, stopped: &dyn Fn() -> bool) -> Result<Vec<Vec<usize>>, RoomsRefusal> {
     let beside = |pair: Pair<'_>| pair.one.at.bounds.grown(near).meets(pair.other.at.bounds) && pair.meets(near);
     let row = |node: &Node| {
         if stopped() {
-            return Err(RoughRefusal::Stopped);
+            return Err(RoomsRefusal::Stopped);
         }
-        let before = nodes.iter().enumerate().filter(|(_, other)| other.at.level < node.at.level);
+        let before = nodes.iter().enumerate().filter(|(_, other)| other.at.turn < node.at.turn);
         Ok(before.filter(|(_, other)| beside(Pair { one: node, other })).map(|(index, _)| index).collect())
     };
     nodes.iter().map(row).collect()

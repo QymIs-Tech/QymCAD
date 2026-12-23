@@ -127,6 +127,49 @@ fn the_stock_turned_into_a_box_and_a_bar_is_laid_as_asked_and_undone_back_round_
     driver.quit();
 }
 
+/// What is left of the stock at the start of the run of the setup, "Simulate" taken and let go, mm^3.
+fn simulated_whole(driver: &mut Driver) -> f64 {
+    driver.run_named(qymcad::harness::MACHINING, code!("simulate")).expect("the command pressed");
+    driver.settle().expect("the program comes to rest");
+    let whole = qymcad_harness::laid_volume(driver, "machining-stock").expect("the stock measured");
+    driver.escape().expect("Esc");
+    driver.settle().expect("the program comes to rest");
+    whole
+}
+
+/// A BOX AS LARGE AS THE BOX OF A BAR IS SIMULATED AS A BOX: the block with a contour in a standing bar 70 across,
+/// simulated; its stock turned into a box measuring the very same box, simulated again - the bar holds pi / 4 of it,
+/// the box the whole of it.
+#[test]
+fn a_box_measuring_what_a_bar_did_is_simulated_as_a_box_and_not_as_the_run_of_the_bar() {
+    let mut driver = crate::start("machining-stock-same-box");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    crate::applied_on_top(&mut driver, code!("contour"));
+    reopened(&mut driver, qymcad_phrase::key!("cam-plan-setup-row"));
+    stock_chosen(&mut driver, "bar");
+    typed(&mut driver, code!("diameter"), &format!("{BAR}"));
+    enter(&mut driver);
+    let bar = stock_of(&driver, 0).laid;
+    let size = size_of(bar);
+    let whole = size.x * size.y * size.z;
+    let of_bar = simulated_whole(&mut driver);
+    assert!((of_bar / whole - std::f64::consts::FRAC_PI_4).abs() < 0.02, "the bar holds {of_bar} of {whole}");
+
+    reopened(&mut driver, qymcad_phrase::key!("cam-plan-setup-row"));
+    stock_chosen(&mut driver, "box");
+    typed(&mut driver, code!("size-x"), &format!("{}", size.x));
+    typed(&mut driver, code!("size-y"), &format!("{}", size.y));
+    typed(&mut driver, code!("size-z"), &format!("{}", size.z));
+    typed(&mut driver, code!("under"), "0");
+    enter(&mut driver);
+    let boxed = stock_of(&driver, 0).laid;
+    let same = bar.block.min.distance(boxed.block.min).max(bar.block.max.distance(boxed.block.max));
+    assert!(same <= tol::SAME_POINT.mm, "GUARD: the box measures {:?}, the bar {:?}", boxed.block, bar.block);
+    let of_box = simulated_whole(&mut driver);
+    assert!((of_box / whole - 1.0).abs() < 0.02, "the box is simulated as {of_box} of {whole}, the bar as {of_bar}");
+    driver.quit();
+}
+
 /// A SECOND SETUP TAKES THE REST OF THE FIRST: the block set up, a second setup made on its top with "Rest of a
 /// setup" chosen - its stock is the rest of the first setup, laid from it.
 #[test]

@@ -48,25 +48,43 @@ impl DerivedSeat {
     /// The answer for `ask`: what landed, or that it waits; a key never asked is noted as wanted, what computes it made
     /// then.
     pub(crate) fn answer(&mut self, ask: &DeriveAsk<'_>) -> DerivedAnswer {
-        let under = match ask.keeps {
-            Keeps::Last(name) => Some(LastUnder { name, of: None }),
-            Keeps::LastOf(last) => Some(LastUnder { name: last.name, of: Some(last.of) }),
-            Keeps::Document | Keeps::Once => None,
+        self.keep(ask.key, ask.keeps);
+        let asked = self.seat.answer(ask.key, ask.make);
+        self.given(ask.key, ask.keeps, asked)
+    }
+
+    /// The answer of `key` asked before, kept from now on as `keeps` says; `None` for a key never asked, of which
+    /// nothing is noted.
+    pub(crate) fn known(&mut self, key: u128, keeps: Keeps) -> Option<DerivedAnswer> {
+        let asked = self.seat.known(&key)?;
+        self.keep(key, keeps);
+        Some(self.given(key, keeps, asked))
+    }
+
+    /// `key` kept as `keeps` says: the one kept before it under the same name is forgotten, unless it is kept under
+    /// another name or subject too - the stock a draft of a tool finds is the one its operation finds once applied.
+    fn keep(&mut self, key: u128, keeps: Keeps) {
+        let under = match keeps {
+            Keeps::Last(name) => LastUnder { name, of: None },
+            Keeps::LastOf(last) => LastUnder { name: last.name, of: Some(last.of) },
+            Keeps::Document => {
+                let _new = self.documents.insert(key);
+                return;
+            }
+            Keeps::Once => return,
         };
-        if ask.keeps == Keeps::Document {
-            let _new = self.documents.insert(ask.key);
-        }
-        if let Some(under) = under
-            && let Some(was) = self.last.insert(under, ask.key)
-            && was != ask.key
-            && !self.documents.contains(&was)
-        {
+        let Some(was) = self.last.insert(under, key).filter(|was| *was != key) else { return };
+        if !self.documents.contains(&was) && !self.last.values().any(|held| *held == was) {
             self.seat.forget(&was);
         }
-        match self.seat.answer(ask.key, ask.make) {
+    }
+
+    /// What `asked` of `key` is told as: a value kept once is let go as it is given.
+    fn given(&mut self, key: u128, keeps: Keeps, asked: Asked<DerivedAnswer>) -> DerivedAnswer {
+        match asked {
             Asked::Landed(answer) => {
-                if ask.keeps == Keeps::Once && matches!(answer, DerivedAnswer::Ready(_)) {
-                    self.seat.forget(&ask.key);
+                if keeps == Keeps::Once && matches!(answer, DerivedAnswer::Ready(_)) {
+                    self.seat.forget(&key);
                 }
                 answer
             }

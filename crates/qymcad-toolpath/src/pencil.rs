@@ -17,7 +17,7 @@ use qymcad_math::{Angle, Length, Point3, Span2, tol};
 
 use crate::cut::{Stand, Way, way_round};
 use crate::input::OverNumbers;
-use crate::link::{Links, TooHigh, fed_along, under_flight};
+use crate::link::{Links, TooHigh, away, fed_along, under_flight};
 use crate::over::{Over, Under};
 use crate::surface::{Dropped, SurfaceRefusal};
 use crate::{
@@ -231,7 +231,7 @@ impl PencilJob<'_> {
             links.to(&mut writer, *first)?;
             fed_along(&mut writer, MoveKind::Cut, pass)?;
         }
-        links.away(&mut writer)?;
+        away(&mut writer, links.heights)?;
         Ok(writer.finish())
     }
 }

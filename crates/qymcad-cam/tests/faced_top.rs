@@ -88,7 +88,14 @@ impl Bench {
         let laid = self.section.measured_to_cut(self.zero_in(id)).expect("measured");
         let tool = self.section.tool(op.tool).expect("its tool");
         let parts = OperationParts::of(&self.section, &op.kind);
-        let input = OperationInput { kind: &op.kind, tool, setup: laid, parts: &parts, turn: op.turn };
+        let input = OperationInput {
+            kind: &op.kind,
+            tool,
+            setup: laid,
+            parts: &parts,
+            turn: op.turn,
+            found: qymcad_cam::StockFound::AsSetup,
+        };
         let path = laid_path(input, &op.copies, &|| false).expect("a path");
         let top = |levels: Vec<f64>| {
             assert!(!levels.is_empty(), "nothing cut");

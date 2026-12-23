@@ -1,18 +1,20 @@
 //! WHERE A TOOL SPEAKS: one plate in the lower left corner of the view, each sentence in its tone, said through the
 //! voice of the program ([`crate::say`]) - a value refused or a check running while it stands, the answer to the last
-//! event (Enter refused, a pick that will not do), and what the tool derived to tell.
+//! event (Enter refused, a pick that will not do), and what the tool derived to tell; under them the legend of the
+//! colours it lays in the view.
 //!
 //! The plate lies over the view, not in the bar: the bar keeps its height, so the view does not move as the tool
 //! speaks and goes quiet. Reported behaviour: three lines of words in the bar moved the view by 43 points.
 
-use egui::{Align2, Area, Context, Frame, Id, Order, Rect, vec2};
+use egui::{Align2, Area, Context, CornerRadius, Frame, Id, Order, Rect, Sense, Ui, vec2};
 use qymcad_notice::Notice;
 use qymcad_scheme::Palette;
-use qymcad_tool::{Gate, ToolView};
+use qymcad_tool::{Gate, LegendRow, ToolView};
 use qymcad_words::Words;
 
 use super::kept::HALF_POINT;
 use super::{ToolFrameState, gate_words};
+use crate::look::role_colour;
 use crate::voice::{NoticeSize, say};
 
 /// The gap between the plate and the corner of the view, in points.
@@ -21,6 +23,11 @@ const PLATE_GAP: f32 = 4.0;
 const PLATE_SHARE: f32 = 0.6;
 /// The narrowest plate, in points: a sentence of a refusal on one or two lines.
 const PLATE_MIN_WIDTH: f32 = 240.0;
+
+/// The side of the square of a colour in the legend, in points: a letter of the words beside it.
+const SWATCH: f32 = 12.0;
+/// How round its corners are, in points.
+const SWATCH_ROUND: CornerRadius = CornerRadius::same(2);
 
 /// What the plate is drawn with.
 #[derive(Clone, Copy)]
@@ -66,7 +73,7 @@ pub fn draw_plate(ctx: &Context, view: &ToolView<'_>, look: &PlateLook<'_>, stat
     if let Some(hint) = look.hint.filter(|hint| !words.contains(hint)) {
         words.push(hint.clone());
     }
-    if words.is_empty() {
+    if words.is_empty() && view.derived.legend.is_empty() {
         return stands_at(ctx, None, state);
     }
     let canvas = if look.canvas.is_finite() && look.canvas.is_positive() { look.canvas } else { ctx.content_rect() };
@@ -80,9 +87,21 @@ pub fn draw_plate(ctx: &Context, view: &ToolView<'_>, look: &PlateLook<'_>, stat
                 for notice in &words {
                     let _said = say(ui, notice, NoticeSize::Line, look.palette, look.words);
                 }
+                for row in &view.derived.legend {
+                    legend_row(ui, row, look);
+                }
             });
         });
     stands_at(ctx, Some(plate.response.rect), state);
+}
+
+/// A row of the legend: the square of its colour, then what it means.
+fn legend_row(ui: &mut Ui, row: &LegendRow, look: &PlateLook<'_>) {
+    ui.horizontal(|ui| {
+        let (square, _) = ui.allocate_exact_size(vec2(SWATCH, SWATCH), Sense::hover());
+        ui.painter().rect_filled(square, SWATCH_ROUND, role_colour(look.palette, row.colour));
+        ui.label(look.words.say(&row.says));
+    });
 }
 
 /// Keeps in `state` that the plate stands at `now`, nowhere for `None`; one that moved asks for the next frame at once,

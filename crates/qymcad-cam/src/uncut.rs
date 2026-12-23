@@ -19,6 +19,13 @@ pub enum Uncut {
     },
 }
 
+impl Uncut {
+    /// The places `count` of a clearing its cutter does not get into; `None` for none.
+    pub(crate) fn rooms(count: usize) -> Option<Uncut> {
+        (count > 0).then_some(Uncut::Rooms { count })
+    }
+}
+
 impl Said for Uncut {
     fn phrase(&self) -> Phrase {
         match self {

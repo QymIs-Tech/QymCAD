@@ -101,6 +101,9 @@ The seat of the values the add-ons derive off the window's thread: the path of a
   - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
 - `impl DerivedSeat`
   - `pub(crate) fn answer(&mut self, ask: &DeriveAsk<'_>) -> DerivedAnswer` - The answer for `ask`: what landed, or that it waits; a key never asked is noted as wanted, what computes it made then.
+  - `pub(crate) fn known(&mut self, key: u128, keeps: Keeps) -> Option<DerivedAnswer>` - The answer of `key` asked before, kept from now on as `keeps` says; `None` for a key never asked, of which nothing is noted.
+  - `fn keep(&mut self, key: u128, keeps: Keeps)` - `key` kept as `keeps` says: the one kept before it under the same name is forgotten, unless it is kept under another name or subject too - the stock a draft of a tool finds is the one its operation finds once applied.
+  - `fn given(&mut self, key: u128, keeps: Keeps, asked: Asked<DerivedAnswer>) -> DerivedAnswer` - What `asked` of `key` is told as: a value kept once is let go as it is given.
   - `pub(crate) fn start_wanted(&mut self, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The values wanted and not started, each taken as running: what the tick starts.
   - `pub(crate) fn take_forgotten(&mut self) -> Vec<JobId>` - The jobs whose values were let go since this was asked last: what the tick stops.
   - `pub(crate) fn wants_any(&self) -> bool` - Whether a value waits to be started.
@@ -291,6 +294,7 @@ The facts of the latest derived data, as the checks and the writes of the operat
   - `fn pull(&self, ask: PullAsk) -> PullFacts` - The lead of the drag by the one rule of the operations ([`drag_lead`]); a mechanism pulled by the rebuild's pull ([`pull_poses`]); a component nothing holds carried by the pointer's move as it is.
   - `fn surface_kinds(&self, ask: KindsAsk) -> KindFacts` - The count of the session's seat of counts: what landed for the body, its derived revision and the settings, or the count noted for the next tick to start.
   - `fn derived(&self, ask: &qymcad_ops::DeriveAsk<'_>) -> qymcad_ops::DerivedAnswer`
+  - `fn derived_known(&self, key: u128, keeps: qymcad_ops::Keeps) -> Option<qymcad_ops::DerivedAnswer>`
   - `fn drawn_shape(&self, side: &qymcad_doc::SideFile, fineness: Fineness) -> qymcad_ops::ShapeDrawn`
   - `fn body_drawn(&self, body: BodyRef) -> qymcad_ops::ShapeDrawn`
   - `fn freedom(&self, component: Id<ComponentRec>) -> Option<u32>` - The rebuild's count over the stack ([`component_freedom`]), remembered per revision in the seat; the facts of a check, with no seat, count it afresh.
@@ -742,6 +746,7 @@ The one shape of a seat of answers a job of the next tick computes: asked by key
   - `fn default() -> Self`
 - `impl<K: Ord, W, A: Clone> JobSeat<K, W, A>`
   - `pub(crate) fn answer(&mut self, key: K, want: impl FnOnce() -> W) -> Asked<A>` - The answer of `key`: what landed, or that it waits; a key never asked is noted as wanted, its job made of what `want` gives - called only then.
+  - `pub(crate) fn known(&mut self, key: &K) -> Option<Asked<A>>` - The answer of `key` asked before: what landed, or that it waits; `None` for a key never asked, or forgotten.
   - `pub(crate) fn forget(&mut self, key: &K)` - The answer of `key` forgotten: dropped now, or when its job ends.
   - `pub(crate) fn take_forgotten(&mut self) -> Vec<JobId>` - THE JOBS WHOSE ANSWERS WERE FORGOTTEN and not asked again since, for the tick to stop: a key asked after this is computed anew by a job of its own, whatever the one stopped still gives.
   - `pub(crate) fn start_wanted(&mut self, job: &mut dyn FnMut(&W) -> Box<dyn Job<JobOut>>, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The answers wanted and not started, each made a job by `job` and taken as running: what the tick starts.

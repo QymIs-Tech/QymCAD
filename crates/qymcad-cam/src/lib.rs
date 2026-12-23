@@ -37,9 +37,11 @@ mod carve;
 mod chamfer;
 mod clash;
 mod codec;
+mod compared;
 mod contour;
 mod copies;
 mod curves;
+mod cuts_what;
 mod drill;
 mod engrave;
 mod entries;
@@ -65,6 +67,7 @@ mod program;
 mod rates;
 mod records;
 mod refusal;
+mod rest_path;
 mod rows;
 mod section;
 mod setup;
@@ -91,9 +94,11 @@ mod zero;
 pub use chamfer::{ChamferRecord, ChamferRun, FIRST_CHAMFER, FIRST_TIP_OFFSET};
 pub use clash::{ClashAsk, ClashGrounds, ClashKind, GroundsAsk, PathClash, path_clashes};
 pub use codec::{SECTION_VERSION, read_section, write_section};
+pub use compared::{Compared, OffAsk, OffPart, OffParts, PartsCompared, off_parts};
 pub use contour::{ContourRecord, ContourSide, OpTabs};
 pub use copies::{OpCopies, laid_path};
 pub use curves::{CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, SketchPick, SketchSource, runs_print};
+pub use cuts_what::CutsWhat;
 pub use drill::{
     CycleBack, DeepHole, Diameters, DrillBottom, DrillCycleKind, DrillCycles, DrillHeights, DrillInput, DrillRates,
     DrillRecord, DrillValues, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, drill_cycles, holes_print,
@@ -144,8 +149,8 @@ pub use sheet::{
     SheetTool, SheetZero, StandsOut,
 };
 pub use simulate::{
-    CutterAt, RestBefore, SimAsk, SimEvent, SimEventKind, SimLeftOut, SimOperation, SimParts, SimRun, SimStep,
-    Simulation, StockAt, StockStart, simulate, with_nose,
+    CutterAt, LeaveAsk, RestBefore, SimAsk, SimEvent, SimEventKind, SimLeftOut, SimOperation, SimParts, SimRun,
+    SimStep, Simulation, StockAt, StockFound, StockLeft, StockStart, left_after, simulate, with_nose,
 };
 pub use slot::SlotRecord;
 pub use source::{PartSource, ShapeSource, SheetSource, SourceOf};

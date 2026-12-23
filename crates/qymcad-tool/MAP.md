@@ -1062,6 +1062,7 @@ What a tool that plays something over time shows: the bodies it lays in the view
 - `pub enum LaidBy` - Whose bodies stand in the view.
 - `pub struct Track` - THE TRACK OF A TOOL: a number of one of its fields shown as a place on a line from zero, dragged along it ([`crate::ToolEvent::Tracked`]), with the places that matter marked - the time of a simulation with what goes wrong in it.
 - `pub struct TrackMark` - A place marked on a track: a press on it goes there.
+- `pub struct LegendRow` - A ROW OF THE LEGEND OF A TOOL: a colour what it lays in the view is drawn in, and what it means there.
 
 ## `qymcad_tool::profile_row`
 

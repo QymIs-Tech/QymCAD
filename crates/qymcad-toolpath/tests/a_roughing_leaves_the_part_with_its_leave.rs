@@ -203,6 +203,7 @@ fn job<'a>(case: &Case, part: &'a Surface, stock: &'a BlockLeft) -> RoughJob<'a>
         stepover: Stepover::new(Length::mm(tool.flat_radius().mm.max(1.2) * case.share)).expect("a stepover"),
         clearing: case.clearing,
         leave: case.leave,
+        ignored: Length::mm(0.0),
         tolerance: Length::mm(0.02),
         entry: Entry::Ramp(EntrySlope::DEFAULT),
         feeds: kit::feeds(),

@@ -25,6 +25,7 @@ use crate::cam_step::CamStep;
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
 use crate::named::SectionRecord;
+use crate::path_view::Paths;
 use crate::patterns::{
     ANGLE, CENTRE_X, CENTRE_Y, COUNT, GRID, KIND, KINDS, MOST_COUNT, ONCE, ROW, ROW_STEP_X, ROW_STEP_Y, ROWS, STEP_X,
     STEP_Y, TURN, copies_asked,
@@ -274,7 +275,7 @@ impl PatternTool {
 
     /// The paths of every operation at every copy asked, and what is said of them.
     fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let Drafted { asked: ask, held, sides, .. } = match self.drafted(state, read) {
+        let Drafted { asked: ask, held, sides, keys, .. } = match self.drafted(state, read) {
             Ok(Some(drafted)) => drafted,
             Ok(None) => return Derived::default(),
             Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
@@ -285,16 +286,12 @@ impl PatternTool {
             return derived;
         }
         // each operation keeps its place in the plan: the facings above it leave its top
+        let paths = Paths::new(crate::setup_bodies::BodiesOf { held: &held, sides: sides.as_ref() }, keys);
         let mut first = 0_u32;
         for id in &ask.rows {
             let Some(draft) = held.operation(*id).and_then(|op| held.draft(op)) else { continue };
             let draft = qymcad_cam::OperationDraft { copies: ask.copies, ..draft };
-            let at = DraftsAt {
-                of: crate::setup_bodies::BodiesOf { held: &held, sides: sides.as_ref() },
-                facts: read.facts,
-                first,
-                before: qymcad_cam::Before::Op(*id),
-            };
+            let at = DraftsAt { paths: &paths, facts: read.facts, first, before: qymcad_cam::Before::Op(*id) };
             derived = drafts_drawn(derived, std::iter::once(&draft), at);
             first += 1;
         }

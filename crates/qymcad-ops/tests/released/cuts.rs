@@ -302,9 +302,9 @@ fn the_first_piece_of_a_broken_curve_of_every_kind_keeps_its_id() {
         let s = bench.sketch_held(sketch);
         let pieces = s.entities.len();
         let kept: Option<Curve> = shape(&s);
-        let from_start = kept.as_ref().and_then(Curve::ends).is_some_and(|e| e.start.distance(start) < SAME);
-        if pieces != 2 || !from_start {
-            faults.push(format!("{}: {pieces} pieces, the id on {kept:?}, from its start {from_start}", row.name));
+        let started = kept.as_ref().and_then(Curve::ends).is_some_and(|e| e.start.distance(start) < SAME);
+        if pieces != 2 || !started {
+            faults.push(format!("{}: {pieces} pieces, the id on {kept:?}, from its start {started}", row.name));
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

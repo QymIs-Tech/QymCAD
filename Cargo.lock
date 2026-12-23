@@ -4426,6 +4426,7 @@ dependencies = [
  "qymcad-raster",
  "qymcad-rebuild",
  "qymcad-scene",
+ "qymcad-scheme",
  "qymcad-select",
  "qymcad-settings",
  "qymcad-sketch",

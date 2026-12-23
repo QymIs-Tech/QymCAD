@@ -17,7 +17,7 @@ use qymcad_value::{CountRange, Stride, steps_of};
 use crate::cut::{Stand, Way, way_round};
 use crate::entry::plunge;
 use crate::input::positive;
-use crate::link::{Links, TooHigh, fed_along, under_flight};
+use crate::link::{Links, TooHigh, away, fed_along, under_flight};
 use crate::over::{Over, held_over};
 use crate::surface::{Dropped, Leave, Rest, SurfaceRefusal};
 use crate::{
@@ -380,7 +380,7 @@ impl<'a, 'j> Laying<'a, 'j> {
             }
             fed_along(writer, MoveKind::Cut, &path)?;
         }
-        links.away(writer)
+        away(writer, links.heights)
     }
 
     /// Whether the centre keeps to where it may stand going straight from `start` to `to`.
