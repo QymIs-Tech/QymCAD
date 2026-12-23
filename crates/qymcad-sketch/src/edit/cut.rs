@@ -160,7 +160,7 @@ impl EditHooks for Trim {
             Gesture::Click | Gesture::DragBegin | Gesture::DragEnd | Gesture::Rest | Gesture::Frame { .. } => None,
         };
         let held = next.unwrap_or_else(|| state.clone());
-        let trail = SheetLine { points: Trim::trail(&held, sketch) };
+        let trail = SheetLine::Through(Trim::trail(&held, sketch));
         let ghost = ghost::lines(sketch.id, &[trail], Ghost::Fence);
         Follow::Moves(Box::new(Moved { state: held, ghost }))
     }

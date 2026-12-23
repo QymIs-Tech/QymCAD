@@ -149,6 +149,7 @@ fn the_preview_of_a_datum_plane_in_a_part_moved_in_an_assembly_stands_on_the_par
         .flat_map(|item| match item {
             Overlay::Lines { space: Space::World, points, role: OverlayRole::PreviewHelper, .. } => points.to_vec(),
             Overlay::Lines { .. }
+            | Overlay::Curves { .. }
             | Overlay::ScreenLines { .. }
             | Overlay::Faces { .. }
             | Overlay::Triangles { .. }

@@ -295,7 +295,7 @@ Rapids, straight feeds and arcs as blocks: which axis words, which motion word, 
   - `pub(crate) fn rapid_axes(&mut self, to: Point3, rule: AxisRule) -> Result<(), PostRefusal>` - A rapid to `to` on the axes `rule` names.
   - `pub(crate) fn line(&mut self, to: Point3, feed: f64) -> Result<(), PostRefusal>` - A straight feed to `to` at `feed` program units per minute.
   - `fn arc(&mut self, arc: &ArcTo, feed: f64) -> Result<(), PostRefusal>` - An arc of the toolpath, in the XY plane (the toolpath turns arcs in no other), at `feed`.
-  - `fn arc_as_lines(&mut self, helix: Helix, chords: Chords) -> Result<(), PostRefusal>` - An arc spelt out in straight feeds whose chords stand off it by at most `chords.sag`: the arc laid by [`Curve::polyline`], Z running evenly with the share of the sweep each point stands at.
+  - `fn arc_as_lines(&mut self, helix: Helix, chords: Chords) -> Result<(), PostRefusal>` - An arc spelt out in straight feeds whose chords stand off it by at most `chords.sag`, never finer than [`tol::SAG_MIN`]: the arc laid by [`Curve::polyline`], Z running evenly with the share of the sweep each point stands at.
   - `pub(crate) fn block(&mut self, request: MotionBlock) -> Result<(), PostRefusal>` - One block of `request`: the one place the modal rules, the distance mode and the tool length word apply.
   - `fn motion_word(&self, mode: MotionMode) -> String` - The controller's word of `mode`.
 - `struct PieceOf` - One piece of an arc cut into even pieces: its place, from 1, and how many there are.

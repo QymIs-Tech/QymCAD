@@ -693,7 +693,7 @@ impl ShapeRule for ArcRule {
         if radius <= tol::SAME_POINT.mm {
             return None;
         }
-        Some(vec![SheetLine::of_curve(&Curve::Round(Arc2 { centre, radius, start: Angle::ZERO, sweep: Sweep::Whole }))])
+        Some(vec![SheetLine::of_curve(Curve::Round(Arc2 { centre, radius, start: Angle::ZERO, sweep: Sweep::Whole }))])
     }
 
     fn draft(&self, state: &ToolState, read: &ToolRead<'_>, sketch: Id<SketchRec>) -> Draft {

@@ -20,18 +20,42 @@ use super::shapes::{
 use super::sizes::corner_size;
 use crate::{BreakAt, CornerCut, ExtendCurve, OffsetItems, Shape, SlotBy, Spot, TextBy, TrimAt};
 
-/// A line of a ghost on the sheet of a sketch: its points in the coordinates of the sketch, in order along it.
+/// A line of a ghost on the sheet of a sketch, in the coordinates of the sketch. A round line is told as the curves it
+/// is, never as points: how finely it is laid is the view's to say, at the scale it is drawn at. Reported behaviour: the
+/// circle following the pointer was drawn with corners, a polygon of 32 sides at any zoom.
 #[derive(Clone, Debug, PartialEq)]
-pub struct SheetLine {
-    /// The points.
-    pub points: Vec<Point2>,
+pub enum SheetLine {
+    /// Straight from point to point, in order.
+    Through(Vec<Point2>),
+    /// Along curves following on, in order.
+    Along(Vec<Curve>),
 }
 
 impl SheetLine {
-    /// A curve as a line of the sheet, laid within the sag every ghost of a curve is laid with.
+    /// A curve as a line of the sheet.
     #[must_use]
-    pub fn of_curve(curve: &Curve) -> SheetLine {
-        SheetLine { points: curve.polyline(tol::SAG_MAX) }
+    pub fn of_curve(curve: Curve) -> SheetLine {
+        SheetLine::Along(vec![curve])
+    }
+
+    /// Whether there is a line to draw: two points or a curve at the least.
+    #[must_use]
+    pub fn is_drawn(&self) -> bool {
+        match self {
+            SheetLine::Through(points) => points.len() >= 2,
+            SheetLine::Along(curves) => !curves.is_empty(),
+        }
+    }
+
+    /// Where the line starts and ends; `None` for one that closes on itself as one curve, and for no line.
+    #[must_use]
+    pub fn ends(&self) -> Option<Ends2> {
+        match self {
+            SheetLine::Through(points) => Some(Ends2 { start: *points.first()?, end: *points.last()? }),
+            SheetLine::Along(curves) => {
+                Some(Ends2 { start: curves.first()?.ends()?.start, end: curves.last()?.ends()?.end })
+            }
+        }
     }
 }
 
@@ -41,8 +65,8 @@ impl SheetLine {
 /// drawing refuses it). A value typed as a formula is read over the document's names.
 #[must_use]
 pub fn shape_lines(view: DocView<'_>, sketch: &SketchRec, shape: &Shape) -> Vec<SheetLine> {
-    let line = |points: Vec<Point2>| vec![SheetLine { points }];
-    let curve = |curve: Curve| vec![SheetLine::of_curve(&curve)];
+    let line = |points: Vec<Point2>| vec![SheetLine::Through(points)];
+    let curve = |curve: Curve| vec![SheetLine::of_curve(curve)];
     let found = match shape {
         Shape::Point(_) | Shape::Note(_) => None,
         Shape::Line(by) => Some(through(sketch, &[by.from, by.to], SplineEnds::Open)),
@@ -67,7 +91,7 @@ pub fn shape_lines(view: DocView<'_>, sketch: &SketchRec, shape: &Shape) -> Vec<
         Shape::Spline(by) => Some(spline_tail(sketch, &by.nodes, by.ends)),
         Shape::Text(by) => Some(outlines(view, by)),
     };
-    found.unwrap_or_default().into_iter().filter(|line| line.points.len() >= 2).collect()
+    found.unwrap_or_default().into_iter().filter(SheetLine::is_drawn).collect()
 }
 
 /// The lines of the corners `cut` would leave: the arc of each rounding between the places it touches its two curves,
@@ -81,27 +105,25 @@ pub fn corner_lines(view: DocView<'_>, sketch: &SketchRec, cut: &CornerCut) -> V
         .iter()
         .filter_map(|one| {
             let laid = cut_of(sketch, one, size)?;
-            let points = match laid.centre {
+            Some(match laid.centre {
                 Some(centre) => {
                     let from = (laid.first_at - centre).heading().to_radians();
                     let to = (laid.second_at - centre).heading().to_radians();
                     let sweep = Angle::radians(to - from).signed().to_radians();
                     if sweep.abs() <= tol::DIRECTION {
-                        vec![laid.first_at, laid.second_at]
+                        SheetLine::Through(vec![laid.first_at, laid.second_at])
                     } else {
                         let radius = laid.first_at.distance(centre);
-                        Curve::Round(Arc2 {
+                        SheetLine::of_curve(Curve::Round(Arc2 {
                             centre,
                             radius,
                             start: Angle::radians(from),
                             sweep: Sweep::Part(Angle::radians(sweep)),
-                        })
-                        .polyline(tol::SAG_MAX)
+                        }))
                     }
                 }
-                None => vec![laid.first_at, laid.second_at],
-            };
-            Some(SheetLine { points })
+                None => SheetLine::Through(vec![laid.first_at, laid.second_at]),
+            })
         })
         .collect()
 }
@@ -114,7 +136,7 @@ pub fn offset_lines(view: DocView<'_>, sketch: &SketchRec, op: &OffsetItems) -> 
     let Some(distance) = number(&Unworked::of(view), &op.distance) else { return Vec::new() };
     let laid = laying(op, distance);
     let Ok(chains) = plan(sketch, &laid.op, laid.distance) else { return Vec::new() };
-    chains.iter().flat_map(Laid::curves).map(SheetLine::of_curve).collect()
+    chains.iter().flat_map(Laid::curves).cloned().map(SheetLine::of_curve).collect()
 }
 
 /// The side of its curves an offset `op` is laid to so its copies lie nearer `toward`: the copies of either side are
@@ -151,7 +173,7 @@ pub fn trim_lines(sketch: &SketchRec, op: &TrimAt) -> Vec<SheetLine> {
         TrimPlan::Tail(at) => curve.piece(Span { from: at.t, to: range.to }),
         TrimPlan::Middle { before, after } => curve.piece(Span { from: before.t, to: after.t }),
     };
-    vec![SheetLine::of_curve(&gone)]
+    vec![SheetLine::of_curve(gone)]
 }
 
 /// A mark a tool draws at a place of the sheet before the click that does what it marks.
@@ -198,7 +220,7 @@ pub fn extend_marks(sketch: &SketchRec, op: &ExtendCurve) -> Vec<SheetMark> {
 #[must_use]
 pub fn extend_lines(sketch: &SketchRec, op: &ExtendCurve) -> Vec<SheetLine> {
     extensions(sketch, *op)
-        .map(|reaches| reaches.iter().map(|reach| SheetLine::of_curve(&reach.curve)).collect())
+        .map(|reaches| reaches.iter().map(|reach| SheetLine::of_curve(reach.curve.clone())).collect())
         .unwrap_or_default()
 }
 
@@ -221,7 +243,7 @@ fn spline_tail(sketch: &SketchRec, nodes: &[Spot], ends: SplineEnds) -> Vec<Shee
         SplineEnds::Closed => points.first(),
         SplineEnds::Open => points.last(),
     };
-    vec![SheetLine { points: from.into_iter().chain(to).copied().collect() }]
+    vec![SheetLine::Through(from.into_iter().chain(to).copied().collect())]
 }
 
 /// The places a chain of lines is drawn through, joined in order, closed when asked: a line is the chain of its two
@@ -234,7 +256,7 @@ fn through(sketch: &SketchRec, spots: &[Spot], ends: SplineEnds) -> Vec<SheetLin
     {
         points.push(first);
     }
-    vec![SheetLine { points }]
+    vec![SheetLine::Through(points)]
 }
 
 /// The two sides and the two end arcs of a slot, where the drawing lays them ([`slot_at`]).
@@ -242,7 +264,7 @@ fn slot(view: DocView<'_>, sketch: &SketchRec, by: &SlotBy) -> Option<Vec<SheetL
     let width = number(&Unworked::of(view), &by.width).filter(|width| *width > tol::SAME_POINT.mm)?;
     let at = slot_at(sketch, by, width)?;
     let half = |centre: Point2, start: Point2| {
-        SheetLine::of_curve(&Curve::Round(Arc2 {
+        SheetLine::of_curve(Curve::Round(Arc2 {
             centre,
             radius: width / 2.0,
             start: (start - centre).heading(),
@@ -250,9 +272,9 @@ fn slot(view: DocView<'_>, sketch: &SketchRec, by: &SlotBy) -> Option<Vec<SheetL
         }))
     };
     Some(vec![
-        SheetLine { points: vec![at.second + at.up, at.first + at.up] },
+        SheetLine::Through(vec![at.second + at.up, at.first + at.up]),
         half(at.first, at.first + at.up),
-        SheetLine { points: vec![at.first - at.up, at.second - at.up] },
+        SheetLine::Through(vec![at.first - at.up, at.second - at.up]),
         half(at.second, at.second - at.up),
     ])
 }

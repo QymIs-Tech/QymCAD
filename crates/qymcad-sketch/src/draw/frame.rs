@@ -515,7 +515,7 @@ fn clicked_points(spec: &ToolSpec, state: &ToolState) -> Vec<Point2> {
 fn clicked_line(spec: &ToolSpec, state: &ToolState, at: &Pick) -> SheetLine {
     let mut points = clicked_points(spec, state);
     points.extend(pointer_on_sheet(at.at));
-    SheetLine { points }
+    SheetLine::Through(points)
 }
 
 impl<R: ShapeRule> Tool for Drawer<R> {

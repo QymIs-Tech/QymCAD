@@ -12,7 +12,7 @@ use qymcad_curve2::{Closure, Contour, TaggedEdge, Winding};
 use qymcad_doc::{
     EntityUse, Evaluation, GlyphLoop, GlyphOf, SketchItem, SketchItemValue, SketchRec, TextRec, ValueKey,
 };
-use qymcad_math::{Length, tol};
+use qymcad_math::Length;
 
 use crate::SheetLine;
 
@@ -47,15 +47,10 @@ pub fn text_place(sketch: &SketchRec, text: &TextRec, evaluation: &Evaluation) -
 }
 
 /// THE OUTLINES OF A TEXT WRITTEN AT `place`: each loop of `outlines` (traced for 1 mm at the text's own origin) laid
-/// as one line through the points of its curves ([`placed_loop`]).
+/// as one line along its curves ([`placed_loop`]).
 #[must_use]
 pub fn text_lines(outlines: &[GlyphLoop], place: TextPlace) -> Vec<SheetLine> {
-    outlines
-        .iter()
-        .map(|glyph| SheetLine {
-            points: placed_loop(&glyph.curves, place).iter().flat_map(|curve| curve.polyline(tol::SAG_MAX)).collect(),
-        })
-        .collect()
+    outlines.iter().map(|glyph| SheetLine::Along(placed_loop(&glyph.curves, place))).collect()
 }
 
 /// The loops of one text written at `place` ([`placed_loop`]).

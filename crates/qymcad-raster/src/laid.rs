@@ -21,7 +21,7 @@ use crate::grid::PixelGrid;
 use crate::light::role_colour;
 use crate::lit::{FacesOf, lit_by_paint};
 use crate::prepare::{Lifted, Projector};
-use crate::{Anchor, Cover, Dash, GlyphPiece, OverDepth, Overlay, OverlayList, OverlayRole, RegionFill, Space};
+use crate::{Anchor, Cover, Dash, GlyphPiece, OverDepth, Overlay, OverlayList, OverlayRole, RegionFill, Space, Stroke};
 
 /// A layout may hand over marks that are layouts again; past this depth they are not followed, so a layout that
 /// names itself cannot hang the frame.
@@ -77,7 +77,7 @@ impl MarksAsked {
     /// Whether the marks of `overlay` are laid; a layout is gone into, its marks asked one by one.
     fn wants(self, overlay: &Overlay) -> bool {
         match overlay {
-            Overlay::Lines { stroke, .. } => self.lays(stroke.depth),
+            Overlay::Lines { stroke, .. } | Overlay::Curves { stroke, .. } => self.lays(stroke.depth),
             Overlay::Triangles { depth, .. } => self.lays(*depth),
             Overlay::Faces { .. } => self.lays(OverDepth::Hidden),
             Overlay::ScreenLines { .. } | Overlay::Region { .. } | Overlay::Glyph { .. } => self.lays(OverDepth::OnTop),
@@ -312,6 +312,21 @@ enum Counted {
     ByEachMark,
 }
 
+/// How a line of the model is drawn.
+#[derive(Clone, Copy)]
+struct LineLook {
+    colour: Rgb,
+    stroke: Stroke,
+}
+
+/// The marks of the line through `points` given in `space`; none where the scene does not show what the space is of.
+fn model_line(work: &Work<'_>, space: Space, points: &[Point3], look: LineLook, marks: &mut Vec<LaidMark>) {
+    if let Some(world) = placed(work.ask.scene, space, points) {
+        let pen = Pen { colour: look.colour, width: look.stroke.width, dash: look.stroke.dash };
+        world_lines(work, &world, pen, look.stroke.depth, marks);
+    }
+}
+
 /// The marks of one overlay, by its kind.
 fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays) -> Counted {
     if !work.ask.marks.wants(overlay) {
@@ -320,10 +335,14 @@ fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOver
     let palette = work.ask.palette;
     match overlay {
         Overlay::Lines { space, points, role, stroke } => {
-            if let Some(world) = placed(work.ask.scene, *space, points) {
-                let pen = Pen { colour: role_colour(*role, palette), width: stroke.width, dash: stroke.dash };
-                world_lines(work, &world, pen, stroke.depth, &mut laid.marks);
-            }
+            let look = LineLook { colour: role_colour(*role, palette), stroke: *stroke };
+            model_line(work, *space, points, look, &mut laid.marks);
+        }
+        Overlay::Curves { sketch, curves: _, role, stroke } => {
+            let sag = qymcad_math::tol::sag_on_screen(work.ask.camera.scale.px_per_mm);
+            let points = overlay.line_points(sag).unwrap_or_default();
+            let look = LineLook { colour: role_colour(*role, palette), stroke: *stroke };
+            model_line(work, Space::Sketch(*sketch), &points, look, &mut laid.marks);
         }
         Overlay::ScreenLines { points, role, stroke } => {
             let pen = Pen { colour: role_colour(*role, palette), width: stroke.width, dash: stroke.dash };

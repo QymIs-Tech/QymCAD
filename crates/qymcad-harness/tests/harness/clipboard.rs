@@ -355,7 +355,8 @@ fn clip_drawn(driver: &mut Driver, at: Point2) -> ClipDrawn {
             let mut drawn = ClipDrawn::default();
             for item in held.follow.ghost().map(|ghost| ghost.items.as_slice()).unwrap_or_default() {
                 match item {
-                    Overlay::Lines { role: OverlayRole::Clip, .. } => drawn.lines += 1,
+                    Overlay::Lines { role: OverlayRole::Clip, .. }
+                    | Overlay::Curves { role: OverlayRole::Clip, .. } => drawn.lines += 1,
                     Overlay::Glyph { at: Anchor::Sketch { at, .. }, role: OverlayRole::Clip, .. } => {
                         drawn.marks.push(*at);
                     }
@@ -366,6 +367,7 @@ fn clip_drawn(driver: &mut Driver, at: Point2) -> ClipDrawn {
                     | Overlay::Glyph { .. }
                     | Overlay::Text { .. }
                     | Overlay::Layout { .. }
+                    | Overlay::Curves { .. }
                     | Overlay::ScreenLines { .. } => {}
                 }
             }

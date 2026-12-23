@@ -626,3 +626,29 @@ fn a_place_at_a_length_is_that_far_along_every_curve() {
     }
     report(&failures);
 }
+
+/// A ROUND IS ROUND ON THE SCREEN TO THE END OF ANY ZOOM: circles from half a millimetre to a metre, laid with the sag
+/// of every scale from far off to 200 times the scale that shows the whole circle over 1000 points - no piece stands
+/// farther than a quarter of a point off the round, and none takes more than 2048 pieces.
+#[test]
+fn a_circle_laid_for_the_screen_stands_on_it_at_every_scale() {
+    let mut faults = Vec::new();
+    for radius in [0.5, 1.0, 7.0, 50.0, 1000.0] {
+        let circle = Curve::Round(Arc2 { centre: Point2::ORIGIN, radius, start: Angle::ZERO, sweep: Sweep::Whole });
+        let framed = 500.0 / radius;
+        for times in [0.01, 0.3, 1.0, 3.0, 10.0, 40.0, 100.0, 200.0] {
+            let scale: f64 = framed * times;
+            let points = circle.polyline(tol::sag_on_screen(scale));
+            let off = points
+                .windows(2)
+                .map(|w| (radius - w[0].lerp(w[1], 0.5).distance(Point2::ORIGIN)) * scale)
+                .fold(0.0, f64::max);
+            // farther off than SAG_MAX is a quarter of a point the sag is SAG_MAX, less than that on the screen
+            let most = if scale > 81_920.0 { tol::SAG_DRAWN_MIN.mm * scale } else { tol::SAG_ON_SCREEN_PX };
+            if off > most * (1.0 + 1e-6) || points.len() > 2049 {
+                faults.push(format!("R{radius} at {scale} px/mm: {off:.3} px off, {} points", points.len()));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

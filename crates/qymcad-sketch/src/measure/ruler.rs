@@ -126,7 +126,7 @@ fn drawn(read: &ToolRead<'_>, ends: &[Point2]) -> OverlayList {
     let list = ghost::points(sketch, ends, Dot::measured());
     let [from, to] = ends else { return list };
     let mut list = list;
-    list.items.extend(ghost::lines(sketch, &[SheetLine { points: vec![*from, *to] }], Ghost::Measured).items);
+    list.items.extend(ghost::lines(sketch, &[SheetLine::Through(vec![*from, *to])], Ghost::Measured).items);
     let points =
         bench_id().map_or(SketchPrefs::default().dim_font, |bench| SketchPrefs::of(read.settings, &bench).dim_font);
     list.with(Overlay::Text {

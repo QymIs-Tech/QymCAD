@@ -4,7 +4,7 @@
 
 use qymcad_doc::{Id, SketchPointRec};
 use qymcad_harness::{Driver, Fixture};
-use qymcad_math::Point2;
+use qymcad_math::{Point2, tol};
 use qymcad_raster::{Anchor, GlyphPiece, Overlay, OverlayRole};
 use qymcad_tool::{Aim, code};
 
@@ -181,7 +181,8 @@ fn a_text_moved_follows_the_pointer_by_its_outlines() {
                     .items
                     .iter()
                     .filter(|item| {
-                        matches!(item, Overlay::Lines { points, role: OverlayRole::Highlight, .. } if points.len() > 2)
+                        matches!(item, Overlay::Curves { role: OverlayRole::Highlight, .. })
+                            && item.line_points(tol::SAG_MAX).is_some_and(|points| points.len() > 2)
                     })
                     .count()
             })

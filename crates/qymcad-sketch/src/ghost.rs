@@ -208,12 +208,16 @@ struct Look {
 pub(crate) fn lines(sketch: Id<SketchRec>, lines: &[SheetLine], ghost: Ghost) -> OverlayList {
     let look = ghost.look();
     let mut list = OverlayList::new();
-    for line in lines.iter().filter(|line| line.points.len() >= 2) {
-        list = list.with(Overlay::Lines {
-            space: Space::Sketch(sketch),
-            points: line.points.iter().map(|p| on_sheet(*p)).collect(),
-            role: look.role,
-            stroke: look.stroke,
+    let Look { role, stroke } = look;
+    for line in lines.iter().filter(|line| line.is_drawn()) {
+        list = list.with(match line {
+            SheetLine::Through(points) => Overlay::Lines {
+                space: Space::Sketch(sketch),
+                points: points.iter().map(|p| on_sheet(*p)).collect(),
+                role,
+                stroke,
+            },
+            SheetLine::Along(curves) => Overlay::Curves { sketch, curves: Arc::from(curves.as_slice()), role, stroke },
         });
     }
     list
@@ -238,7 +242,7 @@ pub(crate) fn shifted<'c>(
     let mut list = OverlayList::new();
     for entity in curves {
         if let Some(curve) = from.curve(entity) {
-            let line = SheetLine::of_curve(&curve.mapped(shift));
+            let line = SheetLine::of_curve(curve.mapped(shift));
             list.items.extend(lines(on, &[line], ghost).items);
         }
     }
@@ -262,9 +266,9 @@ pub(crate) fn corners(sketch: Id<SketchRec>, cuts: &[SheetLine], ghost: Ghost) -
     let role = ghost.look().role;
     let ring = GlyphPiece::Ring { centre: ScreenVec::ZERO, radius: CORNER_END_RING, width: CORNER_END_WIDTH };
     let glyph = Arc::new(GlyphShape { pieces: vec![ring] });
-    for cut in cuts.iter().filter(|cut| cut.points.len() >= 2) {
-        for at in [cut.points.first(), cut.points.last()].into_iter().flatten() {
-            let at = Anchor::Sketch { sketch, at: *at, shift: ScreenVec::ZERO };
+    for ends in cuts.iter().filter(|cut| cut.is_drawn()).filter_map(SheetLine::ends) {
+        for at in [ends.start, ends.end] {
+            let at = Anchor::Sketch { sketch, at, shift: ScreenVec::ZERO };
             list = list.with(Overlay::Glyph { at, glyph: Arc::clone(&glyph), role });
         }
     }
@@ -322,7 +326,7 @@ pub(crate) struct Carried {
 /// carried from where.
 pub(crate) fn carry(sketch: Id<SketchRec>, carried: Carried, shade: Shade) -> OverlayList {
     let Carried { base, to } = carried;
-    let mut list = lines(sketch, &[SheetLine { points: vec![base, to] }], Ghost::Carried(shade));
+    let mut list = lines(sketch, &[SheetLine::Through(vec![base, to])], Ghost::Carried(shade));
     list.items.extend(points(sketch, &[base], shade.base()).items);
     list
 }

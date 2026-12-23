@@ -5,7 +5,7 @@
 
 use qymcad_doc::{EntityKind, Id, SketchPointRec};
 use qymcad_harness::{Button, DragPath, Driver, Fixture};
-use qymcad_math::Point2;
+use qymcad_math::{Point2, tol};
 use qymcad_tool::{Aim, ChoiceKey, ModeIs, ModeKey, code};
 
 use super::open_sketch;
@@ -423,10 +423,7 @@ fn after_the_axis_of_a_slot_its_round_ends_follow_the_pointer_wherever_it_goes()
                         ghost
                             .items
                             .iter()
-                            .filter_map(|item| {
-                                let qymcad_raster::Overlay::Lines { points, .. } = item else { return None };
-                                Some(points.to_vec())
-                            })
+                            .filter_map(|item| item.line_points(tol::SAG_MAX).map(std::borrow::Cow::into_owned))
                             .collect()
                     })
                     .unwrap_or_default();
@@ -445,9 +442,9 @@ fn after_the_axis_of_a_slot_its_round_ends_follow_the_pointer_wherever_it_goes()
         .held(|held| {
             held.follow.ghost().and_then(|ghost| {
                 ghost.items.iter().find_map(|item| {
-                    let qymcad_raster::Overlay::Lines { points, .. } = item else { return None };
+                    let points = item.line_points(tol::SAG_MAX)?;
                     let first = points.first()?;
-                    rings(points, ends[0]).then(|| first.flat().distance(ends[0]))
+                    rings(&points, ends[0]).then(|| first.flat().distance(ends[0]))
                 })
             })
         })

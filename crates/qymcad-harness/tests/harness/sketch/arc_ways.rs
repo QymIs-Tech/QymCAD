@@ -4,7 +4,7 @@
 
 use qymcad_doc::EntityKind;
 use qymcad_harness::{Driver, Fixture};
-use qymcad_math::Point2;
+use qymcad_math::{Point2, tol};
 use qymcad_tool::{Aim, ChoiceKey, ModeIs, ModeKey, code};
 
 use crate::start;
@@ -39,7 +39,7 @@ fn last_arc(driver: &Driver) -> Option<Drawn> {
 
 /// Whether the points `of` are one point of the sketch: within the weld of a sketch of each other.
 fn same(of: &[Point2]) -> bool {
-    of.iter().all(|a| of.iter().all(|b| a.distance(*b) <= qymcad_math::tol::SKETCH_WELD.mm))
+    of.iter().all(|a| of.iter().all(|b| a.distance(*b) <= tol::SKETCH_WELD.mm))
 }
 
 /// The pointer carried over the sheet through `path`, a frame at each place, as a person moves it.
@@ -136,7 +136,7 @@ fn the_arc_about_a_centre_goes_the_way_the_pointer_swept() {
         driver.settle().expect("laid");
         match last_arc(&driver) {
             // the length of a quarter of R10 to within the weld of a sketch
-            Some(arc) if (arc.length - length).abs() <= qymcad_math::tol::SKETCH_WELD.mm => {}
+            Some(arc) if (arc.length - length).abs() <= tol::SKETCH_WELD.mm => {}
             other => faults.push(format!("{name}: {other:?}, not {length}")),
         }
     }
@@ -215,16 +215,7 @@ fn the_round_through_the_pointer_follows_a_centre_clicked() {
                 ghost
                     .items
                     .iter()
-                    .filter_map(|item| match item {
-                        qymcad_raster::Overlay::Lines { points, .. } => Some(points.to_vec()),
-                        qymcad_raster::Overlay::Glyph { .. }
-                        | qymcad_raster::Overlay::Text { .. }
-                        | qymcad_raster::Overlay::ScreenLines { .. }
-                        | qymcad_raster::Overlay::Faces { .. }
-                        | qymcad_raster::Overlay::Triangles { .. }
-                        | qymcad_raster::Overlay::Region { .. }
-                        | qymcad_raster::Overlay::Layout { .. } => None,
-                    })
+                    .filter_map(|item| item.line_points(tol::SAG_MAX).map(std::borrow::Cow::into_owned))
                     .max_by_key(Vec::len)
             })
         })
@@ -233,12 +224,77 @@ fn the_round_through_the_pointer_follows_a_centre_clicked() {
     driver.quit();
     let off = round.iter().map(|at| (at.flat().distance(centre) - 10.0).abs()).fold(0.0, f64::max);
     // a round closes on itself: its first and last points are one, a line to the pointer has two apart
-    let closed = round
-        .first()
-        .is_some_and(|first| round.last().is_some_and(|last| first.distance(*last) <= qymcad_math::tol::SAME_POINT.mm));
+    let closed =
+        round.first().is_some_and(|first| round.last().is_some_and(|last| first.distance(*last) <= tol::SAME_POINT.mm));
     assert!(
-        round.len() > 2 && closed && off <= qymcad_math::tol::SKETCH_WELD.mm,
+        round.len() > 2 && closed && off <= tol::SKETCH_WELD.mm,
         "the round followed: {off} off, closed {closed}, {} points",
         round.len()
     );
+}
+
+/// WHAT FOLLOWS THE POINTER IS ROUND ON THE SCREEN AT ANY ZOOM: the circle and the arc about a centre clicked, the
+/// pointer resting beside it and the view wheeled nearer with the pointer at rest - every straight piece the view draws
+/// of the round stands within half a point of the circle it is a piece of. Reported behaviour: the circle of a small
+/// part seen near was drawn with corners while its radius was led.
+#[test]
+fn the_round_following_the_pointer_is_round_on_the_screen_at_any_zoom() {
+    /// How far a piece drawn may stand off the round, logical points: twice what a curve of the sketch is laid with.
+    const OFF_PX: f64 = 2.0 * tol::SAG_ON_SCREEN_PX;
+    let centre = Point2 { x: 4.0, y: 6.0 };
+    // a whole step of every grid the view shows here: the snap of the pointer leaves the radius as aimed
+    let radius = 2.0;
+    let mut faults = Vec::new();
+    for (name, tool) in [("circle", code!("circle")), ("arc", code!("arc"))] {
+        let mut driver = start(&format!("round-on-screen-{name}"));
+        Fixture::LineInSketch.build(&mut driver).expect("a sketch");
+        let tool = driver.tool("sketch", tool).expect("the tool");
+        driver.take(&tool).expect("taken");
+        click(&mut driver, &[centre]);
+        let beside = Point2 { x: centre.x + radius, y: centre.y };
+        for turns in [0.0, 5.0, 10.0, 10.0] {
+            let on = driver.aim(&Aim::Sheet(beside)).expect("on screen");
+            driver.rest_over(on);
+            driver.wheel(on, turns).expect("the view wheeled nearer");
+            let seen = driver.view().expect("the view");
+            let scale = seen.camera.scale.px_per_mm;
+            let round = driver.harness().held(|held| {
+                let ghost = held.follow.ghost()?;
+                let rounds = ghost
+                    .items
+                    .iter()
+                    .filter(|item| item.line_points(tol::SAG_MAX).is_some_and(|points| points.len() > 2));
+                let overlays = qymcad_raster::OverlayList { items: rounds.cloned().collect() };
+                Some(qymcad_raster::lay_overlays(&qymcad_raster::LayAsk {
+                    overlays: &overlays,
+                    scene: &seen.scene,
+                    camera: &seen.camera,
+                    palette: &qymcad_scheme::dark(),
+                    px_per_point: 1.0,
+                    marks: qymcad_raster::MarksAsked::All,
+                }))
+            });
+            let laid = round.flatten().expect("a round follows the pointer");
+            let middle = driver.aim(&Aim::Sheet(centre)).map(qymcad_ui::screen_of).expect("the centre on screen");
+            let off = laid
+                .marks
+                .iter()
+                .filter_map(|mark| match mark {
+                    qymcad_raster::LaidMark::Line(line) => Some(qymcad_view::ScreenPoint {
+                        x: f64::midpoint(line.from.at.x, line.to.at.x),
+                        y: f64::midpoint(line.from.at.y, line.to.at.y),
+                    }),
+                    qymcad_raster::LaidMark::Fill(_)
+                    | qymcad_raster::LaidMark::Disc(_)
+                    | qymcad_raster::LaidMark::Text(_) => None,
+                })
+                .map(|at| (at.distance(middle) - radius * scale).abs())
+                .fold(0.0, f64::max);
+            if laid.marks.len() < 8 || off > OFF_PX {
+                faults.push(format!("{name} at {scale:.1} px/mm: {} pieces, {off:.2} off", laid.marks.len()));
+            }
+        }
+        driver.quit();
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

@@ -5,7 +5,7 @@
 
 use qymcad_doc::{EntityKind, Id, SketchPointRec};
 use qymcad_harness::{Button, DragPath, Driver, Fixture, ToolUse};
-use qymcad_math::Point2;
+use qymcad_math::{Point2, tol};
 use qymcad_tool::{Aim, code};
 
 use super::open_sketch;
@@ -573,7 +573,7 @@ fn a_spline_being_drawn_shows_its_nodes_and_one_line_to_the_pointer() {
             let Some(ghost) = tool.follow.ghost() else { return SplineGhost::default() };
             let mut seen = SplineGhost::default();
             for item in &ghost.items {
-                if let Overlay::Lines { points, .. } = item {
+                if let Some(points) = item.line_points(tol::SAG_MAX) {
                     seen.lines.push(points.len());
                 } else if matches!(item, Overlay::Glyph { role: OverlayRole::SketchPointFree, .. }) {
                     seen.dots += 1;

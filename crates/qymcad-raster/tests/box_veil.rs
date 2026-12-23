@@ -66,7 +66,8 @@ proptest! {
                         edges.push(Edge { low: a.min(b), high: a.max(b) });
                     }
                 }
-                other @ (Overlay::ScreenLines { .. }
+                other @ (Overlay::Curves { .. }
+                | Overlay::ScreenLines { .. }
                 | Overlay::Faces { .. }
                 | Overlay::Region { .. }
                 | Overlay::Glyph { .. }

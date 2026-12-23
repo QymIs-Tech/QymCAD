@@ -13,6 +13,7 @@ license.workspace = true
 # graphics card takes, so the two pictures are of one scene. No egui, no wgpu.
 [dependencies]
 qymcad-math.workspace = true
+qymcad-curve2.workspace = true
 qymcad-phrase.workspace = true
 qymcad-threads.workspace = true
 qymcad-value.workspace = true
@@ -25,7 +26,6 @@ qymcad-mesh.workspace = true
 image.workspace = true
 
 [dev-dependencies]
-qymcad-curve2.workspace = true
 qymcad-jobs.workspace = true
 qymcad-kernel-port.workspace = true
 qymcad-ops.workspace = true

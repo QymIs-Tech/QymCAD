@@ -56,6 +56,8 @@ The display list over the view:
   and its outline, over everything - a plane a pick lights, the plane cutting the view
 - `Overlay`, `Overlay::words`, `Overlay::number`, `Overlay::Triangles`, `Overlay::snap_mark` - one thing drawn over the scene (the dot in a ring of a place a click took; triangles of no item filled: the faces a node adds in a preview); the number of a point of a sketch; a person's own words as typed, never looked up in the
   catalogue
+- `Overlay::Curves`, `Overlay::line_points` - exact curves of a sketch drawn over the scene, laid for the scale of the
+  camera at every frame, so a round stays round at any zoom; the points of a line of either kind within a sag
 - `free_words` - the phrase of a person's own words, by the key that says its text as it is
 - `Space`, `Anchor` - the frame the points of a polyline come in (world, item, sketch, sheet, screen); where a glyph or
   a caption stands

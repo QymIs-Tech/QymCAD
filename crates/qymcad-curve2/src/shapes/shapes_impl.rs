@@ -24,7 +24,7 @@ const LAY_PER_SPAN: u32 = 4;
 const LAY_LEAST: u32 = 8;
 
 /// How many times a laid piece is halved at the most: 8 pieces halved 16 times are half a million points, a bound
-/// no sag above [`tol::SAG_MIN`] reaches on a curve inside [`tol::MAX_COORD`].
+/// no curve reaches at a sag its size is seen by ([`tol::sag_on_screen`]).
 const LAY_DEPTH: u32 = 16;
 
 /// A node of the five-point Gauss-Legendre rule on [-1, 1].
@@ -413,8 +413,8 @@ impl Curve {
     }
 
     /// The parameters the curve is laid at, from the start of its range to the end, no piece straying from it by
-    /// more than `sag` (never finer than [`tol::SAG_MIN`]): a line its two ends; any other curve laid in even pieces
-    /// (a spline in even pieces of every span between its knots, however short its run of the parameter) and each
+    /// more than `sag` (never finer than [`tol::SAG_DRAWN_MIN`]): a line its two ends; any other curve laid in even
+    /// pieces (a spline in even pieces of every span between its knots, however short its run of the parameter) and each
     /// halved until its chord lies within the sag at a quarter, a half and three quarters of it. One look at
     /// the middle alone misses the sag of a spline at a turn of its curvature: 0.03 mm on an S-shaped span.
     pub(crate) fn places(&self, sag: Length) -> Vec<f64> {
@@ -430,7 +430,7 @@ impl Curve {
                 LaidPlace { t: range.to, at: self.at(range.to) },
             ];
         }
-        let sag = sag.mm.max(tol::SAG_MIN.mm);
+        let sag = sag.mm.max(tol::SAG_DRAWN_MIN.mm);
         let spans = self.knot_spans();
         let pieces = LAY_PER_SPAN.max(LAY_LEAST.div_ceil(qymcad_value::count32(spans.len()).max(1)));
         let mut start = self.at(range.from);

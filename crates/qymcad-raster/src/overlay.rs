@@ -14,11 +14,15 @@
 //! - A layout (handles, glyphs, dimension lines) is drawn from the same value the pick hits ([`DrawLayout`]).
 //! - A region of a sketch is named by its contour ([`Overlay::Region`]): the painter lays its fill from the scene.
 
+mod same;
+
+use std::borrow::Cow;
 use std::fmt::Debug;
 use std::sync::Arc;
 
+use qymcad_curve2::Curve;
 use qymcad_doc::{ContourRec, Id, ItemRef, NameId, SketchRec};
-use qymcad_math::{Angle, Frame3, Placement, Point2, Point3, Span3};
+use qymcad_math::{Angle, Frame3, Length, Placement, Point2, Point3, Span3};
 use qymcad_mesh::Triangle3;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_view::{ScreenPoint, ScreenVec};
@@ -59,6 +63,18 @@ pub enum Overlay {
         /// What it means.
         role: OverlayRole,
         /// How it is drawn.
+        stroke: Stroke,
+    },
+    /// Exact curves following on, on the sheet of a sketch of the scene: laid as a line by the painter, smooth at the
+    /// scale of the camera ([`qymcad_math::tol::sag_on_screen`]), so a preview stays round however near it is seen.
+    Curves {
+        /// The sketch; one the scene does not show draws nothing.
+        sketch: Id<SketchRec>,
+        /// The curves in the coordinates of the sketch, shared.
+        curves: Arc<[Curve]>,
+        /// What they mean.
+        role: OverlayRole,
+        /// How they are drawn.
         stroke: Stroke,
     },
     /// A polyline on the screen.
@@ -143,51 +159,6 @@ pub enum Overlay {
     },
 }
 
-/// Two overlays are one when they draw the same: a layout is compared by its marks, so the handles of a tool laid anew
-/// each frame at the same place are the same overlay and the view's picture is not drawn again for them.
-impl PartialEq for Overlay {
-    fn eq(&self, other: &Overlay) -> bool {
-        match (self, other) {
-            (
-                Overlay::Lines { space, points, role, stroke },
-                Overlay::Lines { space: s2, points: p2, role: r2, stroke: k2 },
-            ) => space == s2 && (Arc::ptr_eq(points, p2) || points == p2) && role == r2 && stroke == k2,
-            (
-                Overlay::ScreenLines { points, role, stroke },
-                Overlay::ScreenLines { points: p2, role: r2, stroke: k2 },
-            ) => points == p2 && role == r2 && stroke == k2,
-            (
-                Overlay::Faces { item, faces, role, cover },
-                Overlay::Faces { item: i2, faces: f2, role: r2, cover: c2 },
-            ) => item == i2 && faces == f2 && role == r2 && cover == c2,
-            (
-                Overlay::Triangles { space, triangles, role, cover, depth },
-                Overlay::Triangles { space: s2, triangles: t2, role: r2, cover: c2, depth: d2 },
-            ) => {
-                space == s2
-                    && (Arc::ptr_eq(triangles, t2) || triangles == t2)
-                    && role == r2
-                    && cover == c2
-                    && depth == d2
-            }
-            (Overlay::Region { sketch, contour, fill }, Overlay::Region { sketch: s2, contour: c2, fill: f2 }) => {
-                sketch == s2 && contour == c2 && fill == f2
-            }
-            (Overlay::Glyph { at, glyph, role }, Overlay::Glyph { at: a2, glyph: g2, role: r2 }) => {
-                at == a2 && glyph == g2 && role == r2
-            }
-            (
-                Overlay::Text { at, phrase, role, turn, lettered },
-                Overlay::Text { at: a2, phrase: p2, role: r2, turn: t2, lettered: l2 },
-            ) => at == a2 && phrase == p2 && role == r2 && turn == t2 && lettered == l2,
-            (Overlay::Layout { layout }, Overlay::Layout { layout: l2 }) => {
-                Arc::ptr_eq(layout, l2) || layout.marks() == l2.marks()
-            }
-            _ => false,
-        }
-    }
-}
-
 /// The frame the points of a polyline are given in.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Space {
@@ -249,6 +220,25 @@ pub struct Stroke {
 }
 
 impl Overlay {
+    /// The points of a line of the model in its own frame: a polyline's as they are, the curves' laid within `sag`;
+    /// `None` for what is no line of the model.
+    #[must_use]
+    pub fn line_points(&self, sag: Length) -> Option<Cow<'_, [Point3]>> {
+        match self {
+            Overlay::Lines { points, .. } => Some(Cow::Borrowed(points)),
+            Overlay::Curves { curves, .. } => {
+                Some(curves.iter().flat_map(|curve| curve.polyline(sag)).map(|p| Point3::at(p, 0.0)).collect())
+            }
+            Overlay::ScreenLines { .. }
+            | Overlay::Faces { .. }
+            | Overlay::Triangles { .. }
+            | Overlay::Region { .. }
+            | Overlay::Glyph { .. }
+            | Overlay::Text { .. }
+            | Overlay::Layout { .. } => None,
+        }
+    }
+
     /// A person's own words standing by their bottom left corner at `at`: the words as typed (a note, and the text
     /// of one following the pointer before the click that lays it), never looked up in the catalogue, said by the key
     /// `free-words` that holds only its text, lettered as [`Lettered::Words`].

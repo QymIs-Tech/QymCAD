@@ -645,9 +645,9 @@ impl ShapeRule for SlotRule {
             return None;
         }
         let ring = |centre: Point2| {
-            SheetLine::of_curve(&Curve::Round(Arc2 { centre, radius, start: Angle::ZERO, sweep: Sweep::Whole }))
+            SheetLine::of_curve(Curve::Round(Arc2 { centre, radius, start: Angle::ZERO, sweep: Sweep::Whole }))
         };
-        Some(vec![SheetLine { points: vec![first, second] }, ring(first), ring(second)])
+        Some(vec![SheetLine::Through(vec![first, second]), ring(first), ring(second)])
     }
 
     /// The width the third click gives, until a width is typed.

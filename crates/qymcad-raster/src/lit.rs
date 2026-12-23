@@ -77,6 +77,7 @@ fn light_one(blocks: &mut GpuBlocks, lit: &PaintLit<'_>, overlay: &Overlay, dept
         Overlay::Faces { .. }
         | Overlay::Layout { .. }
         | Overlay::Lines { .. }
+        | Overlay::Curves { .. }
         | Overlay::ScreenLines { .. }
         | Overlay::Triangles { .. }
         | Overlay::Region { .. }

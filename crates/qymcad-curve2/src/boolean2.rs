@@ -253,7 +253,7 @@ pub(crate) fn spans_of(curve: &Curve) -> Vec<BulgeSpan> {
                 ]
             }
         }
-        Curve::Oval(_) | Curve::Spline(_) => straight(&curve.polyline(tol::PROFILE_WELD)),
+        Curve::Oval(_) | Curve::Spline(_) => straight(&curve.polyline(tol::SAG_MIN)),
     }
 }
 

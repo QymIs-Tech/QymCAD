@@ -579,7 +579,7 @@ struct Drawn {
 fn drawn(list: &qymcad_raster::OverlayList, role: qymcad_raster::OverlayRole) -> Drawn {
     let mut drawn = Drawn::default();
     for item in &list.items {
-        if let qymcad_raster::Overlay::Lines { role: of, .. } = item
+        if let qymcad_raster::Overlay::Lines { role: of, .. } | qymcad_raster::Overlay::Curves { role: of, .. } = item
             && *of == role
         {
             drawn.cuts += 1;

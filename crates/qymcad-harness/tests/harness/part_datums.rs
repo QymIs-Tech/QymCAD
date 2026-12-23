@@ -277,6 +277,7 @@ fn the_preview_of_a_datum_plane_off_xz_stands_where_enter_puts_it() {
                 points.iter().map(|p| p.y).collect()
             }
             Overlay::Lines { .. }
+            | Overlay::Curves { .. }
             | Overlay::ScreenLines { .. }
             | Overlay::Faces { .. }
             | Overlay::Triangles { .. }

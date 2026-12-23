@@ -74,6 +74,7 @@ fn laid(list: &qymcad_raster::OverlayList) -> Laid {
             qymcad_raster::Overlay::Lines { .. }
             | qymcad_raster::Overlay::Glyph { .. }
             | qymcad_raster::Overlay::Text { .. }
+            | qymcad_raster::Overlay::Curves { .. }
             | qymcad_raster::Overlay::ScreenLines { .. }
             | qymcad_raster::Overlay::Faces { .. }
             | qymcad_raster::Overlay::Triangles { .. }

@@ -228,6 +228,7 @@ fn datum_lines(inputs: &OverlayList) -> Vec<Vec<Point3>> {
                 Some(points.to_vec())
             }
             Overlay::Lines { .. }
+            | Overlay::Curves { .. }
             | Overlay::ScreenLines { .. }
             | Overlay::Faces { .. }
             | Overlay::Triangles { .. }

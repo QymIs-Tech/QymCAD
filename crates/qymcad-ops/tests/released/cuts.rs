@@ -326,8 +326,8 @@ fn a_trim_takes_away_the_piece_its_preview_shows_and_leaves_the_rest() {
     let trim = TrimAt { sketch, entity: line, near: Point2 { x: 15.0, y: 0.0 } };
     let shown = trim_lines(&bench.sketch_held(sketch), &trim);
     let [piece] = shown.as_slice() else { panic!("one piece shown: {shown:?}") };
-    let first = piece.points.first().map_or(f64::NAN, |p| p.x);
-    let last = piece.points.last().map_or(f64::NAN, |p| p.x);
+    let ends = piece.ends().expect("a piece of a line has two ends");
+    let Run { start: first, end: last } = Run { start: ends.start.x, end: ends.end.x };
     assert!((first.min(last) - 10.0).abs() < SAME && (first.max(last) - 20.0).abs() < SAME, "shown {piece:?}");
     bench.run(&OpRequest::Sketch(SketchOp::Trim(trim)));
     let s = bench.sketch_held(sketch);

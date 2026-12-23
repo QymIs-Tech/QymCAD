@@ -3,7 +3,7 @@
 //! held lets it go and keeps the tool.
 
 use qymcad_harness::{Driver, Fixture};
-use qymcad_math::Point2;
+use qymcad_math::{Point2, tol};
 use qymcad_raster::{Dash, Overlay, OverlayRole};
 use qymcad_tool::{Aim, Lit, SwitchIs, SwitchKey, code};
 
@@ -144,7 +144,12 @@ fn the_preview_of_a_curve_held_is_the_curve_as_it_will_run_dashed() {
                 .items
                 .iter()
                 .filter_map(|item| {
-                    let Overlay::Lines { points, role: OverlayRole::Add, stroke, .. } = item else { return None };
+                    let (Overlay::Lines { role: OverlayRole::Add, stroke, .. }
+                    | Overlay::Curves { role: OverlayRole::Add, stroke, .. }) = item
+                    else {
+                        return None;
+                    };
+                    let points = item.line_points(tol::SAG_MAX)?;
                     let xs = points.iter().map(|p| p.x);
                     matches!(stroke.dash, Dash::Dashed { .. })
                         .then(|| [xs.clone().fold(f64::INFINITY, f64::min), xs.fold(f64::NEG_INFINITY, f64::max)])

@@ -824,7 +824,7 @@ What a datum may stand on when it is placed on body geometry, judged from the bo
 - `pub struct DatumBase` - Body geometry picked for a datum to stand on.
 - `pub fn datum_base_refusal(facts: &dyn DerivedFacts, base: DatumBase<'_>) -> Option<Refusal>` - Why the geometry picked cannot carry the datum: a face that is not flat for a plane, an edge that is not straight or a face with no axis for an axis.
 - `pub(super) fn base_phrase(facts: &dyn DerivedFacts, base: DatumBase<'_>) -> Option<Phrase>` - The words of [`datum_base_refusal`], placed by the caller.
-- `fn straight(edge: &MeshEdge<NameId>) -> bool` - Whether an edge as last built is straight: not a circle or an arc of one, of some length, and its middle by length on the middle of its chord within the finest sag a laid curve is drawn with ([`tol::SAG_MIN`], 0.003 mm).
+- `fn straight(edge: &MeshEdge<NameId>) -> bool` - Whether an edge as last built is straight: not a circle or an arc of one, of some length, and its middle by length on the middle of its chord within the finest sag a curve is measured by ([`tol::SAG_MIN`], 0.003 mm): an edge bent less than that serves as a straight one; a straight edge's middle lies on its chord to the rounding of the tessellation, about 1e-12 of its length.
 
 ## `qymcad_ops::feature::datum_frame`
 
@@ -2507,9 +2507,11 @@ A sketch read as geometry: where a point stands and the two ends of a curve. The
 
 Where a shape a drawing tool would lay, the corners a fillet or a chamfer would cut, the copies an offset would make
 
-- `pub struct SheetLine` - A line of a ghost on the sheet of a sketch: its points in the coordinates of the sketch, in order along it.
+- `pub enum SheetLine` - A line of a ghost on the sheet of a sketch, in the coordinates of the sketch.
 - `impl SheetLine`
-  - `pub fn of_curve(curve: &Curve) -> SheetLine` - A curve as a line of the sheet, laid within the sag every ghost of a curve is laid with.
+  - `pub fn of_curve(curve: Curve) -> SheetLine` - A curve as a line of the sheet.
+  - `pub fn is_drawn(&self) -> bool` - Whether there is a line to draw: two points or a curve at the least.
+  - `pub fn ends(&self) -> Option<Ends2>` - Where the line starts and ends; `None` for one that closes on itself as one curve, and for no line.
 - `pub fn shape_lines(view: DocView<'_>, sketch: &SketchRec, shape: &Shape) -> Vec<SheetLine>` - The lines of `shape` as the drawing would lay it in `sketch`: the sides of a rectangle, a polygon or a slot, the round of a circle, an arc or an ellipse, the outlines of a text where they stand; the nodes of a spline joined in order, the curve through them being laid by the drawing.
 - `pub fn corner_lines(view: DocView<'_>, sketch: &SketchRec, cut: &CornerCut) -> Vec<SheetLine>` - The lines of the corners `cut` would leave: the arc of each rounding between the places it touches its two curves, the cut of each bevel between its two legs, worked out as the write works them out.
 - `pub fn offset_lines(view: DocView<'_>, sketch: &SketchRec, op: &OffsetItems) -> Vec<SheetLine>` - The lines of the copies `op` would make: each chain of the curves offset as the write lays it, a negative distance to the other side, the copies of a chain meeting where their sources meet.
@@ -2533,7 +2535,7 @@ The letters of a text as contours of its sketch. A text keeps its outlines for a
 - `pub(super) struct GlyphLoopAt` - A loop of a text laid where the text stands.
 - `pub(super) fn text_loops(sketch: &SketchRec, evaluation: &Evaluation) -> Vec<GlyphLoopAt>` - Every loop of every geometry text of the sketch, laid where its text stands.
 - `pub fn text_place(sketch: &SketchRec, text: &TextRec, evaluation: &Evaluation) -> Option<TextPlace>` - WHERE A TEXT OF `sketch` IS WRITTEN: its height as `evaluation` holds it, the turn of its baseline and where it starts.
-- `pub fn text_lines(outlines: &[GlyphLoop], place: TextPlace) -> Vec<SheetLine>` - THE OUTLINES OF A TEXT WRITTEN AT `place`: each loop of `outlines` (traced for 1 mm at the text's own origin) laid as one line through the points of its curves ([`placed_loop`]).
+- `pub fn text_lines(outlines: &[GlyphLoop], place: TextPlace) -> Vec<SheetLine>` - THE OUTLINES OF A TEXT WRITTEN AT `place`: each loop of `outlines` (traced for 1 mm at the text's own origin) laid as one line along its curves ([`placed_loop`]).
 - `pub(super) fn loops_of(text: &TextRec, place: TextPlace) -> Vec<GlyphLoopAt>` - The loops of one text written at `place` ([`placed_loop`]).
 
 ## `qymcad_ops::sketch::held`

@@ -156,7 +156,7 @@ fn middle_below(curve: &Curve) -> Point2 {
 /// The one line a preview drew, as points.
 fn shown_points(shown: &[SheetLine]) -> Option<Vec<Point2>> {
     match shown {
-        [line] => Some(line.points.clone()),
+        [line] => Some(crate::kit::points_of(line)),
         _ => None,
     }
 }

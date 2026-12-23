@@ -8,7 +8,7 @@
 use std::f64::consts::FRAC_PI_2;
 
 use qymcad_curve2::Curve;
-use qymcad_math::{Length, Point3};
+use qymcad_math::{Length, Point3, tol};
 use qymcad_toolpath::{ArcTo, Helix, Motion};
 use qymcad_value::{CountRange, Stride, steps_of};
 
@@ -193,11 +193,12 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// An arc spelt out in straight feeds whose chords stand off it by at most `chords.sag`: the arc laid by
+    /// An arc spelt out in straight feeds whose chords stand off it by at most `chords.sag`, never finer than
+    /// [`tol::SAG_MIN`]: the arc laid by
     /// [`Curve::polyline`], Z running evenly with the share of the sweep each point stands at.
     fn arc_as_lines(&mut self, helix: Helix, chords: Chords) -> Result<(), PostRefusal> {
         let Chords { sag, feed } = chords;
-        let laid = Curve::Round(helix.round()).polyline(Length::mm(sag));
+        let laid = Curve::Round(helix.round()).polyline(Length::mm(sag.max(tol::SAG_MIN.mm)));
         let most = usize::try_from(MAX_ARC_PIECES).unwrap_or(usize::MAX);
         if laid.len() > most.saturating_add(1) {
             return Err(PostRefusal::ArcTooManyPieces { most: MAX_ARC_PIECES });

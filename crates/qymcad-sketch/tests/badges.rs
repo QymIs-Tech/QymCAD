@@ -91,6 +91,7 @@ fn glyphs(overlays: &[Overlay]) -> Vec<Drawn<'_>> {
         .map(|overlay| match overlay {
             Overlay::Glyph { at, glyph, role } => Drawn { at: *at, shape: glyph.as_ref(), role: *role },
             Overlay::Lines { .. }
+            | Overlay::Curves { .. }
             | Overlay::ScreenLines { .. }
             | Overlay::Faces { .. }
             | Overlay::Triangles { .. }

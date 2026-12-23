@@ -163,7 +163,8 @@ impl Ends {
 
 /// The two ends of a line of a ghost.
 fn ends_of(line: &SheetLine) -> Option<Ends> {
-    Some(Ends { first: *line.points.first()?, second: *line.points.last()? })
+    let ends = line.ends()?;
+    Some(Ends { first: ends.start, second: ends.end })
 }
 
 /// A preview of the corner of the L and what it shows: the ends of the cut, or nothing.
@@ -248,7 +249,7 @@ fn the_corner_is_shown_where_the_cut_lays_it_and_a_size_it_cannot_take_shows_not
         }
         // a rounding is shown as the arc it leaves, every point of it on the circle of R5 about (15, 5)
         if rounding {
-            let points = shown.first().map(|line| line.points.as_slice()).unwrap_or_default();
+            let points = shown.first().map(crate::kit::points_of).unwrap_or_default();
             let off = points.iter().map(|p| (p.distance(Point2 { x: 15.0, y: 5.0 }) - 5.0).abs()).fold(0.0, f64::max);
             if points.len() < 3 || off > 1e-3 {
                 faults.push(format!(

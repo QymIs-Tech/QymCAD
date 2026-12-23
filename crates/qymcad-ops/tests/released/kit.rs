@@ -318,3 +318,13 @@ pub(crate) fn offset_left(
 pub(crate) fn corner_cut(sketch: Id<SketchRec>, corners: CornerSet, tool: CornerTool) -> OpRequest {
     OpRequest::Sketch(SketchOp::Corner(CornerCut { sketch, corners, tool }))
 }
+
+/// The points of a ghost line, its curves laid as coarsely as any curve is.
+pub(crate) fn points_of(line: &qymcad_ops::SheetLine) -> Vec<Point2> {
+    match line {
+        qymcad_ops::SheetLine::Through(points) => points.clone(),
+        qymcad_ops::SheetLine::Along(curves) => {
+            curves.iter().flat_map(|curve| curve.polyline(qymcad_math::tol::SAG_MAX)).collect()
+        }
+    }
+}

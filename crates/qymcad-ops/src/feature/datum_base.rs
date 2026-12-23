@@ -66,8 +66,8 @@ pub(super) fn base_phrase(facts: &dyn DerivedFacts, base: DatumBase<'_>) -> Opti
 }
 
 /// Whether an edge as last built is straight: not a circle or an arc of one, of some length, and its middle by length
-/// on the middle of its chord within the finest sag a laid curve is drawn with ([`tol::SAG_MIN`], 0.003 mm). An edge
-/// bent less than that is drawn as a straight line at every zoom; a straight edge's middle lies on its chord to the
+/// on the middle of its chord within the finest sag a curve is measured by ([`tol::SAG_MIN`], 0.003 mm): an edge
+/// bent less than that serves as a straight one; a straight edge's middle lies on its chord to the
 /// rounding of the tessellation, about 1e-12 of its length.
 fn straight(edge: &MeshEdge<NameId>) -> bool {
     match edge.shape {

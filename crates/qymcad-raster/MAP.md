@@ -195,6 +195,8 @@ THE OVERLAYS LAID OUT: every item of a display list placed by the camera into ma
 - `fn fill_one(work: &Work<'_>, triangle: Triangle3, fill: Fill, marks: &mut Vec<LaidMark>)` - THE FILL OF ONE TRIANGLE OVER THE MODEL: laid when it faces the eye and stands wholly in front of it, behind what the model hides - what a fill of the faces of an item and a fill of triangles of no item both lay.
 - `fn lay(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays)` - The marks of one overlay, appended, and the overlay counted as drawn when it laid any.
 - `enum Counted` - How an overlay is counted as drawn.
+- `struct LineLook` - How a line of the model is drawn.
+- `fn model_line(work: &Work<'_>, space: Space, points: &[Point3], look: LineLook, marks: &mut Vec<LaidMark>)` - The marks of the line through `points` given in `space`; none where the scene does not show what the space is of.
 - `fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays) -> Counted` - The marks of one overlay, by its kind.
 - `struct Shaded` - Faces of an item shaded: the item, the faces, and the fill they take.
 - `fn fill_faces(work: &Work<'_>, shaded: Shaded<'_>, marks: &mut Vec<LaidMark>)` - The triangles of the faces of an item shown, filled; none for a heavy body filled whole, lit by its paint ([`crate::light_whole`]).
@@ -279,6 +281,13 @@ THE NUMBERS THE 3D VIEW IS DRAWN WITH: the floor, the shading of ghosts and of t
 - `pub struct ViewNumbers` - Every number the 3D view is drawn with that both renderers read.
 - `pub const VIEW_NUMBERS: ViewNumbers` - THE NUMBERS OF THE 3D VIEW, read by the processor's raster and by the graphics card.
 
+## `qymcad_raster::overlay::same`
+
+When two overlays are one: the comparison a view makes before it draws its picture again.
+
+- `impl PartialEq for Overlay`
+  - `fn eq(&self, other: &Overlay) -> bool`
+
 ## `qymcad_raster::overlay`
 
 THE OVERLAYS: what a tool, a workbench or the window draws over the scene, as a display list of plain values. The
@@ -288,12 +297,11 @@ THE OVERLAYS: what a tool, a workbench or the window draws over the scene, as a 
   - `pub fn new() -> OverlayList` - An empty list.
   - `pub fn with(mut self, overlay: Overlay) -> OverlayList` - The list with `overlay` drawn after the others.
 - `pub enum Overlay` - One thing drawn over the scene.
-- `impl PartialEq for Overlay`
-  - `fn eq(&self, other: &Overlay) -> bool`
 - `pub enum Space` - The frame the points of a polyline are given in.
 - `pub enum Anchor` - Where a glyph or a caption stands.
 - `pub struct Stroke` - How a polyline is drawn.
 - `impl Overlay`
+  - `pub fn line_points(&self, sag: Length) -> Option<Cow<'_, [Point3]>>` - The points of a line of the model in its own frame: a polyline's as they are, the curves' laid within `sag`; `None` for what is no line of the model.
   - `pub fn words(at: Anchor, text: &str, role: OverlayRole) -> Overlay` - A person's own words standing by their bottom left corner at `at`: the words as typed (a note, and the text of one following the pointer before the click that lays it), never looked up in the catalogue, said by the key `free-words` that holds only its text, lettered as [`Lettered::Words`].
   - `pub fn number(at: Anchor, number: usize, role: OverlayRole) -> Overlay` - The number `number` of a point standing by its bottom left corner at `at`, lettered as [`Lettered::Number`].
 - `pub fn free_words(text: &str) -> Phrase` - The phrase of a person's own words: the key `free-words` with the words as its text.

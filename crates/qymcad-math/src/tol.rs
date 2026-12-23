@@ -89,8 +89,15 @@ pub const FLAT_SHARE: Relative = Relative::of(1e-7);
 /// circle; the clamp keeps a 1 mm hole round and a 10 m ring cheap.
 pub const SAG_SHARE: Relative = Relative::of(0.0016);
 
-/// The finest sag of a laid curve.
+/// The finest sag of a curve laid to be measured, cut or written: by its radius ([`sag_for_radius`]), as the sides of a
+/// boolean, as the chords of a path. A curve drawn is laid finer where it is seen near ([`SAG_DRAWN_MIN`]).
 pub const SAG_MIN: Length = Length::mm(0.003);
+
+/// The finest sag a curve is laid with, and that only to be drawn: [`SAG_MAX`] halved 14 times, a quarter of a point on
+/// screen at 81 900 px/mm. A view zooms to 200 times the scale it was framed at, so a part 2 mm across is seen round to
+/// the end of its zoom. [`SAG_MIN`] stands 1.2 px off at 400 px/mm, where a circle was drawn with corners. The points
+/// this lays grow with the root of the scale: a circle is 2048 pieces at the end of any zoom.
+pub const SAG_DRAWN_MIN: Length = Length::mm(SAG_MAX.mm / 16384.0);
 
 /// The coarsest sag of a laid curve.
 pub const SAG_MAX: Length = Length::mm(0.05);
@@ -99,18 +106,19 @@ pub const SAG_MAX: Length = Length::mm(0.05);
 /// tells from the curve itself.
 pub const SAG_ON_SCREEN_PX: f64 = 0.25;
 
-/// THE SAG A CURVE IS DRAWN WITH AT A SCALE OF `px_per_mm`: [`SAG_ON_SCREEN_PX`] on screen, kept between [`SAG_MIN`]
-/// and [`SAG_MAX`], and taken down to [`SAG_MAX`] halved a whole number of times, so a curve keeps its points while
-/// the view is zoomed a little and every polyline of one view is laid by one sag. At 10 px/mm a circle of radius 5 is
-/// drawn within 0.025 mm (64 pieces); [`SAG_MAX`] lays it with 32, and a circle of radius 1 with 16, at every zoom.
+/// THE SAG A CURVE IS DRAWN WITH AT A SCALE OF `px_per_mm`: [`SAG_ON_SCREEN_PX`] on screen, kept between
+/// [`SAG_DRAWN_MIN`] and [`SAG_MAX`], and taken down to [`SAG_MAX`] halved a whole number of times, so a curve keeps
+/// its points while the view is zoomed a little and every polyline of one view is laid by one sag. At 10 px/mm a circle
+/// of radius 5 is drawn within 0.025 mm (64 pieces); [`SAG_MAX`] lays it with 32, and a circle of radius 1 with 16, at
+/// every zoom.
 #[must_use]
 pub fn sag_on_screen(px_per_mm: f64) -> Length {
     if !px_per_mm.is_finite() || px_per_mm <= 0.0 {
         return SAG_MAX;
     }
-    let wanted = (SAG_ON_SCREEN_PX / px_per_mm).clamp(SAG_MIN.mm, SAG_MAX.mm);
+    let wanted = (SAG_ON_SCREEN_PX / px_per_mm).clamp(SAG_DRAWN_MIN.mm, SAG_MAX.mm);
     let mut sag = SAG_MAX.mm;
-    while sag > wanted && sag / 2.0 >= SAG_MIN.mm {
+    while sag > wanted && sag / 2.0 >= SAG_DRAWN_MIN.mm {
         sag /= 2.0;
     }
     Length::mm(sag)
