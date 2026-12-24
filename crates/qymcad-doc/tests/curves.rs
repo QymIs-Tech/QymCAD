@@ -376,7 +376,7 @@ fn the_curves_of_a_sketch_and_of_a_contour_are_the_stored_curves_and_a_laid_curv
     let tags: Vec<Id<EntityRec>> = geometry.iter().map(|c| c.tag).collect();
     assert_eq!(tags.len(), 6, "the four sides, the cut and the line apart; the construction aid is left out");
     assert!(!tags.contains(&made.aid));
-    for one in &geometry {
+    for one in geometry.iter() {
         let entity = sketch.entities.get(one.tag).expect("a stored curve");
         assert_eq!(Some(&one.curve), sketch.curve(entity).as_ref(), "each read through the one door");
     }

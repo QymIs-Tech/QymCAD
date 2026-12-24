@@ -205,7 +205,7 @@ fn targets(bench: &mut Bench, sketch: Id<SketchRec>) -> Targets {
     let held = bench.sketch_held(sketch);
     let corners: Vec<Id<SketchPointRec>> = points(&made)
         .into_iter()
-        .filter(|p| rect.iter().any(|side| held.entities.get(*side).is_some_and(|e| e.kind.points().contains(p))))
+        .filter(|p| rect.iter().any(|side| held.entities.get(*side).is_some_and(|e| e.kind.stands_on(|on| on == *p))))
         .collect();
     let legs = [
         Leg { from: at(0.0, 50.0), to: at(20.0, 50.0) },

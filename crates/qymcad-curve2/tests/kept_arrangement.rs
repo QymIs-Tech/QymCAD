@@ -11,6 +11,9 @@ use qymcad_math::work::WorkKind;
 use qymcad_math::{Angle, Point2, tol};
 use qymcad_threads::{ThreadCount, ThreadPool};
 
+#[path = "kept_arrangement/parts.rs"]
+mod parts;
+
 /// The four sides of the square of side `side` whose lower left corner is `at`, tagged from `tag`.
 fn square(at: Point2, side: f64, tag: u32) -> Vec<TaggedCurve<u32>> {
     let corners = [

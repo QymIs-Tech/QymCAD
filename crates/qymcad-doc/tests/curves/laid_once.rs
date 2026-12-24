@@ -2,6 +2,7 @@
 //! record, a point of it or the curve laid over it changes.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{EntityKind, EntityUse, LaidCurves, RememberedRegions, SketchRec, StoreEdit};
@@ -20,6 +21,23 @@ fn read(sketch: &SketchRec, laid: LaidCurves<'_>) -> Read {
 struct Read {
     said: String,
     built: u64,
+}
+
+/// THE LIST OF THE CURVES OF A SKETCH ASKED AGAIN, or of a copy of it, is the very list, and another after an edit: the
+/// frames of a drag, the scene and the sheet read it several times each, and copied each time 3 236 curves.
+#[test]
+fn the_curves_of_a_sketch_that_stands_are_one_list() {
+    let made = crossed();
+    let sketch = made.sketch.clone();
+    let first = sketch.geometry_curves(LaidCurves::Nothing);
+    assert!(first.len() > 1, "GUARD: {} curves", first.len());
+    assert!(Arc::ptr_eq(&first, &sketch.geometry_curves(LaidCurves::Nothing)), "asked again");
+    assert!(Arc::ptr_eq(&first, &sketch.clone().geometry_curves(LaidCurves::Nothing)), "asked of a copy");
+    let mut gone = sketch.clone();
+    drop(StoreEdit::over(&mut gone.entities).remove(made.cut));
+    let after = gone.geometry_curves(LaidCurves::Nothing);
+    assert_eq!(after.len() + 1, first.len(), "a curve taken out");
+    assert_eq!(sketch.geometry_curves(LaidCurves::Nothing), first, "the first asked again");
 }
 
 /// One change of the drawing and how many curves are built after it.

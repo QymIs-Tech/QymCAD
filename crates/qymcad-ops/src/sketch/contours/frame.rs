@@ -29,6 +29,9 @@ pub(super) fn frame(
     refound: &Refound<'_>,
     kept: &mut KeptCurves,
 ) -> Result<(), Refusal> {
+    if kept.kept.is_none() {
+        sketch.begin_frames(&mut kept.followed);
+    }
     let curves = frame_curves(edit, sketch, refound, kept);
     let group = match moved_group(&curves, kept) {
         Moved::Nothing => return Ok(()),
@@ -41,7 +44,7 @@ pub(super) fn frame(
         found_in(&followed(group, &mut kept.group))
     } else {
         begun_from(edit, sketch.id, refound, kept);
-        let arranged = Arc::new(followed(now.clone(), &mut kept.followed));
+        let arranged = Arc::new(followed(Arc::clone(now), &mut kept.followed));
         // what the view asks of the sketch next is what was just worked out
         let held_as = if kept.followed.carried() { HeldAs::Followed } else { HeldAs::Exact };
         sketch.remember_frame(LaidCurves::Over(refound.relaid), held_as, &arranged);
@@ -99,8 +102,8 @@ fn begun_from(edit: &Edit<'_>, sketch: Id<SketchRec>, refound: &Refound<'_>, kep
 /// The geometry curves of a sketch before the frame and now: before only where the base holds the sketch with the
 /// same texts, taken from the frame before where it laid them.
 struct FrameCurves {
-    was: Option<Vec<TaggedCurve<Id<EntityRec>>>>,
-    now: Vec<TaggedCurve<Id<EntityRec>>>,
+    was: Option<Arc<[TaggedCurve<Id<EntityRec>>]>>,
+    now: Arc<[TaggedCurve<Id<EntityRec>>]>,
 }
 
 /// The curves of the frame before and of this frame; the sketch lays again only the curves of points that moved
@@ -125,9 +128,9 @@ enum Moved {
 /// The group of the curves that moved, by their places among the curves now; every contour is found again where the
 /// curves were added or taken away, or the group is empty or most of the sketch.
 fn moved_group(curves: &FrameCurves, kept: &mut KeptCurves) -> Moved {
-    let FrameCurves { was, now } = curves;
+    let now = &*curves.now;
     let Some(was) =
-        was.as_ref().filter(|was| was.len() == now.len() && was.iter().zip(now).all(|(a, b)| a.tag == b.tag))
+        curves.was.as_deref().filter(|was| was.len() == now.len() && was.iter().zip(now).all(|(a, b)| a.tag == b.tag))
     else {
         return Moved::Whole;
     };

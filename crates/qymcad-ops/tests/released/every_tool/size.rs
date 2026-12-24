@@ -50,6 +50,7 @@ impl Size {
             | WorkKind::LengthMeasured
             | WorkKind::AreaMeasured
             | WorkKind::PlaceTried
+            | WorkKind::CurveTold
             | WorkKind::CurveRead
             | WorkKind::CurveDrawn
             | WorkKind::PointProjected

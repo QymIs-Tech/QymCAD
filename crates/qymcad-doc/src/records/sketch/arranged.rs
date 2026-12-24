@@ -32,7 +32,7 @@ const KEPT: usize = 4;
 #[derive(Clone, Debug)]
 pub struct ArrangedCurves {
     /// The curves, as [`SketchRec::geometry_curves`] gives them.
-    pub curves: Vec<TaggedCurve<Id<EntityRec>>>,
+    pub curves: Arc<[TaggedCurve<Id<EntityRec>>]>,
     /// What they enclose, points closer than [`tol::SKETCH_WELD`] taken as one.
     pub regions: Regions<Id<EntityRec>>,
 }
@@ -66,7 +66,7 @@ struct CurvesHeld {
     points: Store<SketchPointRec>,
     entities: Store<EntityRec>,
     laid: BTreeMap<Id<EntityRec>, Curve>,
-    curves: Vec<TaggedCurve<Id<EntityRec>>>,
+    curves: Arc<[TaggedCurve<Id<EntityRec>>]>,
 }
 
 /// The points and the curves of a sketch that are not the records they were.
@@ -76,6 +76,11 @@ struct Rewritten {
 }
 
 impl CurvesHeld {
+    /// Whether these are the curves of `sketch` as it stands, read through `laid`.
+    fn answers(&self, sketch: &SketchRec, laid: LaidCurves<'_>) -> bool {
+        self.points.shares(&sketch.points) && self.entities.shares(&sketch.entities) && laid.same_as(&self.laid)
+    }
+
     /// What `sketch` holds otherwise than what these curves were laid from; `None` where the logs of its stores do not
     /// reach back to it.
     fn rewritten(&self, sketch: &SketchRec) -> Option<Rewritten> {
@@ -160,10 +165,7 @@ impl Held {
         self.pieces == pieces
             && self.points.shares(&sketch.points)
             && self.entities.shares(&sketch.entities)
-            && match laid {
-                LaidCurves::Nothing => self.laid.is_empty(),
-                LaidCurves::Over(laid) => self.laid == *laid,
-            }
+            && laid.same_as(&self.laid)
     }
 }
 
@@ -178,20 +180,22 @@ impl SketchRec {
     /// Every geometry curve of the sketch (construction aids left out), tagged by its id, each read through
     /// [`SketchRec::curve_as_laid`]: what the regions and the profiles of the sketch are found from. THE ONE PLACE its
     /// curves are laid: a curve whose record, points and curve laid over it are as they were at the asking before is
-    /// that very curve, with what it remembers of its laying.
+    /// that very curve, with what it remembers of its laying, and the list of a sketch asked again is the very list.
     #[must_use]
-    pub fn geometry_curves(&self, laid: LaidCurves<'_>) -> Vec<TaggedCurve<Id<EntityRec>>> {
+    pub fn geometry_curves(&self, laid: LaidCurves<'_>) -> Arc<[TaggedCurve<Id<EntityRec>>]> {
         let mut memory = held(&self.remembered.curves);
+        if let Some(known) = memory.as_ref().filter(|held| held.answers(self, laid)) {
+            return Arc::clone(&known.curves);
+        }
         let before = memory.take();
         let changed = before.as_ref().and_then(|held| held.rewritten(self));
         let known = before.as_ref().zip(changed.as_ref());
-        let mut kept = known.map(|(held, _)| held.curves.as_slice()).unwrap_or_default().iter().peekable();
+        let mut kept = known.map(|(held, _)| &*held.curves).unwrap_or_default().iter().peekable();
         let stands = |entity: &EntityRec| {
             known.is_some_and(|(held, changed)| {
                 !changed.entities.contains(&entity.id)
                     && laid.over(entity.id) == held.laid.get(&entity.id)
-                    && (changed.points.is_empty()
-                        || !entity.kind.points().iter().any(|point| changed.points.contains(point)))
+                    && (changed.points.is_empty() || !entity.kind.stands_on(|point| changed.points.contains(&point)))
             })
         };
         let mut curves = Vec::with_capacity(self.entities.len());
@@ -202,14 +206,12 @@ impl SketchRec {
                 if stands(entity) { was.map(|was| was.curve.clone()) } else { self.curve_as_laid(entity, laid) };
             curves.extend(curve.map(|curve| TaggedCurve { curve, tag: entity.id }));
         }
+        let curves: Arc<[TaggedCurve<Id<EntityRec>>]> = curves.into();
         *memory = Some(CurvesHeld {
             points: self.points.clone(),
             entities: self.entities.clone(),
-            laid: match laid {
-                LaidCurves::Nothing => BTreeMap::new(),
-                LaidCurves::Over(laid) => laid.clone(),
-            },
-            curves: curves.clone(),
+            laid: laid.kept(),
+            curves: Arc::clone(&curves),
         });
         curves
     }
@@ -239,6 +241,15 @@ impl SketchRec {
         found
     }
 
+    /// BEGINS `frames`, the memory of the regions of the frames of a drag, from what the sketch remembers of its groups
+    /// in joined pieces ([`KeptArrangement::begin_from`]). Where they are being laid out now on another thread,
+    /// `frames` stays as it is: a frame does not wait for them.
+    pub fn begin_frames(&self, frames: &mut KeptArrangement<Id<EntityRec>>) {
+        if let Ok(known) = self.remembered.joined.try_lock() {
+            frames.begin_from(&known);
+        }
+    }
+
     /// FINDS THE REGIONS OF THE SKETCH AHEAD of the picture and the edits that ask for them, its curves cut on
     /// `threads`: for a job that makes or reads the sketch, off the thread of the window.
     pub fn arrange_ahead(&self, threads: &ThreadBudget) {
@@ -253,12 +264,12 @@ impl SketchRec {
         let Some(known) = drawn.remembered.answer(drawn, asked) else { return };
         let curves = self.geometry_curves(asked.laid);
         let same = curves.len() == known.curves.len()
-            && curves.iter().zip(&known.curves).all(|(own, theirs)| own.curve == theirs.curve);
+            && curves.iter().zip(known.curves.iter()).all(|(own, theirs)| own.curve == theirs.curve);
         if !same {
             return;
         }
         let own: BTreeMap<Id<EntityRec>, Id<EntityRec>> =
-            known.curves.iter().zip(&curves).map(|(theirs, own)| (theirs.tag, own.tag)).collect();
+            known.curves.iter().zip(curves.iter()).map(|(theirs, own)| (theirs.tag, own.tag)).collect();
         // every tag of what is taken over is one of a curve of it
         let name = |tag: Id<EntityRec>| own.get(&tag).copied().unwrap_or(tag);
         let groups = drawn.remembered.groups_of(asked.pieces).tagged(&name);
@@ -280,10 +291,7 @@ impl SketchRec {
         Held {
             points: self.points.clone(),
             entities: self.entities.clone(),
-            laid: match asked.laid {
-                LaidCurves::Nothing => BTreeMap::new(),
-                LaidCurves::Over(laid) => laid.clone(),
-            },
+            laid: asked.laid.kept(),
             pieces: asked.pieces,
             answers_as,
             found: Arc::clone(found),

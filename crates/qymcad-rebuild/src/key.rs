@@ -84,8 +84,13 @@ impl Recipe {
 
     /// Feeds a record by the digest of its serialization ([`qymcad_doc::record_digest`]), no text made.
     pub(crate) fn record<T: Serialize + ?Sized>(&mut self, record: &T) {
+        self.record_digested(qymcad_doc::record_digest(record));
+    }
+
+    /// Feeds a record by its `digest`, known already ([`qymcad_doc::SketchDigests`]): as [`Recipe::record`] feeds it.
+    pub(crate) fn record_digested(&mut self, digest: u128) {
         self.tag(Part::Record);
-        self.bytes(&qymcad_doc::record_digest(record).to_le_bytes());
+        self.bytes(&digest.to_le_bytes());
     }
 
     /// Feeds an evaluated number by its bits, so `-0` and `0` and every distinct number differ.

@@ -124,6 +124,11 @@ impl Worked {
         let _pieces = self.pieces.remove(&number);
     }
 
+    /// Only the meetings of the curves that stand by each other are kept, as `stand` says of the numbers of two.
+    pub(super) fn stand(&mut self, stand: impl Fn(Numbers) -> bool) {
+        self.met.retain(|numbers, _| stand(*numbers));
+    }
+
     /// The two curves of `numbers` stand by each other no more.
     pub(super) fn parted(&mut self, numbers: Numbers) {
         let Numbers { first, second } = numbers;

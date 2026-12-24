@@ -1,19 +1,23 @@
 //! THE GROUPS OF THE CURVES OF A DRAWING FOUND AGAIN AND AGAIN: the boxes of reach of the curves kept on a grid from
-//! pass to pass, each curve known by its tag and the bits of its numbers. A curve gone, changed or added changes the
+//! pass to pass, each curve known by its tag and the bits of its numbers. A curve is told first against the one that
+//! stood at its place in the pass before, and only those that differ are looked for by what they are: a frame of a
+//! drag reads the numbers of the curves it moves. A curve gone, changed or added changes the
 //! groups it stood in and those its new box meets; those are joined again from the neighbours of their curves, and
 //! every other group stands as it was - the boxes of its curves met nothing new, so it is the group a pass over every
 //! pair of boxes finds. The neighbours of a curve are kept with it, so a group joined again, and the cut of it, try no
-//! pair twice. A change of the weld or the touch distance of the whole drawing lays every box again.
+//! pair twice. A change of the weld or the touch distance of the whole drawing lays every box again; what is worked out
+//! of two curves reads their own touch distance and stays.
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use qymcad_math::{Box2, Groups, Joined, Length};
 
-use super::super::TaggedCurve;
 use super::super::boxes::{BoxGrid, BoxPair, Boxes, boxes_meet, typical_side};
-use super::super::cut::reach_box;
+use super::super::cut::{left_out, reach_box, touch_of};
 use super::super::worked::{Numbers, Worked};
-use super::{curve_bits, hash_of};
+use super::super::{Curve, TaggedCurve};
+use super::{Alike, curve_bits, same_curve};
+use crate::meet::bend_radius;
 
 /// The boxes and the groups of the curves of the last pass.
 #[derive(Clone, Debug)]
@@ -21,8 +25,8 @@ pub(super) struct Grouping<T> {
     /// What the boxes were laid with: the bits of the weld and of the touch distance.
     laid: Option<LaidWith>,
     grid: BoxGrid<u64>,
-    /// Every curve known, by the hash of its bits.
-    known: FxHashMap<u64, Vec<Known<T>>>,
+    /// The curves of the last pass, in their order.
+    known: Vec<Known<T>>,
     /// The box and the group of every curve known, by its number.
     held: FxHashMap<u64, Held>,
     /// The curves whose boxes of reach meet the box of each curve known, told both ways. A line moved in a grid of 128
@@ -33,8 +37,7 @@ pub(super) struct Grouping<T> {
     next: u64,
     /// What is worked out of the curves known: it goes with them.
     pub(super) worked: Worked,
-    /// The curves whose groups the last pass joined again, where it kept the others; `None` where it joined every
-    /// group again.
+    /// The curves whose groups the last pass changed; `None` where it had nothing to tell them by.
     rejoined: Option<FxHashSet<u64>>,
 }
 
@@ -43,7 +46,7 @@ impl<T> Default for Grouping<T> {
         Grouping {
             laid: None,
             grid: BoxGrid::new(Length::mm(1.0)),
-            known: FxHashMap::default(),
+            known: Vec::new(),
             held: FxHashMap::default(),
             beside: FxHashMap::default(),
             members: FxHashMap::default(),
@@ -61,28 +64,39 @@ struct LaidWith {
     touch: u64,
 }
 
-/// A curve of this pass not known before: its place, the bits of its numbers and their hash.
-struct Added {
-    place: usize,
-    bits: Vec<u64>,
-    hash: u64,
-}
-
-/// The curves of a pass against those known.
-struct Recognised {
+/// THE CURVES OF A PASS AGAINST THOSE KNOWN ([`Grouping::told`]).
+pub(super) struct Told {
     /// The number of the curve known at each place; `None` for one not known before.
     numbers: Vec<Option<u64>>,
-    added: Vec<Added>,
+    /// The places whose curve is not the one that stood there in the pass before.
+    unlike: Vec<usize>,
     /// The numbers of the curves known that the pass does not hold.
     gone: Vec<u64>,
+    /// What the boxes of the pass are laid with.
+    pub(super) reach: Reach,
 }
 
-/// A curve known: its tag, the bits of its numbers and its number.
+impl Told {
+    /// The places of the curves not known before.
+    fn added(&self) -> Vec<usize> {
+        self.unlike.iter().copied().filter(|place| self.numbers.get(*place).copied().flatten().is_none()).collect()
+    }
+}
+
+/// A curve known: its tag, itself, its number and the radius its touch distance is read for.
 #[derive(Clone, Debug)]
 struct Known<T> {
     tag: T,
-    bits: Vec<u64>,
+    curve: Curve,
     number: u64,
+    bend: f64,
+}
+
+impl<T: Copy + PartialEq> Known<T> {
+    /// Whether `other` is this curve, number for number.
+    fn is(&self, other: &TaggedCurve<T>) -> bool {
+        self.tag == other.tag && same_curve(&Alike { one: &self.curve, other: &other.curve })
+    }
 }
 
 /// The box of reach of a curve known and the number of its group.
@@ -99,6 +113,14 @@ pub(super) struct Reach {
     pub(super) touch: f64,
 }
 
+/// The curves of a pass, the number each is known by, and the margin their boxes are grown by.
+#[derive(Clone, Copy)]
+struct Pass<'p, T> {
+    curves: &'p [TaggedCurve<T>],
+    numbers: &'p [u64],
+    margin: Length,
+}
+
 /// The groups of a drawing, and what each of its curves is known by.
 pub(super) struct Grouped {
     /// The groups, each its places ascending, the groups by their first place.
@@ -110,11 +132,11 @@ pub(super) struct Grouped {
 impl<T: Copy> Grouping<T> {
     /// The same groups of the same curves told by the tags `name` gives for theirs.
     pub(super) fn tagged<U>(&self, name: &dyn Fn(T) -> U) -> Grouping<U> {
-        let known = |k: &Known<T>| Known { tag: name(k.tag), bits: k.bits.clone(), number: k.number };
+        let known = |k: &Known<T>| Known { tag: name(k.tag), curve: k.curve.clone(), number: k.number, bend: k.bend };
         Grouping {
             laid: self.laid,
             grid: self.grid.clone(),
-            known: self.known.iter().map(|(hash, bucket)| (*hash, bucket.iter().map(known).collect())).collect(),
+            known: self.known.iter().map(known).collect(),
             held: self.held.clone(),
             beside: self.beside.clone(),
             members: self.members.clone(),
@@ -126,10 +148,57 @@ impl<T: Copy> Grouping<T> {
 }
 
 impl<T: Copy + PartialEq> Grouping<T> {
+    /// `curves` told against those known, with the weld `tolerance` and the touch distance of all of them; `None` where
+    /// the arrangement leaves a curve out (a number that is not finite, past the range). A curve at the place it stood
+    /// at is told without its numbers read where it shares them, and one known was let in when it came.
+    pub(super) fn told(&self, curves: &[TaggedCurve<T>], tolerance: Length) -> Option<Told> {
+        let mut numbers: Vec<Option<u64>> = Vec::with_capacity(curves.len());
+        let mut unlike: Vec<usize> = Vec::new();
+        let mut greatest = 0.0_f64;
+        for (place, curve) in curves.iter().enumerate() {
+            let stands = self.known.get(place).filter(|known| known.is(curve));
+            let bend = if let Some(known) = stands {
+                known.bend
+            } else if left_out(&curve.curve).is_some() {
+                return None;
+            } else {
+                unlike.push(place);
+                bend_radius(&curve.curve)
+            };
+            greatest = greatest.max(bend);
+            numbers.push(stands.map(|known| known.number));
+        }
+        qymcad_math::work::did(qymcad_math::work::WorkKind::CurveTold, unlike.len());
+        // the curves known no place of the pass holds yet, by the bits of their numbers
+        let mut free: FxHashMap<Vec<u64>, Vec<&Known<T>>> = FxHashMap::default();
+        let bits_of = |curve: &Curve| {
+            let mut bits = Vec::new();
+            curve_bits(curve, &mut bits);
+            bits
+        };
+        for known in unlike.iter().copied().chain(curves.len()..self.known.len()).filter_map(|k| self.known.get(k)) {
+            free.entry(bits_of(&known.curve)).or_default().push(known);
+        }
+        if !free.is_empty() {
+            for &place in &unlike {
+                let Some(curve) = curves.get(place) else { continue };
+                let Some(list) = free.get_mut(&bits_of(&curve.curve)) else { continue };
+                let Some(at) = list.iter().position(|known| known.tag == curve.tag) else { continue };
+                if let Some(slot) = numbers.get_mut(place) {
+                    *slot = Some(list.remove(at).number);
+                }
+            }
+        }
+        let mut gone: Vec<u64> = free.into_values().flatten().map(|known| known.number).collect();
+        gone.sort_unstable();
+        Some(Told { numbers, unlike, gone, reach: Reach { tolerance, touch: touch_of(greatest) } })
+    }
+
     /// THE GROUPS OF `curves`, each its places ascending, the groups by their first place: the groups of the curves
-    /// whose boxes of reach meet, closed over that, as [`super::super::cut::groups_of`] finds them.
-    pub(super) fn groups(&mut self, curves: &[TaggedCurve<T>], reach: Reach) -> Grouped {
-        let numbers = self.numbered(curves, reach);
+    /// whose boxes of reach meet, closed over that, as [`super::super::cut::groups_of`] finds them. `told` is what
+    /// [`Grouping::told`] says of them.
+    pub(super) fn groups(&mut self, curves: &[TaggedCurve<T>], told: &Told) -> Grouped {
+        let numbers = self.numbered(curves, told);
         let mut by_group: FxHashMap<u64, Vec<usize>> = FxHashMap::default();
         for (place, number) in numbers.iter().enumerate() {
             if let Some(held) = self.held.get(number) {
@@ -156,60 +225,98 @@ impl<T: Copy + PartialEq> Grouping<T> {
 
     /// THE PLACES OF THE CURVES WHOSE GROUPS CHANGED since the pass before, its groups taken to `curves`: the groups a
     /// curve gone, changed or added stood in or reaches, joined again - every curve tied to a curve that changed, and
-    /// to what it was tied to before. `None` where every group was joined again (the first pass, the weld or the
-    /// touch distance changed, more than half the curves changed).
-    pub(super) fn changed_groups(&mut self, curves: &[TaggedCurve<T>], reach: Reach) -> Option<Vec<usize>> {
-        let numbers = self.numbered(curves, reach);
+    /// to what it was tied to before. `None` where nothing was known before to tell it by (the first pass,
+    /// more than half the curves changed).
+    pub(super) fn changed_groups(&mut self, curves: &[TaggedCurve<T>], told: &Told) -> Option<Vec<usize>> {
+        let numbers = self.numbered(curves, told);
         let rejoined = self.rejoined.as_ref()?;
         Some(numbers.iter().enumerate().filter(|(_, n)| rejoined.contains(n)).map(|(place, _)| place).collect())
     }
 
     /// The groups taken to `curves`: the number of the curve at each place.
-    fn numbered(&mut self, curves: &[TaggedCurve<T>], reach: Reach) -> Vec<u64> {
+    fn numbered(&mut self, curves: &[TaggedCurve<T>], told: &Told) -> Vec<u64> {
+        let reach = told.reach;
         let laid = LaidWith { tolerance: reach.tolerance.mm.to_bits(), touch: reach.touch.to_bits() };
         let margin = Length::mm(reach.tolerance.mm + reach.touch);
-        let numbers = if self.laid == Some(laid) { self.again(curves, margin) } else { None };
-        let numbers = numbers.unwrap_or_else(|| {
-            let numbers = self.afresh(curves, margin);
+        let added = told.added();
+        // a curve changed is one gone and one added
+        let most = 2 * added.len().max(told.gone.len()) > curves.len();
+        let numbers = self.known_as(curves, told);
+        let pass = Pass { curves, numbers: &numbers, margin };
+        if self.laid == Some(laid) && !most {
+            self.again(pass, &added, &told.gone);
+        } else if self.laid.is_none() || most {
+            self.afresh(pass, &told.gone);
             self.rejoined = None;
-            numbers
-        });
+        } else {
+            self.laid_wider(pass, &added, &told.gone);
+        }
         self.laid = Some(laid);
         numbers
     }
 
-    /// Every box laid again and every group joined again: the number of the curve at each place.
-    fn afresh(&mut self, curves: &[TaggedCurve<T>], margin: Length) -> Vec<u64> {
-        let boxes: Vec<Box2> = curves.iter().map(|c| reach_box(&c.curve, margin)).collect();
-        *self = Grouping { next: self.next, ..Grouping::default() };
-        self.grid = BoxGrid::new(typical_side(&boxes));
-        let numbers: Vec<u64> = curves.iter().zip(&boxes).map(|(c, b)| self.add(c, *b)).collect();
-        let tried = numbers.iter().zip(&boxes).map(|(number, reach)| self.meet_beside(*number, *reach)).sum();
-        qymcad_math::work::did(qymcad_math::work::WorkKind::PairTried, tried);
-        self.join(&numbers);
-        numbers
+    /// The curves known made those of the pass, one not known before given a number: the number at each place.
+    fn known_as(&mut self, curves: &[TaggedCurve<T>], told: &Told) -> Vec<u64> {
+        self.known.truncate(curves.len());
+        for &place in &told.unlike {
+            let Some(TaggedCurve { curve, tag }) = curves.get(place) else { continue };
+            let number = told.numbers.get(place).copied().flatten().unwrap_or_else(|| {
+                self.next += 1;
+                self.next
+            });
+            let known = Known { tag: *tag, curve: curve.clone(), number, bend: bend_radius(curve) };
+            match self.known.get_mut(place) {
+                Some(slot) => *slot = known,
+                None => self.known.push(known),
+            }
+        }
+        self.known.iter().map(|known| known.number).collect()
     }
 
-    /// The groups the curves gone, changed or added touch joined again, the others kept; `None` where the curves gone
-    /// or those added are more than half the curves (a curve changed is one gone and one added), and every group is
-    /// joined again.
-    fn again(&mut self, curves: &[TaggedCurve<T>], margin: Length) -> Option<Vec<u64>> {
-        let Recognised { mut numbers, added, gone } = self.recognised(curves);
-        if 2 * added.len().max(gone.len()) > curves.len() {
-            return None;
+    /// The boxes laid by another margin, every group joined again: the groups changed are those the curves `gone` stood
+    /// in and those `added` (by their places) stand in, as the boxes before and now tell them.
+    fn laid_wider(&mut self, pass: Pass<'_, T>, added: &[usize], gone: &[u64]) {
+        let stood: FxHashSet<u64> = gone.iter().filter_map(|n| self.held.get(n)).map(|held| held.group).collect();
+        let mut seeds: Vec<u64> = stood.iter().filter_map(|group| self.members.get(group)).flatten().copied().collect();
+        seeds.extend(added.iter().filter_map(|place| pass.numbers.get(*place)));
+        self.afresh(pass, gone);
+        let changed: FxHashSet<u64> = seeds.iter().filter_map(|n| self.held.get(n)).map(|held| held.group).collect();
+        let of_them = changed.iter().filter_map(|group| self.members.get(group)).flatten();
+        self.rejoined = Some(of_them.copied().collect());
+    }
+
+    /// Every box laid again and every group joined again, what is worked out of the curves but those `gone` kept.
+    fn afresh(&mut self, pass: Pass<'_, T>, gone: &[u64]) {
+        let Pass { curves, numbers, margin } = pass;
+        let boxes: Vec<Box2> = curves.iter().map(|c| reach_box(&c.curve, margin)).collect();
+        for number in gone {
+            self.worked.gone(*number);
         }
-        let mut touched = self.taken_out(&gone);
-        let gone_set: FxHashSet<u64> = gone.into_iter().collect();
+        *self = Grouping {
+            next: self.next,
+            known: std::mem::take(&mut self.known),
+            worked: std::mem::take(&mut self.worked),
+            ..Grouping::default()
+        };
+        self.grid = BoxGrid::new(typical_side(&boxes));
+        numbers.iter().zip(&boxes).for_each(|(number, reach)| self.put(*number, *reach));
+        let tried = numbers.iter().zip(&boxes).map(|(number, reach)| self.meet_beside(*number, *reach)).sum();
+        qymcad_math::work::did(qymcad_math::work::WorkKind::PairTried, tried);
+        let beside = &self.beside;
+        self.worked.stand(|two| beside.get(&two.first).is_some_and(|others| others.contains(&two.second)));
+        self.join(numbers);
+    }
+
+    /// The groups the curves `gone` or `added` (by their places) touch joined again, the others kept.
+    fn again(&mut self, pass: Pass<'_, T>, added: &[usize], gone: &[u64]) {
+        let Pass { curves, numbers, margin } = pass;
+        let mut touched = self.taken_out(gone);
         let mut tried = 0;
-        self.known.values_mut().for_each(|bucket| bucket.retain(|known| !gone_set.contains(&known.number)));
         let mut joined_anew = Vec::with_capacity(added.len());
-        for Added { place, bits, hash } in added {
-            let curve = curves.get(place)?;
+        for &place in added {
+            let (Some(curve), Some(&number)) = (curves.get(place), numbers.get(place)) else { continue };
             let reach = reach_box(&curve.curve, margin);
-            let number = self.add_known(Known { tag: curve.tag, bits, number: 0 }, hash, reach);
-            if let Some(slot) = numbers.get_mut(place) {
-                *slot = Some(number);
-            }
+            self.put(number, reach);
             joined_anew.push(number);
             tried += self.meet_beside(number, reach);
             let beside = self.beside.get(&number).into_iter().flatten().chain([&number]);
@@ -225,46 +332,6 @@ impl<T: Copy + PartialEq> Grouping<T> {
         again.dedup();
         self.join(&again);
         self.rejoined = Some(again.iter().copied().collect());
-        numbers.into_iter().collect()
-    }
-
-    /// Which curves of the pass are known, each known curve taken once: two of the same numbers are two curves.
-    fn recognised(&self, curves: &[TaggedCurve<T>]) -> Recognised {
-        let mut claimed: FxHashMap<u64, Vec<bool>> = FxHashMap::default();
-        let mut numbers: Vec<Option<u64>> = Vec::with_capacity(curves.len());
-        let mut added: Vec<Added> = Vec::new();
-        for curve in curves {
-            let mut bits = Vec::new();
-            curve_bits(&curve.curve, &mut bits);
-            let hash = hash_of(&bits);
-            let found = self.known.get(&hash).and_then(|bucket| {
-                let taken = claimed.entry(hash).or_insert_with(|| vec![false; bucket.len()]);
-                let at = bucket.iter().enumerate().position(|(k, known)| {
-                    !taken.get(k).copied().unwrap_or(true) && known.tag == curve.tag && known.bits == bits
-                })?;
-                if let Some(slot) = taken.get_mut(at) {
-                    *slot = true;
-                }
-                bucket.get(at).map(|known| known.number)
-            });
-            if found.is_none() {
-                added.push(Added { place: numbers.len(), bits, hash });
-            }
-            numbers.push(found);
-        }
-        let gone: Vec<u64> = self
-            .known
-            .iter()
-            .flat_map(|(hash, bucket)| {
-                let taken = claimed.get(hash);
-                bucket
-                    .iter()
-                    .enumerate()
-                    .filter(move |(k, _)| !taken.and_then(|t| t.get(*k)).copied().unwrap_or(false))
-                    .map(|(_, known)| known.number)
-            })
-            .collect();
-        Recognised { numbers, added, gone }
     }
 
     /// The boxes of the curves `gone` off the grid and the curves from beside the others: the groups they stood in.
@@ -280,22 +347,10 @@ impl<T: Copy + PartialEq> Grouping<T> {
         touched
     }
 
-    /// A curve known anew, its box put on the grid in a group of its own: its number.
-    fn add(&mut self, curve: &TaggedCurve<T>, reach: Box2) -> u64 {
-        let mut bits = Vec::new();
-        curve_bits(&curve.curve, &mut bits);
-        let hash = hash_of(&bits);
-        self.add_known(Known { tag: curve.tag, bits, number: 0 }, hash, reach)
-    }
-
-    /// The curve `known` (its number given here), of the hash `hash`, put on the grid in a group of its own.
-    fn add_known(&mut self, known: Known<T>, hash: u64, reach: Box2) -> u64 {
-        let number = self.next;
-        self.next += 1;
-        self.known.entry(hash).or_default().push(Known { number, ..known });
+    /// The box of the curve `number` put on the grid, the curve in a group of its own.
+    fn put(&mut self, number: u64, reach: Box2) {
         self.grid.put(number, reach);
         let _was = self.held.insert(number, Held { reach, group: number });
-        number
     }
 
     /// The curves on the grid whose boxes meet `reach`, the box of the curve `number`, kept as those beside it and it as

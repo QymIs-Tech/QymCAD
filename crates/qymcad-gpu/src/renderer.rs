@@ -460,6 +460,7 @@ impl Renderer for GpuRenderer {
                 overlays: input.overlays,
                 scene: input.scene,
                 palette: input.palette,
+                imprint: input.palette.fingerprint(),
                 camera: input.camera,
                 threads: self.threads.as_ref(),
             },

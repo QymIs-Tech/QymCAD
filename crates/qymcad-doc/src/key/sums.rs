@@ -4,6 +4,7 @@
 
 use serde::Serialize;
 
+use super::digests::{StoreDigests, of_store};
 use super::feed::{KeyHasher, MapSum, feed, open_struct};
 use crate::Store;
 use crate::record::Between;
@@ -62,6 +63,22 @@ impl SketchSums {
             projections: carried(Between { was: &was.projections, now: &now.projections }, sums.projections),
             offsets: carried(Between { was: &was.offsets, now: &now.offsets }, sums.offsets),
             contours: carried(Between { was: &was.contours, now: &now.contours }, sums.contours),
+        }
+    }
+
+    /// The digest of every store, the bits its serialization alone is digested to.
+    pub(super) fn digests(&self) -> StoreDigests {
+        StoreDigests {
+            points: of_store(self.points),
+            entities: of_store(self.entities),
+            constraints: of_store(self.constraints),
+            figures: of_store(self.figures),
+            patterns: of_store(self.patterns),
+            texts: of_store(self.texts),
+            notes: of_store(self.notes),
+            projections: of_store(self.projections),
+            offsets: of_store(self.offsets),
+            contours: of_store(self.contours),
         }
     }
 

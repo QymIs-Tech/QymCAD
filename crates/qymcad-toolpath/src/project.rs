@@ -98,7 +98,7 @@ struct Groove {
     closure: Closure,
 }
 
-impl<T: Copy + Sync> ProjectJob<'_, T> {
+impl<T: Copy + Send + Sync> ProjectJob<'_, T> {
     /// THE TOOLPATH OF THE ENGRAVING: every curve in its turn, the stretches of it over the part, each to its whole
     /// depth pass by pass; from the clearance over the first to the clearance over the last. What stands off the part
     /// is left out ([`ProjectJob::left_out`]). `stopped` is asked between curves.

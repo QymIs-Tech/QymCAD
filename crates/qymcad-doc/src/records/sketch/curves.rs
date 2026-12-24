@@ -46,6 +46,22 @@ impl<'a> LaidCurves<'a> {
             LaidCurves::Over(laid) => laid.get(&entity),
         }
     }
+
+    /// Whether the curves laid are those of `kept`, what [`LaidCurves::kept`] made before.
+    pub(super) fn same_as(self, kept: &BTreeMap<Id<EntityRec>, Curve>) -> bool {
+        match self {
+            LaidCurves::Nothing => kept.is_empty(),
+            LaidCurves::Over(laid) => laid == kept,
+        }
+    }
+
+    /// The curves laid, to be kept with what was worked out from them.
+    pub(super) fn kept(self) -> BTreeMap<Id<EntityRec>, Curve> {
+        match self {
+            LaidCurves::Nothing => BTreeMap::new(),
+            LaidCurves::Over(laid) => laid.clone(),
+        }
+    }
 }
 
 impl<'a> From<Option<&'a BTreeMap<Id<EntityRec>, Curve>>> for LaidCurves<'a> {

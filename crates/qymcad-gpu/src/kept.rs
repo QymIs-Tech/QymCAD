@@ -43,7 +43,7 @@ impl KeptFrom {
     fn of(ask: &KeptAsk<'_>, held: HeldList<'_>, made: Option<&KeptFrom>) -> KeptFrom {
         let marks = held.list.marks();
         let sag = tol::sag_on_screen(ask.camera.scale.px_per_mm);
-        let palette = ask.palette.fingerprint();
+        let palette = ask.imprint;
         if let Some(made) = made.filter(|made| Arc::ptr_eq(&made.marks, marks)) {
             let marks = Arc::clone(marks);
             return KeptFrom { marks, scene: made.scene.map(|_| ask.scene.key()), palette, sag: made.sag.map(|_| sag) };
@@ -148,6 +148,8 @@ pub(crate) struct KeptAsk<'a> {
     pub(crate) scene: &'a Scene,
     /// The colours.
     pub(crate) palette: &'a Palette,
+    /// The imprint of the colours ([`Palette::fingerprint`]), read once for every list of the frame.
+    pub(crate) imprint: u64,
     /// The camera: the sag of exact curves, and the centre the lists are carried from.
     pub(crate) camera: &'a Camera,
     /// The threads a list is laid on.

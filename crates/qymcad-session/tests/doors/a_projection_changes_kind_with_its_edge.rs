@@ -225,7 +225,7 @@ impl Scene {
         let lone = held
             .points
             .ids()
-            .filter(|p| !held.frame.holds(*p) && !held.entities.iter().any(|e| e.kind.points().contains(p)))
+            .filter(|p| !held.frame.holds(*p) && !held.entities.iter().any(|e| e.kind.stands_on(|on| on == *p)))
             .count();
         if lone > 0 {
             faults.push(format!("{lone} points stand alone"));

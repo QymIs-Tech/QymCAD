@@ -3,6 +3,8 @@
 //! the tool in hand ask for, the switches of the view, the palette). The one job owned here is "name every input of
 //! the scene", so the cache key ([`crate::SceneKey`]) can cover all of them and nothing else.
 
+use std::sync::Arc;
+
 use qymcad_curve2::arrange::{Pieces, TaggedCurve};
 use qymcad_curve2::{Contour, Curve};
 use qymcad_doc::{ContourRec, DocState, EntityRec, Id, ItemRef, LaidCurves, Node, SketchRec, Visibility};
@@ -265,7 +267,7 @@ pub trait SketchCurves {
 
     /// The geometry curves of `sketch` in the order of its records ([`SketchRec::geometry_curves`]): each with what it
     /// remembers of its laying.
-    fn geometry(&self, sketch: &SketchRec) -> Vec<TaggedCurve<Id<EntityRec>>>;
+    fn geometry(&self, sketch: &SketchRec) -> Arc<[TaggedCurve<Id<EntityRec>>]>;
 
     /// The exact outline of each of `closed`, closed contours of curves of `sketch`, as its points stand, in the order
     /// given, each edge tagged with the curve it is cut from; `None` for one whose curves no longer enclose it. The
@@ -301,7 +303,7 @@ impl SketchCurves for DocCurves<'_> {
         sketch.curve_as_laid(entity, self.laid(sketch))
     }
 
-    fn geometry(&self, sketch: &SketchRec) -> Vec<TaggedCurve<Id<EntityRec>>> {
+    fn geometry(&self, sketch: &SketchRec) -> Arc<[TaggedCurve<Id<EntityRec>>]> {
         sketch.geometry_curves(self.laid(sketch))
     }
 
@@ -320,8 +322,8 @@ impl SketchCurves for NoCurves {
         None
     }
 
-    fn geometry(&self, _sketch: &SketchRec) -> Vec<TaggedCurve<Id<EntityRec>>> {
-        Vec::new()
+    fn geometry(&self, _sketch: &SketchRec) -> Arc<[TaggedCurve<Id<EntityRec>>]> {
+        Arc::default()
     }
 
     fn outlines(&self, _sketch: &SketchRec, closed: &[&ContourRec]) -> Vec<Option<Contour<Id<EntityRec>>>> {

@@ -19,7 +19,7 @@ use serde::Serialize;
 
 use qymcad_doc::{
     AxisRec, BuildTurn, CompPatternRec, ComponentRec, DocState, DocView, FeatureKind, Id, Node, NodeReads, NodeState,
-    PlaneRec, PointRec, Record, RecordNodes, RefSet, SketchRec, ValueKey, value_keys,
+    PlaneRec, PointRec, Record, RecordNodes, RefSet, SketchDigests, SketchRec, StoreDigests, ValueKey, value_keys,
 };
 
 use qymcad_kernel_port::GeomQuality;
@@ -62,10 +62,10 @@ pub(crate) struct Graph {
 }
 
 /// Feeds the record a node holds its place for, without its name.
-fn feed_held(recipe: &mut Recipe, view: DocView<'_>, kind: &FeatureKind) {
+fn feed_held(recipe: &mut Recipe, view: DocView<'_>, kind: &FeatureKind, sketches: &SketchDigests) {
     match kind {
         FeatureKind::Sketch(id) => match view.sketch(*id) {
-            Some(sketch) => feed_sketch(recipe, sketch),
+            Some(sketch) => feed_sketch(recipe, sketch, &sketches.of(sketch)),
             None => recipe.count(0),
         },
         FeatureKind::Plane(id) => match view.plane(*id) {
@@ -131,45 +131,48 @@ fn feed_held(recipe: &mut Recipe, view: DocView<'_>, kind: &FeatureKind) {
     }
 }
 
-/// Feeds a sketch without its name: its plane, frame, embedded file and every store of items.
-fn feed_sketch(recipe: &mut Recipe, sketch: &SketchRec) {
+/// Feeds a sketch without its name: its plane, frame, embedded file and every store of items, by its digest of
+/// `stores`.
+fn feed_sketch(recipe: &mut Recipe, sketch: &SketchRec, stores: &StoreDigests) {
     let SketchRec {
         id: _,
         name: _,
         plane,
         frame,
         source,
-        points,
-        entities,
-        constraints,
-        figures,
-        patterns,
-        texts,
-        notes,
-        projections,
-        offsets,
-        contours,
+        points: _,
+        entities: _,
+        constraints: _,
+        figures: _,
+        patterns: _,
+        texts: _,
+        notes: _,
+        projections: _,
+        offsets: _,
+        contours: _,
         remembered: _,
     } = sketch;
     recipe.record(plane);
     recipe.record(frame);
     recipe.record(source);
-    recipe.record(points);
-    recipe.record(entities);
-    recipe.record(constraints);
-    recipe.record(figures);
-    recipe.record(patterns);
-    recipe.record(texts);
-    recipe.record(notes);
-    recipe.record(projections);
-    recipe.record(offsets);
-    recipe.record(contours);
+    let StoreDigests { points, entities, constraints, figures, patterns, texts, notes, projections, offsets, contours } =
+        *stores;
+    recipe.record_digested(points);
+    recipe.record_digested(entities);
+    recipe.record_digested(constraints);
+    recipe.record_digested(figures);
+    recipe.record_digested(patterns);
+    recipe.record_digested(texts);
+    recipe.record_digested(notes);
+    recipe.record_digested(projections);
+    recipe.record_digested(offsets);
+    recipe.record_digested(contours);
 }
 
 impl Graph {
     /// The graph of the revision `state`; `memo` lends the solve sketches on faces of other components are
-    /// seated by.
-    pub(crate) fn of(state: &DocState, memo: &Derived, quality: GeomQuality) -> Graph {
+    /// seated by, `sketches` the digests of the stores of the sketches known already.
+    pub(crate) fn of(state: &DocState, memo: &Derived, quality: GeomQuality, sketches: &SketchDigests) -> Graph {
         let view = state.view();
         let nodes = RecordNodes::of(view);
         let chain = Chain::of(view);
@@ -229,13 +232,13 @@ impl Graph {
         turn.extend(round);
         let order = turn;
         let mut graph = Graph { order, chain, reads, bodies, values, recipes: BTreeMap::new(), seats };
-        graph.recipes_of(state, quality);
+        graph.recipes_of(state, quality, sketches);
         graph
     }
 
     /// The recipe key of every node, in the order of building, each after the keys of what it reads, and the quality
     /// its meshes are laid at: a memo or a saved cache built at another density is built again.
-    fn recipes_of(&mut self, state: &DocState, quality: GeomQuality) {
+    fn recipes_of(&mut self, state: &DocState, quality: GeomQuality, sketches: &SketchDigests) {
         let view = state.view();
         for id in self.order.clone() {
             let Some(node) = view.node(id) else { continue };
@@ -246,7 +249,7 @@ impl Graph {
                 Stand::Suppressed => 1,
                 Stand::PastBar => 2,
             });
-            feed_held(&mut recipe, view, &node.kind);
+            feed_held(&mut recipe, view, &node.kind, sketches);
             if let Some(seat) = self.seats.get(&id) {
                 recipe.record(&seat.carry);
                 // the references that let the node read another part: one removed, the node is refused unheld

@@ -2204,7 +2204,7 @@ The contours of a sketch kept with stable ids. After every run that changed the 
 - `struct Pairing` - A found contour paired with one that was.
 - `fn find(sketch: &SketchRec, refound: &Refound<'_>) -> Vec<Found>` - The contours the geometry curves and texts of the sketch make: every region, with the region it lies directly inside, then every open chain of the curves that bound no region, then every loop of a text.
 - `fn found_with_texts(sketch: &SketchRec, refound: &Refound<'_>, arranged: &ArrangedCurves) -> Vec<Found>` - The contours `arranged` holds, and the loops of the texts of `sketch` among them.
-- `fn followed(curves: Vec<TaggedCurve<Id<EntityRec>>>, kept: &mut KeptArrangement<Id<EntityRec>>) -> ArrangedCurves` - `curves` and the regions they enclose, by the rule the sketch is read by ([`SketchRec::arranged`]), a group gone whole since the frame before carried.
+- `fn followed(curves: Arc<[TaggedCurve<Id<EntityRec>>]>, kept: &mut KeptArrangement<Id<EntityRec>>) -> ArrangedCurves` - `curves` and the regions they enclose, by the rule the sketch is read by ([`SketchRec::arranged`]), a group gone whole since the frame before carried.
 - `fn found_in(arranged: &ArrangedCurves) -> Vec<Found>` - The contours `arranged` holds: every region, with the region it lies directly inside, then every open chain of the curves that bound no region.
 
 ## `qymcad_ops::sketch::copy::moved`

@@ -135,7 +135,7 @@ fn a_circle_keeps_its_own_centre_and_radius_when_a_shape_is_drawn_about_it() {
             .entities
             .iter()
             .filter(|e| !matches!(e.kind, EntityKind::Circle { .. }))
-            .any(|e| e.kind.points().contains(&after.centre));
+            .any(|e| e.kind.stands_on(|on| on == after.centre));
         if shared {
             faults.push(format!("{}: another curve stands on the circle's centre", row.name));
         }

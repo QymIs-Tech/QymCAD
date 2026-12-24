@@ -58,7 +58,7 @@ pub(super) fn on_curves(
     };
     let mut found = Vec::new();
     for entity in work.sketch.entities.iter().filter(|e| before.contains(&e.id)) {
-        if entity.kind.points().contains(&point) {
+        if entity.kind.stands_on(|on| on == point) {
             continue;
         }
         let Some(curve) = work.sketch.curve(entity) else {

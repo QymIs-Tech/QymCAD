@@ -273,12 +273,12 @@ What a scene is made from: the revision of the document and its derived data, an
   - `fn laid(self, sketch: &SketchRec) -> LaidCurves<'a>` - The curves laid over the stored points of `sketch`.
 - `impl SketchCurves for DocCurves<'_>`
   - `fn curve(&self, sketch: &SketchRec, entity: &EntityRec) -> Option<Curve>`
-  - `fn geometry(&self, sketch: &SketchRec) -> Vec<TaggedCurve<Id<EntityRec>>>`
+  - `fn geometry(&self, sketch: &SketchRec) -> Arc<[TaggedCurve<Id<EntityRec>>]>`
   - `fn outlines(&self, sketch: &SketchRec, closed: &[&ContourRec]) -> Vec<Option<Contour<Id<EntityRec>>>>`
 - `pub struct NoCurves` - A door that reads no curve: sketches are placed and shown with no curves and no contours.
 - `impl SketchCurves for NoCurves`
   - `fn curve(&self, _sketch: &SketchRec, _entity: &EntityRec) -> Option<Curve>`
-  - `fn geometry(&self, _sketch: &SketchRec) -> Vec<TaggedCurve<Id<EntityRec>>>`
+  - `fn geometry(&self, _sketch: &SketchRec) -> Arc<[TaggedCurve<Id<EntityRec>>]>`
   - `fn outlines(&self, _sketch: &SketchRec, closed: &[&ContourRec]) -> Vec<Option<Contour<Id<EntityRec>>>>`
 
 ## `qymcad_scene::laid`

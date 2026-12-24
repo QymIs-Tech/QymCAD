@@ -81,18 +81,35 @@ impl EntityKind {
     /// "which points does this curve hold", so a point is lone, shared or free to delete by one rule everywhere.
     #[must_use]
     pub fn points(&self) -> Vec<Id<SketchPointRec>> {
+        let mut count = 0;
+        self.each_point(|_| count += 1);
+        let mut out = Vec::with_capacity(count);
+        self.each_point(|point| out.push(point));
+        out
+    }
+
+    /// Whether the curve stands on a point `asked` takes, with no list of its points made: asked of every curve of a
+    /// drawing at every frame of a drag.
+    #[must_use]
+    pub fn stands_on(&self, asked: impl Fn(Id<SketchPointRec>) -> bool) -> bool {
+        let mut stands = false;
+        self.each_point(|point| stands = stands || asked(point));
+        stands
+    }
+
+    /// Gives `take` every point of [`EntityKind::points`], in that order.
+    pub fn each_point(&self, mut take: impl FnMut(Id<SketchPointRec>)) {
         match self {
-            EntityKind::Line(line) => vec![line.start, line.end],
-            EntityKind::Arc(arc) => vec![arc.centre, arc.start, arc.end],
-            EntityKind::Circle { centre, radius: _ } => vec![*centre],
+            EntityKind::Line(line) => [line.start, line.end].into_iter().for_each(take),
+            EntityKind::Arc(arc) => [arc.centre, arc.start, arc.end].into_iter().for_each(take),
+            EntityKind::Circle { centre, radius: _ } => take(*centre),
             EntityKind::Ellipse { frame, span, values: _ } => {
-                let mut out = vec![frame.centre, frame.major, frame.minor];
+                [frame.centre, frame.major, frame.minor].into_iter().for_each(&mut take);
                 if let Some(span) = span {
-                    out.extend([span.from, span.to]);
+                    [span.from, span.to].into_iter().for_each(take);
                 }
-                out
             }
-            EntityKind::Spline { nodes, ends: _ } => nodes.iter().map(|n| n.point).collect(),
+            EntityKind::Spline { nodes, ends: _ } => nodes.iter().map(|n| n.point).for_each(take),
         }
     }
 }

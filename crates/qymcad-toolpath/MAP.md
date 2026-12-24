@@ -1520,7 +1520,7 @@ THE ENGRAVING OF CURVES ON A SURFACE: curves of a plane run by the centre of the
 - `pub struct ProjectJob` - An engraving on a surface asked.
 - `pub enum ProjectRefusal` - Why an engraving on a surface was not laid.
 - `struct Groove` - A stretch of a curve over the part, lowered onto it.
-- `impl<T: Copy + Sync> ProjectJob<'_, T>`
+- `impl<T: Copy + Send + Sync> ProjectJob<'_, T>`
   - `pub fn toolpath(&self, stopped: &dyn Fn() -> bool) -> Result<Toolpath, ProjectRefusal>` - THE TOOLPATH OF THE ENGRAVING: every curve in its turn, the stretches of it over the part, each to its whole depth pass by pass; from the clearance over the first to the clearance over the last.
   - `pub fn left_out(&self) -> Result<Length, SurfaceRefusal>` - HOW MUCH OF THE CURVES STANDS OFF THE PART and is left out: their length there, to the tolerance.
   - `fn depths(&self) -> Result<Vec<Length>, InputRefusal>` - How deep under the surface each pass goes, the last the whole depth.

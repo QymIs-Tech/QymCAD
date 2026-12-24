@@ -160,7 +160,7 @@ fn goes_with_selection(sketch: &SketchRec, point: Id<SketchPointRec>, selection:
             | SlotValue::Space(_) => None,
         })
         .collect();
-    let mut standing = sketch.entities.iter().filter(|entity| entity.kind.points().contains(&point)).peekable();
+    let mut standing = sketch.entities.iter().filter(|entity| entity.kind.stands_on(|on| on == point)).peekable();
     curves.len() > 1 && standing.peek().is_some() && standing.all(|entity| curves.contains(&entity.id))
 }
 

@@ -4,9 +4,9 @@
 use qymcad_math::{Length, Point2};
 
 use super::feed::KeyHasher;
-use super::record_digest;
 use super::sources::feed_source;
 use super::sums::{SketchSums, Summed};
+use super::{StoreDigests, record_digest};
 use crate::records::{
     BasePlane, ContourClosure, ContourRec, EntityKind, EntityRec, EntityUse, FrameShift, LinePoints, NoteRec, SideRec,
     SketchFrame, SketchPlane, SketchPointRec, SketchRec, SourceRec,
@@ -80,11 +80,28 @@ fn fed(sketch: &SketchRec, sums: &SketchSums) -> u128 {
     hasher.finish()
 }
 
+/// Every store of `sketch` digested by itself.
+fn digested(sketch: &SketchRec) -> StoreDigests {
+    StoreDigests {
+        points: record_digest(&sketch.points),
+        entities: record_digest(&sketch.entities),
+        constraints: record_digest(&sketch.constraints),
+        figures: record_digest(&sketch.figures),
+        patterns: record_digest(&sketch.patterns),
+        texts: record_digest(&sketch.texts),
+        notes: record_digest(&sketch.notes),
+        projections: record_digest(&sketch.projections),
+        offsets: record_digest(&sketch.offsets),
+        contours: record_digest(&sketch.contours),
+    }
+}
+
 #[test]
 fn a_sketch_fed_by_its_sums_is_fed_as_its_serialization_whatever_was_written() {
     let mut sketch = drawn();
     let mut sums = SketchSums::of(&sketch, None);
     assert_eq!(fed(&sketch, &sums), record_digest(&sketch), "summed whole");
+    assert_eq!(sums.digests(), digested(&sketch), "the stores summed whole");
     let writes: [fn(&mut SketchRec); 7] = [
         |s| StoreEdit::over(&mut s.points).get_mut(Id::from_raw(6)).expect("a point").at.x = 9.0,
         |s| drop(StoreEdit::over(&mut s.notes).remove(Id::from_raw(11))),
@@ -111,6 +128,7 @@ fn a_sketch_fed_by_its_sums_is_fed_as_its_serialization_whatever_was_written() {
         sums = SketchSums::of(&sketch, Some(Summed { sketch: &before, sums: &sums }));
         assert_eq!(fed(&sketch, &sums), record_digest(&sketch), "after write {at}");
         assert_eq!(sums, SketchSums::of(&sketch, None), "after write {at}: carried as summed whole");
+        assert_eq!(sums.digests(), digested(&sketch), "after write {at}: the stores");
         keys.push(record_digest(&sketch));
     }
     keys.sort_unstable();

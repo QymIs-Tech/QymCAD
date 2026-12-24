@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use qymcad_doc::{DocState, DocView, Id, Node};
+use qymcad_doc::{DocState, DocView, Id, Node, SketchDigests};
 use qymcad_kernel_port::GeomQuality;
 use qymcad_ops::{ChangeFeature, Cost, FeatureOp, Operation};
 
@@ -36,14 +36,22 @@ pub struct Wave {
 /// kernel does not hold.
 #[must_use]
 pub fn plan(state: &DocState, memo: &Derived, quality: GeomQuality) -> RebuildPlan {
-    let graph = Graph::of(state, memo, quality);
+    let graph = Graph::of(state, memo, quality, &SketchDigests::default());
     plan_of(&graph, memo, state.view())
 }
 
 /// THE PLAN of `state` against `memo` as the pass will build it: a body only in a blob loaded from it, so its maker is
 /// no work, as [`plan_of`] finds it on the memo the pass loads first. What a rebuild says it builds when it starts.
-pub(crate) fn plan_as_loaded(state: &DocState, memo: &Derived, quality: GeomQuality) -> RebuildPlan {
-    let graph = Graph::of(state, memo, quality);
+/// `sketches` are the digests the plan before left, caught up with `state` here: the thread of the window plans at
+/// every frame of a drag, and reads of a sketch what the frame wrote.
+pub(crate) fn plan_as_loaded(
+    state: &DocState,
+    memo: &Derived,
+    quality: GeomQuality,
+    sketches: &mut SketchDigests,
+) -> RebuildPlan {
+    sketches.catch_up(state.view());
+    let graph = Graph::of(state, memo, quality, sketches);
     plan_by(&graph, state.view(), &graph.work_with(memo, BlobRule::Load))
 }
 

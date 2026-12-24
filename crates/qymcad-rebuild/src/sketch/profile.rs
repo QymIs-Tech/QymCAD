@@ -14,7 +14,7 @@ use qymcad_kernel_port::{EntityKey, ProfileFrom, SideSource};
 use qymcad_math::{Frame3, tol};
 
 use super::{
-    EdgeFrom, ProfileOf, RegionLoops, SideRanks, as_drawn, contour_place, laid, picked_regions, region_sides, retagged,
+    EdgeFrom, ProfileOf, RegionLoops, SideRanks, as_drawn, contour_place, laid, picked_regions, region_sides,
     sketch_of_contours,
 };
 use crate::RebuildRefusal;
@@ -155,12 +155,19 @@ fn loops_of(ctx: &Ctx<'_>, sketch: &SketchRec, ask: LoopsAsk<'_>) -> Result<Regi
     let not_region = || RebuildRefusal::ContourNotRegion { contour: contour.id }.at(contour_place(contour.id));
     let mut loops = if let Some(glyph) = contour.glyph {
         let letter = letter_loop(ctx, sketch, contour.id, glyph)?;
-        RegionLoops { outer: retagged(&letter, EdgeFrom::Letter).ok_or_else(not_region)?, holes: Vec::new() }
+        RegionLoops {
+            outer: letter.renamed(&|edge| Some(EdgeFrom::Letter(edge))).ok_or_else(not_region)?,
+            holes: Vec::new(),
+        }
     } else {
         let region = region.ok_or_else(not_region)?;
-        let holes = region.holes.iter().map(|hole| retagged(hole, EdgeFrom::Curve)).collect::<Option<Vec<_>>>();
+        let holes = region
+            .holes
+            .iter()
+            .map(|hole| hole.renamed(&|curve| Some(EdgeFrom::Curve(curve))))
+            .collect::<Option<Vec<_>>>();
         RegionLoops {
-            outer: retagged(&region.outer, EdgeFrom::Curve).ok_or_else(not_region)?,
+            outer: region.outer.renamed(&|curve| Some(EdgeFrom::Curve(curve))).ok_or_else(not_region)?,
             holes: holes.ok_or_else(not_region)?,
         }
     };
@@ -173,7 +180,7 @@ fn loops_of(ctx: &Ctx<'_>, sketch: &SketchRec, ask: LoopsAsk<'_>) -> Result<Regi
         // a letter loop kept as lying inside this one but crossing it is a stroke over it, not a hole: a document
         // whose text was nested by one point of each loop keeps such a parent. Its own region fills it.
         if loops.outer.holds_whole(&inner) {
-            loops.holes.push(retagged(&inner, EdgeFrom::Letter).ok_or_else(not_region)?);
+            loops.holes.push(inner.renamed(&|edge| Some(EdgeFrom::Letter(edge))).ok_or_else(not_region)?);
         }
     }
     Ok(loops)

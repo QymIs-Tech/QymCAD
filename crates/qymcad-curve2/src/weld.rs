@@ -74,14 +74,33 @@ pub enum Reach {
 }
 
 /// Points welded on a grid: a point is one with the first point, by the order they came, that stands within the reach
-/// of the cell of it. The lookup reads the point's own and the eight neighbouring cells, so it costs the same for ten
-/// points and for forty thousand.
+/// of the cell of it. The lookup reads the blocks of cells round the point, so it costs the same for ten points and for
+/// forty thousand.
 #[derive(Clone, Debug)]
 pub struct Grid {
     cell: Length,
     reach: Reach,
     points: Vec<Point2>,
-    cells: FxHashMap<Cell, Vec<PointSlot>>,
+    /// The slots by the block of [`BLOCK`] by [`BLOCK`] cells their first point stands in.
+    blocks: FxHashMap<Cell, Vec<PointSlot>>,
+}
+
+/// How many cells a block is wide and high: a point a cell away stands in the block of the point or, from the cells
+/// along its border, in the next one, so most points read one block and not the nine cells round them.
+const BLOCK: i64 = 8;
+
+/// The blocks along one axis a point nearer than a cell may stand in.
+#[derive(Clone, Copy)]
+struct Blocks {
+    low: i64,
+    high: i64,
+}
+
+impl Blocks {
+    /// The blocks the cells beside `cell` are of.
+    fn beside(cell: i64) -> Blocks {
+        Blocks { low: cell.saturating_sub(1).div_euclid(BLOCK), high: cell.saturating_add(1).div_euclid(BLOCK) }
+    }
 }
 
 impl Grid {
@@ -89,7 +108,7 @@ impl Grid {
     /// [`Grid::weld`] a [`WeldRefusal::BadCell`].
     #[must_use]
     pub fn new(cell: Length) -> Grid {
-        Grid { cell, reach: Reach::Round, points: Vec::new(), cells: FxHashMap::default() }
+        Grid { cell, reach: Reach::Round, points: Vec::new(), blocks: FxHashMap::default() }
     }
 
     /// An empty grid welding points closer than `cell` along X and along Y both ([`Reach::Square`]).
@@ -108,10 +127,10 @@ impl Grid {
     pub fn weld(&mut self, p: Point2) -> Result<PointSlot, WeldRefusal> {
         let home = self.cell_of(p)?;
         let cell = self.cell.mm;
-        let rows = home.row.saturating_sub(1)..=home.row.saturating_add(1);
-        let found = (home.column.saturating_sub(1)..=home.column.saturating_add(1))
-            .flat_map(|column| rows.clone().map(move |row| Cell { column, row }))
-            .filter_map(|near| self.cells.get(&near))
+        let (columns, rows) = (Blocks::beside(home.column), Blocks::beside(home.row));
+        let found = (columns.low..=columns.high)
+            .flat_map(|column| (rows.low..=rows.high).map(move |row| Cell { column, row }))
+            .filter_map(|near| self.blocks.get(&near))
             .flatten()
             .copied()
             .filter(|slot| {
@@ -125,7 +144,8 @@ impl Grid {
         }
         let slot = PointSlot { index: self.points.len() };
         self.points.push(p);
-        self.cells.entry(home).or_default().push(slot);
+        let block = Cell { column: home.column.div_euclid(BLOCK), row: home.row.div_euclid(BLOCK) };
+        self.blocks.entry(block).or_default().push(slot);
         Ok(slot)
     }
 

@@ -26,6 +26,9 @@ pub struct BoxPair {
 /// coordinate that is not a number meets nothing either.
 #[must_use]
 pub fn meeting_boxes(boxes: &[Box2]) -> Vec<BoxPair> {
+    if boxes.len() <= FEW {
+        return meeting_few(boxes);
+    }
     let grid = BoxGrid::of_boxes(typical_side(boxes), boxes);
     let mut pairs = Vec::new();
     let mut tried = 0;
@@ -43,6 +46,22 @@ pub fn meeting_boxes(boxes: &[Box2]) -> Vec<BoxPair> {
     }
     qymcad_math::work::did(qymcad_math::work::WorkKind::PairTried, tried);
     pairs.sort_unstable();
+    pairs
+}
+
+/// How many boxes are tried every one against every other: a grid of so few costs more than the pairs of them. The
+/// pieces of two short curves being met are some ten, asked for every pair of curves that come near.
+const FEW: usize = 24;
+
+/// The pairs of the few `boxes` that meet, every pair of them tried, in the order of `first` then `second`.
+fn meeting_few(boxes: &[Box2]) -> Vec<BoxPair> {
+    qymcad_math::work::did(qymcad_math::work::WorkKind::PairTried, boxes.len() * boxes.len().saturating_sub(1) / 2);
+    let mut pairs = Vec::new();
+    for (first, one) in boxes.iter().enumerate() {
+        let later = boxes.iter().enumerate().skip(first + 1);
+        let met = later.filter(|(_, other)| boxes_meet(Boxes { one: *one, other: **other }));
+        pairs.extend(met.map(|(second, _)| BoxPair { first, second }));
+    }
     pairs
 }
 

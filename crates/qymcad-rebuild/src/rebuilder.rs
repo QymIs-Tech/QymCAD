@@ -157,6 +157,8 @@ pub struct Rebuilder {
     saved: Arc<SavedBodies>,
     /// The sketches the settles of the session left standing solved ([`qymcad_ops::SolvedMarks`]).
     marks: qymcad_ops::SolvedMarks,
+    /// The digests of the sketches of the revision planned last, for the next plan.
+    sketches: qymcad_doc::SketchDigests,
 }
 
 impl core::fmt::Debug for Rebuilder {
@@ -198,6 +200,7 @@ impl Rebuilder {
             hold: None,
             saved: Arc::new(SavedBodies::default()),
             marks: qymcad_ops::SolvedMarks::default(),
+            sketches: qymcad_doc::SketchDigests::default(),
         }
     }
 
@@ -399,7 +402,8 @@ impl Rebuilder {
         self.tried.bodies.extend(loads.iter().map(|l| l.body));
         let memo = self.memo_from(from);
         // the look is the run's own: planned on the memo it starts from, the bodies it loads counted as loaded
-        let look = rebuild_look(&crate::plan::plan_as_loaded(&head, &memo, kernel.quality()), head.view());
+        let plan = crate::plan::plan_as_loaded(&head, &memo, kernel.quality(), &mut self.sketches);
+        let look = rebuild_look(&plan, head.view());
         let rev = head.rev;
         let given = RunGiven {
             state: head,

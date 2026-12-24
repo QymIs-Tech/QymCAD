@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Instant;
 
-use qymcad_doc::{AnyId, ComponentRec, DocState, Id, Node, SketchRec, SourceItem, SourceRec};
+use qymcad_doc::{AnyId, ComponentRec, DocState, Id, Node, SketchDigests, SketchRec, SourceItem, SourceRec};
 use qymcad_jobs::{Advance, Progress};
 use qymcad_kernel_port::{BodyBlob, BodyKey as KernelKey, ExactFormat, KernelSession, Stop};
 use qymcad_mesh::Mesh;
@@ -89,7 +89,7 @@ pub(crate) fn derive_from(
 ) -> Derived {
     let blobs = given.blobs;
     let started = Instant::now();
-    let graph = Graph::of(state, memo, kernel.quality());
+    let graph = Graph::of(state, memo, kernel.quality(), &SketchDigests::default());
     let wanted = if blobs.is_empty() { Vec::new() } else { graph.blob_reads(memo) };
     let loaded;
     let memo = if wanted.is_empty() {

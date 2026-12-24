@@ -19,6 +19,9 @@ pub enum WorkKind {
     PartWorked,
     /// A curve handed to the finder of contours.
     CurveArranged,
+    /// A curve of a drawing told by its numbers from those of the pass before: it is not the one that stood at its
+    /// place.
+    CurveTold,
     /// A pair of boxes of curves tried for whether they meet, or a place of a sketch against a point a drag moves.
     PairTried,
     /// A record of a sketch walked by a pass over the whole sketch, or over the parts of it a row is judged on.
@@ -160,6 +163,7 @@ impl WorkKind {
         WorkKind::PointPosed,
         WorkKind::PartWorked,
         WorkKind::CurveArranged,
+        WorkKind::CurveTold,
         WorkKind::PairTried,
         WorkKind::RecordWalked,
         WorkKind::RunMade,
@@ -297,12 +301,13 @@ impl WorkKind {
             WorkKind::NodeSetOut => 65,
             WorkKind::CurveSearched => 66,
             WorkKind::FaceIntegrated => 67,
+            WorkKind::CurveTold => 68,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 68;
+const KINDS: usize = 69;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

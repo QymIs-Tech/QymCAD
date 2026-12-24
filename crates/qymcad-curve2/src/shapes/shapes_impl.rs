@@ -174,7 +174,8 @@ pub(super) fn bounds(curve: &Curve) -> Box2 {
             let axes = (0..4).map(|k| f64::from(k) * FRAC_PI_2).filter(|q| (q - from).rem_euclid(TAU) <= span);
             Box2::of_points([at(from), at(from + span)].into_iter().chain(axes.map(at)))
         }
-        Curve::Oval(_) | Curve::Spline(_) => Box2::of_points(curve.polyline(default_sag(curve))),
+        Curve::Spline(spline) => spline.kept_bounds(|| Box2::of_points(curve.polyline(default_sag(curve)))),
+        Curve::Oval(_) => Box2::of_points(curve.polyline(default_sag(curve))),
     }
 }
 

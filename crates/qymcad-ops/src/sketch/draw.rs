@@ -340,7 +340,7 @@ fn centre_point(work: &mut Work<'_, '_>, spot: Spot) -> Result<Id<SketchPointRec
         },
         Spot::At(_) => return spot_point(work, spot),
     };
-    let taken = work.sketch.entities.iter().any(|e| e.kind.points().contains(&point));
+    let taken = work.sketch.entities.iter().any(|e| e.kind.stands_on(|on| on == point));
     if !taken {
         return Ok(point);
     }

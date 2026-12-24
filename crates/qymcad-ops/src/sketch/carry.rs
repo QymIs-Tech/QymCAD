@@ -60,7 +60,7 @@ pub(super) struct Relaid<'k> {
 pub(super) fn carry(work: &mut Work<'_, '_>, relaid: Relaid<'_>) {
     match (relaid.was, relaid.now) {
         (EntityKind::Line(from), EntityKind::Line(to)) if from != to => {
-            let shared = |p: Id<SketchPointRec>| work.sketch.entities.iter().any(|e| e.kind.points().contains(&p));
+            let shared = |p: Id<SketchPointRec>| work.sketch.entities.iter().any(|e| e.kind.stands_on(|on| on == p));
             let dropped = [from.start, from.end].into_iter().filter(|p| *p != to.start && *p != to.end);
             let stays = relaid.shared == super::lay::SharedEnd::Stays && dropped.into_iter().any(shared);
             if !stays {

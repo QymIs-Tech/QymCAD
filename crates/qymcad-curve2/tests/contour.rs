@@ -3,7 +3,8 @@
 use core::f64::consts::PI;
 
 use qymcad_curve2::{
-    Arc2, Closure, Contour, ContourRefusal, Curve, EllipseArc2, Map2, Segment2, Sweep, TaggedEdge, Winding,
+    Arc2, BSpline, Closure, Contour, ContourRefusal, CubicBezier, Curve, EllipseArc2, Map2, Segment2, Sweep,
+    TaggedEdge, Winding,
 };
 use qymcad_math::{Angle, Box2, Length, Point2, Vec2, tol};
 use qymcad_phrase::{Arg, Said};
@@ -195,5 +196,46 @@ fn the_box_of_a_contour_is_the_exact_box_of_its_edges() {
             "the box of the circle: {span:?}"
         ),
         Box2::Empty => panic!("a circle has a box"),
+    }
+}
+
+/// A CONTOUR UNDER OTHER NAMES IS THE ONE ITS EDGES MAKE: of a square, a whole circle, a closed bow of a spline and a
+/// chain left open, the contour renamed is what the renamed edges make anew, edge for edge and to the bit of
+/// its area and box, and what it was laid as is not laid again; an edge given no name leaves no contour.
+#[test]
+fn a_contour_renamed_is_the_one_its_edges_make_and_is_not_laid_again() {
+    let spline = BSpline::bezier(CubicBezier {
+        start: p!(0.0, 0.0),
+        start_pull: p!(1.0, 2.0),
+        end_pull: p!(3.0, 2.0),
+        end: p!(4.0, 0.0),
+    });
+    let bow = vec![
+        TaggedEdge { curve: Curve::Spline(spline), tag: 5 },
+        segment!(p!(4.0, 0.0) => p!(4.0, -3.0), 6),
+        segment!(p!(4.0, -3.0) => p!(0.0, 0.0), 7),
+    ];
+    let chain = bow.iter().take(2).cloned().collect();
+    let made = |edges| Contour::new(edges).expect("the edges meet");
+    let round = made(vec![TaggedEdge { curve: circle(p!(1.0, 1.0), 2.0), tag: 4 }]);
+    for contour in [square(), round, made(bow), made(chain)] {
+        let edges: Vec<TaggedEdge<u32>> =
+            contour.edges().iter().map(|e| TaggedEdge { curve: e.curve.clone(), tag: e.tag + 10 }).collect();
+        let anew = Contour::new(edges).expect("the edges meet");
+        let (area, bounds) = (contour.signed_area(), contour.bounds());
+        let within = contour.contains(p!(1.0, 0.5));
+        let done = qymcad_math::work::counted(|| contour.renamed(&|tag| Some(tag + 10)));
+        let renamed = done.answer.expect("every edge is named");
+        assert_eq!(renamed, anew, "the contour");
+        let asked = qymcad_math::work::counted(|| {
+            assert_eq!(renamed.signed_area().to_bits(), area.to_bits(), "the area");
+            assert_eq!(renamed.bounds(), bounds, "the box");
+            assert_eq!(renamed.contains(p!(1.0, 0.5)), within, "what it holds");
+        });
+        assert_eq!(within, anew.contains(p!(1.0, 0.5)), "what the edges make anew holds");
+        assert_eq!(asked.work.of(qymcad_math::work::WorkKind::AreaMeasured), 0, "areas measured");
+        // the bands belong to the contour, not to its curves, which a contour made anew would share
+        assert_eq!(asked.work.of(qymcad_math::work::WorkKind::EdgeBanded), 0, "edges banded");
+        assert!(contour.renamed(&|tag| (tag % 2 == 0).then_some(tag)).is_none() || contour.edges().len() == 1);
     }
 }

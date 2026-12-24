@@ -289,10 +289,10 @@ impl SketchRec {
     /// door for "the points a hole at a sketch's points drills at": the check of a hole by a sketch refuses a sketch
     /// with none, and the rebuild drills one hole at each.
     pub fn lone_points(&self) -> impl Iterator<Item = &SketchPointRec> + '_ {
-        let mut used: std::collections::BTreeSet<Id<SketchPointRec>> =
-            self.entities.iter().flat_map(|e| e.kind.points()).collect();
-        used.extend(self.dimension_anchors().points);
-        self.points.iter().filter(move |p| !used.contains(&p.id) && !self.frame.holds(p.id))
+        let mut used: Vec<Id<SketchPointRec>> = self.dimension_anchors().points.into_iter().collect();
+        self.entities.iter().for_each(|e| e.kind.each_point(|point| used.push(point)));
+        used.sort_unstable();
+        self.points.iter().filter(move |p| used.binary_search(&p.id).is_err() && !self.frame.holds(p.id))
     }
 
     /// THE RADIUS OF THE ROUND CURVE `entity` as the sketch stands: the radius of the exact curve the document lays for

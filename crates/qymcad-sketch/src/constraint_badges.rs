@@ -8,6 +8,7 @@
 //! the turn of a rectangle (the rule the card lists constraints by). A dimension shows its own label, not a badge.
 //! A badge stands on the points as the last solve left them, read off the sketch record.
 
+use std::cell::LazyCell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -251,9 +252,11 @@ pub fn badge_rows(sketch: &SketchRec, standings: &Standings) -> Vec<BadgeRow> {
         qymcad_doc::FigureShape::Rectangle(frame) => Some(frame.centre),
         qymcad_doc::FigureShape::Polygon(_) | qymcad_doc::FigureShape::Slot => None,
     });
-    let drawn: BTreeSet<Id<SketchPointRec>> =
-        sketch.entities.iter().flat_map(|e| e.kind.points()).chain(centres).collect();
-    let shown = |c: &&ConstraintRec| is_listed(sketch, c) && !holds_a_corner(sketch, &drawn, &c.kind);
+    // listed for the first constraint that asks: an imported drawing may hold none on thousands of curves
+    let drawn: LazyCell<BTreeSet<Id<SketchPointRec>>, _> =
+        LazyCell::new(|| sketch.entities.iter().flat_map(|e| e.kind.points()).chain(centres).collect());
+    let shown =
+        |c: &&ConstraintRec| is_listed(sketch, c) && !holds_a_corner(sketch, &|point| drawn.contains(&point), &c.kind);
     for constraint in sketch.constraints.iter().filter(shown) {
         for Shows { glyph, at } in badges_of(sketch, &constraint.kind) {
             let anchor = match at {
@@ -279,7 +282,7 @@ pub fn badge_rows(sketch: &SketchRec, standings: &Standings) -> Vec<BadgeRow> {
 /// curve stands on any more - held on a side past the side's end, or on the round side it was cut from; the arc of a
 /// rounding touching a side it ends on. Reported behaviour: two "=" and a point-on-line badge stood out in the air
 /// beside the cut of a chamfer, and a fillet carried a tangency badge on each line.
-fn holds_a_corner(sketch: &SketchRec, drawn: &BTreeSet<Id<SketchPointRec>>, kind: &ConstraintKind) -> bool {
+fn holds_a_corner(sketch: &SketchRec, drawn: &dyn Fn(Id<SketchPointRec>) -> bool, kind: &ConstraintKind) -> bool {
     let at = |id: Id<SketchPointRec>| sketch.point_at(id);
     match kind {
         ConstraintKind::PointOnLine { point, line } => {
@@ -287,11 +290,9 @@ fn holds_a_corner(sketch: &SketchRec, drawn: &BTreeSet<Id<SketchPointRec>>, kind
                 let along = Segment2 { from: a, to: b };
                 past_the_ends(p, along)
             });
-            !drawn.contains(point) && past
+            !drawn(*point) && past
         }
-        ConstraintKind::PointOnCircle { point, .. } | ConstraintKind::PointOnCurve { point, .. } => {
-            !drawn.contains(point)
-        }
+        ConstraintKind::PointOnCircle { point, .. } | ConstraintKind::PointOnCurve { point, .. } => !drawn(*point),
         ConstraintKind::Tangent { line, centre, .. } => sketch.entities.iter().any(|e| match &e.kind {
             EntityKind::Arc(arc) => {
                 arc.centre == *centre && [arc.start, arc.end].iter().any(|end| *end == line.start || *end == line.end)

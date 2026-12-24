@@ -207,7 +207,7 @@ fn lone_middles(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId> {
         .filter(|c| going(c.id))
         .filter_map(|c| if let ConstraintKind::Midpoint { point, .. } = c.kind { Some(point) } else { None })
         .filter(|p| !sketch.frame.holds(*p))
-        .filter(|p| !sketch.entities.iter().any(|e| e.kind.points().contains(p)))
+        .filter(|p| !sketch.entities.iter().any(|e| e.kind.stands_on(|on| on == *p)))
         .filter(|p| !sketch.constraints.iter().filter(|c| !going(c.id)).any(|c| c.kind.ties_point(*p)))
         .map(AnyId::SketchPoint)
         .collect()

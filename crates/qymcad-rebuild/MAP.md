@@ -666,11 +666,11 @@ Who reads whom in the timeline, and the recipe key of every node. The one job ow
 
 - `struct NodeShape` - A node without its name, as its recipe reads it: a rename builds nothing, a body deleted from it builds it again.
 - `pub(crate) struct Graph` - The reads and recipes of a whole timeline.
-- `fn feed_held(recipe: &mut Recipe, view: DocView<'_>, kind: &FeatureKind)` - Feeds the record a node holds its place for, without its name.
-- `fn feed_sketch(recipe: &mut Recipe, sketch: &SketchRec)` - Feeds a sketch without its name: its plane, frame, embedded file and every store of items.
+- `fn feed_held(recipe: &mut Recipe, view: DocView<'_>, kind: &FeatureKind, sketches: &SketchDigests)` - Feeds the record a node holds its place for, without its name.
+- `fn feed_sketch(recipe: &mut Recipe, sketch: &SketchRec, stores: &StoreDigests)` - Feeds a sketch without its name: its plane, frame, embedded file and every store of items, by its digest of `stores`.
 - `impl Graph`
-  - `pub(crate) fn of(state: &DocState, memo: &Derived, quality: GeomQuality) -> Graph` - The graph of the revision `state`; `memo` lends the solve sketches on faces of other components are seated by.
-  - `fn recipes_of(&mut self, state: &DocState, quality: GeomQuality)` - The recipe key of every node, in the order of building, each after the keys of what it reads, and the quality its meshes are laid at: a memo or a saved cache built at another density is built again.
+  - `pub(crate) fn of(state: &DocState, memo: &Derived, quality: GeomQuality, sketches: &SketchDigests) -> Graph` - The graph of the revision `state`; `memo` lends the solve sketches on faces of other components are seated by, `sketches` the digests of the stores of the sketches known already.
+  - `fn recipes_of(&mut self, state: &DocState, quality: GeomQuality, sketches: &SketchDigests)` - The recipe key of every node, in the order of building, each after the keys of what it reads, and the quality its meshes are laid at: a memo or a saved cache built at another density is built again.
   - `fn feed_values(&self, recipe: &mut Recipe, state: &DocState, id: Id<Node>)` - Feeds `recipe` the values the node `id` owns, each by its key and its number or the fault of its formula.
   - `fn feed_reads(&self, recipe: &mut Recipe, id: Id<Node>)` - Feeds `recipe` what the node `id` reads: the key of each node read that has one already, else its id.
   - `pub(crate) fn work(&self, memo: &Derived) -> BTreeSet<Id<Node>>` - The nodes that need work against `memo`: a recipe that differs, an outcome that does not stand, an exact body whose shape is neither in the session nor in a blob, and, closing over these, the makers of every body such a node reads whose shape the kernel does not hold.
@@ -754,6 +754,7 @@ The recipe key of a node: one number that changes exactly when something the nod
   - `fn bytes(&mut self, bytes: &[u8])`
   - `fn tag(&mut self, part: Part)`
   - `pub(crate) fn record<T: Serialize + ?Sized>(&mut self, record: &T)` - Feeds a record by the digest of its serialization ([`qymcad_doc::record_digest`]), no text made.
+  - `pub(crate) fn record_digested(&mut self, digest: u128)` - Feeds a record by its `digest`, known already ([`qymcad_doc::SketchDigests`]): as [`Recipe::record`] feeds it.
   - `pub(crate) fn number(&mut self, number: f64)` - Feeds an evaluated number by its bits, so `-0` and `0` and every distinct number differ.
   - `pub(crate) fn input(&mut self, key: RecipeKey)` - Feeds the key of an input.
   - `pub(crate) fn digested(&mut self, digest: u128)` - Feeds the digest of embedded bytes ([`qymcad_doc::FileBytes::digest`]).
@@ -1000,7 +1001,7 @@ The plan of a rebuild: which nodes a revision needs built against the previous d
 - `pub struct RebuildPlan` - What a run will build.
 - `pub struct Wave` - One wave of a run: nodes that read nothing of each other, built side by side.
 - `pub fn plan(state: &DocState, memo: &Derived, quality: GeomQuality) -> RebuildPlan` - THE PLAN of the revision `state` against `memo` at the mesh `quality`: the nodes whose recipe key differs from the one `memo` was built with, those `memo` did not finish, and the makers of every body such a node reads that the kernel does not hold.
-- `pub(crate) fn plan_as_loaded(state: &DocState, memo: &Derived, quality: GeomQuality) -> RebuildPlan` - THE PLAN of `state` against `memo` as the pass will build it: a body only in a blob loaded from it, so its maker is no work, as [`plan_of`] finds it on the memo the pass loads first.
+- `pub(crate) fn plan_as_loaded(state: &DocState, memo: &Derived, quality: GeomQuality, sketches: &mut SketchDigests) -> RebuildPlan` - THE PLAN of `state` against `memo` as the pass will build it: a body only in a blob loaded from it, so its maker is no work, as [`plan_of`] finds it on the memo the pass loads first.
 - `pub(crate) fn plan_of(graph: &Graph, memo: &Derived, view: DocView<'_>) -> RebuildPlan` - The plan from a graph already made, so the pass and the plan agree by construction.
 - `fn plan_by(graph: &Graph, view: DocView<'_>, work: &BTreeSet<Id<Node>>) -> RebuildPlan` - The plan of `work` in `graph`.
 - `fn node_cost(view: DocView<'_>, id: Id<Node>) -> Cost` - The cost of a node's rebuild: the cost its own operation declares.
@@ -1250,7 +1251,6 @@ A sketch read as building input: where its plane stands in its part, the region 
 - `pub(crate) struct ProfileOf` - The profile of a node: one wire per picked contour on the sketch plane, then one per face of a body taken, the sources of the side faces and what each region is drawn from, in the order the kernel's role recipe reads them: the contours' first, then each face's - its walls after the edges of its outline, its caps after the face.
 - `pub(crate) fn sketch_of_contours(ctx: &Ctx<'_>, contours: &[Id<ContourRec>]) -> Result<Id<SketchRec>, Refusal>` - The sketch holding the first of `contours`.
 - `enum EdgeFrom` - What an edge of a profile is cut from: a curve of the sketch, or a letter of a text.
-- `fn retagged<T: Copy>(contour: &Contour<T>, tag: impl Fn(T) -> EdgeFrom) -> Option<Contour<EdgeFrom>>` - `contour` with its tags read through `tag`; `None` when the edges, retagged, are refused as a chain (they were one).
 - `struct RegionLoops` - One region of a profile: its outer loop and the loops it leaves out.
 - `pub(crate) fn carried_profile(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>, contours: &[Id<ContourRec>]) -> Result<ProfileOf, Refusal>` - THE PROFILE OF `contours` ([`profile`]) as `node` builds from it: its plane carried into the node's part when the sketch is drawn beside it ([`sketch_carry`]).
 - `pub(crate) struct ProfileFound` - A profile of contours and faces, with the names its reading carried and the notes of contours left out.

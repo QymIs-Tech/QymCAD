@@ -246,14 +246,15 @@ pub(crate) fn sketches_of(rules: &Rules<'_>) -> Vec<SceneSketch> {
         let wanted = asked(input.tool_looks, &|asked| {
             asked == item || matches!(asked, ItemRef::Record(AnyId::Component(c)) if above.contains(&c))
         });
-        let mut laid = input.curves.geometry(sketch).into_iter().peekable();
+        let geometry = input.curves.geometry(sketch);
+        let mut laid = geometry.iter().peekable();
         let following = qymcad_ops::curves_following(sketch);
         let curves = sketch
             .entities
             .iter()
             .filter_map(|e| {
                 // both run in the order of the records; a construction aid is no geometry curve and is laid here
-                let known = laid.next_if(|curve| curve.tag == e.id).map(|laid| laid.curve);
+                let known = laid.next_if(|curve| curve.tag == e.id).map(|laid| laid.curve.clone());
                 known.or_else(|| input.curves.curve(sketch, e)).map(|curve| SceneCurve {
                     entity: e.id,
                     usage: e.usage,
@@ -286,7 +287,8 @@ pub(crate) fn sketches_of(rules: &Rules<'_>) -> Vec<SceneSketch> {
 /// The points of `sketch` a person sees ([`SketchRec::unseen_points`] left out).
 fn points_of(sketch: &SketchRec) -> Vec<ScenePoint> {
     let frame = sketch.frame;
-    let alone: BTreeSet<Id<SketchPointRec>> = sketch.lone_points().map(|p| p.id).collect();
+    // both run in the order of the records
+    let mut lone = sketch.lone_points().map(|p| p.id).peekable();
     let centres: BTreeSet<Id<SketchPointRec>> = sketch
         .entities
         .iter()
@@ -301,18 +303,16 @@ fn points_of(sketch: &SketchRec) -> Vec<ScenePoint> {
     sketch
         .points
         .iter()
-        .filter(|p| !unseen.contains(&p.id))
-        .map(|p| ScenePoint {
-            id: p.id,
-            at: p.at,
-            role: if p.id == frame.origin { SketchPointRole::Origin } else { SketchPointRole::Drawn },
-            stands: if alone.contains(&p.id) {
+        .filter_map(|p| {
+            let stands = if lone.next_if(|lone| *lone == p.id).is_some() {
                 PointStands::Alone
             } else if centres.contains(&p.id) {
                 PointStands::Centre
             } else {
                 PointStands::OnCurve
-            },
+            };
+            let role = if p.id == frame.origin { SketchPointRole::Origin } else { SketchPointRole::Drawn };
+            (!unseen.contains(&p.id)).then_some(ScenePoint { id: p.id, at: p.at, role, stands })
         })
         .collect()
 }
@@ -348,22 +348,16 @@ fn contours_of(rules: &Rules<'_>, sketch: &SketchRec, places: &BTreeMap<Id<TextR
     closed
         .into_iter()
         .filter_map(|contour| {
-            let edges = if let Some(glyph) = contour.glyph {
+            let outline = if let Some(glyph) = contour.glyph {
                 let place = *places.get(&glyph.text)?;
                 let text = sketch.texts.get(glyph.text)?;
                 let at = usize::try_from(glyph.outline).ok()?;
-                placed_loop(&text.outlines.get(at)?.curves, place)
-                    .into_iter()
-                    .map(|curve| TaggedEdge { curve, tag: ContourEdge::Letter(text.id) })
-                    .collect()
+                let letter = placed_loop(&text.outlines.get(at)?.curves, place);
+                let tag = ContourEdge::Letter(text.id);
+                Contour::new(letter.into_iter().map(|curve| TaggedEdge { curve, tag }).collect()).ok()?
             } else {
-                let laid = outlines.next().flatten()?;
-                laid.edges()
-                    .iter()
-                    .map(|e| TaggedEdge { curve: e.curve.clone(), tag: ContourEdge::Curve(e.tag) })
-                    .collect()
+                outlines.next().flatten()?.renamed(&|curve| Some(ContourEdge::Curve(curve)))?
             };
-            let outline = Contour::new(edges).ok()?;
             (outline.closure() == Closure::Closed).then_some(SceneContour {
                 id: contour.id,
                 outline,

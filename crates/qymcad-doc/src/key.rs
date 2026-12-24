@@ -23,12 +23,14 @@ use crate::records::{
 };
 use crate::{BodyMarks, DocMeta, DocSettings, Document, Id, Names, Sections, Store, StoreKind};
 
+mod digests;
 mod feed;
 mod sources;
 mod sums;
 #[cfg(test)]
 mod tests;
 
+pub use digests::{SketchDigests, StoreDigests};
 use feed::{KeyHasher, feed};
 use sums::{SketchSums, Summed};
 

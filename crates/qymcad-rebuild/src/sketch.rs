@@ -370,12 +370,6 @@ enum EdgeFrom {
     Letter(LetterEdge),
 }
 
-/// `contour` with its tags read through `tag`; `None` when the edges, retagged, are refused as a chain (they were one).
-fn retagged<T: Copy>(contour: &Contour<T>, tag: impl Fn(T) -> EdgeFrom) -> Option<Contour<EdgeFrom>> {
-    let edges = contour.edges().iter().map(|e| TaggedEdge { curve: e.curve.clone(), tag: tag(e.tag) }).collect();
-    Contour::new(edges).ok()
-}
-
 /// One region of a profile: its outer loop and the loops it leaves out.
 struct RegionLoops {
     outer: Contour<EdgeFrom>,
@@ -657,7 +651,7 @@ pub(crate) fn named_section(ctx: &Ctx<'_>, contour_id: Id<ContourRec>) -> Result
     let plane = ctx.sketch_frame(sketch_id)?;
     let refused = || RebuildRefusal::ContourNotChain { contour: contour_id }.at(contour_place(contour_id));
     let one = sketch.contour_outline(contour, laid(ctx, sketch)).ok_or_else(refused)?;
-    let outer = retagged(&one, EdgeFrom::Curve).ok_or_else(refused)?;
+    let outer = one.renamed(&|curve| Some(EdgeFrom::Curve(curve))).ok_or_else(refused)?;
     let arranged = sketch.arranged(laid(ctx, sketch), Pieces::Joined);
     let pieces = piece_sources(&arranged.regions.list, &arranged.curves, one.edges().iter());
     let loops = RegionLoops { outer, holes: Vec::new() };

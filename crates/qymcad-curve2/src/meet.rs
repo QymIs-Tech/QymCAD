@@ -160,12 +160,13 @@ impl Curve {
             Curve::Spline(_) => 3,
         };
         let start = |curve: &Curve| curve.at(curve.range().from);
-        let (a, b) = (start(self), start(other));
         rank(self)
             .cmp(&rank(other))
             .then_with(|| bend_radius(self).total_cmp(&bend_radius(other)))
-            .then_with(|| a.x.total_cmp(&b.x))
-            .then_with(|| a.y.total_cmp(&b.y))
+            .then_with(|| {
+                let (a, b) = (start(self), start(other));
+                a.x.total_cmp(&b.x).then_with(|| a.y.total_cmp(&b.y))
+            })
             .is_gt()
     }
 }
@@ -232,6 +233,9 @@ impl<'a> Partner<'a> {
         };
         let Within { touch, holds, merge } = within;
         let pair = Both { first: one, second: other, touch, holds, merge };
+        if passes_by(&pair) {
+            return Vec::new();
+        }
         let mut found: Vec<Found> = match (one, other) {
             (Curve::Line(first), Curve::Line(second)) => {
                 line_line(&Both { first, second, touch, holds, merge }).into_iter().collect()
@@ -255,6 +259,26 @@ impl<'a> Partner<'a> {
         found.extend(ends_on(&pair));
         distinct(found)
     }
+}
+
+/// WHETHER ONE OF TWO CURVES IS A SEGMENT WHOSE STRAIGHT PASSES THE OTHER BY farther than a place of both may lie, told
+/// off the box the other cannot leave: a line led across a drawing stands in the box of every curve of it and comes
+/// near few. Two segments, a segment and an arc are met in closed form and not asked.
+fn passes_by(pair: &Both<'_, Curve>) -> bool {
+    let ((Curve::Line(line), free @ (Curve::Oval(_) | Curve::Spline(_)))
+    | (free @ (Curve::Oval(_) | Curve::Spline(_)), Curve::Line(line))) = (pair.first, pair.second)
+    else {
+        return false;
+    };
+    let Box2::Spanned(held) = free.held_in().grown(Length::mm(pair.touch.max(pair.holds) + tol::SAME_POINT.mm)) else {
+        return false;
+    };
+    let along = line.to - line.from;
+    // how far the middle of the box stands off the straight, and how far its corners reach towards it, both times the
+    // length of the segment
+    let off = along.cross(held.min.lerp(held.max, 0.5) - line.from).abs();
+    let half = (held.max - held.min) * 0.5;
+    off > along.x.abs() * half.y + along.y.abs() * half.x
 }
 
 /// Two things of one kind asked of together, in the order asked (the first curve and the one passed to `meet`), and

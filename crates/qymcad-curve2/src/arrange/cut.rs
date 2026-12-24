@@ -1,17 +1,19 @@
 //! The curves cut at their meetings into exact pieces between welded nodes: the edges of the planar graph.
 
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
-use qymcad_math::{Box2, Point2, Span2};
+use qymcad_math::{Box2, Point2};
 use qymcad_threads::ThreadBudget;
 
-use super::kept::curve_bits;
 use super::worked::{BothWays, Numbered, PiecesOf, Worked};
 use super::{BoxPair, Curve, LeftCurve, LeftReason, Length, Pieces, TaggedCurve, meeting_boxes, tol};
 use crate::Span;
-use crate::contour::default_sag;
 use crate::meet::{bend_radius, within_reach};
 use crate::weld::Grid;
+
+mod repeats;
+
+pub(super) use repeats::{Repeat, repeats};
 
 /// A piece of a curve between two nodes of the graph, as it runs along its curve.
 #[derive(Clone, Debug)]
@@ -188,7 +190,7 @@ struct Kept<'a> {
 impl Kept<'_> {
     /// Whether the curve at `place` repeats an earlier one.
     fn repeated(&self, place: usize) -> bool {
-        self.repeats.get(place).is_some_and(|is| *is == Repeat::OfAnEarlier)
+        self.repeats.get(place).is_some_and(|is| *is != Repeat::First)
     }
 }
 
@@ -253,7 +255,7 @@ pub(super) fn cut<T: Copy>(
     };
     let margin = Length::mm(tolerance.mm + touch);
     let repeats = repeats(&kept, tolerance);
-    let repeated = |place: usize| repeats.get(place).is_some_and(|is| *is == Repeat::OfAnEarlier);
+    let repeated = |place: usize| repeats.get(place).is_some_and(|is| *is != Repeat::First);
     let boxes: Vec<Box2> = kept
         .iter()
         .enumerate()
@@ -300,89 +302,6 @@ pub(super) fn cut<T: Copy>(
     }
     Graph { nodes: grid.points().to_vec(), pieces, touch, alone, covered }
 }
-
-/// Whether a curve of a drawing is drawn in it before.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Repeat {
-    /// It is the first on its place.
-    First,
-    /// An earlier curve runs over the same place: its pieces lie on the pieces of that one.
-    OfAnEarlier,
-}
-
-/// WHICH OF `curves` REPEAT AN EARLIER ONE: a spline number for number (its meetings are searched for, and a drawing
-/// holding each outline several times asks for the square of the copies), and a closed curve by the way it runs, within
-/// `tolerance`, wherever it begins and whichever way round it goes. Two closed curves on one place have no single place
-/// they meet at, so nothing else of the arrangement tells them for one. Reported behaviour: a drawing held each inner
-/// outline twice, the second begun at another point; the two bounded two regions on one place, one a hole of the
-/// other, and the shape could not be extruded.
-fn repeats(curves: &[&Curve], tolerance: Length) -> Vec<Repeat> {
-    let mut seen: FxHashSet<Vec<u64>> = FxHashSet::default();
-    let mut is: Vec<Repeat> = curves
-        .iter()
-        .map(|curve| {
-            let Curve::Spline(_) = curve else { return Repeat::First };
-            let mut bits = Vec::new();
-            curve_bits(curve, &mut bits);
-            if seen.insert(bits) { Repeat::First } else { Repeat::OfAnEarlier }
-        })
-        .collect();
-    // two curves on one place have one box: each is asked against those whose box begins where its own does alone
-    let mut loops: Vec<ClosedLoop<'_>> = curves
-        .iter()
-        .enumerate()
-        .filter(|(place, curve)| is.get(*place) == Some(&Repeat::First) && curve.is_closed())
-        .filter_map(|(place, curve)| match curve.bounds() {
-            Box2::Spanned(span) => Some(ClosedLoop { place, curve, span }),
-            Box2::Empty => None,
-        })
-        .collect();
-    loops.sort_by(|a, b| a.span.min.x.total_cmp(&b.span.min.x).then(a.place.cmp(&b.place)));
-    for (k, one) in loops.iter().enumerate() {
-        for other in loops.iter().skip(k + 1).take_while(|other| other.span.min.x - one.span.min.x <= BOX_OFF.mm) {
-            let later = one.place.max(other.place);
-            if is.get(later) == Some(&Repeat::First)
-                && one.runs_over(other, tolerance)
-                && let Some(slot) = is.get_mut(later)
-            {
-                *slot = Repeat::OfAnEarlier;
-            }
-        }
-    }
-    is
-}
-
-/// A closed curve of a drawing: its place in the list and its box.
-struct ClosedLoop<'a> {
-    place: usize,
-    curve: &'a Curve,
-    span: Span2,
-}
-
-impl ClosedLoop<'_> {
-    /// Whether this loop and `other` run over one place: their boxes are one, they are as long as each other to
-    /// [`AS_LONG`], and every place `other` is laid at stands on this one.
-    fn runs_over(&self, other: &ClosedLoop<'_>, tolerance: Length) -> bool {
-        if self.span.min.distance(other.span.min) > BOX_OFF.mm || self.span.max.distance(other.span.max) > BOX_OFF.mm {
-            return false;
-        }
-        let long = self.curve.length();
-        (other.curve.length() - long).abs() <= AS_LONG * long
-            && other
-                .curve
-                .places(default_sag(other.curve))
-                .into_iter()
-                .all(|t| self.curve.nearest_within(other.curve.at(t), tolerance).is_some())
-    }
-}
-
-/// How far apart the boxes of two loops on one place may stand: the box of an ellipse or a spline is read off the
-/// points it is laid at, which stand elsewhere from another start.
-const BOX_OFF: Length = Length::mm(2.0 * tol::SAG_MAX.mm);
-
-/// How far apart, as a share, the lengths of two loops on one place may stand: a loop that runs twice over the way of
-/// another is twice as long, and the length of one ellipse is summed a little otherwise from another start.
-const AS_LONG: f64 = 0.01;
 
 /// A meeting on a whole circle whose seam side is asked: the circle, the curve meeting it, the parameter on each.
 #[derive(Clone, Copy)]
@@ -454,21 +373,23 @@ fn met_fewer_than_twice(curve: &Curve, marks: &[Mark]) -> bool {
 
 /// The places of the curves the arrangement can take: finite, and within `tol::MAX_COORD` (no point of a curve stands
 /// farther from its start than its length). The others go to `left`.
-pub(super) fn admit<T: Copy>(curves: &[TaggedCurve<T>], left: &mut Vec<LeftCurve>) -> Vec<usize> {
+fn admit<T: Copy>(curves: &[TaggedCurve<T>], left: &mut Vec<LeftCurve>) -> Vec<usize> {
     let mut admitted = Vec::with_capacity(curves.len());
     for (index, tagged) in curves.iter().enumerate() {
-        let curve = &tagged.curve;
-        if !curve.is_finite() {
-            left.push(LeftCurve { index, reason: LeftReason::NotFinite });
-            continue;
+        match left_out(&tagged.curve) {
+            Some(reason) => left.push(LeftCurve { index, reason }),
+            None => admitted.push(index),
         }
-        if !within_reach(curve) {
-            left.push(LeftCurve { index, reason: LeftReason::OutOfRange });
-            continue;
-        }
-        admitted.push(index);
     }
     admitted
+}
+
+/// Why the arrangement cannot take `curve`; `None` where it can.
+pub(super) fn left_out(curve: &Curve) -> Option<LeftReason> {
+    if !curve.is_finite() {
+        return Some(LeftReason::NotFinite);
+    }
+    (!within_reach(curve)).then_some(LeftReason::OutOfRange)
 }
 
 /// THE GROUPS OF `curves` NO OTHER MEETS: two curves whose boxes of reach meet ([`reach_boxes`]) are of one group,
@@ -506,8 +427,12 @@ pub fn reach_boxes(curves: &[&Curve], tolerance: Length) -> Vec<Box2> {
 /// is a margin of the boxes and of the ends at a node, so more of it finds the same meetings; a step holds while one
 /// curve is stretched. Read to the bit, the longest curve of a drawing dragged by a node laid the boxes and the groups
 /// of all 3 236 curves anew on every frame.
-pub(super) fn greatest_touch(curves: &[&Curve]) -> f64 {
-    let radius = curves.iter().filter(|c| c.is_finite()).map(|c| bend_radius(c)).fold(0.0, f64::max);
+fn greatest_touch(curves: &[&Curve]) -> f64 {
+    touch_of(curves.iter().filter(|c| c.is_finite()).map(|c| bend_radius(c)).fold(0.0, f64::max))
+}
+
+/// The touch distance of a drawing whose greatest bend is of `radius`, mm ([`greatest_touch`]).
+pub(super) fn touch_of(radius: f64) -> f64 {
     let greatest = tol::touch_for_radius(Length::mm(radius)).mm;
     let mut step = tol::touch_for_radius(Length::mm(0.0)).mm;
     while step < greatest {

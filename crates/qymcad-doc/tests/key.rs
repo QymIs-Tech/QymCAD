@@ -1,9 +1,12 @@
 //! The dirty key contract: it moves for a write to every authored part of a document, every part to its own key; it
 //! holds for clones, for an equal document built again, and across undo and redo; the key a commit computes from the
-//! parts it reused equals the key computed from scratch, and what it costs (`cost`).
+//! parts it reused equals the key computed from scratch, and what it costs (`cost`); the digests of the sketches
+//! carried from revision to revision (`digests`).
 
 #[path = "key/cost.rs"]
 mod cost;
+#[path = "key/digests.rs"]
+mod digests;
 mod fixture;
 
 use std::collections::BTreeMap;

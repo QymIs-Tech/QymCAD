@@ -14,7 +14,7 @@ use std::fmt;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use qymcad_math::work::{WorkKind, did};
-use qymcad_math::{Length, Point2, Vec2};
+use qymcad_math::{Box2, Length, Point2, Vec2};
 
 /// How many laid forms a spline keeps, one per sag asked: the arrangement asks two.
 const KEPT: usize = 4;
@@ -23,6 +23,8 @@ const KEPT: usize = 4;
 #[derive(Default)]
 pub(crate) struct Laid {
     lines: Mutex<Vec<LaidAt>>,
+    bounds: OnceLock<Box2>,
+    hull: OnceLock<Box2>,
     length: OnceLock<f64>,
     area: OnceLock<f64>,
 }
@@ -31,6 +33,17 @@ impl super::BSpline {
     /// The points laid within `sag`, laid by `lay` the first time this spline (or a clone of it) is asked.
     pub(crate) fn laid_points(&self, sag: Length, lay: impl FnOnce() -> Vec<Point2>) -> Vec<Point2> {
         self.laid.points(sag, lay)
+    }
+
+    /// The box of the points it is laid at, found by `find` the first time this spline (or a clone of it) is asked.
+    pub(crate) fn kept_bounds(&self, find: impl FnOnce() -> Box2) -> Box2 {
+        *self.laid.bounds.get_or_init(find)
+    }
+
+    /// The box of the poles, the box the spline cannot leave, read off them the first time this spline (or a clone of
+    /// it) is asked: the pointer led over a drawing asks it of every curve at every frame.
+    pub(crate) fn hull(&self) -> Box2 {
+        *self.laid.hull.get_or_init(|| Box2::of_points(self.poles().iter().copied()))
     }
 
     /// The length, measured by `measure` the first time this spline (or a clone of it) is asked.
@@ -72,7 +85,7 @@ impl Laid {
     pub(crate) fn carried(&self, by: Vec2) -> Laid {
         let laid = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
         let gone = |kept: &LaidAt| LaidAt { sag: kept.sag, points: kept.points.iter().map(|p| *p + by).collect() };
-        Laid { lines: Mutex::new(laid.iter().map(gone).collect()), length: self.length.clone(), area: OnceLock::new() }
+        Laid { lines: Mutex::new(laid.iter().map(gone).collect()), length: self.length.clone(), ..Laid::default() }
     }
 
     /// What stands for the spline run the other way: its length alone, for the points are laid from the other end.

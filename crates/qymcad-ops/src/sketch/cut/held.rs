@@ -8,7 +8,7 @@ use super::{BTreeSet, ConstraintKind, EntityRec, Id, SketchPointRec, SketchRec};
 /// only puts the end where it stands ([`places_the_end`]) - an anchor, a dimension. Reported behaviour: a line whose
 /// end a dimension of 10 held was extended to the line across at 20, the dimension left off.
 pub(super) fn end_joined(sketch: &SketchRec, entity: Id<EntityRec>, end: Id<SketchPointRec>) -> bool {
-    if sketch.entities.iter().any(|e| e.id != entity && e.kind.points().contains(&end)) {
+    if sketch.entities.iter().any(|e| e.id != entity && e.kind.stands_on(|on| on == end)) {
         return true;
     }
     let ends_a_curve: BTreeSet<Id<SketchPointRec>> = sketch.entities.iter().flat_map(|e| e.kind.points()).collect();

@@ -11,6 +11,7 @@
 //! them, and every contour of a region is written with the mark of the region as found.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 use qymcad_curve2::arrange::{KeptArrangement, Pieces, Region, TaggedCurve};
 use qymcad_curve2::weld::chains;
@@ -487,12 +488,17 @@ fn most_shared(free: &mut Vec<&ContourRec>, found: &[Found], ids: &mut [Option<I
     // one: an L of six lines drawn line by line is an open chain of five before the sixth closes it, and a closed loop
     // paired with that chain leaves the deleted profile waiting in its place with no loop. Reported behaviour: a
     // profile drawn again in the place of a deleted one did not build again.
+    // the sets are made once: a line led across a drawing left some tens of either, each made anew for every other
+    let mut stood: Vec<BTreeSet<Id<EntityRec>>> = free.iter().map(|old| curve_set(&old.boundary)).collect();
+    let unmatched = found.iter().enumerate().filter(|(index, c)| ids[*index].is_none() && c.glyph.is_none());
+    let wanted: BTreeMap<usize, BTreeSet<Id<EntityRec>>> =
+        unmatched.map(|(index, contour)| (index, curve_set(&contour.boundary))).collect();
     loop {
         let mut best = Best::most();
-        for (index, contour) in found.iter().enumerate().filter(|(i, c)| ids[*i].is_none() && c.glyph.is_none()) {
-            let wanted = curve_set(&contour.boundary);
-            for (at, old) in free.iter().enumerate().filter(|(_, old)| old.closure == contour.closure) {
-                let shared = curve_set(&old.boundary).intersection(&wanted).count();
+        for (&index, wanted) in wanted.iter().filter(|(index, _)| ids[**index].is_none()) {
+            let closure = found.get(index).map(|contour| contour.closure);
+            for (at, _) in free.iter().enumerate().filter(|(_, old)| Some(old.closure) == closure) {
+                let shared = stood.get(at).map_or(0, |stood| stood.intersection(wanted).count());
                 if shared > 0 {
                     best.offer(shared, Pairing { found: index, old: at });
                 }
@@ -502,6 +508,7 @@ fn most_shared(free: &mut Vec<&ContourRec>, found: &[Found], ids: &mut [Option<I
             break;
         };
         ids[pairing.found] = Some(free.swap_remove(pairing.old).id);
+        stood.swap_remove(pairing.old);
     }
 }
 
@@ -628,7 +635,7 @@ fn found_with_texts(sketch: &SketchRec, refound: &Refound<'_>, arranged: &Arrang
 
 /// `curves` and the regions they enclose, by the rule the sketch is read by ([`SketchRec::arranged`]), a group gone
 /// whole since the frame before carried.
-fn followed(curves: Vec<TaggedCurve<Id<EntityRec>>>, kept: &mut KeptArrangement<Id<EntityRec>>) -> ArrangedCurves {
+fn followed(curves: Arc<[TaggedCurve<Id<EntityRec>>]>, kept: &mut KeptArrangement<Id<EntityRec>>) -> ArrangedCurves {
     let regions = kept.regions_followed(&curves, tol::SKETCH_WELD, Pieces::Joined);
     ArrangedCurves { curves, regions }
 }

@@ -43,7 +43,7 @@ pub(super) struct Merge {
 /// solve.
 fn driven(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool {
     let of_copy = |copies: &[Id<EntityRec>]| {
-        copies.iter().filter_map(|c| sketch.entities.get(*c)).any(|e| e.kind.points().contains(&point))
+        copies.iter().filter_map(|c| sketch.entities.get(*c)).any(|e| e.kind.stands_on(|on| on == point))
     };
     sketch.projections.iter().any(|p| super::project::drives(p) && p.points.contains(&point))
         || sketch.offsets.iter().any(|o| of_copy(&o.copies))

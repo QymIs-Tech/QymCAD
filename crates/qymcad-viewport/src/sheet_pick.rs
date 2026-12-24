@@ -3,7 +3,6 @@
 //! with the points it stands on and its centre, so the snap knows a centre from an end and leaves the curves a drag
 //! moves alone. Made from the scene of the frame, so what is picked is what is drawn.
 
-use qymcad_curve2::{Contour, TaggedEdge};
 use qymcad_doc::{EntityKind, SketchRec};
 use qymcad_pick::{
     PointRole, ReferencePoint, SheetContour, SheetCurve, SheetPoint, SheetReference, SheetSketch, SheetText, Showing,
@@ -57,17 +56,11 @@ pub fn sheet_sketch(shown: &SceneSketch, record: &SketchRec, items: &[SceneItem]
         .contours
         .iter()
         .filter_map(|contour| {
-            let edges: Option<Vec<TaggedEdge<_>>> = contour
-                .outline
-                .edges()
-                .iter()
-                .map(|edge| match edge.tag {
-                    ContourEdge::Curve(entity) => Some(TaggedEdge { curve: edge.curve.clone(), tag: entity }),
-                    ContourEdge::Letter(_) => None,
-                })
-                .collect();
-            let outline = Contour::new(edges?).ok()?;
-            Some(SheetContour { id: contour.id, outline })
+            let curve = |tag: ContourEdge| match tag {
+                ContourEdge::Curve(entity) => Some(entity),
+                ContourEdge::Letter(_) => None,
+            };
+            Some(SheetContour { id: contour.id, outline: contour.outline.renamed(&curve)? })
         })
         .collect();
     let references = match edges {

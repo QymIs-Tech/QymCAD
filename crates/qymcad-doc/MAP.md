@@ -888,6 +888,18 @@ Typed ids. Every record kind has its own id type (`Id<SketchRec>`, `Id<JointRec>
   - `pub fn get<T: 'static>(&self, from: Id<T>) -> Id<T>` - The new id of `from`, or `from` itself when it was not copied (a reference to a record outside the copied set stays pointing at the original).
 - `pub fn first_node(made: &[AnyId]) -> Option<Id<Node>>` - The first node among `made`, the records a step made: the node an operation or a datum it laid holds.
 
+## `qymcad_doc::key::digests`
+
+THE DIGESTS OF THE STORES OF THE SKETCHES, CARRIED FROM REVISION TO REVISION. The one job owned here: the digest
+
+- `pub struct StoreDigests` - The digests of the stores of a sketch, each what [`super::record_digest`] gives of that store.
+- `pub struct SketchDigests` - WHAT THE STORES OF THE SKETCHES OF A DOCUMENT CAME TO when it was looked at last ([`SketchDigests::catch_up`]).
+- `struct Held` - A sketch as it was summed last.
+- `impl SketchDigests`
+  - `pub fn catch_up(&mut self, view: DocView<'_>)` - Sums the sketches of `view` as they stand, each from what it came to before; a sketch gone is forgotten.
+  - `pub fn of(&self, sketch: &SketchRec) -> StoreDigests` - The digests of the stores of `sketch`, summed whole where it is not one of the sketches caught up with.
+- `pub(super) fn of_store(sum: MapSum) -> u128` - What a store of the sum `sum` is digested as.
+
 ## `qymcad_doc::key::feed`
 
 A value fed to the key hasher through its own serialization: every field the file stores, by construction, with no
@@ -1026,6 +1038,7 @@ THE KEY OF A SKETCH BY WHAT WAS WRITTEN: the sum of each store of its items, car
 - `const FIELDS: usize` - How many fields a sketch is saved with.
 - `impl SketchSums`
   - `pub(super) fn of(now: &SketchRec, before: Option<Summed<'_>>) -> SketchSums` - The sums of `now`, the stores the revision before held caught up from it.
+  - `pub(super) fn digests(&self) -> StoreDigests` - The digest of every store, the bits its serialization alone is digested to.
   - `pub(super) fn feed(&self, sketch: &SketchRec, hasher: &mut KeyHasher)` - `sketch`, whose sums these are, fed as its serialization feeds it.
 - `fn whole<T: Serialize>(store: &Store<T>) -> MapSum` - The sum of every record of `store`.
 - `fn carried<T: Serialize>(between: Between<'_, Store<T>>, mut sum: MapSum) -> MapSum` - The sum of the later of two states of a store from `sum`, that of the earlier: the records written taken out as they were and put in as they are; summed whole where the log does not say.
@@ -1763,6 +1776,7 @@ THE REGIONS OF A SKETCH, REMEMBERED WITH IT: the geometry curves of a sketch and
 - `struct CurvesHeld` - THE GEOMETRY CURVES OF A SKETCH LAID LAST and what they were laid from.
 - `struct Rewritten` - The points and the curves of a sketch that are not the records they were.
 - `impl CurvesHeld`
+  - `fn answers(&self, sketch: &SketchRec, laid: LaidCurves<'_>) -> bool` - Whether these are the curves of `sketch` as it stands, read through `laid`.
   - `fn rewritten(&self, sketch: &SketchRec) -> Option<Rewritten>` - What `sketch` holds otherwise than what these curves were laid from; `None` where the logs of its stores do not reach back to it.
 - `impl RememberedRegions`
   - `pub fn spread_on(&self, threads: &ThreadBudget)` - Works out the regions asked from now on, of this sketch and its copies, on `threads`: what is found does not depend on it.
@@ -1777,8 +1791,9 @@ THE REGIONS OF A SKETCH, REMEMBERED WITH IT: the geometry curves of a sketch and
   - `fn answers(&self, sketch: &SketchRec, asked: Asked<'_>) -> bool` - Whether this is what `sketch` read as `asked` gives.
 - `struct Asked` - How a sketch is read into an arrangement.
 - `impl SketchRec`
-  - `pub fn geometry_curves(&self, laid: LaidCurves<'_>) -> Vec<TaggedCurve<Id<EntityRec>>>` - Every geometry curve of the sketch (construction aids left out), tagged by its id, each read through [`SketchRec::curve_as_laid`]: what the regions and the profiles of the sketch are found from.
+  - `pub fn geometry_curves(&self, laid: LaidCurves<'_>) -> Arc<[TaggedCurve<Id<EntityRec>>]>` - Every geometry curve of the sketch (construction aids left out), tagged by its id, each read through [`SketchRec::curve_as_laid`]: what the regions and the profiles of the sketch are found from.
   - `pub fn arranged(&self, laid: LaidCurves<'_>, pieces: Pieces) -> Arc<ArrangedCurves>` - THE GEOMETRY CURVES OF THE SKETCH AND THE REGIONS THEY ENCLOSE, the boundaries made of `pieces`: what [`qymcad_curve2::arrange::regions_laid`] finds in [`SketchRec::geometry_curves`], worked out at the first asking and remembered while the points, the curves and `laid` stay as they are.
+  - `pub fn begin_frames(&self, frames: &mut KeptArrangement<Id<EntityRec>>)` - BEGINS `frames`, the memory of the regions of the frames of a drag, from what the sketch remembers of its groups in joined pieces ([`KeptArrangement::begin_from`]).
   - `pub fn arrange_ahead(&self, threads: &ThreadBudget)` - FINDS THE REGIONS OF THE SKETCH AHEAD of the picture and the edits that ask for them, its curves cut on `threads`: for a job that makes or reads the sketch, off the thread of the window.
   - `pub fn take_over_regions(&self, drawn: &SketchRec)` - TAKES OVER WHAT `drawn` REMEMBERS OF ITS REGIONS, a sketch of the same curves in the same order under ids of its own: this one answers with them and cuts none.
   - `pub fn remember_frame(&self, laid: LaidCurves<'_>, answers_as: HeldAs, found: &Arc<ArrangedCurves>)` - REMEMBERS `found`, WHAT A FRAME OF A DRAG WORKED OUT, as what [`SketchRec::arranged`] answers for the sketch as it stands, its curves read through `laid` in joined pieces: the view draws the frame from it and cuts nothing.
@@ -1853,6 +1868,8 @@ A sketch read as exact plane curves: THE door that turns a stored curve into the
 - `pub enum LaidCurves` - The curves of a sketch laid over its stored points: the curves of its projections that follow their body, as the last rebuild laid them from the body.
 - `impl<'a> LaidCurves<'a>`
   - `pub(super) fn over(self, entity: Id<EntityRec>) -> Option<&'a Curve>` - The curve laid over the stored curve `entity`; `None` where it is read as its points stand.
+  - `pub(super) fn same_as(self, kept: &BTreeMap<Id<EntityRec>, Curve>) -> bool` - Whether the curves laid are those of `kept`, what [`LaidCurves::kept`] made before.
+  - `pub(super) fn kept(self) -> BTreeMap<Id<EntityRec>, Curve>` - The curves laid, to be kept with what was worked out from them.
 - `impl<'a> From<Option<&'a BTreeMap<Id<EntityRec>, Curve>>> for LaidCurves<'a>`
   - `fn from(laid: Option<&'a BTreeMap<Id<EntityRec>, Curve>>) -> LaidCurves<'a>`
 - `impl SketchRec`
@@ -1898,6 +1915,8 @@ The curves of a sketch and the groups of points they stand on. The kind of a cur
 - `impl EntityKind`
   - `pub fn round_centre(&self) -> Option<Id<SketchPointRec>>` - The centre a round curve is held by: the circle's or the arc's; `None` for a line, an ellipse or a spline.
   - `pub fn points(&self) -> Vec<Id<SketchPointRec>>` - Every point the curve stands on: the ends of a line, the centre and ends of an arc, the centre of a circle, the centre and the ends of the axes of an ellipse with the ends of its span, the nodes of a spline.
+  - `pub fn stands_on(&self, asked: impl Fn(Id<SketchPointRec>) -> bool) -> bool` - Whether the curve stands on a point `asked` takes, with no list of its points made: asked of every curve of a drawing at every frame of a drag.
+  - `pub fn each_point(&self, mut take: impl FnMut(Id<SketchPointRec>))` - Gives `take` every point of [`EntityKind::points`], in that order.
 - `pub struct LinePoints` - A segment by its two ends.
 - `pub struct ArcPoints` - An arc of a circle by its centre and its ends, run from `start` to `end` the way `turning` says.
 - `pub enum Turning` - The way an arc runs from its first end to its second.

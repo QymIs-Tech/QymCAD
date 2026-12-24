@@ -206,7 +206,7 @@ impl<'k> Named<'k> {
     /// What `tie` becomes.
     fn carried(&self, sketch: &SketchRec, tie: &ConstraintKind) -> Tie {
         if let Some(point) = self.point_held(tie) {
-            return if self.kind.points().contains(&point) {
+            return if self.kind.stands_on(|on| on == point) {
                 Tie::Gone
             } else {
                 Tie::Becomes(point_on(self.kind, self.entity, point))

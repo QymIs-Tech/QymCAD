@@ -676,7 +676,7 @@ fn two_lines_are_cut_where_they_cross_and_not_where_they_only_meet() {
         if cut
             && s.points
                 .iter()
-                .any(|p| s.frame.holds(p.id) && s.entities.iter().any(|e| e.kind.points().contains(&p.id)))
+                .any(|p| s.frame.holds(p.id) && s.entities.iter().any(|e| e.kind.stands_on(|on| on == p.id)))
         {
             faults.push(format!("{}: the cut stands on a point of the frame", row.name));
         }

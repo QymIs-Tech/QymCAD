@@ -113,7 +113,9 @@ pub struct Station {
 /// [`Contour::new`], which checks that every end meets the next start, so no contour of the program has a gap.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Contour<T: Copy> {
-    edges: Vec<TaggedEdge<T>>,
+    /// Shared by its clones: a contour of a region is handed from the finder to the sketch and to the view on every
+    /// frame of a drag, some hundred edges each.
+    edges: Arc<[TaggedEdge<T>]>,
     closure: Closure,
     /// The points it is laid as, once laid: shared by its clones, never part of what it is.
     laid: Arc<LaidOnce>,
@@ -127,6 +129,12 @@ pub struct Contour<T: Copy> {
 /// either remembers.
 #[derive(Default)]
 struct LaidOnce {
+    /// The box of the edges.
+    bounds: OnceLock<Box2>,
+    /// How far apart the ends of two edges joined stand at most ([`Contour::loosest`]).
+    loosest: OnceLock<Option<f64>>,
+    /// The area the edges sum up, an open contour not closed.
+    area: OnceLock<f64>,
     points: OnceLock<Vec<Point2>>,
     /// The edges between those points sorted by height, once a containment is asked: a region a grid of cells is
     /// asked of answers hundreds of thousands of points.
@@ -174,7 +182,7 @@ impl<T: Copy> Contour<T> {
         if let [only] = edges.as_slice()
             && only.curve.ends().is_none()
         {
-            return Ok(Contour { edges, closure: Closure::Closed, laid: Arc::default() });
+            return Ok(Contour { edges: edges.into(), closure: Closure::Closed, laid: Arc::default() });
         }
         if let Some(edge) = edges.iter().position(|e| e.curve.ends().is_none()) {
             return Err(ContourRefusal::WholeAmongOthers { edge });
@@ -195,7 +203,40 @@ impl<T: Copy> Contour<T> {
         } else {
             Closure::Open
         };
-        Ok(Contour { edges, closure, laid: Arc::default() })
+        Ok(Contour { edges: edges.into(), closure, laid: Arc::default() })
+    }
+
+    /// How far apart the ends of two edges joined here stand at most, the last and the first of a closed contour among
+    /// them, mm; `None` for an open contour, which another distance may close.
+    pub(crate) fn loosest(&self) -> Option<f64> {
+        if self.closure == Closure::Open {
+            return None;
+        }
+        *self.laid.loosest.get_or_init(|| {
+            let ends: Vec<Ends2> = self.edges.iter().filter_map(|e| e.curve.ends()).collect();
+            let next = ends.iter().skip(1).chain(ends.first());
+            Some(ends.iter().zip(next).map(|(this, next)| this.end.distance(next.start)).fold(0.0, f64::max))
+        })
+    }
+
+    /// THE CONTOUR ITS EDGES MAKE UNDER OTHER NAMES, what `name` gives for the tag of each: what [`Contour::new`] makes
+    /// of them, with what this contour remembers of its laying. `None` where an edge is given no name, and where the
+    /// edges were joined within more than [`tol::WELD`], which [`Contour::new`] refuses. The regions of a drawing of
+    /// 3236 curves are handed from the sketch to the scene and from the scene to the sheet at every frame of a drag:
+    /// made anew, each measured every joint and laid every outline again.
+    #[must_use]
+    pub fn renamed<U: Copy>(&self, name: &dyn Fn(T) -> Option<U>) -> Option<Contour<U>> {
+        let named = |edge: &TaggedEdge<T>| Some(TaggedEdge { curve: edge.curve.clone(), tag: name(edge.tag)? });
+        let edges: Vec<TaggedEdge<U>> = self.edges.iter().map(named).collect::<Option<_>>()?;
+        if self.loosest().is_some_and(|off| off <= tol::WELD.mm) {
+            return Some(self.laid_as_it_was(edges));
+        }
+        Contour::new(edges).ok()
+    }
+
+    /// The contour of `edges`, the edges of this one under other tags, laid as this one was.
+    fn laid_as_it_was<U: Copy>(&self, edges: Vec<TaggedEdge<U>>) -> Contour<U> {
+        Contour { edges: edges.into(), closure: self.closure, laid: Arc::clone(&self.laid) }
     }
 
     /// The contour said open where `closure` says so, though its ends meet: a chain stitched open, or a piece of an
@@ -246,18 +287,17 @@ impl<T: Copy> Contour<T> {
         Contour {
             edges: self.edges.iter().map(|e| TaggedEdge { curve: gone(&e.curve), tag: e.tag }).collect(),
             closure: self.closure,
-            laid: Arc::new(LaidOnce { points, bands: OnceLock::new(), near: OnceLock::new() }),
+            laid: Arc::new(LaidOnce { points, ..LaidOnce::default() }),
         }
     }
 
-    /// The contour with every edge told by what `name` gives for its tag, laid as it was.
+    /// The contour with every edge told by what `name` gives for its tag, laid as it was: one of an arrangement, whose
+    /// joints were judged where it was made, so they are not asked again as [`Contour::renamed`] asks them.
     #[must_use]
     pub(crate) fn tagged<U: Copy>(&self, name: &dyn Fn(T) -> U) -> Contour<U> {
-        Contour {
-            edges: self.edges.iter().map(|e| TaggedEdge { curve: e.curve.clone(), tag: name(e.tag) }).collect(),
-            closure: self.closure,
-            laid: self.laid.clone(),
-        }
+        self.laid_as_it_was(
+            self.edges.iter().map(|e| TaggedEdge { curve: e.curve.clone(), tag: name(e.tag) }).collect(),
+        )
     }
 
     /// The contour with no tags on its edges: contours of several owners are laid out together.
@@ -292,7 +332,7 @@ impl<T: Copy> Contour<T> {
     /// open contour is closed by the straight piece from its end to its start.
     #[must_use]
     pub fn signed_area(&self) -> f64 {
-        let along: f64 = self.edges.iter().map(|e| edge_area(&e.curve)).sum();
+        let along = *self.laid.area.get_or_init(|| self.edges.iter().map(|e| edge_area(&e.curve)).sum());
         let closing = if self.closure == Closure::Open
             && let Some(first) = self.edges.first().and_then(|e| e.curve.ends())
             && let Some(last) = self.edges.last().and_then(|e| e.curve.ends())
@@ -369,7 +409,7 @@ impl<T: Copy> Contour<T> {
     /// The refusal of [`Contour::new`] for chords that do not join: a curve laid with a sag not finite.
     pub fn as_lines(&self, sag: Length) -> Result<Contour<T>, ContourRefusal> {
         let mut chords = Vec::new();
-        for edge in &self.edges {
+        for edge in self.edges.iter() {
             let points = edge.curve.polyline(sag);
             chords.extend(points.windows(2).filter_map(|pair| match pair {
                 [from, to] if from.distance(*to) > tol::SAME_POINT.mm => {
@@ -385,7 +425,8 @@ impl<T: Copy> Contour<T> {
     /// segments and arcs, within the sag of the exact box for an ellipse and a spline.
     #[must_use]
     pub fn bounds(&self) -> Box2 {
-        self.edges.iter().fold(Box2::Empty, |held, edge| held.union(edge.curve.bounds()))
+        let of_edges = || self.edges.iter().fold(Box2::Empty, |held, edge| held.union(edge.curve.bounds()));
+        *self.laid.bounds.get_or_init(of_edges)
     }
 
     /// The length of the contour: the sum of the lengths of its edges.
@@ -506,7 +547,7 @@ impl<T: Copy> Contour<T> {
     /// The laid points of every edge, each joint once, the closing point of a closed contour dropped.
     fn joined_points(&self, lay: impl Fn(&Curve) -> Vec<Point2>) -> Vec<Point2> {
         let mut points: Vec<Point2> = Vec::new();
-        for edge in &self.edges {
+        for edge in self.edges.iter() {
             let laid = lay(&edge.curve);
             let skip = usize::from(!points.is_empty());
             points.extend(laid.into_iter().skip(skip));

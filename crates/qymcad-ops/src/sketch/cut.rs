@@ -244,7 +244,7 @@ struct PointMove {
 /// x = 16.
 fn lift(work: &mut Work<'_, '_>, change: PointMove) {
     let PointMove { from, to } = change;
-    let still = work.sketch.entities.iter().any(|e| e.kind.points().contains(&from));
+    let still = work.sketch.entities.iter().any(|e| e.kind.stands_on(|on| on == from));
     if still {
         return;
     }

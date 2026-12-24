@@ -226,7 +226,7 @@ impl Curve {
             Curve::Line(line) => Box2::of_points([line.from, line.to]),
             Curve::Round(arc) => about(arc.centre, arc.radius.abs()),
             Curve::Oval(oval) => about(oval.centre, oval.major.length() + oval.minor.length()),
-            Curve::Spline(spline) => Box2::of_points(spline.poles().iter().copied()),
+            Curve::Spline(spline) => spline.hull(),
         }
     }
 
