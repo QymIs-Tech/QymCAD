@@ -194,14 +194,15 @@ QymPiece qym_piece(const QymRecEdge& edge, const std::vector<gp_Pnt>& at, double
 }
 
 /// THE CORNERS AND THE EDGES: a vertex per corner, its tolerance spanning how far the curves ending in it stand off it,
-/// and an edge per curve; a closed edge has a vertex of its own at its start.
-void qym_edges_and_corners(const QymRecognisedAsk& ask, QymRecognisedFaces& built) {
+/// and an edge per curve; a closed edge has a vertex of its own at its start. The stop of `cx` is heard at every curve.
+void qym_edges_and_corners(const QymContext& cx, const QymRecognisedAsk& ask, QymRecognisedFaces& built) {
     BRep_Builder B;
     std::vector<gp_Pnt> at;
     for (const QymPoint3& p : qym_items(ask.vertices)) at.push_back(qym_pnt(p));
     std::vector<double> reach(at.size(), built.step);
     std::vector<QymPiece> pieces;
     for (const QymRecEdge& edge : qym_items(ask.edges)) {
+        qym_hear(cx);
         pieces.push_back(qym_piece(edge, at, built.step));
         const QymPiece& pc = pieces.back();
         if (pc.curve.IsNull() || edge.ends.tag != QymRecEndsTag::Between) continue;
@@ -215,6 +216,7 @@ void qym_edges_and_corners(const QymRecognisedAsk& ask, QymRecognisedFaces& buil
     for (size_t i = 0; i < at.size(); ++i) B.MakeVertex(built.corners[i], at[i], reach[i]);
     built.edges.resize(pieces.size());
     for (size_t e = 0; e < pieces.size(); ++e) {
+        qym_hear_at(cx, e);
         const QymPiece& pc = pieces[e];
         const QymRecEdge& edge = ask.edges.ptr[e];
         if (pc.curve.IsNull()) {
@@ -303,7 +305,7 @@ struct QymDirect {
 /// handle, 12 walls came out of it with loops crossing themselves and the body was refused, and it took 12 to 16 s of a
 /// build. A solid where every side pairs up; otherwise the shell, its free sides left for the sewing, or nothing when a
 /// triangle could not be laid.
-TopoDS_Shape qym_put_together(const QymRecognisedAsk& ask, const QymRecognisedFaces& built,
+TopoDS_Shape qym_put_together(const QymContext& cx, const QymRecognisedAsk& ask, const QymRecognisedFaces& built,
                               const std::vector<QymTriangle3>& loose, QymDirect& direct) {
     BRep_Builder B;
     std::unordered_map<QymBits, TopoDS_Vertex, QymBitsHash> corner_at;
@@ -329,6 +331,7 @@ TopoDS_Shape qym_put_together(const QymRecognisedAsk& ask, const QymRecognisedFa
     std::map<QymCornerPair, TopoDS_Vertex> through;
     std::unordered_map<const void*, gp_Pnt> at_mesh;  // where each corner stands on the mesh
     for (size_t t = 0; t < loose.size(); ++t) {
+        qym_hear_at(cx, t);
         for (int k = 0; k < 3; ++k) {
             const QymPoint3& q = loose[t].corners[k];
             auto hit = corner_at.find(qym_bits_of(q));
@@ -394,6 +397,7 @@ TopoDS_Shape qym_put_together(const QymRecognisedAsk& ask, const QymRecognisedFa
     size_t lost = 0;
     size_t made = 0;
     for (size_t t = 0; t < loose.size(); ++t) {
+        qym_hear_at(cx, t);
         if (tri[t].state != QymLooseState::Whole) continue;
         TopoDS_Wire w;
         B.MakeWire(w);
@@ -419,6 +423,7 @@ TopoDS_Shape qym_put_together(const QymRecognisedAsk& ask, const QymRecognisedFa
         ++made;
     }
     if (lost != 0) return TopoDS_Shape();
+    qym_hear(cx);
     // does every side pair up: two faces on it, or one face it closes on itself (a seam)
     QymShapeAncestors by;
     TopExp::MapShapesAndUniqueAncestors(shell, TopAbs_EDGE, TopAbs_FACE, by);
@@ -434,6 +439,7 @@ TopoDS_Shape qym_put_together(const QymRecognisedAsk& ask, const QymRecognisedFa
     direct.shell = shell;
     direct.triangles = made;
     if (open != 0) return TopoDS_Shape();
+    qym_hear(cx);
     shell.Closed(true);
     BRepLib::UpdateTolerances(shell, false);
     ShapeFix_Solid fs;
@@ -444,7 +450,7 @@ TopoDS_Shape qym_put_together(const QymRecognisedAsk& ask, const QymRecognisedFa
 /// them shared from the start and neighbours on one plane one face, so that the sewing has only the borders of the
 /// patches to meet. Every triangle a face of its own made the sewing match every side of every one: on a mesh of 225
 /// 154 triangles 300 s of a 360 s build. Where that way does not come through, every triangle goes in as a flat face.
-void qym_patches(const std::vector<QymTriangle3>& loose, std::vector<TopoDS_Shape>& patches,
+void qym_patches(const QymContext& cx, const std::vector<QymTriangle3>& loose, std::vector<TopoDS_Shape>& patches,
                  std::vector<TopoDS_Face>& faces, uint32_t& dropped) {
     std::vector<gp_Pnt> corners;
     std::vector<QymTriangle> soup;
@@ -458,15 +464,19 @@ void qym_patches(const std::vector<QymTriangle3>& loose, std::vector<TopoDS_Shap
     size_t lost = 0;
     TopoDS_Shape shells;
     const QymStatus shared = qym_guarded("recognised/patches", [&]() -> QymStatus {
-        shells = qym_mesh_shells(corners, soup, QymMeshUse::Patch, lost);
+        shells = qym_mesh_shells(cx, corners, soup, QymMeshUse::Patch, lost);
         return qym_ok();
     });
+    // a stop is no way that did not come through: no triangle is laid after it
+    qym_hear(cx);
     if (qym_is_ok(shared) && !shells.IsNull()) {
         dropped += static_cast<uint32_t>(lost);
         for (TopoDS_Iterator it(shells); it.More(); it.Next()) patches.push_back(it.Value());
         return;
     }
+    size_t looked = 0;
     for (const QymTriangle3& t : loose) {
+        qym_hear_at(cx, looked++);
         const gp_Pnt a = qym_pnt(t.corners[0]);
         const gp_Pnt b = qym_pnt(t.corners[1]);
         const gp_Pnt c = qym_pnt(t.corners[2]);
@@ -487,19 +497,27 @@ void qym_patches(const std::vector<QymTriangle3>& loose, std::vector<TopoDS_Shap
     }
 }
 
-/// SEWN, AND A CLOSED SHELL MADE A SOLID; the sides no second face met counted.
-TopoDS_Shape qym_sew(const QymDirect& direct, const std::vector<TopoDS_Face>& faces,
-                     const std::vector<TopoDS_Shape>& patches, double step, QymRecognisedOut& report) {
+/// What the sewing of a recognised body is handed: the shell put together with sides left open, or, where it could not
+/// be, the faces and the patches apart.
+struct QymToSew {
+    const QymDirect& direct;
+    const std::vector<TopoDS_Face>& faces;
+    const std::vector<TopoDS_Shape>& patches;
+};
+
+/// SEWN, AND A CLOSED SHELL MADE A SOLID; the sides no second face met counted. The stop of `cx` is heard within the
+/// sewing and the mending of every shell.
+TopoDS_Shape qym_sew(const QymContext& cx, const QymToSew& given, double step, QymRecognisedOut& report) {
     BRep_Builder B;
     BRepBuilderAPI_Sewing sew(QYM_SEW_STEPS * step);
-    if (!direct.shell.IsNull()) {
+    if (!given.direct.shell.IsNull()) {
         // only the sides that did not pair up are free to the sewing: the rest are shared already
-        sew.Add(direct.shell);
+        sew.Add(given.direct.shell);
     } else {
-        for (const TopoDS_Face& face : faces) sew.Add(face);
-        for (const TopoDS_Shape& patch : patches) sew.Add(patch);
+        for (const TopoDS_Face& face : given.faces) sew.Add(face);
+        for (const TopoDS_Shape& patch : given.patches) sew.Add(patch);
     }
-    sew.Perform();
+    qym_perform_sewing(cx, sew);
     report.free_edges = static_cast<uint32_t>(sew.NbFreeEdges());
     const TopoDS_Shape sewn = sew.SewedShape();
     if (sewn.IsNull()) return TopoDS_Shape();
@@ -510,7 +528,9 @@ TopoDS_Shape qym_sew(const QymDirect& direct, const std::vector<TopoDS_Face>& fa
     for (TopExp_Explorer ex(sewn, TopAbs_SHELL); ex.More(); ex.Next()) {
         ShapeFix_Shell fsh(TopoDS::Shell(ex.Current()));
         fsh.SetPrecision(step);
-        fsh.Perform();
+        const occ::handle<QymProgress> heard = new QymProgress(cx.stop);
+        fsh.Perform(heard->Start());
+        qym_hear(cx);
         TopoDS_Shape piece = fsh.Shell();
         // A SHELL THE SEWING CLOSED STAYS CLOSED: where the mending cannot orient it, it hands back a shell that no
         // longer closes - measured on gears 5, 9 and 13 of a box of gears, every edge shared by two faces before it,
@@ -622,22 +642,27 @@ void qym_count_unsewn(BRepBuilderAPI_Sewing& sew, const std::vector<QymOwnedInpu
     }
 }
 
+/// The triangles of the regions left as mesh, and the place in the ask of the face each is of.
+struct QymLoose {
+    std::vector<QymTriangle3> triangles;
+    std::vector<uint32_t> places;
+};
+
 /// THE FACES SEWN AS THE BUILD SEWS THEM, their free sides counted per face of the ask: the shell put together where
 /// it stands (a closed one leaves no side free), sewn where it does not; where the regions left as mesh could not be
 /// laid, the faces and each region's patches apart, so the sides of a patch are told against its own region.
-void qym_trial_sewn(const QymRecognisedAsk& ask, const QymRecognisedFaces& built,
-                    const std::vector<QymTriangle3>& loose,
-                    const std::vector<uint32_t>& loose_place, std::vector<QymFaceTriedRow>& rows) {
-    if (built.faces.empty() && loose.empty()) return;
+void qym_trial_sewn(const QymContext& cx, const QymRecognisedAsk& ask, const QymRecognisedFaces& built,
+                    const QymLoose& loose, std::vector<QymFaceTriedRow>& rows) {
+    if (built.faces.empty() && loose.triangles.empty()) return;
     QymDirect direct;
-    if (!qym_put_together(ask, built, loose, direct).IsNull()) return;
+    if (!qym_put_together(cx, ask, built, loose.triangles, direct).IsNull()) return;
     std::vector<QymOwnedInput> inputs;
     for (size_t k = 0; k < built.faces.size(); ++k) inputs.push_back(QymOwnedInput{built.faces[k], built.places[k]});
     BRepBuilderAPI_Sewing sew(QYM_SEW_STEPS * built.step);
     if (!direct.shell.IsNull()) {
         sew.Add(direct.shell);
         for (const QymLooseFace& one : direct.loose_faces)
-            inputs.push_back(QymOwnedInput{one.face, loose_place[one.triangle]});
+            inputs.push_back(QymOwnedInput{one.face, loose.places[one.triangle]});
     } else {
         for (size_t k = 0; k < built.faces.size(); ++k) sew.Add(built.faces[k]);
         for (size_t place = 0; place < ask.faces.len; ++place) {
@@ -647,7 +672,7 @@ void qym_trial_sewn(const QymRecognisedAsk& ask, const QymRecognisedFaces& built
             std::vector<TopoDS_Shape> patches;
             std::vector<TopoDS_Face> faces;
             uint32_t dropped = 0;
-            qym_patches(own, patches, faces, dropped);
+            qym_patches(cx, own, patches, faces, dropped);
             for (const TopoDS_Shape& patch : patches) {
                 sew.Add(patch);
                 inputs.push_back(QymOwnedInput{patch, static_cast<uint32_t>(place)});
@@ -658,7 +683,7 @@ void qym_trial_sewn(const QymRecognisedAsk& ask, const QymRecognisedFaces& built
             }
         }
     }
-    sew.Perform();
+    qym_perform_sewing(cx, sew);
     qym_count_unsewn(sew, inputs, rows);
 }
 
@@ -687,13 +712,12 @@ QymStatus qym_build_recognised(const QymContext* cx, const QymRecognisedAsk* ask
             return qym_not_recognised(QymRecogniseStage::Faces, "there is no face to build");
         QymRecognisedFaces built;
         built.step = std::max(ask->tolerance, QYM_LEAST_STEP);
-        built.lanes = cx->parallel;
-        qym_edges_and_corners(*ask, built);
-        qym_recognised_faces(*ask, built);
+        qym_edges_and_corners(*cx, *ask, built);
+        qym_recognised_faces(*cx, *ask, built);
         QymRecognisedOut said{static_cast<uint32_t>(built.faces.size()), built.refused, 0, 0};
         QymDirect direct;
         TopoDS_Shape body;
-        if (!built.faces.empty() || !loose.empty()) body = qym_put_together(*ask, built, loose, direct);
+        if (!built.faces.empty() || !loose.empty()) body = qym_put_together(*cx, *ask, built, loose, direct);
         if (!body.IsNull()) {
             said.faces_built = static_cast<uint32_t>(built.faces.size() + direct.triangles);
             *report = said;
@@ -701,14 +725,14 @@ QymStatus qym_build_recognised(const QymContext* cx, const QymRecognisedAsk* ask
         }
         std::vector<TopoDS_Face> faces = built.faces;
         std::vector<TopoDS_Shape> patches;
-        if (!loose.empty() && direct.shell.IsNull()) qym_patches(loose, patches, faces, said.loose_dropped);
+        if (!loose.empty() && direct.shell.IsNull()) qym_patches(*cx, loose, patches, faces, said.loose_dropped);
         said.faces_built = static_cast<uint32_t>(faces.size() + direct.triangles);
         if (faces.empty() && patches.empty() && direct.shell.IsNull())
             return qym_not_recognised(QymRecogniseStage::Faces,
                                       built.lost_edges != 0
                                           ? "no face could be built: edges of its loops could not be made"
                                           : "no face could be built on its loops");
-        const TopoDS_Shape sewn = qym_sew(direct, faces, patches, built.step, said);
+        const TopoDS_Shape sewn = qym_sew(*cx, QymToSew{direct, faces, patches}, built.step, said);
         if (sewn.IsNull()) return qym_not_recognised(QymRecogniseStage::Sew, "sewing the faces gave nothing");
         *report = said;
         return qym_hand_out(qym_born(sewn), out, "recognised");
@@ -727,27 +751,27 @@ QymStatus qym_try_recognised(const QymContext* cx, const QymRecognisedAsk* ask, 
         const QymStatus places = qym_places_hold(*ask);
         if (!qym_is_ok(places)) return places;
         std::vector<QymFaceTriedRow> tried(ask->faces.len, QymFaceTriedRow{QymFaceBuilt::Failed, 0, 0.0});
-        std::vector<QymTriangle3> loose;
-        std::vector<uint32_t> loose_place;
+        QymLoose loose;
         for (size_t place = 0; place < ask->faces.len; ++place) {
             const QymRecFace& f = ask->faces.ptr[place];
             if (f.tag != QymRecFaceTag::Mesh) continue;
             double area = 0.0;
             for (const QymTriangle3& t : qym_items(f.mesh.triangles)) {
                 area += qym_triangle_area(t);
-                loose.push_back(t);
-                loose_place.push_back(static_cast<uint32_t>(place));
+                loose.triangles.push_back(t);
+                loose.places.push_back(static_cast<uint32_t>(place));
             }
             tried[place] = QymFaceTriedRow{QymFaceBuilt::Built, 0, area};
         }
         QymRecognisedFaces built;
         built.step = std::max(ask->tolerance, QYM_LEAST_STEP);
-        built.lanes = cx->parallel;
-        qym_edges_and_corners(*ask, built);
-        qym_recognised_faces(*ask, built);
+        qym_edges_and_corners(*cx, *ask, built);
+        qym_recognised_faces(*cx, *ask, built);
         // a face whose area cannot be measured took none of its surface
         const auto measured = [&](int i) {
             const auto k = static_cast<size_t>(i);
+            // an exception does not cross the threads of the pool: the stop is thrown after all of them end
+            if (qym_stop_asked(*cx)) return;
             double area = 0.0;
             (void)qym_guarded("recognised/area", [&]() -> QymStatus {
                 area = qym_face_area(built.faces[k]);
@@ -756,7 +780,8 @@ QymStatus qym_try_recognised(const QymContext* cx, const QymRecognisedAsk* ask, 
             tried[built.places[k]] = QymFaceTriedRow{QymFaceBuilt::Built, 0, area};
         };
         OSD_Parallel::For(0, static_cast<int>(built.faces.size()), measured, cx->parallel != QymParallel::Pool);
-        qym_trial_sewn(*ask, built, loose, loose_place, tried);
+        qym_hear(*cx);
+        qym_trial_sewn(*cx, *ask, built, loose, tried);
         return qym_hand_out(qym_rows_of(std::move(tried)), rows, "recognised/trial");
     });
 }

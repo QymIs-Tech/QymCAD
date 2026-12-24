@@ -118,11 +118,14 @@ TopoDS_Shape qym_alone_or_all(const TopoDS_Shape& all) {
 /// A FLAT FACE PER TRIANGLE, SEWN, closed into a solid where the shell closes, and neighbours lying in one plane merged
 /// into one face. Measured on a closed sphere mesh: 1 848 triangles in 0.65 s, 19 320 in 7.1 s, 99 224 in 47 s - sewing
 /// is most of it - with the volume of the mesh kept. Null when no triangle makes a face or the sewing gives nothing.
-TopoDS_Shape qym_mesh_sewn(const std::vector<gp_Pnt>& p, const std::vector<QymTriangle>& triangles) {
+TopoDS_Shape qym_mesh_sewn(const QymContext& cx, const std::vector<gp_Pnt>& p,
+                           const std::vector<QymTriangle>& triangles) {
     const double size = qym_size_of(p);
     BRepBuilderAPI_Sewing sew(QYM_WELD_SHARE * size);
     size_t faces = 0;
+    size_t looked = 0;
     for (const QymTriangle& t : triangles) {
+        qym_hear_at(cx, looked++);
         const uint32_t a = t.corners[0];
         const uint32_t b = t.corners[1];
         const uint32_t c = t.corners[2];
@@ -138,7 +141,7 @@ TopoDS_Shape qym_mesh_sewn(const std::vector<gp_Pnt>& p, const std::vector<QymTr
         ++faces;
     }
     if (faces == 0) return TopoDS_Shape();
-    sew.Perform();
+    qym_perform_sewing(cx, sew);
     const TopoDS_Shape sewn = sew.SewedShape();
     if (sewn.IsNull()) return TopoDS_Shape();
     TopoDS_Compound out;
@@ -147,6 +150,7 @@ TopoDS_Shape qym_mesh_sewn(const std::vector<gp_Pnt>& p, const std::vector<QymTr
     for (TopExp_Explorer ex(sewn, TopAbs_SHELL); ex.More(); ex.Next()) {
         const TopoDS_Shell& sh = TopoDS::Shell(ex.Current());
         TopoDS_Shape piece = sh;
+        qym_hear(cx);
         if (BRep_Tool::IsClosed(sh)) {
             ShapeFix_Solid fix;
             const TopoDS_Solid solid = fix.SolidFromShell(sh);
@@ -154,12 +158,19 @@ TopoDS_Shape qym_mesh_sewn(const std::vector<gp_Pnt>& p, const std::vector<QymTr
         }
         bld.Add(out, piece);
     }
+    qym_hear(cx);
     ShapeUpgrade_UnifySameDomain unify(out, true, true, false);
     unify.Build();
     return qym_alone_or_all(unify.Shape());
 }
 
 }  // namespace
+
+void qym_perform_sewing(const QymContext& cx, BRepBuilderAPI_Sewing& sew) {
+    const occ::handle<QymProgress> heard = new QymProgress(cx.stop);
+    sew.Perform(heard->Start());
+    qym_hear(cx);
+}
 
 // THE FACES ARE BUILT FROM THE MESH ITSELF, WITH THEIR EDGES SHARED FROM THE START, and nothing is sewn. Sewing found
 // which sides of separate triangles meet, and that was most of the time: a sphere of 4 002 triangles took 1.47 s, 40
@@ -168,8 +179,8 @@ TopoDS_Shape qym_mesh_sewn(const std::vector<gp_Pnt>& p, const std::vector<QymTr
 // one line along the border between the same two faces one edge; each connected piece whose every side two triangles
 // share is a solid, the rest a shell. Merging the faces of one plane afterwards by the kernel's own means took 10.8 s
 // of the 201 198.
-TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vector<QymTriangle>& triangles,
-                             QymMeshUse use, size_t& dropped) {
+TopoDS_Shape qym_mesh_shells(const QymContext& cx, const std::vector<gp_Pnt>& corners,
+                             const std::vector<QymTriangle>& triangles, QymMeshUse use, size_t& dropped) {
     if (corners.size() < 3 || triangles.empty()) return TopoDS_Shape();
     const bool solids = use == QymMeshUse::Body;
     // along the border of a patch every side stays an edge: they are to meet the sides of the faces beside it
@@ -182,6 +193,7 @@ TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vect
     std::vector<int> node(corners.size(), 0);
     std::vector<gp_XYZ> at;
     for (size_t i = 0; i < corners.size(); ++i) {
+        qym_hear_at(cx, i);
         const gp_XYZ q = corners[i].XYZ();
         const QymCell k{std::llround(q.X() / tol), std::llround(q.Y() / tol), std::llround(q.Z() / tol)};
         auto it = cell.find(k);
@@ -195,7 +207,9 @@ TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vect
     std::vector<gp_XYZ> normal;
     tri.reserve(triangles.size());
     normal.reserve(triangles.size());
+    size_t looked = 0;
     for (const QymTriangle& t : triangles) {
+        qym_hear_at(cx, looked++);
         if (t.corners[0] >= corners.size() || t.corners[1] >= corners.size() || t.corners[2] >= corners.size())
             continue;
         const int na = node[t.corners[0]];
@@ -222,6 +236,7 @@ TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vect
     std::unordered_map<int64_t, QymMeshSide> sides;
     sides.reserve(count * 2);
     for (size_t t = 0; t < count; ++t) {
+        qym_hear_at(cx, t);
         for (int k = 0; k < 3; ++k) {
             QymMeshSide& s = sides[side_key(corner(t, k), corner(t, k + 1))];
             if (s.uses == 0)
@@ -234,6 +249,7 @@ TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vect
     QymJoins piece(count);
     QymJoins face(count);
     for (const auto& e : sides) {
+        qym_hear_at(cx, looked++);
         const QymMeshSide& s = e.second;
         if (s.t1 < 0) continue;
         piece.join(s.t0, s.t1);
@@ -253,9 +269,11 @@ TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vect
         auto it = closed.emplace(piece.root(e.second.t0), true).first;
         if (e.second.uses != 2) it->second = false;
     }
-    for (size_t t = 0; t < count; ++t)
+    for (size_t t = 0; t < count; ++t) {
+        qym_hear_at(cx, looked++);
         volume[piece.root(static_cast<int>(t))] +=
             point(corner(t, 0)).Dot(point(corner(t, 1)).Crossed(point(corner(t, 2)))) / 6.0;
+    }
     // THE BORDER SIDES of every face, as they run round it; the face on the other side of each, or -2 where none
     const auto other_face = [&](int a, int b, int f) {
         const QymMeshSide& s = sides[side_key(a, b)];
@@ -266,6 +284,7 @@ TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vect
     };
     std::unordered_map<int, std::vector<QymRunSide>> border;
     for (size_t t = 0; t < count; ++t) {
+        qym_hear_at(cx, t);
         const int f = face.root(static_cast<int>(t));
         for (int k = 0; k < 3; ++k)
             if (other_face(corner(t, k), corner(t, k + 1), f) != f)
@@ -275,6 +294,7 @@ TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vect
     std::unordered_map<int, std::vector<int64_t>> at_node;
     for (const auto& fb : border) {
         for (const QymRunSide& ab : fb.second) {
+            qym_hear_at(cx, looked++);
             const int64_t key = side_key(ab.from, ab.to);
             for (const int n : {ab.from, ab.to}) {
                 std::vector<int64_t>& v = at_node[n];
@@ -323,6 +343,7 @@ TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vect
     std::vector<QymRunEdge> runs;
     std::unordered_map<int64_t, size_t> run_of;  // an undirected border side -> its run
     for (const auto& ns : at_node) {
+        qym_hear_at(cx, looked++);
         for (const int64_t key : ns.second) {
             if (run_of.count(key) != 0) continue;
             std::vector<int64_t> members{key};
@@ -360,6 +381,7 @@ TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vect
     std::unordered_map<int, std::vector<size_t>> tris_of;
     for (size_t t = 0; t < count; ++t) tris_of[face.root(static_cast<int>(t))].push_back(t);
     for (const auto& fb : border) {
+        qym_hear_at(cx, looked++);
         const int f = fb.first;
         const std::vector<QymRunSide>& own_sides = fb.second;
         std::unordered_map<int, std::vector<size_t>> leaving;  // node -> this face's border sides leaving it
@@ -377,6 +399,7 @@ TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vect
                 size_t s = s0;
                 size_t last = runs.size();
                 for (size_t guard = 0; guard <= own_sides.size() && used[s] == 0; ++guard) {
+                    qym_hear_at(cx, looked++);
                     used[s] = 1;
                     const QymRunSide& ab = own_sides[s];
                     const size_t r = run_of[side_key(ab.from, ab.to)];
@@ -403,10 +426,12 @@ TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vect
         const std::vector<size_t>& own = tris_of[f];
         std::unordered_map<int, int> local;
         std::vector<int> nodes;
-        for (const size_t t : own)
+        for (const size_t t : own) {
+            qym_hear_at(cx, looked++);
             for (int k = 0; k < 3; ++k)
                 if (local.emplace(corner(t, k), static_cast<int>(nodes.size()) + 1).second)
                     nodes.push_back(corner(t, k));
+        }
         occ::handle<Poly_Triangulation> mesh =
             new Poly_Triangulation(static_cast<int>(nodes.size()), static_cast<int>(own.size()), false);
         for (size_t i = 0; i < nodes.size(); ++i) mesh->SetNode(static_cast<int>(i) + 1, gp_Pnt(point(nodes[i])));
@@ -462,13 +487,15 @@ QymStatus qym_build_from_mesh(const QymContext* cx, const QymFromMeshAsk* ask, Q
         size_t dropped = 0;
         TopoDS_Shape made;
         const QymStatus shared = qym_guarded("from-mesh/shells", [&]() -> QymStatus {
-            made = qym_mesh_shells(corners, triangles, QymMeshUse::Body, dropped);
+            made = qym_mesh_shells(*cx, corners, triangles, QymMeshUse::Body, dropped);
             return qym_ok();
         });
+        // a stop is no way that did not come through: the triangles are not sewn after it
+        qym_hear(*cx);
         if (dropped == triangles.size()) return qym_refuse(QymReason::EmptyResult, "from-mesh", "no triangle has area");
         // where the shared edges do not come through, the separate triangles are sewn as before; the words of the first
         // way are kept for the refusal when the sewing fails too
-        if (made.IsNull()) made = qym_mesh_sewn(corners, triangles);
+        if (made.IsNull()) made = qym_mesh_sewn(*cx, corners, triangles);
         if (made.IsNull()) {
             const std::string first_way(shared.detail.text, shared.detail.len);
             return qym_refuse(QymReason::MeshNotSewn, "from-mesh",

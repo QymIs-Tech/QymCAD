@@ -41,13 +41,15 @@ namespace {
 /// THE BUILDING OF THE FACES of one recognition on the edges made for it.
 class QymFaceBuilder {
 public:
-    QymFaceBuilder(const QymRecognisedAsk& ask, QymRecognisedFaces& built) : ask_(ask), built_(built) {}
+    QymFaceBuilder(const QymContext& cx, const QymRecognisedAsk& ask, QymRecognisedFaces& built)
+        : cx_(cx), ask_(ask), built_(built) {}
 
     /// Every face of the ask that lies on a surface, in its order; a face that could not be built is counted refused.
     void build() {
         for (size_t place = 0; place < ask_.faces.len; ++place) {
             const QymRecFace& f = ask_.faces.ptr[place];
             if (f.tag != QymRecFaceTag::Surface) continue;
+            qym_hear(cx_);
             const TopoDS_Face face = face_of(f.surface);
             if (face.IsNull()) {
                 ++built_.refused;
@@ -65,6 +67,7 @@ public:
         // an edge a band cut stands on its pieces in every face, each piece and the corner between them at least as
         // loose as the whole edge and each other
         for (const QymCut& cut : cuts_) {
+            qym_hear(cx_);
             for (TopoDS_Face& face : built_.faces) face = cut_into(face, cut);
             const double loose = std::max(BRep_Tool::Tolerance(cut.first), BRep_Tool::Tolerance(cut.second));
             if (BRep_Tool::Tolerance(cut.corner) < loose) b_.UpdateVertex(cut.corner, loose);
@@ -80,9 +83,11 @@ private:
         std::vector<uint8_t> crossed(built_.faces.size(), 0U);
         const auto look = [&](int i) {
             const auto k = static_cast<size_t>(i);
+            if (qym_stop_asked(cx_)) return;
             crossed[k] = qym_crosses_itself(built_.faces[k]) ? 1U : 0U;
         };
-        OSD_Parallel::For(0, static_cast<int>(crossed.size()), look, built_.lanes != QymParallel::Pool);
+        OSD_Parallel::For(0, static_cast<int>(crossed.size()), look, cx_.parallel != QymParallel::Pool);
+        qym_hear(cx_);
         size_t kept = 0;
         for (size_t k = 0; k < crossed.size(); ++k) {
             if (crossed[k] != 0U) {
@@ -97,6 +102,7 @@ private:
         built_.places.resize(kept);
     }
 
+    const QymContext& cx_;
     const QymRecognisedAsk& ask_;
     QymRecognisedFaces& built_;
     BRep_Builder b_;
@@ -786,7 +792,7 @@ private:
 
 }  // namespace
 
-void qym_recognised_faces(const QymRecognisedAsk& ask, QymRecognisedFaces& built) {
-    QymFaceBuilder builder(ask, built);
+void qym_recognised_faces(const QymContext& cx, const QymRecognisedAsk& ask, QymRecognisedFaces& built) {
+    QymFaceBuilder builder(cx, ask, built);
     builder.build();
 }

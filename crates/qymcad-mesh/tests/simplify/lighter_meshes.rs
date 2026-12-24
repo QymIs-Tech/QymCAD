@@ -114,8 +114,8 @@ fn a_mesh_made_in_parts_is_whole_on_its_surface_and_the_same_on_any_threads() {
     assert!(2 * left <= 3 * of_one, "{left} triangles left of parts, {of_one} of a ball made on one heap");
 }
 
-/// TWO SHEETS TOUCHING AT ONE POINT AND MADE IN DIFFERENT PARTS keep the point both stand on: two balls pole to pole, each
-/// a part or more of its own, stay each on its surface and share one corner still.
+/// TWO SHEETS TOUCHING AT ONE POINT AND MADE IN DIFFERENT PARTS keep the point both stand on: two balls pole to pole,
+/// each a part or more of its own, stay each on its surface and share one corner still.
 #[test]
 fn two_balls_touching_at_a_point_are_made_lighter_apart_and_still_touch_there() {
     let within = 0.01;
@@ -150,4 +150,46 @@ fn a_simplification_told_to_stop_gives_no_mesh() {
         assert!(made.is_none(), "told to stop at question {at}, it made a mesh");
         assert!(asked.into_inner() <= at + PARTS, "it went on after the stop at question {at}");
     }
+}
+
+/// The most triangles of a mesh to one question of its simplification: it asks at every 1 024 corners or triangles of
+/// each of its passes, and there are two over the triangles at the least.
+const TRIANGLES_A_QUESTION: usize = 1_024;
+
+/// Every eleventh question of the ball below is stopped at: some in every pass.
+const TRIES_APART: usize = 11;
+
+/// A SIMPLIFICATION WITH NOTHING TO COLLAPSE IS STOPPED AS ANY: a ball welded and given back whole, and one with no
+/// side worth a collapse, ask in every pass over the mesh, not between the collapses alone, and told to stop at any
+/// question make no mesh and ask no more. Reported behaviour: a simplification of a heavy mesh cancelled went on to
+/// the end of the step it was in.
+#[test]
+fn a_simplification_is_stopped_in_every_pass_over_the_mesh() {
+    let fine = crate::ball(&crate::Ball { radius: 10.0, stacks: 100, slices: 200 });
+    let triangles = fine.triangles().len();
+    let mut failures = Vec::new();
+    for within in [0.0, 1e-9] {
+        let asked = AtomicUsize::new(0);
+        let never = || {
+            asked.fetch_add(1, Ordering::Relaxed);
+            false
+        };
+        let whole = fine.simplified(Length::mm(within), Simplifying { stopped: &never, ..Simplifying::ALONE });
+        let questions = asked.load(Ordering::Relaxed);
+        if whole != Some(crate::lighter(&fine, within)) {
+            failures.push(format!("within {within}: asked and never told to stop, it made another mesh"));
+        }
+        if questions * TRIANGLES_A_QUESTION < triangles {
+            failures.push(format!("within {within}: {questions} questions over {triangles} triangles"));
+        }
+        for at in (0..questions).step_by(TRIES_APART) {
+            let asked = AtomicUsize::new(0);
+            let stopped = || asked.fetch_add(1, Ordering::Relaxed) >= at;
+            let made = fine.simplified(Length::mm(within), Simplifying { stopped: &stopped, ..Simplifying::ALONE });
+            if made.is_some() || asked.load(Ordering::Relaxed) != at + 1 {
+                failures.push(format!("within {within}: told to stop at question {at}, it went on"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

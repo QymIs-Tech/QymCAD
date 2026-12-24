@@ -1,7 +1,8 @@
-//! THE CUT FOUND IS THE LEAST THERE IS: over generated graphs of a few places the border of the sides given is no longer
-//! than that of any other choice of sides, every one of them tried.
+//! THE CUT FOUND IS THE LEAST THERE IS: over generated graphs of a few places the border of the sides given is no
+//! longer than that of any other choice of sides, every one of them tried.
 
 use proptest::prelude::*;
+use qymcad_kernel_port::NeverStop;
 
 use super::{Held, Link, Side, sides};
 
@@ -40,7 +41,7 @@ fn graphs() -> impl Strategy<Value = Graph> {
 proptest! {
     #[test]
     fn no_choice_of_sides_has_a_shorter_border(graph in graphs()) {
-        let found = sides(&graph.held, &graph.links);
+        let found = sides(&graph.held, &graph.links, &NeverStop).expect("nobody stops it");
         prop_assert_eq!(found.len(), graph.held.len());
         let least = (0..1_usize << graph.held.len())
             .map(|choice| {

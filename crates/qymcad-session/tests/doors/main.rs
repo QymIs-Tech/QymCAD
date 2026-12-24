@@ -27,6 +27,7 @@ mod clipboard;
 mod close;
 mod connectors;
 mod copies;
+mod count_let_go;
 mod cut_pieces;
 mod deletes;
 mod derived_kept;

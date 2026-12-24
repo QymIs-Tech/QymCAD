@@ -3,6 +3,8 @@
 
 use std::collections::VecDeque;
 
+use crate::{Stop, Stopped, heard, heard_at};
+
 /// Two places side by side, and how long the border between them is where they fall on different sides.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Link {
@@ -44,16 +46,18 @@ struct Flow {
 }
 
 /// The side of every one of the places `held`, the border between the sides - over `links` and the borders `held` -
-/// as short as it can be. Of borders of one length the one nearest what the first side holds.
-pub(crate) fn sides(held: &[Held], links: &[Link]) -> Vec<Side> {
+/// as short as it can be. Of borders of one length the one nearest what the first side holds. `Err(Stopped)` when
+/// `stop` said so, asked at every level filled and within it.
+pub(crate) fn sides(held: &[Held], links: &[Link], stop: &dyn Stop) -> Result<Vec<Side>, Stopped> {
     let mut flow = Flow::of(held, links);
     loop {
+        heard(stop)?;
         let level = flow.reached();
         if level.get(flow.second).copied().flatten().is_none() {
             let side = |at: &Option<usize>| if at.is_some() { Side::First } else { Side::Second };
-            return level.iter().take(held.len()).map(side).collect();
+            return Ok(level.iter().take(held.len()).map(side).collect());
         }
-        flow.fill(&level);
+        flow.fill(&level, stop)?;
     }
 }
 
@@ -116,10 +120,13 @@ impl Flow {
 
     /// The greatest flow over the ways going one level up at a time: a way is walked from the first side as far as it
     /// goes, filled when it comes to the second, stepped back from a place with no way on.
-    fn fill(&mut self, level: &[Option<usize>]) {
+    fn fill(&mut self, level: &[Option<usize>], stop: &dyn Stop) -> Result<(), Stopped> {
         let mut tried = vec![0_usize; self.from.len()];
         let mut walked: Vec<usize> = Vec::new();
+        let mut steps = 0;
         loop {
+            heard_at(stop, steps)?;
+            steps += 1;
             let here = walked.last().and_then(|&w| self.ways.get(w)).map_or(self.first, |way| way.to);
             if here == self.second {
                 let room = |w: &usize| self.ways.get(*w).map_or(0.0, |way| way.room);
@@ -152,7 +159,7 @@ impl Flow {
                 continue;
             }
             // no way on from here: the way that came is not tried again
-            let Some(came) = walked.pop() else { return };
+            let Some(came) = walked.pop() else { return Ok(()) };
             let before = self.ways.get(came ^ 1).map_or(self.first, |back| back.to);
             if let Some(slot) = tried.get_mut(before) {
                 *slot += 1;

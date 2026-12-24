@@ -9,13 +9,13 @@ use qymcad_math::fit::rms;
 use qymcad_math::linalg::{self, DenseMatrix, Equations, Place};
 use qymcad_math::{Groups, Joined, Matrix3, Point3, Vec3, tol};
 
+use crate::Stopped;
 use crate::geometry::{across, radial};
 use crate::grower::{Grower, Sample};
 use crate::partition::Partition;
 use crate::prep::Across;
 use crate::refine::{GiveUp, Miss, Run, refine};
 use crate::surface::{Coil, Kind, Screw, Surface};
-use crate::{Stop, Stopped, heard};
 use qymcad_value::real;
 
 /// How many triangles a plane may have and still be a tile of a free form: a flat bit of one, not a face beside it.
@@ -109,12 +109,12 @@ fn triangles_of(part: &Partition, members: &[usize]) -> Vec<usize> {
 /// came apart into tiles of tori, spheres and cylinders: measured on three turns of radius 10 rising 4, wire 1, 1 768
 /// regions and 4 993 faces. The tiles joined across edges that are not sharp are taken together, the coil fitted to
 /// them, and taken where every triangle lies on it.
-pub(crate) fn coiled(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped> {
+pub(crate) fn coiled(g: &Grower<'_>, part: &mut Partition) -> Result<(), Stopped> {
     for members in groups(g, part, Unfitted::Tile) {
-        heard(stop)?;
+        g.heard()?;
         let tris = triangles_of(part, &members);
         let Some(coil) = coil_about(g, &tris) else { continue };
-        if tris.iter().all(|&t| g.fits(t, &coil)) {
+        if g.all_fit(&tris, &coil) {
             part.gather(members[0], &tris);
             part.set_surface(members[0], Some(coil));
         }
@@ -127,9 +127,9 @@ pub(crate) fn coiled(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> R
 /// through squares of 10, 6 and 10, 178 regions and 494 faces for the six the loft has. The tiles become one region of
 /// a free form where they are many, bend in at least three ways, all face one side, and no single surface takes them
 /// whole. A rounded bar stays itself: its roundings and corner spheres bend alike.
-pub(crate) fn free_form(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped> {
+pub(crate) fn free_form(g: &Grower<'_>, part: &mut Partition) -> Result<(), Stopped> {
     for members in groups(g, part, Unfitted::Apart) {
-        heard(stop)?;
+        g.heard()?;
         if ways_of_bending(members.iter().filter_map(|&r| part.surface(r))) < BENDS_FROM {
             continue;
         }
@@ -140,10 +140,12 @@ pub(crate) fn free_form(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -
         }
         let sample = Sample::of(g, &tris);
         let kinds = [Kind::Plane, Kind::Cylinder, Kind::Cone, Kind::Sphere, Kind::Torus];
-        let one = |kind: Kind| g.fit_sample(&sample, kind).is_some_and(|s| tris.iter().all(|&t| g.fits(t, &s)));
-        if kinds.into_iter().any(one) {
+        let one = |kind: Kind| g.fit_sample(&sample, kind).is_some_and(|s| g.all_fit(&tris, &s));
+        if kinds.into_iter().any(|kind| !g.stop.asked() && one(kind)) {
             continue;
         }
+        // a kind a stop left untried is no kind turned down
+        g.heard()?;
         part.gather(members[0], &tris);
         part.set_surface(members[0], Some(Surface::Free { normal: mean }));
     }

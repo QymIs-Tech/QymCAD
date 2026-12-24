@@ -8,12 +8,12 @@ use std::sync::OnceLock;
 use qymcad_math::{AxisLine, Plane, Point3, Unit3, Vec3, fit};
 use qymcad_threads::{ThreadBudget, map_on};
 
-use crate::Tolerance;
 use crate::fits::{CYLINDER_REFINE_FROM, fit_cone, fit_cylinder, fit_plane, fit_sphere, fit_torus};
 use crate::partition::Partition;
 use crate::prep::{Across, Prepared, Shape, chord_deflection, longest_side};
 use crate::refine::SHORT_REFINE_TO;
 use crate::surface::{Kind, Surface};
+use crate::{Stop, Stopped, Tolerance, heard, heard_at};
 
 /// The region is refitted to the whole of itself first when it reaches this many triangles, then each time it doubles.
 const FIRST_REFIT: usize = 8;
@@ -66,6 +66,8 @@ pub(crate) struct Grower<'a> {
     cos_angle: f64,
     /// The threads the tries are spread over; none for a mesh of under [`SPREAD_FROM`] triangles.
     threads: Option<&'a ThreadBudget>,
+    /// The stop of the door, told once for good ([`crate::hearing::Told`]).
+    pub(crate) stop: &'a dyn Stop,
 }
 
 /// The first of the items a try gave an answer for, by its place, and the answer.
@@ -109,16 +111,49 @@ impl<'t> Sample<'t> {
 }
 
 impl<'a> Grower<'a> {
-    pub(crate) fn new(p: &'a Prepared, tol: &'a Tolerance, threads: Option<&'a ThreadBudget>) -> Grower<'a> {
+    pub(crate) fn new(
+        p: &'a Prepared,
+        tol: &'a Tolerance,
+        threads: Option<&'a ThreadBudget>,
+        stop: &'a dyn Stop,
+    ) -> Result<Grower<'a>, Stopped> {
         let threads = threads.filter(|_| p.triangles.len() >= SPREAD_FROM);
-        let sag = chord_deflection(p, tol.sharp);
-        Grower { p, tol, sag, cos_sharp: tol.sharp.cos(), cos_angle: tol.angle.cos(), threads }
+        let sag = chord_deflection(p, tol.sharp, stop)?;
+        Ok(Grower { p, tol, sag, cos_sharp: tol.sharp.cos(), cos_angle: tol.angle.cos(), threads, stop })
+    }
+
+    /// `Err(Stopped)` once nobody waits for the regions: asked by every phase at every region.
+    pub(crate) fn heard(&self) -> Result<(), Stopped> {
+        heard(self.stop)
+    }
+
+    /// Whether a try is to end at the item `place` of its loop: asked every few thousand items ([`heard_at`]). A try
+    /// ended so gives nothing, or what it has, and the phase that asked for it hears the stop next ([`Grower::heard`]).
+    pub(crate) fn ends_at(&self, place: usize) -> bool {
+        heard_at(self.stop, place).is_err()
+    }
+
+    /// Whether `holds` says yes to every one of `tris`; no when the try is to end.
+    pub(crate) fn all_of(&self, tris: &[usize], holds: impl Fn(usize) -> bool) -> bool {
+        tris.iter().enumerate().all(|(place, &t)| !self.ends_at(place) && holds(t))
+    }
+
+    /// Whether every one of `tris` lies on `s` ([`Grower::fits`]); no when the try is to end.
+    pub(crate) fn all_fit(&self, tris: &[usize], s: &Surface) -> bool {
+        self.all_of(tris, |t| self.fits(t, s))
     }
 
     /// `tried` of every one of `items`, side by side on the threads there are, in the order of the items: for tries
-    /// that only read the regions, so what is found is the same on any number of threads.
-    pub(crate) fn each<In: Sync, Out: Send>(&self, items: &[In], tried: impl Fn(&In) -> Out + Sync) -> Vec<Out> {
-        map_on(self.threads, items, 1, tried)
+    /// that only read the regions, so what is found is the same on any number of threads. None is begun once a stop
+    /// was told, and a try a stop ended early is no answer: the whole of them is then `Err(Stopped)`.
+    pub(crate) fn each<In: Sync, Out: Send>(
+        &self,
+        items: &[In],
+        tried: impl Fn(&In) -> Out + Sync,
+    ) -> Result<Vec<Out>, Stopped> {
+        let came: Vec<Option<Out>> = map_on(self.threads, items, 1, |item| (!self.stop.asked()).then(|| tried(item)));
+        self.heard()?;
+        came.into_iter().collect::<Option<_>>().ok_or(Stopped)
     }
 
     /// The first of `items`, in their order, that `tried` answers for: [`SIDE_BY_SIDE`] tried at once where there are
@@ -127,12 +162,15 @@ impl<'a> Grower<'a> {
         &self,
         items: &[In],
         tried: impl Fn(&In) -> Option<Out> + Sync,
-    ) -> Option<First<Out>> {
+    ) -> Result<Option<First<Out>>, Stopped> {
         let run = if self.threads.is_some() { SIDE_BY_SIDE } else { 1 };
-        items.chunks(run).enumerate().find_map(|(place, run_of)| {
-            let mut came = self.each(run_of, &tried).into_iter().enumerate();
-            came.find_map(|(k, out)| Some(First { at: place * run + k, out: out? }))
-        })
+        for (place, run_of) in items.chunks(run).enumerate() {
+            let mut came = self.each(run_of, &tried)?.into_iter().enumerate();
+            if let Some(first) = came.find_map(|(k, out)| Some(First { at: place * run + k, out: out? })) {
+                return Ok(Some(first));
+            }
+        }
+        Ok(None)
     }
 
     /// The number of triangles.
@@ -325,10 +363,13 @@ impl<'a> Grower<'a> {
     }
 
     /// Every corner of `tris` with its normal, the area-weighted mean of the normals of the triangles of `tris` round
-    /// it, as a line through the corner.
+    /// it, as a line through the corner; of the triangles read so far when the try is to end.
     fn corner_lines(&self, tris: &[usize]) -> Vec<AxisLine> {
         let mut sum: HashMap<usize, Vec3> = HashMap::new();
-        for &t in tris.iter().filter(|&&t| !self.sliver(t)) {
+        for (place, &t) in tris.iter().enumerate().filter(|&(_, &t)| !self.sliver(t)) {
+            if self.ends_at(place) {
+                break;
+            }
             let weighted = self.normal(t) * self.area(t);
             for &i in &self.p.triangles[t] {
                 *sum.entry(i).or_insert(Vec3::ZERO) += weighted;
@@ -341,11 +382,15 @@ impl<'a> Grower<'a> {
             .collect()
     }
 
-    /// The distinct corners of `tris`, in the order the triangles reach them.
+    /// The distinct corners of `tris`, in the order the triangles reach them; of the triangles read so far when the try
+    /// is to end: some at the least, so a fit has what to stand on.
     pub(crate) fn corners_of(&self, tris: &[usize]) -> Vec<Point3> {
         let mut seen = HashSet::new();
         let mut points = Vec::new();
-        for &t in tris {
+        for (place, &t) in tris.iter().enumerate() {
+            if self.ends_at(place) {
+                break;
+            }
             for &i in &self.p.triangles[t] {
                 if seen.insert(i) {
                     points.push(self.p.points[i]);
@@ -374,9 +419,9 @@ impl<'a> Grower<'a> {
     }
 
     /// Grow from `seed` over every neighbour that lies on the surface, refitting it to the whole region each time the
-    /// region doubles. `None` when the seed itself does not lie on it.
+    /// region doubles. `None` when the seed itself does not lie on it, or the try is to end.
     pub(crate) fn grow(&self, seed: usize, start: Surface, kind: Kind, part: &Partition) -> Option<Grown> {
-        if !self.fits(seed, &start) {
+        if self.stop.asked() || !self.fits(seed, &start) {
             return None;
         }
         let mut surface = start;
@@ -384,9 +429,14 @@ impl<'a> Grower<'a> {
         let mut tried = HashSet::from([seed]);
         let mut queue = VecDeque::from([seed]);
         let mut refit_at = FIRST_REFIT;
+        let mut looked = 0;
         for _ in 0..GROW_ROUNDS {
             let before = region.inside.len();
             while let Some(t) = queue.pop_front() {
+                if self.ends_at(looked) {
+                    return None;
+                }
+                looked += 1;
                 if !region.member.contains(&t) {
                     continue; // left the region at a refit
                 }
@@ -427,7 +477,15 @@ impl<'a> Grower<'a> {
     /// leave - if they are few and the seed is not among them - and the rest is fitted once more.
     fn refit(&self, region: &mut Growing, seed: usize, kind: Kind) -> Option<Surface> {
         let fitted = self.fit(&region.inside, kind)?;
-        let leave: HashSet<usize> = region.inside.iter().copied().filter(|&t| !self.fits(t, &fitted)).collect();
+        let mut leave: HashSet<usize> = HashSet::new();
+        for (place, &t) in region.inside.iter().enumerate() {
+            if self.ends_at(place) {
+                return None;
+            }
+            if !self.fits(t, &fitted) {
+                leave.insert(t);
+            }
+        }
         if leave.is_empty() {
             return Some(fitted);
         }
@@ -435,7 +493,7 @@ impl<'a> Grower<'a> {
             return None;
         }
         let stay: Vec<usize> = region.inside.iter().copied().filter(|t| !leave.contains(t)).collect();
-        let again = self.fit(&stay, kind).filter(|s| stay.iter().all(|&t| self.fits(t, s)))?;
+        let again = self.fit(&stay, kind).filter(|s| self.all_fit(&stay, s))?;
         for t in &leave {
             region.member.remove(t);
         }
@@ -444,11 +502,12 @@ impl<'a> Grower<'a> {
     }
 
     /// THE ONE FLOOD: the pieces of `tris` that hang together across sides `joined` says yes to, each in the order
-    /// it was reached.
+    /// it was reached; those reached so far when the try is to end.
     pub(crate) fn components(&self, tris: &[usize], joined: &dyn Fn(usize, usize) -> bool) -> Vec<Vec<usize>> {
         let inside: HashSet<usize> = tris.iter().copied().collect();
         let mut seen: HashSet<usize> = HashSet::new();
         let mut out = Vec::new();
+        let mut looked = 0;
         for &start in tris {
             if !seen.insert(start) {
                 continue;
@@ -456,6 +515,11 @@ impl<'a> Grower<'a> {
             let mut piece = vec![start];
             let mut queue = VecDeque::from([start]);
             while let Some(t) = queue.pop_front() {
+                if self.ends_at(looked) {
+                    out.push(piece);
+                    return out;
+                }
+                looked += 1;
                 for u in self.around(t) {
                     if inside.contains(&u) && joined(t, u) && seen.insert(u) {
                         piece.push(u);

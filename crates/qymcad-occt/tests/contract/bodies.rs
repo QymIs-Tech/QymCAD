@@ -124,14 +124,21 @@ pub(crate) fn ball_mesh(radius: f64, bands: Bands) -> Mesh {
 
 /// An open relief of `cells` by `cells` squares of a millimetre, its corners at heights that follow no surface.
 pub(crate) fn rough_relief(cells: u32) -> Mesh {
+    // the remainders of squares scatter the heights over a millimetre the same way every time: those of a step lie on
+    // planes across the whole relief
+    relief(cells, &|at| f64::from(at * at % 1009) / 1009.0)
+}
+
+/// An open flat sheet of `cells` by `cells` squares of a millimetre at the height of zero: one face, however many its
+/// triangles.
+pub(crate) fn flat_sheet(cells: u32) -> Mesh {
+    relief(cells, &|_| 0.0)
+}
+
+/// An open relief of `cells` by `cells` squares of a millimetre, each corner at the `height` of its number, row by row.
+fn relief(cells: u32, height: &dyn Fn(u32) -> f64) -> Mesh {
     let across = cells + 1;
-    let place = |at: u32| {
-        let x = f64::from(at % across);
-        let y = f64::from(at / across);
-        // the remainders of squares scatter the heights over a millimetre the same way every time: those of a step
-        // lie on planes across the whole relief
-        Point3 { x, y, z: f64::from(at * at % 1009) / 1009.0 }
-    };
+    let place = |at: u32| Point3 { x: f64::from(at % across), y: f64::from(at / across), z: height(at) };
     let corners = |three: [u32; 3]| Triangle { corners: three.map(VertexIndex::new) };
     let squares = (0..cells).flat_map(|row| (0..cells).map(move |step| row * across + step));
     let triangles = squares.flat_map(|low| {

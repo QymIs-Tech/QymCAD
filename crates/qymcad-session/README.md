@@ -37,7 +37,7 @@ read.
 - `Session::section_view`, `SectionView` - the view of the CAD put aside as another section of the program (an add-on: the Machining) is entered, and given back as the CAD is worked in again; the frame the section seats its own view in meanwhile (`SectionView::Seated`)
 - `Session::tick`, `Tick` - once per frame: jobs land, the rebuild follows the head, waiting trials start, the autosave is written, a turn of the view moves on (`Tick::view` says what the window owes it)
 - `Session::stop_rebuild`, `Session::rebuild_everything` - stop the running rebuild once (the edit it was deriving taken back at the press, the trials holding the kernel stopped); build every node again from nothing
-- `Session::let_trials_go` - the trials of a tool put down stopped and its asks let go, the kernel free for the next tool
+- `Session::let_trials_go` - the trials and the counts of surfaces of a tool put down stopped and its asks let go, the kernel free for the next tool
 - `Session::ask_kernel` - a question about bodies to the kernel, answered without waiting (not ready, busy, or the answer)
 - `Session::threads_changed`, `PoolMove` - move the session onto a pool of another size without building anything again; `Session::solve_threads` - the cores its sketch solves spread over
 - `Session::settings_changed` - take changed general settings: undo cap and autosave period follow at once

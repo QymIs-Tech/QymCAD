@@ -301,10 +301,9 @@ One copy of equal meshes. The one job owned here: a part standing many times in 
 The collapse of the sides of a mesh, cheapest first: the state of the mesh while its sides are taken out, and the
 
 - `const MOST_TURN_COS: f64` - How far a triangle next to a collapse may turn: when the cosine of its turn falls under this (about 78 deg) it is taken for folding over, and the collapse is not made.
-- `const LOOKED_AT_A_TIME: usize` - How many sides are looked at between two askings whether the work is still waited for: some milliseconds of it.
 - `pub(super) struct Standing` - A mesh between two passes: its corners and triangles, the planes every corner stood on and how far it has drifted off them.
 - `impl Standing`
-  - `pub(super) fn of(welded: Welded) -> Standing` - The mesh `welded` as it came: every corner on the planes of its triangles.
+  - `pub(super) fn of(welded: Welded, how: Simplifying<'_>) -> Option<Standing>` - The mesh `welded` as it came: every corner on the planes of its triangles; `None` when the work was stopped.
 - `struct Pair` - The two corners of a collapse: `dropped` goes into `kept`.
 - `struct Candidate` - A collapse waiting in the heap.
 - `struct Stamp` - How many times each corner of a candidate had changed when it was reckoned.
@@ -319,11 +318,11 @@ The collapse of the sides of a mesh, cheapest first: the state of the mesh while
   - `fn fresh(&mut self) -> u32` - A mark no corner bears yet.
 - `pub(super) struct Collapsing` - The state of a simplification.
 - `impl Collapsing`
-  - `pub(super) fn new(standing: Standing, within: f64) -> Collapsing` - The collapse of `standing` within `within`, every side worth it waiting.
+  - `pub(super) fn new(standing: Standing, within: f64, how: Simplifying<'_>) -> Option<Collapsing>` - The collapse of `standing` within `within`, every side worth it waiting; `None` when the work was stopped, asked between the sorts and within every loop.
   - `fn meeting(&self, pair: Pair) -> Placed` - The planes both corners of `pair` stood on, and the best place for the corner left of them.
   - `fn candidate(&self, pair: Pair) -> Option<Candidate>` - The collapse of `pair` as it stands; `None` past the deviation, or of a corner that keeps its place.
   - `fn stamp_of(&self, pair: Pair) -> Stamp`
-  - `pub(super) fn run(mut self, stopped: &(dyn Fn() -> bool + Sync)) -> Option<Standing>` - Every collapse made that may be, cheapest first; the mesh they leave, its corners where they were numbered.
+  - `pub(super) fn run(mut self, how: Simplifying<'_>) -> Option<Standing>` - Every collapse made that may be, cheapest first; the mesh they leave, its corners where they were numbered.
   - `fn gather(&mut self, pair: Pair) -> usize` - The corners joined to `kept` by a living triangle gathered, each once; how many of them are joined to `dropped`.
   - `fn try_collapse(&mut self, pair: Pair)`
   - `fn offer_round(&mut self, kept: VertexIndex)` - Every side at `kept` reckoned anew and queued.
@@ -351,25 +350,29 @@ The quadric error of a corner: the planes of the triangles it stood on, summed, 
 A mesh made lighter within a deviation: corners welded where they coincide, then sides collapsed one by one,
 
 - `const PART: usize` - The most triangles of a part: the sides of a part waiting for their collapse then stand in some megabytes, near the processor, and a mesh of a million makes parts for every thread.
+- `const LOOKED_AT_A_TIME: usize` - How many corners, triangles or sides a loop looks at between two askings whether the work is still waited for: some milliseconds of the dearest of the loops, the collapse.
 - `pub struct Simplifying` - How a mesh is made lighter: by whom, and until when.
 - `impl Simplifying<'static>`
   - `pub const ALONE: Simplifying<'static>` - On the caller's thread, to the end.
+- `impl Simplifying<'_>`
+  - `fn waited_for(self) -> Option<()>` - Asked now: `None` once nobody waits for the mesh.
+  - `fn goes_on(self, at: usize) -> Option<()>` - Asked at the item `at` of a loop, every [`LOOKED_AT_A_TIME`] of them, the first included: `None` once nobody waits for the mesh.
 - `impl core::fmt::Debug for Simplifying<'_>`
   - `fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result`
 - `impl Mesh`
   - `pub fn simplified(&self, within: Length, how: Simplifying<'_>) -> Option<Mesh>` - The mesh made lighter (see the module): welded within a millionth of its size, then simplified while every corner stays within `within` of the planes of the triangles it replaced; `None` when `how` said to stop.
 - `fn lighter_by_parts(mut whole: Standing, within: Length, how: Simplifying<'_>) -> Option<Standing>` - `whole` with each of its parts made lighter apart from the others, a corner of several of them left where it stands; `None` when the work was stopped.
-- `fn shared_corners(parts: &[Vec<Triangle>], corners: usize) -> Vec<VertexIndex>` - The corners of a mesh of so many `corners` that stand in more than one of `parts`, in their order.
+- `fn shared_corners(parts: &[Vec<Triangle>], corners: usize, how: Simplifying<'_>) -> Option<Vec<VertexIndex>>` - The corners of a mesh of so many `corners` that stand in more than one of `parts`, in their order.
 - `struct Placed` - A triangle and its middle, by which the parts are cut.
-- `fn parts_of(whole: &Standing) -> Vec<Vec<Triangle>>` - The triangles of `whole` in parts of [`PART`] at the most, near one another: halved across the longest side of the box of their middles until they are few enough.
+- `fn parts_of(whole: &Standing, how: Simplifying<'_>) -> Option<Vec<Vec<Triangle>>>` - The triangles of `whole` in parts of [`PART`] at the most, near one another: halved across the longest side of the box of their middles until they are few enough; `None` when the work was stopped.
 - `fn longest_of(part: &[Placed]) -> fn(Point3) -> f64` - The coordinate the middles of `part` spread farthest along.
 - `struct Cut` - A part of a mesh standing alone: its corners numbered from zero, and where each stands in the whole.
 - `impl Cut`
-  - `fn of(whole: &Standing, tris: &[Triangle], shared: &[VertexIndex]) -> Cut` - The part of `whole` of the triangles `tris`, the corners `shared` with other parts keeping their place.
+  - `fn of(whole: &Standing, tris: &[Triangle], shared: &[VertexIndex], how: Simplifying<'_>) -> Option<Cut>` - The part of `whole` of the triangles `tris`, the corners `shared` with other parts keeping their place.
 - `struct Welded` - The mesh welded: corner positions, and the triangles over them that kept three distinct corners.
 - `impl Welded`
-  - `fn of(mesh: &Mesh) -> Welded`
-  - `fn compact(&self) -> Mesh` - The mesh of the triangles, keeping only the corners they use, numbered in the order they are met.
+  - `fn of(mesh: &Mesh, how: Simplifying<'_>) -> Option<Welded>` - The corners of `mesh` welded; `None` when the work was stopped.
+  - `fn compact(&self, how: Simplifying<'_>) -> Option<Mesh>` - The mesh of the triangles, keeping only the corners they use, numbered in the order they are met; `None` when the work was stopped.
 
 ## `qymcad_mesh::stitch`
 

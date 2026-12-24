@@ -6,12 +6,12 @@ use std::collections::HashSet;
 
 use qymcad_math::Angle;
 
+use crate::Stopped;
 use crate::grower::{Grower, Sample};
 use crate::partition::{Merge, Partition};
 use crate::prep::Across;
 use crate::surface::{Bend, Kind, Surface};
 use crate::walls::{lies, narrow, wall_surface};
-use crate::{Stop, Stopped, heard};
 
 /// How few triangles a region may have and still be joined. Measured on a 225 154-triangle organic mesh: most of its
 /// 28 000 regions are of three to five, none of them lies on a torus or a cone with a neighbour, and trying them all
@@ -66,14 +66,14 @@ fn curved(part: &Partition, r: usize) -> bool {
 /// A JOIN IS TRIED ONLY WHERE IT CAN BE TRUE. On a 225 154-triangle organic mesh of 28 000 regions the joins took
 /// 186 s when every pair was tried in every pass; after the first pass only a pair of which one side has changed can
 /// join.
-pub(crate) fn merge(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped> {
+pub(crate) fn merge(g: &Grower<'_>, part: &mut Partition) -> Result<(), Stopped> {
     let mut changed: Option<HashSet<usize>> = None;
     loop {
         let mut now: HashSet<usize> = HashSet::new();
         let mut order: Vec<usize> = part.ids().filter(|&r| curved(part, r)).collect();
         order.sort_by_key(|&r| core::cmp::Reverse(part.size(r)));
         for a in order {
-            heard(stop)?;
+            g.heard()?;
             let mut tried: HashSet<usize> = HashSet::new();
             // the region keeps taking neighbours while one fits, so a torus grows band by band in one pass
             while curved(part, a) {
@@ -84,7 +84,8 @@ pub(crate) fn merge(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Re
                         && curved(part, b)
                         && alike(SurfacePair { first: part.surface(a), second: part.surface(b) })
                 });
-                let Some(joined) = g.first(&near, |&b| one_surface(g, part, Merge { into: a, from: b })) else { break };
+                let joined = g.first(&near, |&b| one_surface(g, part, Merge { into: a, from: b }))?;
+                let Some(joined) = joined else { break };
                 let from = near[joined.at];
                 tried.extend(&near[..joined.at]);
                 part.join(Merge { into: a, from });
@@ -104,7 +105,7 @@ pub(crate) fn merge(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Re
 /// union of `a`'s kind, `b`'s kind, a cone or a torus. `None` where no one surface holds them.
 fn one_surface(g: &Grower<'_>, part: &Partition, merge: Merge) -> Option<Surface> {
     let Merge { into: a, from: b } = merge;
-    if let Some(own) = part.surface(a).filter(|s| part.tris(b).iter().all(|&t| g.fits(t, s))) {
+    if let Some(own) = part.surface(a).filter(|s| g.all_fit(part.tris(b), s)) {
         return Some(own.clone());
     }
     let union: Vec<usize> = part.tris(a).iter().chain(part.tris(b)).copied().collect();
@@ -116,14 +117,14 @@ fn one_surface(g: &Grower<'_>, part: &Partition, merge: Merge) -> Option<Surface
         }
     }
     let sample = Sample::of(g, &union);
-    kinds.into_iter().find_map(|k| g.fit_sample(&sample, k).filter(|s| union.iter().all(|&t| g.fits(t, s))))
+    kinds.into_iter().find_map(|k| g.fit_sample(&sample, k).filter(|s| g.all_fit(&union, s)))
 }
 
 /// THE PIECES OF ONE SMOOTH WALL BECOME ONE where one fitted surface holds them: a wall halved until its parts held, or
 /// a strip of a cylinder beside a wall the mosaic was too small to take in. The widest walls take their neighbours
 /// first, and go on while one joins. Only a wall and another wall or a strip of one ([`narrow`], within
 /// [`STRIP_OF_WALL`]) are tried: a rounding turning farther stays the cylinder it is.
-pub(crate) fn merge_walls(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped> {
+pub(crate) fn merge_walls(g: &Grower<'_>, part: &mut Partition) -> Result<(), Stopped> {
     let mut order: Vec<usize> = part.ids().filter(|&r| part.walled(r)).collect();
     order.sort_by_key(|&r| core::cmp::Reverse(part.size(r)));
     for a in order {
@@ -131,14 +132,14 @@ pub(crate) fn merge_walls(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop)
         // with more beside it
         let mut tried: HashSet<usize> = HashSet::new();
         while part.walled(a) {
-            heard(stop)?;
+            g.heard()?;
             let near = neighbours(g, part, a, &|b| {
                 !tried.contains(&b) && (part.walled(b) || narrow(g, part.region(b), STRIP_OF_WALL))
             });
             let joined = g.first(&near, |&b| {
                 let union: Vec<usize> = part.tris(a).iter().chain(part.tris(b)).copied().collect();
                 wall_surface(g, &union)
-            });
+            })?;
             let Some(joined) = joined else { break };
             tried.extend(&near[..joined.at]);
             part.join(Merge { into: a, from: near[joined.at] });
@@ -173,18 +174,18 @@ pub(crate) fn neighbours(g: &Grower<'_>, part: &Partition, r: usize, takes: &dyn
 ///
 /// IT IS REPEATED UNTIL NOTHING MORE JOINS. Measured on a cone: a ring of single triangles along the base touched only
 /// the cap and regions of three, which joined the cone after the singles had been looked at.
-pub(crate) fn absorb(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped> {
-    while absorb_once(g, part, stop)? {}
+pub(crate) fn absorb(g: &Grower<'_>, part: &mut Partition) -> Result<(), Stopped> {
+    while absorb_once(g, part)? {}
     Ok(())
 }
 
 /// One pass of [`absorb`], the smallest regions first; whether anything joined.
-fn absorb_once(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<bool, Stopped> {
+fn absorb_once(g: &Grower<'_>, part: &mut Partition) -> Result<bool, Stopped> {
     let mut joined = false;
     let mut order: Vec<usize> = part.ids().collect();
     order.sort_by_key(|&r| part.size(r));
     for r in order {
-        heard(stop)?;
+        g.heard()?;
         let size = part.size(r);
         if size == 0 {
             continue;
@@ -198,7 +199,7 @@ fn absorb_once(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<
             .collect();
         near.sort_unstable();
         near.dedup();
-        let holds = |h: usize| part.surface(h).is_some_and(|s| part.tris(r).iter().all(|&t| lies(g, t, s)));
+        let holds = |h: usize| part.surface(h).is_some_and(|s| g.all_of(part.tris(r), |t| lies(g, t, s)));
         let home = near.into_iter().find(|&h| holds(h));
         if let Some(h) = home {
             part.join(Merge { into: h, from: r });

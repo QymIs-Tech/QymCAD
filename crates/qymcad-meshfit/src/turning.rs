@@ -6,13 +6,13 @@ use std::collections::{HashSet, VecDeque};
 
 use qymcad_math::{Angle, AxisLine, Plane, Point3, Unit3, fit};
 
+use crate::Stopped;
 use crate::geometry::{AxisPair, across, profile, radial, same_axis};
 use crate::grower::Grower;
 use crate::joins::{MERGE_FROM, neighbours};
 use crate::partition::{Merge, Partition};
 use crate::refine::{GiveUp, Miss, Run, refine};
 use crate::surface::{Helix, RoundHelix, Screw, Surface};
-use crate::{Stop, Stopped, heard};
 use qymcad_value::real;
 
 /// Two axes lie on one line when a point of one is within this many distance tolerances of the other.
@@ -77,7 +77,12 @@ fn on_axis(g: &Grower<'_>, part: &Partition, r: usize, axis: AxisLine) -> bool {
 
 /// The regions flooded from the cylinders on `axis` through the regions beside them - across any edge, a sharp one
 /// too - that `belongs` takes.
-fn axis_family(g: &Grower<'_>, part: &Partition, axis: AxisLine, belongs: &dyn Fn(&[usize]) -> bool) -> HashSet<usize> {
+fn axis_family(
+    g: &Grower<'_>,
+    part: &Partition,
+    axis: AxisLine,
+    belongs: &dyn Fn(&[usize]) -> bool,
+) -> Result<HashSet<usize>, Stopped> {
     let mut family: HashSet<usize> = part.ids().filter(|&r| on_axis(g, part, r, axis)).collect();
     let mut looked: HashSet<usize> = family.clone();
     let mut queue: VecDeque<usize> = family.iter().copied().collect();
@@ -91,13 +96,14 @@ fn axis_family(g: &Grower<'_>, part: &Partition, axis: AxisLine, belongs: &dyn F
             }
         }
         for other in next {
+            g.heard()?;
             if belongs(part.tris(other)) {
                 family.insert(other);
                 queue.push_back(other);
             }
         }
     }
-    family
+    Ok(family)
 }
 
 /// The members of a family, the widest first.
@@ -120,14 +126,14 @@ fn widest_first(part: &Partition, family: &HashSet<usize>, least: usize) -> Vec<
 /// THE FAMILY OF THE AXIS is flooded from its cylinders: measured on a screw of 386 924 triangles, trying every region
 /// against its neighbours for each of the axes took the split from 10.7 s to 808 s; the family of a thread's axis is
 /// the thread.
-pub(crate) fn coaxial(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped> {
+pub(crate) fn coaxial(g: &Grower<'_>, part: &mut Partition) -> Result<(), Stopped> {
     for axis in cylinder_axes(g, part) {
-        heard(stop)?;
-        let family = axis_family(g, part, axis, &|tris| straight_about(g, tris, axis).is_some());
+        g.heard()?;
+        let family = axis_family(g, part, axis, &|tris| straight_about(g, tris, axis).is_some())?;
         // A MEMBER BENT BY ITS OWN FIT TAKES THE STRAIGHT SURFACE IT LIES ON: a chamfer of 0.5 at 45 deg on a washer's
         // rim came in as a sphere of 13.79, and across its sharp edges nothing joined it to be refitted
         for &r in &family {
-            heard(stop)?;
+            g.heard()?;
             if matches!(part.surface(r), Some(Surface::Sphere { .. } | Surface::Torus { .. }))
                 && let Some(straight) = straight_about(g, part.tris(r), axis)
             {
@@ -139,10 +145,12 @@ pub(crate) fn coaxial(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> 
         loop {
             let mut joined = false;
             for a in widest_first(part, &family, 0) {
-                heard(stop)?;
                 while part.size(a) > 0 {
+                    g.heard()?;
                     let near = neighbours(g, part, a, &|b| family.contains(&b));
-                    let took = near.into_iter().any(|b| join_straight(g, part, Merge { into: a, from: b }, axis));
+                    let took = near
+                        .into_iter()
+                        .any(|b| !g.stop.asked() && join_straight(g, part, Merge { into: a, from: b }, axis));
                     if !took {
                         break;
                     }
@@ -161,8 +169,7 @@ pub(crate) fn coaxial(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> 
 /// `axis`. Whether they joined.
 fn join_straight(g: &Grower<'_>, part: &mut Partition, merge: Merge, axis: AxisLine) -> bool {
     let Merge { into: a, from: b } = merge;
-    let as_is =
-        part.surface(a).filter(|s| s.is_straight_about() && part.tris(b).iter().all(|&t| g.fits(t, s))).cloned();
+    let as_is = part.surface(a).filter(|s| s.is_straight_about() && g.all_fit(part.tris(b), s)).cloned();
     let surface = as_is.or_else(|| {
         let union: Vec<usize> = part.tris(a).iter().chain(part.tris(b)).copied().collect();
         straight_about(g, &union, axis)
@@ -233,7 +240,7 @@ pub(crate) fn straight_about(g: &Grower<'_>, tris: &[usize], axis: AxisLine) -> 
             half_angle: (along_reach / along_height).abs().atan(),
         }
     };
-    tris.iter().all(|&t| g.fits(t, &surface)).then_some(surface)
+    g.all_fit(tris, &surface).then_some(surface)
 }
 
 /// THE FLANK OF A THREAD IS ONE HELIX, NOT A MOSAIC. A profile screwed about an axis is no surface of revolution, and
@@ -244,27 +251,30 @@ pub(crate) fn straight_about(g: &Grower<'_>, tris: &[usize], axis: AxisLine) -> 
 ///
 /// A THREAD'S AXIS IS SEEN ROUND: its crest or root goes all round it. An organic mesh's small cylinders give axes by
 /// the thousand - 8 003 on a 225 154-triangle one, and trying each took its split from 9.3 s to 21.3 s.
-pub(crate) fn helical(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped> {
-    let round: Vec<AxisLine> = cylinder_axes(g, part)
-        .into_iter()
-        .filter(|axis| part.ids().any(|r| on_axis(g, part, r, *axis) && goes_round(g, part.tris(r), *axis)))
-        .collect();
+pub(crate) fn helical(g: &Grower<'_>, part: &mut Partition) -> Result<(), Stopped> {
+    // an organic mesh gives axes by the thousand and regions by the tens of thousands: asked at every axis
+    let mut round: Vec<AxisLine> = Vec::new();
+    for axis in cylinder_axes(g, part) {
+        g.heard()?;
+        if part.ids().any(|r| on_axis(g, part, r, axis) && goes_round(g, part.tris(r), axis)) {
+            round.push(axis);
+        }
+    }
     for axis in round {
-        heard(stop)?;
         let belongs = |tris: &[usize]| {
             tris.len() <= TOO_SMALL_FOR_A_HELIX
                 || straight_about(g, tris, axis).is_some()
                 || helix_about(g, tris, axis, None).is_some()
         };
-        let family = axis_family(g, part, axis, &belongs);
+        let family = axis_family(g, part, axis, &belongs)?;
         // the joins are made on a copy; a helix that turns far enough is taken back
         let mut work = part.clone();
-        join_helical(g, &mut work, &family, axis, stop)?;
+        join_helical(g, &mut work, &family, axis)?;
         // A SCREW IS SEEN BY TURNING: a helix is taken where it goes a whole turn round its axis at the least. A smooth
         // loft's tiles lie on helices too, about the axes of small cylinders among them: 32 such helices, each spanning
         // 0.03 - 0.13 rad. A thread's flank spans all its turns - 25 rad along 6 mm of an M10 x 1.5.
         for r in work.ids() {
-            heard(stop)?;
+            g.heard()?;
             let Some(surface) = work.surface(r).filter(|s| matches!(s, Surface::Helix(_) | Surface::RoundHelix(_)))
             else {
                 continue;
@@ -284,21 +294,15 @@ pub(crate) fn helical(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> 
 }
 
 /// The joins of [`helical`] on the copy `work`.
-fn join_helical(
-    g: &Grower<'_>,
-    work: &mut Partition,
-    family: &HashSet<usize>,
-    axis: AxisLine,
-    stop: &dyn Stop,
-) -> Result<(), Stopped> {
+fn join_helical(g: &Grower<'_>, work: &mut Partition, family: &HashSet<usize>, axis: AxisLine) -> Result<(), Stopped> {
     loop {
         let mut joined = false;
         for a in widest_first(work, family, TOO_SMALL_FOR_A_HELIX) {
-            heard(stop)?;
             // A NEIGHBOUR TURNED DOWN GETS ITS SECOND CHANCE IN THE NEXT PASS, not after every join: tried again each
             // time - and a circle refined for each - an auger's split took 28 s, once a pass 1.8 s
             let mut tried: HashSet<usize> = HashSet::new();
             while work.size(a) > 0 {
+                g.heard()?;
                 let own = match work.surface(a) {
                     Some(s @ (Surface::Helix(_) | Surface::RoundHelix(_))) => Some(s.clone()),
                     Some(_) | None => helix_about(g, work.tris(a), axis, None),
@@ -306,8 +310,11 @@ fn join_helical(
                 let Some(own) = own else { break };
                 let near = neighbours(g, work, a, &|b| family.contains(&b) && !tried.contains(&b));
                 let took = near.into_iter().any(|b| {
+                    if g.stop.asked() {
+                        return false;
+                    }
                     tried.insert(b);
-                    let surface = if work.tris(b).iter().all(|&t| g.fits(t, &own)) {
+                    let surface = if g.all_fit(work.tris(b), &own) {
                         Some(own.clone())
                     } else {
                         let union: Vec<usize> = work.tris(a).iter().chain(work.tris(b)).copied().collect();
@@ -399,7 +406,7 @@ fn helix_about(g: &Grower<'_>, tris: &[usize], axis: AxisLine, guide: Option<&Su
             let screw = Screw { on: axis.origin, axis: axis.direction, reference: frame.x, rise };
             let offset = radial_part * mean.reach + axial_part * mean.height - turned * mean.turn;
             let helix = Surface::Helix(Helix { screw, radial: radial_part, axial: axial_part, offset });
-            if tris.iter().all(|&t| g.fits(t, &helix)) {
+            if g.all_fit(tris, &helix) {
                 return Some(helix);
             }
         }
@@ -555,5 +562,5 @@ fn round_about(g: &Grower<'_>, corners: &Corners<'_>, axis: AxisLine, guide: Opt
         return None;
     }
     let surface = Surface::RoundHelix(miss.make(&q));
-    corners.tris.iter().all(|&t| g.fits(t, &surface)).then_some(surface)
+    g.all_fit(corners.tris, &surface).then_some(surface)
 }

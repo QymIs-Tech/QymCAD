@@ -71,7 +71,7 @@ pub(crate) struct Recognised {
 const KEPT: usize = 2;
 
 /// What a recognition is worked with: the context of the kernel's calls, the threads its regions are tried for on, and
-/// the stop asked at least once per region.
+/// the stop asked every few thousand triangles.
 #[derive(Clone, Copy)]
 pub(crate) struct Asking<'a> {
     pub(crate) cx: &'a Context,

@@ -198,6 +198,14 @@ inline void qym_hear(const QymContext& cx) {
     if (qym_stop_asked(cx)) throw QymStopped();
 }
 
+/// How many triangles, corners or sides a loop over a mesh looks at between two hearings of the stop.
+inline constexpr size_t QYM_LOOKED_AT_A_HEARING = 1024;
+
+/// The stop of the call `cx` heard at the item `i` of a long loop: at the first of every `QYM_LOOKED_AT_A_HEARING`.
+inline void qym_hear_at(const QymContext& cx, size_t i) {
+    if (i % QYM_LOOKED_AT_A_HEARING == 0) qym_hear(cx);
+}
+
 /// THE GUARD OF EVERY ENTRY: `work` run with OCCT's signals turned into exceptions on this thread and a jump point set
 /// (`OCC_CATCH_SIGNALS`), every exception caught and written as `KernelFault` with its words. `where` names the
 /// entry's step (`"fillet"`).
@@ -1285,7 +1293,13 @@ enum class QymMeshUse {
 };
 
 /// The shells of a triangle mesh, faces built with their edges shared and neighbours on one plane one face; null
-/// where this way does not come through; `dropped` counts the triangles with no area. Defined in `mesh_body.cpp`; also
-/// read by `recognised.cpp` for regions left as mesh.
-TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vector<QymTriangle>& triangles,
-                             QymMeshUse use, size_t& dropped);
+/// where this way does not come through; `dropped` counts the triangles with no area. The stop of `cx` is heard within
+/// every loop over the mesh. Defined in `mesh_body.cpp`; also read by `recognised.cpp` for regions left as mesh.
+TopoDS_Shape qym_mesh_shells(const QymContext& cx, const std::vector<gp_Pnt>& corners,
+                             const std::vector<QymTriangle>& triangles, QymMeshUse use, size_t& dropped);
+
+class BRepBuilderAPI_Sewing;
+
+/// What was added to `sew` sewn, the stop of `cx` heard at the steps of the sewing: a stopped one throws. Defined in
+/// `mesh_body.cpp`; also read by `recognised.cpp`.
+void qym_perform_sewing(const QymContext& cx, BRepBuilderAPI_Sewing& sew);

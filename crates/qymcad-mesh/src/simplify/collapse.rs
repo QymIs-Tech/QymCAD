@@ -6,17 +6,14 @@ use std::collections::BinaryHeap;
 
 use qymcad_math::Point3;
 
-use super::Welded;
 use super::quadric::{Ends, Placed, Quadric, place};
+use super::{Simplifying, Welded};
 use crate::mesh::{Triangle, Triangle3, VertexIndex};
 use crate::topology::EdgeKey;
 
 /// How far a triangle next to a collapse may turn: when the cosine of its turn falls under this (about 78 deg) it is
 /// taken for folding over, and the collapse is not made.
 const MOST_TURN_COS: f64 = 0.2;
-
-/// How many sides are looked at between two askings whether the work is still waited for: some milliseconds of it.
-const LOOKED_AT_A_TIME: usize = 1024;
 
 /// A mesh between two passes: its corners and triangles, the planes every corner stood on and how far it has drifted
 /// off them.
@@ -30,11 +27,13 @@ pub(super) struct Standing {
 }
 
 impl Standing {
-    /// The mesh `welded` as it came: every corner on the planes of its triangles.
-    pub(super) fn of(welded: Welded) -> Standing {
+    /// The mesh `welded` as it came: every corner on the planes of its triangles; `None` when the work was
+    /// stopped.
+    pub(super) fn of(welded: Welded, how: Simplifying<'_>) -> Option<Standing> {
         let Welded { pos, tris } = welded;
         let mut quadric = vec![Quadric::default(); pos.len()];
-        for tri in &tris {
+        for (at, tri) in tris.iter().enumerate() {
+            how.goes_on(at)?;
             let corners = tri.corners.map(|c| pos[c.slot()]);
             let [first, ..] = corners;
             let doubled = Triangle3 { corners }.area_vector();
@@ -45,7 +44,7 @@ impl Standing {
             }
         }
         let drift = vec![0.0; pos.len()];
-        Standing { pos, tris, quadric, drift, kept: Vec::new() }
+        Some(Standing { pos, tris, quadric, drift, kept: Vec::new() })
     }
 }
 
@@ -127,18 +126,22 @@ pub(super) struct Collapsing {
 }
 
 impl Collapsing {
-    /// The collapse of `standing` within `within`, every side worth it waiting.
-    pub(super) fn new(standing: Standing, within: f64) -> Collapsing {
+    /// The collapse of `standing` within `within`, every side worth it waiting; `None` when the work was
+    /// stopped, asked between the sorts and within every loop.
+    pub(super) fn new(standing: Standing, within: f64, how: Simplifying<'_>) -> Option<Collapsing> {
         let corners = standing.pos.len();
         let mut around: Vec<Vec<usize>> = vec![Vec::new(); corners];
         let mut sides: Vec<EdgeKey> = Vec::with_capacity(standing.tris.len().saturating_mul(3));
         for (t, tri) in standing.tris.iter().enumerate() {
+            how.goes_on(t)?;
             for corner in tri.corners {
                 around[corner.slot()].push(t);
             }
             sides.extend(tri.sides().map(crate::topology::Side::key));
         }
+        how.waited_for()?;
         sides.sort_unstable();
+        how.waited_for()?;
         let mut fixed = vec![false; corners];
         for at in &standing.kept {
             fixed[*at] = true;
@@ -161,10 +164,13 @@ impl Collapsing {
             rings: Rings { mark: vec![0; corners], ..Rings::default() },
             standing,
         };
-        let waiting: Vec<Candidate> =
-            sides.iter().filter_map(|key| work.candidate(Pair { kept: key.low, dropped: key.high })).collect();
+        let mut waiting: Vec<Candidate> = Vec::new();
+        for (at, key) in sides.iter().enumerate() {
+            how.goes_on(at)?;
+            waiting.extend(work.candidate(Pair { kept: key.low, dropped: key.high }));
+        }
         work.heap = BinaryHeap::from(waiting);
-        work
+        Some(work)
     }
 
     /// The planes both corners of `pair` stood on, and the best place for the corner left of them.
@@ -188,14 +194,12 @@ impl Collapsing {
     }
 
     /// Every collapse made that may be, cheapest first; the mesh they leave, its corners where they were numbered.
-    /// `None` when `stopped` said so. Reported behaviour: the triangles every collapse took out were written back with
-    /// the rest, and a box of 1200 triangles came back as 1200.
-    pub(super) fn run(mut self, stopped: &(dyn Fn() -> bool + Sync)) -> Option<Standing> {
+    /// `None` when the work was stopped. Reported behaviour: the triangles every collapse took out were written back
+    /// with the rest, and a box of 1200 triangles came back as 1200.
+    pub(super) fn run(mut self, how: Simplifying<'_>) -> Option<Standing> {
         let mut looked: usize = 0;
         while let Some(c) = self.heap.pop() {
-            if looked.is_multiple_of(LOOKED_AT_A_TIME) && stopped() {
-                return None;
-            }
+            how.goes_on(looked)?;
             looked = looked.wrapping_add(1);
             let gone = self.gone[c.pair.kept.slot()] || self.gone[c.pair.dropped.slot()];
             if !gone && self.stamp_of(c.pair) == c.stamp {

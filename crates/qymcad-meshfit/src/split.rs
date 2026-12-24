@@ -9,15 +9,16 @@
 //! on one surface are joined - that is how a torus comes together from its bands - and what is left lying on a larger
 //! neighbour's surface joins it; screws, coils, free forms and walls are gathered from their mosaics.
 
+use crate::Stopped;
 use crate::borders::shortened;
 use crate::grower::{Grower, Grown};
+use crate::hearing::heard_at;
 use crate::joins::{absorb, merge, merge_walls};
 use crate::partition::Partition;
 use crate::surface::Kind;
 use crate::tiles::{coiled, free_form};
 use crate::turning::{coaxial, helical};
 use crate::walls::{apart, free_walls, unwind};
-use crate::{Stop, Stopped, heard};
 
 /// How much more area a more involved surface must cover than a simpler one to be taken instead. Corners are all that
 /// is checked, and a plane face of two triangles has only four: measured on a rounded bar, a 114 mm cylinder through
@@ -29,33 +30,33 @@ const SIMPLER_WINS: f64 = 1.5;
 /// area by rounding only.
 const WIDER_BY: f64 = 1e-9;
 
-/// Splits the mesh of `g` into regions. Every triangle ends in exactly one. `stop` is asked before every seed and at every region
-/// of every later phase.
-pub(crate) fn regions(g: &Grower<'_>, stop: &dyn Stop) -> Result<Partition, Stopped> {
-    let mut part = seeded(g, stop)?;
-    merge(g, &mut part, stop)?;
-    absorb(g, &mut part, stop)?;
-    coaxial(g, &mut part, stop)?;
+/// Splits the mesh of `g` into regions. Every triangle ends in exactly one. The stop of `g` is asked before every seed
+/// and at every region of every later phase.
+pub(crate) fn regions(g: &Grower<'_>) -> Result<Partition, Stopped> {
+    let mut part = seeded(g)?;
+    merge(g, &mut part)?;
+    absorb(g, &mut part)?;
+    coaxial(g, &mut part)?;
     // THE PIECES TURNED ABOUT ONE AXIS ARE JOINED BY A FIT OF THEIR UNION, not by the axis they were turned about:
     // that axis is some one region's, and measured under a sphere set 0.1 mm off a cylinder's axis it stood 0.0009 mm
     // off the true one, so the four pieces of the wall took radii from 9.9993 to 10.0007 and none lay on another's
-    merge(g, &mut part, stop)?;
-    absorb(g, &mut part, stop)?;
-    helical(g, &mut part, stop)?;
-    absorb(g, &mut part, stop)?;
-    slivers(g, &mut part, stop)?;
-    coiled(g, &mut part, stop)?;
-    free_form(g, &mut part, stop)?;
-    unwind(g, &mut part, stop)?;
-    free_walls(g, &mut part, stop)?;
-    merge_walls(g, &mut part, stop)?;
-    shortened(g, &mut part, stop)?;
-    apart(g, &part, stop)
+    merge(g, &mut part)?;
+    absorb(g, &mut part)?;
+    helical(g, &mut part)?;
+    absorb(g, &mut part)?;
+    slivers(g, &mut part)?;
+    coiled(g, &mut part)?;
+    free_form(g, &mut part)?;
+    unwind(g, &mut part)?;
+    free_walls(g, &mut part)?;
+    merge_walls(g, &mut part)?;
+    shortened(g, &mut part)?;
+    apart(g, &part)
 }
 
 /// The regions grown from seeds, the largest triangles first: a plane face is often a couple of large triangles, and
 /// a surface is guessed best where it is sampled widest. A seed no surface lies on stands alone.
-fn seeded(g: &Grower<'_>, stop: &dyn Stop) -> Result<Partition, Stopped> {
+fn seeded(g: &Grower<'_>) -> Result<Partition, Stopped> {
     let count = g.count();
     let area: Vec<f64> = (0..count).map(|t| g.area(t)).collect();
     let mut order: Vec<usize> = (0..count).filter(|&t| !g.sliver(t)).collect();
@@ -65,7 +66,7 @@ fn seeded(g: &Grower<'_>, stop: &dyn Stop) -> Result<Partition, Stopped> {
         if part.owner(seed).is_some() {
             continue;
         }
-        heard(stop)?;
+        g.heard()?;
         if let Some(grown) = best_from(g, seed, &part, &area) {
             part.add(&grown.tris, Some(grown.surface));
         } else {
@@ -105,11 +106,12 @@ pub(crate) fn best_from(g: &Grower<'_>, seed: usize, part: &Partition, area: &[f
 
 /// A SLIVER HAS NO NORMAL TO AGREE WITH: it joins a neighbouring region whose surface its corners lie on, or stands
 /// alone, unrecognised.
-fn slivers(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped> {
-    heard(stop)?;
+fn slivers(g: &Grower<'_>, part: &mut Partition) -> Result<(), Stopped> {
+    g.heard()?;
     // Gathering a sliver sets the owner of that sliver only, so the lone slivers can be listed before the walk.
     let lone: Vec<usize> = (0..g.count()).filter(|&t| g.sliver(t) && part.owner(t).is_none()).collect();
-    for s in lone {
+    for (done, s) in lone.into_iter().enumerate() {
+        heard_at(g.stop, done)?;
         let home = g
             .around(s)
             .filter_map(|u| part.owner(u))

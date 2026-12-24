@@ -35,8 +35,8 @@ Recognising:
   three triangles share, windings turned, the chord deflection the mesh was made with
 - `RecogniseSettings`, `RecogniseSettings::tolerance`, `Tolerance::distance`, `Tolerance::angle`, `Tolerance::sharp` -
   how strictly a mesh is recognised, as the person sets it, and the one tolerance both doors run with
-- `Stop`, `Stopped` - asked at least once per region in every phase, so a recognition nobody waits for ends within one
-  region
+- `Stop`, `Stopped` - asked at every region of every phase and every few thousand triangles within its loops, so a
+  recognition nobody waits for ends in a moment, a mesh of one region too; asked no more once it said yes
 
 What the kernel tries and builds:
 - `FaceTrial`, `FaceTrialReport`, `FaceTrialReport::unsewn`, `FaceTried`, `FaceBuild` - the kernel's trial of the faces

@@ -139,6 +139,21 @@ impl KindsSeat {
         self.asked.values().any(|state| matches!(state, KindsState::Wanted(_)))
     }
 
+    /// The tool that asked is put down: the counts waiting are dropped, the ones running are handed back to be stopped,
+    /// and both are asked anew when a tool asks again; the counts landed keep their answer.
+    pub(crate) fn let_go(&mut self) -> Vec<JobId> {
+        let mut running = Vec::new();
+        self.asked.retain(|_, state| match state {
+            KindsState::Running(id) => {
+                running.push(*id);
+                false
+            }
+            KindsState::Wanted(_) => false,
+            KindsState::Counted(_) | KindsState::Refused(_) | KindsState::Ended => true,
+        });
+        running
+    }
+
     /// The jobs of counts nobody waits for any more, taken out to be stopped.
     pub(crate) fn take_stale(&mut self) -> Vec<JobId> {
         std::mem::take(&mut self.stale)

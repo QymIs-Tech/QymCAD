@@ -3,11 +3,11 @@
 
 use qymcad_value::{count32, real};
 
+use crate::Stopped;
 use crate::geometry::round_count;
 use crate::grower::Grower;
 use crate::partition::Partition;
 use crate::split::best_from;
-use crate::{Stop, Stopped, heard};
 
 /// How many triangles are asked, evenly over the mesh. The regions of a relief of 176 807 triangles held 15 triangles
 /// in the mean: 400 of them tell that mean to a tenth.
@@ -27,11 +27,11 @@ pub(crate) struct Foreseen {
     pub(crate) at_least: u32,
 }
 
-/// About how many regions the mesh of `g` splits into. A region of `n` triangles is met by one triangle in every `n`, so the sum
-/// over all triangles of one over the size of their region is the number of regions; the mean of it over the triangles
-/// asked, times the number of triangles, foresees it. A triangle inside a region grown already is answered by that
-/// region.
-pub(crate) fn regions_foreseen(g: &Grower<'_>, stop: &dyn Stop) -> Result<Foreseen, Stopped> {
+/// About how many regions the mesh of `g` splits into. A region of `n` triangles is met by one triangle in every `n`,
+/// so the sum over all triangles of one over the size of their region is the number of regions; the mean of it over the
+/// triangles asked, times the number of triangles, foresees it. A triangle inside a region grown already is answered by
+/// that region.
+pub(crate) fn regions_foreseen(g: &Grower<'_>) -> Result<Foreseen, Stopped> {
     let count = g.count();
     let every = count.div_ceil(ASKED).max(1);
     let area: Vec<f64> = (0..count).map(|t| g.area(t)).collect();
@@ -40,7 +40,7 @@ pub(crate) fn regions_foreseen(g: &Grower<'_>, stop: &dyn Stop) -> Result<Forese
     let mut squares = 0.0;
     let mut asked = 0_usize;
     for seed in (0..count).step_by(every).filter(|&t| !g.sliver(t)) {
-        heard(stop)?;
+        g.heard()?;
         let region = if let Some(region) = part.owner(seed) {
             region
         } else {

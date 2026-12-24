@@ -30,13 +30,11 @@ struct QymRecognisedFaces {
     uint32_t refused = 0;
     uint32_t lost_edges = 0;
     double step = 0.0;
-    /// Whether the faces are looked at on the pool.
-    QymParallel lanes = QymParallel::OneThread;
 };
 
 /// The faces of a recognition built on their surfaces and on the edges of `built`, each by the rule its surface asks,
-/// into `built`. Defined in `recognised_faces.cpp`.
-void qym_recognised_faces(const QymRecognisedAsk& ask, QymRecognisedFaces& built);
+/// into `built`; the stop of `cx` heard at every face. Defined in `recognised_faces.cpp`.
+void qym_recognised_faces(const QymContext& cx, const QymRecognisedAsk& ask, QymRecognisedFaces& built);
 
 /// The surface of a recognised face, `inside` a point amid it; null for a free form and where it cannot be made.
 /// Defined in `recognised_surfaces.cpp`.

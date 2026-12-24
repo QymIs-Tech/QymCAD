@@ -730,13 +730,17 @@ impl Session {
     /// and every trial running is asked to stop, so the kernel it holds is free for the next tool's preview. Reported
     /// behaviour: a long rounding left with Esc kept trying and held the kernel; every preview after it, of any tool,
     /// found the kernel busy and stood "working out" until that rounding ended on its own.
+    ///
+    /// The counts of surfaces the tool asked go with them: a count left running takes the threads of the kernel from
+    /// the rebuild that follows, and holds the lighter mesh it makes until it is made.
     pub fn let_trials_go(&mut self) {
-        let running = self.host.trials.let_go();
+        let mut running = self.host.trials.let_go();
+        running.extend(self.host.kinds.lock().unwrap_or_else(std::sync::PoisonError::into_inner).let_go());
         self.stop_trials(running);
     }
 
-    /// The trials `running` asked to stop: a trial that ended meanwhile has nothing to stop, and the desk keeps or
-    /// drops its landing as it would.
+    /// The trials and the counts `running` asked to stop: a job that ended meanwhile has nothing to stop, and the desk
+    /// keeps or drops its landing as it would.
     pub(crate) fn stop_trials(&mut self, running: Vec<JobId>) {
         for id in running {
             let _not_running = self.jobs.stop(id);

@@ -8,6 +8,7 @@ use qymcad_math::linalg::{self, DenseMatrix, Entry, Shape, SparseRows};
 use qymcad_math::{Angle, Point3, Unit3, Vec3};
 
 use crate::geometry::{across, round_count};
+use crate::{Stop, heard};
 use qymcad_value::real;
 
 /// How far to either side of a place, as a share of the surface, a normal is taken over.
@@ -236,8 +237,9 @@ pub(crate) struct Within {
 
 /// THE FREE FORM THROUGH THE SAMPLES, every firm point within `within.firm` of it and every other within
 /// `within.loose`; `None` where the points do not lie flat enough to be laid on one plane, or no surface of up to
-/// `MOST_SPANS` spans holds them.
-pub(crate) fn fit_held(samples: &Samples<'_>, within: Within) -> Option<SurfaceSpline> {
+/// `MOST_SPANS` spans holds them, or `stop` ended the try: asked at every doubling of the spans and between the steps
+/// of one.
+pub(crate) fn fit_held(samples: &Samples<'_>, within: Within, stop: &dyn Stop) -> Option<SurfaceSpline> {
     if samples.points.len() < FEWEST_POINTS {
         return None;
     }
@@ -259,10 +261,12 @@ pub(crate) fn fit_held(samples: &Samples<'_>, within: Within) -> Option<SurfaceS
     let aspect = (frame.u.length / frame.v.length).clamp(1.0 / MOST_ASPECT, MOST_ASPECT).sqrt();
     let mut spans = 1.0;
     loop {
+        heard(stop).ok()?;
         let along_u = round_count(spans * aspect).clamp(1, MOST_SPANS);
         let along_v = round_count(spans / aspect).clamp(1, MOST_SPANS);
         let spans_now = Spans { u: along_u, v: along_v };
         let laid = laid_on(&params, spans_now);
+        heard(stop).ok()?;
         let surface = solve(samples, &laid, spans_now, frame)?;
         let off = worst_off(&surface, samples, &laid, within);
         if off <= 1.0 {
@@ -294,8 +298,8 @@ struct Spans {
     v: usize,
 }
 
-/// The basis functions of a surface of `spans` at every one of `params`: what its equations are summed from and what its
-/// distance from the points is read by.
+/// The basis functions of a surface of `spans` at every one of `params`: what its equations are summed from and what
+/// its distance from the points is read by.
 fn laid_on(params: &[Param], spans: Spans) -> Vec<BasisPair> {
     let knots_u = knots(spans.u);
     let knots_v = knots(spans.v);

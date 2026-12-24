@@ -687,8 +687,8 @@ Recognising:
   three triangles share, windings turned, the chord deflection the mesh was made with
 - `RecogniseSettings`, `RecogniseSettings::tolerance`, `Tolerance::distance`, `Tolerance::angle`, `Tolerance::sharp` -
   how strictly a mesh is recognised, as the person sets it, and the one tolerance both doors run with
-- `Stop`, `Stopped` - asked at least once per region in every phase, so a recognition nobody waits for ends within one
-  region
+- `Stop`, `Stopped` - asked at every region of every phase and every few thousand triangles within its loops, so a
+  recognition nobody waits for ends in a moment, a mesh of one region too; asked no more once it said yes
 
 What the kernel tries and builds:
 - `FaceTrial`, `FaceTrialReport`, `FaceTrialReport::unsewn`, `FaceTried`, `FaceBuild` - the kernel's trial of the faces
@@ -713,7 +713,7 @@ Must not:
 | Module | Holds | Types | Functions |
 |---|---|---|---|
 | `qymcad_meshfit::assemble` | The recognition handed out: every region a face, every edge with its curve, as plain records the kernel builds |  |  |
-| `qymcad_meshfit::borders` | THE BORDERS OF THE SMOOTH WALLS DRAWN SHORT ([`shortened`]): where two regions meet smoothly the triangles beside their border |  |  |
+| `qymcad_meshfit::borders` | THE BORDERS OF THE SMOOTH WALLS DRAWN SHORT ([`shortened`]): where two regions meet smoothly the triangles beside |  |  |
 | `qymcad_meshfit::boundary::tests` | A corner where faces meet at a graze stays by the corner of the mesh: the faces barely tell the point along them. |  |  |
 | `qymcad_meshfit::boundary` | Where regions meet: the corners and the edges of the faces a mesh was split into, before any curve is fitted to |  |  |
 | `qymcad_meshfit::bspline::tests` | A wall whose normals turn more than 75 deg from their mean does not lie flat enough on one plane and is refused by |  |  |
@@ -724,8 +724,9 @@ Must not:
 | `qymcad_meshfit::fits` | The fits of the five surfaces a seed grows: planes, cylinders, spheres, cones and tori. The first fit of each is |  |  |
 | `qymcad_meshfit::geometry` | The small geometry every phase of the recognition shares: counts as numbers, the frame across an axis, angles |  |  |
 | `qymcad_meshfit::grower` | A region grown from a seed over the neighbours that lie on its surface, with the surface refitted as it grows; |  |  |
+| `qymcad_meshfit::hearing` | HOW A PHASE HEARS THAT NOBODY WAITS FOR IT: the one way a stop is asked here ([`heard`], [`heard_at`]), and the stop |  |  |
 | `qymcad_meshfit::joins` | Regions joined after they were grown: neighbours whose union lies on one surface become one ([`merge`]), and a |  |  |
-| `qymcad_meshfit::least_cut::tests` | THE CUT FOUND IS THE LEAST THERE IS: over generated graphs of a few places the border of the sides given is no longer |  |  |
+| `qymcad_meshfit::least_cut::tests` | THE CUT FOUND IS THE LEAST THERE IS: over generated graphs of a few places the border of the sides given is no |  |  |
 | `qymcad_meshfit::least_cut` | THE SHORTEST BORDER BETWEEN TWO SIDES over places either side may hold: the least cut of a graph, by the greatest |  |  |
 | `qymcad_meshfit` | Mesh recognition: a triangle mesh in, the exact surfaces it was made from out. | `FaceTrial`, `RecogniseRefusal`, `RecogniseSettings`, `Stopped`, `Tolerance` | `angle`, `classify`, `distance`, `prepare_report`, `recognise`, `sharp`, `surfaces_of`, `tolerance` |
 | `qymcad_meshfit::partition` | Which region every triangle belongs to, and what each region holds: one type, so the two can never disagree. |  |  |
@@ -3851,7 +3852,7 @@ Doors:
 - `Session::section_view`, `SectionView` - the view of the CAD put aside as another section of the program (an add-on: the Machining) is entered, and given back as the CAD is worked in again; the frame the section seats its own view in meanwhile (`SectionView::Seated`)
 - `Session::tick`, `Tick` - once per frame: jobs land, the rebuild follows the head, waiting trials start, the autosave is written, a turn of the view moves on (`Tick::view` says what the window owes it)
 - `Session::stop_rebuild`, `Session::rebuild_everything` - stop the running rebuild once (the edit it was deriving taken back at the press, the trials holding the kernel stopped); build every node again from nothing
-- `Session::let_trials_go` - the trials of a tool put down stopped and its asks let go, the kernel free for the next tool
+- `Session::let_trials_go` - the trials and the counts of surfaces of a tool put down stopped and its asks let go, the kernel free for the next tool
 - `Session::ask_kernel` - a question about bodies to the kernel, answered without waiting (not ready, busy, or the answer)
 - `Session::threads_changed`, `PoolMove` - move the session onto a pool of another size without building anything again; `Session::solve_threads` - the cores its sketch solves spread over
 - `Session::settings_changed` - take changed general settings: undo cap and autosave period follow at once

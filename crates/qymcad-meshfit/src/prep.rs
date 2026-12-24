@@ -4,12 +4,12 @@
 //! what has no area, mend the seams slivers close, turn every triangle to one winding with its normal out of the
 //! solid, and find the triangle across each side and the loops the border runs in.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use qymcad_math::{Angle, Length, Point3, Unit3, Vec3};
 use qymcad_mesh::{Mesh, Triangle3, Weld, weld_distance};
 
-use crate::{BorderLoop, Closure, PreparedReport, Stop, Stopped, heard};
+use crate::{BorderLoop, Closure, PreparedReport, Stop, Stopped, heard, heard_at};
 use qymcad_math::fit::mean;
 
 /// The share of the smooth folds of a mesh whose sag is taken for its chord deflection: the widest-curved twentieth
@@ -93,7 +93,7 @@ impl Prepared {
 }
 
 /// A side without its direction: the lower corner first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct SideKey {
     low: usize,
     high: usize,
@@ -120,12 +120,13 @@ struct Sides {
 }
 
 impl Sides {
-    fn of(triangles: &[[usize; 3]]) -> Sides {
+    fn of(triangles: &[[usize; 3]], stop: &dyn Stop) -> Result<Sides, Stopped> {
         let mut sides = Sides::default();
         for (t, corners) in triangles.iter().enumerate() {
+            heard_at(stop, t)?;
             sides.add(t, *corners);
         }
-        sides
+        Ok(sides)
     }
 
     fn add(&mut self, triangle: usize, corners: [usize; 3]) {
@@ -178,11 +179,11 @@ pub(crate) fn prepare(mesh: &Mesh, stop: &dyn Stop) -> Result<Prepared, Stopped>
     // a millionth of the diagonal (1.7e-4 mm on a 100 mm cube): twenty times the step of an f32 coordinate at 100,
     // the precision STL and glTF store, and far below any feature a part has
     let weld = weld_distance(mesh.bounds());
-    let welded = weld_corners(mesh.vertices(), weld);
+    let welded = weld_corners(mesh.vertices(), weld, stop)?;
     heard(stop)?;
-    let mut soup = distinct(mesh, &welded, weld);
-    drop_loose(&mut soup);
-    mend(&mut soup, &welded.points);
+    let mut soup = distinct(mesh, &welded, weld, stop)?;
+    drop_loose(&mut soup, stop)?;
+    mend(&mut soup, &welded.points, stop)?;
     heard(stop)?;
     let points = compact(&mut soup, &welded.points);
     let turned = orient(&points, &soup.triangles, stop)?;
@@ -190,7 +191,7 @@ pub(crate) fn prepare(mesh: &Mesh, stop: &dyn Stop) -> Result<Prepared, Stopped>
     for (corners, turn) in soup.triangles.iter_mut().zip(&turned) {
         *corners = wound(*corners, *turn);
     }
-    let joined = adjacency(&soup.triangles);
+    let joined = adjacency(&soup.triangles, stop)?;
     let normals = soup
         .triangles
         .iter()
@@ -219,7 +220,7 @@ pub(crate) fn prepare(mesh: &Mesh, stop: &dyn Stop) -> Result<Prepared, Stopped>
     };
     // the deflection the mesh was made with, read once, so the preparation alone and a whole recognition report it
     // alike
-    prepared.report.deflection = Length::mm(chord_deflection(&prepared, crate::SHARP_DEFAULT));
+    prepared.report.deflection = Length::mm(chord_deflection(&prepared, crate::SHARP_DEFAULT, stop)?);
     Ok(prepared)
 }
 
@@ -235,19 +236,24 @@ struct Welded {
 }
 
 /// Joins corners closer than `distance` by the program's one weld of points in space ([`Weld`]).
-fn weld_corners(corners: &[Point3], distance: f64) -> Welded {
+fn weld_corners(corners: &[Point3], distance: f64, stop: &dyn Stop) -> Result<Welded, Stopped> {
     let mut weld = Weld::new(distance);
-    let remap = corners.iter().map(|p| weld.node(*p)).collect();
-    Welded { points: weld.into_points(), remap }
+    let mut remap = Vec::with_capacity(corners.len());
+    for (place, corner) in corners.iter().enumerate() {
+        heard_at(stop, place)?;
+        remap.push(weld.node(*corner));
+    }
+    Ok(Welded { points: weld.into_points(), remap })
 }
 
 /// The triangles with three distinct welded corners, each once; a triangle whose height over its longest side is
 /// under the weld distance is marked flat.
-fn distinct(mesh: &Mesh, welded: &Welded, weld: f64) -> Soup {
+fn distinct(mesh: &Mesh, welded: &Welded, weld: f64, stop: &dyn Stop) -> Result<Soup, Stopped> {
     let mut seen = HashSet::new();
     let mut soup =
         Soup { triangles: Vec::new(), origin: Vec::new(), shapes: Vec::new(), mended: Vec::new(), dropped: 0 };
     for (index, triangle) in mesh.triangles().iter().enumerate() {
+        heard_at(stop, index)?;
         let corners = triangle.corners.map(|c| {
             usize::try_from(c.get()).ok().and_then(|slot| welded.remap.get(slot).copied()).unwrap_or(usize::MAX)
         });
@@ -263,7 +269,7 @@ fn distinct(mesh: &Mesh, welded: &Welded, weld: f64) -> Soup {
         soup.origin.push(index);
         soup.shapes.push(shape);
     }
-    soup
+    Ok(soup)
 }
 
 /// A triangle whose height over its longest side is below the weld distance has no normal worth trusting.
@@ -283,8 +289,8 @@ pub(crate) fn longest_side(corners: [Point3; 3]) -> f64 {
 /// A flat triangle goes only where it hangs loose: a side of it no other triangle shares, or shares with more than
 /// one. Where each of its three sides has exactly one partner it closes a seam - a 3MF of printed gears closes every
 /// T-junction so, and dropping those opened 37 holes in sound gears - so it stays.
-fn drop_loose(soup: &mut Soup) {
-    let sides = Sides::of(&soup.triangles);
+fn drop_loose(soup: &mut Soup, stop: &dyn Stop) -> Result<(), Stopped> {
+    let sides = Sides::of(&soup.triangles, stop)?;
     let keep: Vec<bool> = soup
         .triangles
         .iter()
@@ -296,6 +302,7 @@ fn drop_loose(soup: &mut Soup) {
         .collect();
     soup.dropped += keep.iter().filter(|k| !**k).count();
     soup.retain(&keep);
+    Ok(())
 }
 
 /// A FLAT TRIANGLE CLOSING A SEAM IS MENDED, NOT KEPT: the triangle across its longest side is split at its middle
@@ -305,11 +312,12 @@ fn drop_loose(soup: &mut Soup) {
 ///
 /// The sides are kept up to date as triangles change, not rebuilt per sliver: rebuilding cost the slivers times the
 /// triangles.
-fn mend(soup: &mut Soup, points: &[Point3]) {
-    let mut sides = Sides::of(&soup.triangles);
+fn mend(soup: &mut Soup, points: &[Point3], stop: &dyn Stop) -> Result<(), Stopped> {
+    let mut sides = Sides::of(&soup.triangles, stop)?;
     let mut gone = vec![false; soup.triangles.len()];
     let slivers: Vec<usize> = (0..soup.triangles.len()).filter(|&t| soup.shapes[t] == Shape::Sliver).collect();
-    for sliver in slivers {
+    for (place, sliver) in slivers.into_iter().enumerate() {
+        heard_at(stop, place)?;
         let flat = soup.triangles[sliver];
         let length = |k: usize| points[flat[k]].distance(points[flat[(k + 1) % 3]]);
         let long = (0..3).max_by(|first, second| length(*first).total_cmp(&length(*second))).unwrap_or(0);
@@ -350,6 +358,7 @@ fn mend(soup: &mut Soup, points: &[Point3]) {
     }
     let keep: Vec<bool> = gone.iter().map(|g| !*g).collect();
     soup.retain(&keep);
+    Ok(())
 }
 
 /// Only the corners a triangle still uses stay, numbered in the order the triangles first reach them.
@@ -388,7 +397,8 @@ impl Winding {
 /// the same way runs the shared side in the opposite direction. Then each connected piece is turned as a whole if its
 /// signed volume is negative, that is, if its normals point in.
 fn orient(points: &[Point3], triangles: &[[usize; 3]], stop: &dyn Stop) -> Result<Vec<Winding>, Stopped> {
-    let sides = Sides::of(triangles);
+    let sides = Sides::of(triangles, stop)?;
+    let mut looked = 0;
     let mut turn: Vec<Option<Winding>> = vec![None; triangles.len()];
     for seed in 0..triangles.len() {
         if turn[seed].is_some() {
@@ -399,6 +409,8 @@ fn orient(points: &[Point3], triangles: &[[usize; 3]], stop: &dyn Stop) -> Resul
         let mut piece = vec![seed];
         let mut queue = VecDeque::from([seed]);
         while let Some(at) = queue.pop_front() {
+            heard_at(stop, looked)?;
+            looked += 1;
             let corners = wound(triangles[at], turn[at].unwrap_or(Winding::Kept));
             for k in 0..3 {
                 let from = corners[k];
@@ -476,12 +488,13 @@ struct Joined {
 /// Neighbours across every side, the border sides in the direction their triangle runs them, and the count of sides
 /// shared by three or more triangles. The border is listed in triangle order so that the loops come out the same on
 /// every run.
-fn adjacency(triangles: &[[usize; 3]]) -> Joined {
-    let sides = Sides::of(triangles);
+fn adjacency(triangles: &[[usize; 3]], stop: &dyn Stop) -> Result<Joined, Stopped> {
+    let sides = Sides::of(triangles, stop)?;
     let mut neighbours = vec![[None; 3]; triangles.len()];
-    let ordered: BTreeMap<SideKey, &Vec<SideUse>> = sides.at.iter().map(|(k, v)| (*k, v)).collect();
     let mut non_manifold = 0;
-    for list in ordered.values() {
+    // a side of a triangle stands in one list, so the lists fill the neighbours alike in any order
+    for (place, list) in sides.at.values().enumerate() {
+        heard_at(stop, place)?;
         match list.as_slice() {
             [first, second] => {
                 neighbours[first.triangle][first.side] = Some(second.triangle);
@@ -492,7 +505,8 @@ fn adjacency(triangles: &[[usize; 3]]) -> Joined {
         }
     }
     let mut border = Vec::new();
-    for t in triangles {
+    for (place, t) in triangles.iter().enumerate() {
+        heard_at(stop, place)?;
         for k in 0..3 {
             let side = BorderSide { from: t[k], to: t[(k + 1) % 3] };
             if sides.uses(side).len() == 1 {
@@ -500,7 +514,7 @@ fn adjacency(triangles: &[[usize; 3]]) -> Joined {
             }
         }
     }
-    Joined { neighbours, border, non_manifold }
+    Ok(Joined { neighbours, border, non_manifold })
 }
 
 /// A border loop as corner indices.
@@ -548,10 +562,11 @@ fn loops(border: &[BorderSide]) -> Vec<Ring> {
 /// so the estimate is the sag the widest-curved twentieth of the mesh reaches. Edges sharper than `sharp` are corners
 /// of the part, not a sampled curve, and do not count. Zero for a mesh with no smooth curve at all. Measured against
 /// the true sag of a ball and a cylinder meshed at 0.1 to 0.003: 0.4 to 1.0 of it.
-pub(crate) fn chord_deflection(p: &Prepared, sharp: Angle) -> f64 {
+pub(crate) fn chord_deflection(p: &Prepared, sharp: Angle, stop: &dyn Stop) -> Result<f64, Stopped> {
     let cos_sharp = sharp.cos();
     let mut sags: Vec<f64> = Vec::new();
     for (t, around) in p.neighbours.iter().enumerate() {
+        heard_at(stop, t)?;
         for u in around.iter().flatten().copied().filter(|&u| u > t) {
             let cos = p.normals[t].get().dot(p.normals[u].get()).clamp(-1.0, 1.0);
             if cos < cos_sharp || cos > SAME_PLANE_COSINE {
@@ -570,10 +585,10 @@ pub(crate) fn chord_deflection(p: &Prepared, sharp: Angle) -> f64 {
         }
     }
     if sags.is_empty() {
-        return 0.0;
+        return Ok(0.0);
     }
     let k = (sags.len() * DEFLECTION_PERCENTILE_OF_20 / 20).min(sags.len() - 1);
-    *sags.select_nth_unstable_by(k, f64::total_cmp).1
+    Ok(*sags.select_nth_unstable_by(k, f64::total_cmp).1)
 }
 
 /// The line of a side two triangles share.

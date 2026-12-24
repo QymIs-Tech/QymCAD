@@ -2,11 +2,11 @@
 //! axis cut in two ([`unwind`]), and every region made one piece ([`apart`]).
 
 use core::f64::consts::{SQRT_2, TAU};
-use core::sync::atomic::{AtomicBool, Ordering};
 use std::collections::{BTreeMap, HashSet};
 
 use qymcad_math::{Angle, Point3, Unit3, Vec3};
 
+use crate::Stopped;
 use crate::bspline::{Param, Samples, SurfaceSpline, Within, fit_held};
 use crate::geometry::{across, ceil_count, span};
 use crate::grower::Grower;
@@ -14,7 +14,6 @@ use crate::partition::{Partition, RegionView};
 use crate::prep::{Across, longest_side};
 use crate::surface::Surface;
 use crate::tiles::{BENDS_FROM, Unfitted, is_tile, ways_of_bending};
-use crate::{Stop, Stopped, heard};
 use qymcad_mesh::Triangle3;
 use qymcad_value::real;
 
@@ -40,8 +39,9 @@ const MOST_SAMPLES_ON_A_SIDE: usize = 16;
 
 /// The most points a wall is fitted through. Where sampling at the fortieth would give more, the step widens for the
 /// whole piece, so every triangle keeps its share of points: stopping at the budget after one triangle left the
-/// remaining triangles of a large piece with no interior samples, and the surface free to bow over them. Twenty a pole of
-/// the finest surface: through 50 000 the walls of a smooth handle came out the same and took five times as long to sum.
+/// remaining triangles of a large piece with no interior samples, and the surface free to bow over them. Twenty a pole
+/// of the finest surface: through 50 000 the walls of a smooth handle came out the same and took five times as long to
+/// sum.
 const MOST_SAMPLES: usize = 10_000;
 
 /// Under how many triangles a piece fallen off its region is a crumb.
@@ -71,7 +71,7 @@ enum Wall {
 /// are not sharp, are cut into pieces that face one way, and on each piece one B-spline surface is fitted; a piece it
 /// holds, replacing two tiles or more, becomes one region on it. A piece it does not hold is halved until each part
 /// holds or is too small to be worth a surface of its own.
-pub(crate) fn free_walls(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped> {
+pub(crate) fn free_walls(g: &Grower<'_>, part: &mut Partition) -> Result<(), Stopped> {
     let count = g.count();
     let in_wall: Vec<bool> =
         (0..count).map(|t| !g.sliver(t) && part.owner(t).is_some_and(|r| is_tile(part, r, Unfitted::Tile))).collect();
@@ -84,7 +84,7 @@ pub(crate) fn free_walls(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) 
     // corner within the tolerance and the sag.
     let free: Vec<usize> = part.ids().filter(|&r| matches!(part.surface(r), Some(Surface::Free { .. }))).collect();
     for r in free {
-        heard(stop)?;
+        g.heard()?;
         if let Some(wall) = wall_surface(g, part.tris(r)) {
             part.set_surface(r, Some(Surface::Spline(Box::new(wall))));
         }
@@ -92,11 +92,11 @@ pub(crate) fn free_walls(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) 
     let mut pieces = Vec::new();
     for seed in order {
         if !taken[seed] {
-            heard(stop)?;
+            g.heard()?;
             pieces.push(grow_piece(g, seed, &in_wall, &mut taken));
         }
     }
-    for walled in cut_until_held(g, pieces, &|piece| wall_of_mosaic(g, part, piece), stop)? {
+    for walled in cut_until_held(g, pieces, &|piece| wall_of_mosaic(g, part, piece))? {
         if let Some(wall) = walled.wall {
             part.add(&walled.piece, Some(Surface::Spline(Box::new(wall))));
         }
@@ -116,24 +116,11 @@ fn cut_until_held(
     g: &Grower<'_>,
     pieces: Vec<Vec<usize>>,
     fit: &(dyn Fn(&[usize]) -> Wall + Sync),
-    stop: &dyn Stop,
 ) -> Result<Vec<Walled>, Stopped> {
     let mut out = Vec::new();
     let mut work = pieces;
     while !work.is_empty() {
-        heard(stop)?;
-        // asked before every fit until one is told to stop: the rest of them then ask no more
-        let told = AtomicBool::new(false);
-        let fitted = g.each(&work, |piece| {
-            if told.load(Ordering::Relaxed) || stop.asked() {
-                told.store(true, Ordering::Relaxed);
-                return Wall::NoMosaic;
-            }
-            fit(piece)
-        });
-        if told.into_inner() {
-            return Err(Stopped);
-        }
+        let fitted = g.each(&work, |piece| fit(piece))?;
         let mut next = Vec::new();
         for (piece, came) in work.into_iter().zip(fitted) {
             match came {
@@ -162,8 +149,8 @@ fn cut_until_held(
 /// halved at once. A piece too small to be halved that no surface holds is left as mesh. Reported behaviour: the
 /// rounding at the top of a smooth handle, one torus of 1 398 triangles the kernel made no face on, came out as 1 398
 /// faces of a triangle each.
-pub(crate) fn in_walls(g: &Grower<'_>, part: &mut Partition, r: usize, stop: &dyn Stop) -> Result<(), Stopped> {
-    heard(stop)?;
+pub(crate) fn in_walls(g: &Grower<'_>, part: &mut Partition, r: usize) -> Result<(), Stopped> {
+    g.heard()?;
     let tris = part.tris(r).to_vec();
     let mut pieces: Vec<Vec<usize>> = Vec::new();
     if part.walled(r) {
@@ -188,7 +175,7 @@ pub(crate) fn in_walls(g: &Grower<'_>, part: &mut Partition, r: usize, stop: &dy
         }
     }
     let fit = |piece: &[usize]| wall_surface(g, piece).map_or(Wall::NotHeld, Wall::Held);
-    for Walled { piece, wall } in cut_until_held(g, pieces, &fit, stop)? {
+    for Walled { piece, wall } in cut_until_held(g, pieces, &fit)? {
         part.add(&piece, wall.map(|wall| Surface::Spline(Box::new(wall))));
     }
     Ok(())
@@ -239,8 +226,8 @@ fn wall_of_mosaic(g: &Grower<'_>, part: &Partition, piece: &[usize]) -> Wall {
 }
 
 /// A MOSAIC OF STRIPS, however alike they bend: [`MOSAIC_FROM`] tiles or more, half the piece or more on curved tiles
-/// each turning through a narrow arc. A free form whose bend changes slowly is cut into strips of cylinders of radii within a
-/// quarter of each other, which the ways of bending take for a rounding - measured on a smooth handle, 81 004
+/// each turning through a narrow arc. A free form whose bend changes slowly is cut into strips of cylinders of radii
+/// within a quarter of each other, which the ways of bending take for a rounding - measured on a smooth handle, 81 004
 /// triangles of walls were left as strips so. A rounding's tiles each turn through a wide arc: a rounded bar's rim is
 /// eight such tiles and no mosaic.
 fn a_mosaic(g: &Grower<'_>, part: &Partition, piece: &[usize], tiles: &HashSet<usize>) -> bool {
@@ -266,10 +253,13 @@ pub(crate) fn narrow(g: &Grower<'_>, region: RegionView<'_>, half_spread: Angle)
 /// THE ONE B-SPLINE SURFACE holding `piece`: through the corners of its triangles within the tolerance and the mesh's
 /// sag, and through points across them within twice the sag - a big flat triangle has corners only at its ends,
 /// and a surface through the corners alone bulged between them (measured on a cube with a dent in its top, 37 mm^3 of
-/// a flat face gone; held at the middles too, 69 mm^3 by bowing between them).
+/// a flat face gone; held at the middles too, 69 mm^3 by bowing between them). `None` too when the try is to end.
 pub(crate) fn wall_surface(g: &Grower<'_>, piece: &[usize]) -> Option<SurfaceSpline> {
     let mut at: BTreeMap<usize, Vec3> = BTreeMap::new();
-    for &t in piece {
+    for (place, &t) in piece.iter().enumerate() {
+        if g.ends_at(place) {
+            return None;
+        }
         for &corner in &g.p.triangles[t] {
             *at.entry(corner).or_insert(Vec3::ZERO) += g.normal(t) * g.area(t);
         }
@@ -293,7 +283,7 @@ pub(crate) fn wall_surface(g: &Grower<'_>, piece: &[usize]) -> Option<SurfaceSpl
     }
     let distance = g.tol.distance;
     let within = Within { firm: distance + g.sag, loose: distance + 2.0 * g.sag };
-    fit_held(&Samples { points: &points, normals: &normals, firm }, within)
+    fit_held(&Samples { points: &points, normals: &normals, firm }, within, g.stop)
 }
 
 /// How many steps of `step` the longest side of triangle `t` takes, one to [`MOST_SAMPLES_ON_A_SIDE`].
@@ -353,10 +343,10 @@ fn halves(g: &Grower<'_>, piece: &[usize]) -> [Vec<usize>; 2] {
 /// cylinder took 101 of its 212 mm^2. So a region on a surface turned about an axis, one of whose loops follows the
 /// axis round a turn more than it ends up turned, is cut by the plane through the axis into its two halves, and each
 /// piece of a half is a region of its own on the same surface: no loop within half a turn can wind.
-pub(crate) fn unwind(g: &Grower<'_>, part: &mut Partition, stop: &dyn Stop) -> Result<(), Stopped> {
+pub(crate) fn unwind(g: &Grower<'_>, part: &mut Partition) -> Result<(), Stopped> {
     let ids: Vec<usize> = part.ids().collect();
     for r in ids {
-        heard(stop)?;
+        g.heard()?;
         let Some(axis) = part.surface(r).and_then(Surface::axis) else { continue };
         let frame = across(axis.direction);
         let angle = |p: Point3| frame.angle(p - axis.origin);
@@ -420,11 +410,11 @@ fn winds(g: &Grower<'_>, part: &Partition, r: usize, angle: &dyn Fn(Point3) -> f
 /// A CRUMB FALLEN OFF - under [`CRUMB`] triangles, not its region's largest piece or closed round by one piece - joins
 /// the piece beside it that shares most of its sides, where that one's surface holds its corners: standing alone, 84
 /// such bits of cylinders of a handle made no face and went back as 468 triangles of mesh.
-pub(crate) fn apart(g: &Grower<'_>, part: &Partition, stop: &dyn Stop) -> Result<Partition, Stopped> {
+pub(crate) fn apart(g: &Grower<'_>, part: &Partition) -> Result<Partition, Stopped> {
     let mut out = Partition::new(g.count());
     let mut largest: HashSet<usize> = HashSet::new();
     for r in part.ids() {
-        heard(stop)?;
+        g.heard()?;
         let pieces = g.components(part.tris(r), &|_, _| true);
         let made: Vec<usize> = pieces.iter().map(|piece| out.add(piece, part.surface(r).cloned())).collect();
         if let Some(&big) = made.iter().max_by_key(|&&k| out.size(k)) {
@@ -433,7 +423,7 @@ pub(crate) fn apart(g: &Grower<'_>, part: &Partition, stop: &dyn Stop) -> Result
     }
     let ids: Vec<usize> = out.ids().collect();
     for k in ids {
-        heard(stop)?;
+        g.heard()?;
         if out.size(k) == 0 || out.size(k) >= CRUMB {
             continue;
         }
@@ -479,9 +469,9 @@ pub(crate) fn on_wall(g: &Grower<'_>, t: usize, wall: &SurfaceSpline, within: f6
 /// Whether triangle `t` may be a triangle of a region on `s`. On a primitive as the seeds were grown, but A TRIANGLE
 /// WHOSE NORMAL THE TOLERANCE CAN TURN PAST THE ANGLE is judged by its corners alone: on a screw meshed at a hundred
 /// times the tolerance, 1 677 triangles with sides of 0.01 mm stood alone, turned 33 to 44 deg from neighbours whose
-/// surface their corners lay on; a seed still needs a normal. On a fitted wall all of it and not its corners alone, held
-/// as the fit holds the wall's own triangles: a long triangle over a dent of the wall has its corners on it too. A free
-/// form is known by its border and holds no other's.
+/// surface their corners lay on; a seed still needs a normal. On a fitted wall all of it and not its corners alone,
+/// held as the fit holds the wall's own triangles: a long triangle over a dent of the wall has its corners on it too. A
+/// free form is known by its border and holds no other's.
 pub(crate) fn lies(g: &Grower<'_>, t: usize, s: &Surface) -> bool {
     match s {
         Surface::Spline(wall) => {

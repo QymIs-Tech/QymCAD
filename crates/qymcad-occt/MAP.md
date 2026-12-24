@@ -1300,7 +1300,7 @@ A mesh recognised into exact surfaces and built into faces: [`qymcad_meshfit::re
 - `pub(crate) struct Found` - The recognition of `ask` in the rounds that ask the kernel what each face came to, and the distance its faces are held to: what the build builds and the count counts, the one way both find it.
 - `pub(crate) struct Recognised` - THE RECOGNITIONS OF A FACTORY: what the meshes asked last came to, shared by every session, so the build after Enter takes what the count before it found.
 - `const KEPT: usize` - How many recognitions are kept: the one counted, and the one of the value typed before it.
-- `pub(crate) struct Asking` - What a recognition is worked with: the context of the kernel's calls, the threads its regions are tried for on, and the stop asked at least once per region.
+- `pub(crate) struct Asking` - What a recognition is worked with: the context of the kernel's calls, the threads its regions are tried for on, and the stop asked every few thousand triangles.
 - `type Outcome` - What a recognition came to.
 - `struct Kept` - A recognition kept, and what it was asked.
 - `struct Asked` - A mesh and the bits of the settings it was recognised with.

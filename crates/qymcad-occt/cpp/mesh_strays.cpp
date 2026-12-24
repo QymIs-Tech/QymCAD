@@ -22,8 +22,6 @@ constexpr int QYM_LATTICE = 4;
 /// The steps a point goes to the nearest one of a free surface: it starts at the point of the triangle's own
 /// parameters, a facet away, and four of Newton's steps bring it within 1e-9 mm.
 constexpr int QYM_NEAREST_STEPS = 4;
-/// The triangles measured between two hearings of the stop.
-constexpr int QYM_TRIANGLES_A_HEARING = 1024;
 
 /// How far `p` stands from the free surface `ad`, sought from the parameters `at`: the least met on the way, so a step
 /// gone astray never says less than a distance to a real point of the surface.
@@ -74,7 +72,7 @@ bool qym_face_strays(const QymContext& cx, const TopoDS_Face& face, double withi
     if (!t->HasUVNodes()) return false;
     const gp_Trsf place = loc.Transformation();
     for (int i = 1; i <= t->NbTriangles(); ++i) {
-        if (i % QYM_TRIANGLES_A_HEARING == 0) qym_hear(cx);
+        qym_hear_at(cx, static_cast<size_t>(i));
         int n[3];
         t->Triangle(i).Get(n[0], n[1], n[2]);
         gp_XYZ corner[3];

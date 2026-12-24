@@ -529,6 +529,7 @@ The seat of the counts of surfaces a mesh body is found to hold before a recogni
   - `pub(crate) fn start_wanted(&mut self, kernel: &SideKernel, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The counts wanted and not started, each taken as running, counted by a session of `kernel` of its own: what the tick starts.
   - `pub(crate) fn landed(&mut self, id: JobId, classified: &Classified) -> bool` - A count landed as the job `id`; `false` when no count of the seat runs as that job.
   - `pub(crate) fn wants_any(&self) -> bool` - Whether a count waits to be started.
+  - `pub(crate) fn let_go(&mut self) -> Vec<JobId>` - The tool that asked is put down: the counts waiting are dropped, the ones running are handed back to be stopped, and both are asked anew when a tool asks again; the counts landed keep their answer.
   - `pub(crate) fn take_stale(&mut self) -> Vec<JobId>` - The jobs of counts nobody waits for any more, taken out to be stopped.
   - `pub(crate) fn ended(&mut self, id: JobId) -> bool` - The job `id` ended without an answer; `false` when no count of the seat runs as that job.
   - `fn settle(&mut self, id: JobId, to: KindsState) -> bool` - The count running as `id` put in `to`.
@@ -889,7 +890,7 @@ THE SESSION: the one owner of the open document and the doors that change it.
   - `pub fn settings_changed(&mut self, general: GeneralSettings)` - Takes changed general settings: the undo cap and the autosave period follow at once; a new mesh density opens a kernel session of it and every body is built again into it.
   - `pub fn stop_rebuild(&mut self) -> StopOutcome` - ASKS THE RUNNING REBUILD TO STOP, once, and lets the window go on at once: the edit it was deriving is taken back now - when the revision under it was derived to its end; it goes to redo and the board says so - not when the run lands, as the run may be inside a step of the kernel heard only at its end.
   - `pub fn let_trials_go(&mut self)` - THE TRIALS OF A TOOL PUT DOWN, OR OF A STEP LEFT BY AN UNDO, LET GO: the asks waiting and current leave the desk and every trial running is asked to stop, so the kernel it holds is free for the next tool's preview.
-  - `pub(crate) fn stop_trials(&mut self, running: Vec<JobId>)` - The trials `running` asked to stop: a trial that ended meanwhile has nothing to stop, and the desk keeps or drops its landing as it would.
+  - `pub(crate) fn stop_trials(&mut self, running: Vec<JobId>)` - The trials and the counts `running` asked to stop: a job that ended meanwhile has nothing to stop, and the desk keeps or drops its landing as it would.
   - `pub fn rebuild_everything(&mut self)` - The next rebuild starts from nothing: every node is built again.
   - `pub fn new_event(&mut self)` - Starts a new action of the person on the board: what the previous one said leaves the status line.
   - `pub fn say(&mut self, notice: Notice, source: Source)` - Tells the person something on behalf of a part of the program outside the document (a window, the program).

@@ -14,8 +14,8 @@
 //!   mesh no body is built of. A free form is refused as by [`recognise`].
 //! - [`prepare_report`]: the preparation alone, for the open borders the renderer draws.
 //!
-//! The three ask a [`Stop`] at least once per region in every phase, so a recognition nobody waits for any more ends
-//! within one region of being told.
+//! The three ask a [`Stop`] at every region of every phase and within every long loop over the triangles, so a
+//! recognition nobody waits for any more ends in a moment, however large the mesh and however few its regions.
 
 mod assemble;
 mod borders;
@@ -25,6 +25,7 @@ mod curve;
 mod fits;
 mod geometry;
 mod grower;
+mod hearing;
 mod joins;
 mod least_cut;
 mod partition;
@@ -52,6 +53,7 @@ pub use surfaces::MeshSurface;
 use core::f64::consts::{FRAC_PI_6, PI};
 
 use grower::Grower;
+use hearing::{Told, heard, heard_at};
 use partition::Partition;
 use qymcad_math::{Angle, Length, Relative};
 use qymcad_mesh::Mesh;
@@ -240,9 +242,11 @@ impl Tolerance {
 ///
 /// [`Stopped`] when `stop` said so.
 pub fn classify(mesh: &Mesh, settings: &RecogniseSettings, stop: &dyn Stop) -> Result<Classification, Stopped> {
+    let stop = &Told::of(stop);
     let tolerance = settings.tolerance(mesh);
     let prepared = prep::prepare(mesh, stop)?;
-    let partition = split::regions(&Grower::new(&prepared, &tolerance, None), stop)?;
+    let partition = split::regions(&Grower::new(&prepared, &tolerance, None, stop)?)?;
+    heard(stop)?;
     Ok(records::classification(mesh.triangles().len(), &prepared, &partition))
 }
 
@@ -262,11 +266,14 @@ pub fn recognise(
     threads: Option<&ThreadBudget>,
     stop: &dyn Stop,
 ) -> Result<Recognition, RecogniseRefusal> {
+    let stop = &Told::of(stop);
     let tolerance = settings.tolerance(mesh);
     let prepared = prep::prepare(mesh, stop)?;
-    let grower = Grower::new(&prepared, &tolerance, threads);
-    let partition = parted(&grower, stop)?;
-    Ok(rounds::built(&grower, partition, trial, stop)?)
+    let grower = Grower::new(&prepared, &tolerance, threads, stop)?;
+    let partition = parted(&grower)?;
+    let built = rounds::built(&grower, partition, trial)?;
+    heard(stop)?;
+    Ok(built)
 }
 
 /// THE SURFACES `mesh` IS MADE OF, each as the triangles of `mesh` lying on it, the largest first: the split of
@@ -284,25 +291,32 @@ pub fn surfaces_of(
     threads: Option<&ThreadBudget>,
     stop: &dyn Stop,
 ) -> Result<Vec<MeshSurface>, RecogniseRefusal> {
+    let stop = &Told::of(stop);
     let tolerance = settings.tolerance(mesh);
     let prepared = prep::prepare(mesh, stop)?;
-    let grower = Grower::new(&prepared, &tolerance, threads);
-    let partition = parted(&grower, stop)?;
-    Ok(surfaces::of(&grower, &partition, mesh.triangles().len()))
+    let grower = Grower::new(&prepared, &tolerance, threads, stop)?;
+    let partition = parted(&grower)?;
+    let found = surfaces::of(&grower, &partition, mesh.triangles().len());
+    heard(stop)?;
+    Ok(found)
 }
 
 /// The prepared mesh split into its regions, a free form refused: from a few hundred seeds before the rest is looked
 /// for, or by the regions it came to.
-fn parted(grower: &Grower<'_>, stop: &dyn Stop) -> Result<Partition, RecogniseRefusal> {
+fn parted(grower: &Grower<'_>) -> Result<Partition, RecogniseRefusal> {
     if grower.count() == 0 {
         return Err(RecogniseRefusal::NothingLeft { dropped: grower.p.report.dropped });
     }
-    let foreseen = sample::regions_foreseen(grower, stop)?;
+    let foreseen = sample::regions_foreseen(grower)?;
+    // a stop heard in the last seed leaves it a region of one triangle: no measure of the mesh either
+    grower.heard()?;
     let few = qymcad_value::count32(grower.count()) / LEAST_SEEDED < foreseen.at_least;
     if foreseen.at_least > MOST_SEEDED || (foreseen.at_least > MOST_REGIONS && few) {
         return Err(RecogniseRefusal::FreeForm { regions: foreseen.about });
     }
-    let partition = split::regions(grower, stop)?;
+    let partition = split::regions(grower)?;
+    // a split told to stop left its regions unjoined: they are no measure of the mesh
+    grower.heard()?;
     let regions = qymcad_value::count32(partition.ids().count());
     if regions > MOST_REGIONS {
         return Err(RecogniseRefusal::FreeForm { regions });
@@ -316,9 +330,4 @@ fn parted(grower: &Grower<'_>, stop: &dyn Stop) -> Result<Partition, RecogniseRe
 #[must_use]
 pub fn prepare_report(mesh: &Mesh) -> PreparedReport {
     prep::prepare(mesh, &qymcad_kernel_port::NeverStop).map(|prepared| prepared.report).unwrap_or_default()
-}
-
-/// `Err(Stopped)` once `stop` says so: the one way a phase asks.
-pub(crate) fn heard(stop: &dyn Stop) -> Result<(), Stopped> {
-    if stop.asked() { Err(Stopped) } else { Ok(()) }
 }

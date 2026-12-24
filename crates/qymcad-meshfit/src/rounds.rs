@@ -1,6 +1,6 @@
 //! The rounds a recognition is built in: the faces are tried by the kernel ([`FaceTrial`]), and a region whose face
-//! took a wrong piece of its surface - or none - is cut into smooth walls, then left as mesh; where the shell still does
-//! not close, the regions at its unsewn sides go back to the mesh while fewer sides stay unsewn.
+//! took a wrong piece of its surface - or none - is cut into smooth walls, then left as mesh; where the shell still
+//! does not close, the regions at its unsewn sides go back to the mesh while fewer sides stay unsewn.
 
 use crate::borders::shortened;
 use crate::boundary::boundaries;
@@ -9,7 +9,7 @@ use crate::grower::Grower;
 use crate::partition::Partition;
 use crate::surface::Surface;
 use crate::walls::{apart, in_walls};
-use crate::{FaceBuild, FaceTrial, FaceTrialReport, FaceTried, Recognition, Stop, Stopped, assemble, heard};
+use crate::{FaceBuild, FaceTrial, FaceTrialReport, FaceTried, Recognition, Stopped, assemble};
 
 /// A face that took between nine tenths and eleven tenths of its region's area took its own piece of the surface.
 /// Measured on a set of printed gears: the faces taken back were crumbs of one or two triangles fitted by spheres of
@@ -17,11 +17,10 @@ use crate::{FaceBuild, FaceTrial, FaceTrialReport, FaceTried, Recognition, Stop,
 const AREA_TAKEN_LEAST: f64 = 0.9;
 const AREA_TAKEN_MOST: f64 = 1.1;
 
-/// TAKEN BACK UNTIL NOTHING IS LEFT WRONG, cut into smooth walls for at most six rounds; what is wrong after them is left
-/// as mesh. A region left as mesh changes the edges of its
-/// neighbours, and a neighbour's face can fail in its turn; with one round only, those failures stayed as holes -
-/// measured on the printed gears, 5 to 40 sides of every gear met no second face. On a smooth handle the fifth round
-/// was the first to find nothing wrong.
+/// TAKEN BACK UNTIL NOTHING IS LEFT WRONG, cut into smooth walls for at most six rounds; what is wrong after them is
+/// left as mesh. A region left as mesh changes the edges of its neighbours, and a neighbour's face can fail in its
+/// turn; with one round only, those failures stayed as holes - measured on the printed gears, 5 to 40 sides of every
+/// gear met no second face. On a smooth handle the fifth round was the first to find nothing wrong.
 const AREA_ROUNDS: usize = 6;
 
 /// WHERE THE SHELL STILL DID NOT CLOSE, the regions at its unsewn sides go back to the mesh, round by round while fewer
@@ -32,11 +31,11 @@ const AREA_ROUNDS: usize = 6;
 const CLOSING_ROUNDS: usize = 8;
 
 /// The recognition of `part`: its corners and edges found, their curves traced on its surfaces, and its faces made.
-fn described(g: &Grower<'_>, part: &Partition, stop: &dyn Stop) -> Result<Recognition, Stopped> {
-    let bounds = boundaries(g.p, part, stop)?;
-    let traced = curve::curves(&bounds, part, g.tol, stop)?;
+fn described(g: &Grower<'_>, part: &Partition) -> Result<Recognition, Stopped> {
+    let bounds = boundaries(g.p, part, g.stop)?;
+    let traced = curve::curves(&bounds, part, g.tol, g.stop)?;
     let found = assemble::Found { prepared: g.p, partition: part, bounds: &bounds, traced: &traced };
-    assemble::recognition(&found, stop)
+    assemble::recognition(&found, g.stop)
 }
 
 /// Whether the face of region `r` took its own piece of its surface.
@@ -51,27 +50,21 @@ fn took_its_own(report: &FaceTrialReport, r: usize, region_area: f64) -> bool {
 }
 
 /// The recognition built in rounds from the regions `start`, asking `trial` what each round's faces came to.
-pub(crate) fn built(
-    g: &Grower<'_>,
-    start: Partition,
-    trial: &dyn FaceTrial,
-    stop: &dyn Stop,
-) -> Result<Recognition, Stopped> {
-    let made = described(g, &start, stop)?;
-    let report = trial.try_faces(&made, stop);
+pub(crate) fn built(g: &Grower<'_>, start: Partition, trial: &dyn FaceTrial) -> Result<Recognition, Stopped> {
+    let made = described(g, &start)?;
+    let report = trial.try_faces(&made, g.stop);
     let mut round = Round { kept: start, made, report };
-    let asked = Asked { g, trial, stop };
+    let asked = Asked { g, trial };
     walls_for_wrong_faces(&mut round, asked)?;
     unsewn_back_to_mesh(&mut round, asked)?;
     Ok(round.made)
 }
 
-/// What the rounds are built with: the mesh and its tolerance, the kernel's trial of the faces, and the stop.
+/// What the rounds are built with: the mesh with its tolerance and its stop, and the kernel's trial of the faces.
 #[derive(Clone, Copy)]
 struct Asked<'a> {
     g: &'a Grower<'a>,
     trial: &'a dyn FaceTrial,
-    stop: &'a dyn Stop,
 }
 
 /// Where the rounds stand: the regions kept, the recognition they make, and what the kernel made of its faces.
@@ -84,9 +77,9 @@ struct Round {
 /// The rounds of the area: a region whose face took a wrong share of its triangles' area is cut into smooth walls, and
 /// what no wall holds, or is wrong still after the last of them, is mesh.
 fn walls_for_wrong_faces(round: &mut Round, asked: Asked<'_>) -> Result<(), Stopped> {
-    let Asked { g, trial, stop } = asked;
+    let Asked { g, trial } = asked;
     for left in (0..=AREA_ROUNDS).rev() {
-        heard(stop)?;
+        g.heard()?;
         let kept = &round.kept;
         let area = |r: usize| kept.tris(r).iter().map(|&t| g.area(t)).sum::<f64>();
         let mut wrong: Vec<usize> =
@@ -104,25 +97,25 @@ fn walls_for_wrong_faces(round: &mut Round, asked: Asked<'_>) -> Result<(), Stop
             if left == 0 {
                 round.kept.set_surface(r, None);
             } else {
-                in_walls(g, &mut round.kept, r, stop)?;
+                in_walls(g, &mut round.kept, r)?;
             }
         }
         if left > 0 {
-            shortened(g, &mut round.kept, stop)?;
+            shortened(g, &mut round.kept)?;
         }
-        round.kept = apart(g, &round.kept, stop)?;
-        round.made = described(g, &round.kept, stop)?;
-        round.report = trial.try_faces(&round.made, stop);
+        round.kept = apart(g, &round.kept)?;
+        round.made = described(g, &round.kept)?;
+        round.report = trial.try_faces(&round.made, g.stop);
     }
     Ok(())
 }
 
-/// The closing rounds: the regions at the unsewn sides of the shell, and those no face was made on, go back to the mesh while fewer sides stay
-/// unsewn.
+/// The closing rounds: the regions at the unsewn sides of the shell, and those no face was made on, go back to the mesh
+/// while fewer sides stay unsewn.
 fn unsewn_back_to_mesh(round: &mut Round, asked: Asked<'_>) -> Result<(), Stopped> {
-    let Asked { g, trial, stop } = asked;
+    let Asked { g, trial } = asked;
     for _ in 0..CLOSING_ROUNDS {
-        heard(stop)?;
+        g.heard()?;
         let unsewn = round.report.unsewn();
         if unsewn == 0 {
             break;
@@ -143,9 +136,9 @@ fn unsewn_back_to_mesh(round: &mut Round, asked: Asked<'_>) -> Result<(), Stoppe
         for r in back {
             tried.set_surface(r, None);
         }
-        let next = described(g, &tried, stop)?;
-        let next_report = trial.try_faces(&next, stop);
-        heard(stop)?;
+        let next = described(g, &tried)?;
+        let next_report = trial.try_faces(&next, g.stop);
+        g.heard()?;
         if next_report.unsewn() >= unsewn {
             break;
         }

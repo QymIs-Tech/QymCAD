@@ -253,8 +253,8 @@ pub enum Fineness {
     Within(Length),
 }
 
-/// A request to stop, shared with whoever started the work. The kernel asks it between the steps of the door and,
-/// in a long operation (a mesh recognition), at least once per region.
+/// A request to stop, shared with whoever started the work. The kernel asks it between the steps of the door and
+/// within the long ones: at the steps of OCCT's own progress, and every thousand or so triangles of a mesh.
 pub trait Stop: Sync {
     /// Whether a stop was asked.
     fn asked(&self) -> bool;

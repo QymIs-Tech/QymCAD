@@ -26,18 +26,36 @@ use collapse::{Collapsing, Standing};
 /// processor, and a mesh of a million makes parts for every thread.
 const PART: usize = 40_000;
 
+/// How many corners, triangles or sides a loop looks at between two askings whether the work is still waited for: some
+/// milliseconds of the dearest of the loops, the collapse.
+const LOOKED_AT_A_TIME: usize = 1024;
+
 /// How a mesh is made lighter: by whom, and until when.
 #[derive(Clone, Copy)]
 pub struct Simplifying<'a> {
     /// The threads the parts of a large mesh are made on; the caller's own without them. The mesh made is the same.
     pub threads: Option<&'a ThreadBudget>,
-    /// Whether nobody waits for the mesh any more, asked every thousand collapses or so.
+    /// Whether nobody waits for the mesh any more, asked in every step of the work, every thousand corners, triangles
+    /// or collapses or so; a part of the mesh it answered yes in asks no more.
     pub stopped: &'a (dyn Fn() -> bool + Sync),
 }
 
 impl Simplifying<'static> {
     /// On the caller's thread, to the end.
     pub const ALONE: Simplifying<'static> = Simplifying { threads: None, stopped: &|| false };
+}
+
+impl Simplifying<'_> {
+    /// Asked now: `None` once nobody waits for the mesh.
+    fn waited_for(self) -> Option<()> {
+        (!(self.stopped)()).then_some(())
+    }
+
+    /// Asked at the item `at` of a loop, every [`LOOKED_AT_A_TIME`] of them, the first included: `None` once nobody
+    /// waits for the mesh.
+    fn goes_on(self, at: usize) -> Option<()> {
+        if at.is_multiple_of(LOOKED_AT_A_TIME) { self.waited_for() } else { Some(()) }
+    }
 }
 
 impl core::fmt::Debug for Simplifying<'_> {
@@ -56,33 +74,36 @@ impl Mesh {
     /// The surface's own normals are dropped: the corners they belonged to have moved.
     #[must_use]
     pub fn simplified(&self, within: Length, how: Simplifying<'_>) -> Option<Mesh> {
-        let welded = Welded::of(self);
+        let welded = Welded::of(self, how)?;
         if within.mm.is_nan() || within.mm <= 0.0 || welded.tris.is_empty() {
-            return Some(welded.compact());
+            return welded.compact(how);
         }
-        let mut standing = Standing::of(welded);
+        let mut standing = Standing::of(welded, how)?;
         if standing.tris.len() > PART {
             standing = lighter_by_parts(standing, within, how)?;
         }
-        let whole = Collapsing::new(standing, within.mm).run(how.stopped)?;
-        Some(Welded { pos: whole.pos, tris: whole.tris }.compact())
+        let whole = Collapsing::new(standing, within.mm, how)?.run(how)?;
+        Welded { pos: whole.pos, tris: whole.tris }.compact(how)
     }
 }
 
 /// `whole` with each of its parts made lighter apart from the others, a corner of several of them left where it stands;
 /// `None` when the work was stopped.
 fn lighter_by_parts(mut whole: Standing, within: Length, how: Simplifying<'_>) -> Option<Standing> {
-    let parts = parts_of(&whole);
-    let shared = shared_corners(&parts, whole.pos.len());
+    let parts = parts_of(&whole, how)?;
+    let shared = shared_corners(&parts, whole.pos.len(), how)?;
     let made: Vec<Option<Cut>> = map_on(how.threads, &parts, 1, |part| {
-        let cut = Cut::of(&whole, part, &shared);
-        let standing = Collapsing::new(cut.standing, within.mm).run(how.stopped)?;
+        // a part waiting for its thread is not begun once nobody waits for the mesh
+        how.waited_for()?;
+        let cut = Cut::of(&whole, part, &shared, how)?;
+        let standing = Collapsing::new(cut.standing, within.mm, how)?.run(how)?;
         Some(Cut { corners: cut.corners, standing })
     });
     let made: Vec<Cut> = made.into_iter().collect::<Option<_>>()?;
     whole.tris.clear();
     whole.quadric.fill(quadric::Quadric::default());
     for Cut { corners, standing } in made {
+        how.waited_for()?;
         for (at, corner) in corners.iter().map(|c| c.slot()).enumerate() {
             whole.pos[corner] = standing.pos[at];
             whole.drift[corner] = whole.drift[corner].max(standing.drift[at]);
@@ -96,11 +117,12 @@ fn lighter_by_parts(mut whole: Standing, within: Length, how: Simplifying<'_>) -
 
 /// The corners of a mesh of so many `corners` that stand in more than one of `parts`, in their order. Most are ends of
 /// a side two parts share; where two sheets touch at a point and fall into two parts, the point is of both and no side
-/// is.
-fn shared_corners(parts: &[Vec<Triangle>], corners: usize) -> Vec<VertexIndex> {
+/// is. `None` when the work was stopped.
+fn shared_corners(parts: &[Vec<Triangle>], corners: usize, how: Simplifying<'_>) -> Option<Vec<VertexIndex>> {
     let mut seen_in: Vec<Option<usize>> = vec![None; corners];
     let mut shared = Vec::new();
     for (number, part) in parts.iter().enumerate() {
+        how.waited_for()?;
         for corner in part.iter().flat_map(|t| t.corners) {
             match seen_in[corner.slot()].replace(number) {
                 Some(before) if before != number => shared.push(corner),
@@ -110,7 +132,7 @@ fn shared_corners(parts: &[Vec<Triangle>], corners: usize) -> Vec<VertexIndex> {
     }
     shared.sort_unstable();
     shared.dedup();
-    shared
+    Some(shared)
 }
 
 /// A triangle and its middle, by which the parts are cut.
@@ -121,13 +143,14 @@ struct Placed {
 }
 
 /// The triangles of `whole` in parts of [`PART`] at the most, near one another: halved across the longest side of the
-/// box of their middles until they are few enough.
-fn parts_of(whole: &Standing) -> Vec<Vec<Triangle>> {
+/// box of their middles until they are few enough; `None` when the work was stopped.
+fn parts_of(whole: &Standing, how: Simplifying<'_>) -> Option<Vec<Vec<Triangle>>> {
     let middle = |t: &Triangle| Triangle3 { corners: t.corners.map(|c| whole.pos[c.slot()]) }.centroid();
     let mut placed: Vec<Placed> = whole.tris.iter().map(|t| Placed { triangle: *t, middle: middle(t) }).collect();
     let mut parts = Vec::new();
     let mut waiting: Vec<&mut [Placed]> = vec![&mut placed];
     while let Some(part) = waiting.pop() {
+        how.waited_for()?;
         if part.len() <= PART {
             parts.push(part.iter().map(|p| p.triangle).collect());
             continue;
@@ -141,7 +164,7 @@ fn parts_of(whole: &Standing) -> Vec<Vec<Triangle>> {
         let (low, high) = part.split_at_mut(half);
         waiting.extend([low, high]);
     }
-    parts
+    Some(parts)
 }
 
 /// The coordinate the middles of `part` spread farthest along.
@@ -166,8 +189,8 @@ struct Cut {
 impl Cut {
     /// The part of `whole` of the triangles `tris`, the corners `shared` with other parts keeping their place. The
     /// planes a corner carries are those of the triangles of the part; the parts round a corner on a border hold the
-    /// rest, and the whole sums them again.
-    fn of(whole: &Standing, tris: &[Triangle], shared: &[VertexIndex]) -> Cut {
+    /// rest, and the whole sums them again. `None` when the work was stopped.
+    fn of(whole: &Standing, tris: &[Triangle], shared: &[VertexIndex], how: Simplifying<'_>) -> Option<Cut> {
         let mut corners: Vec<VertexIndex> = tris.iter().flat_map(|t| t.corners).collect();
         corners.sort_unstable();
         corners.dedup();
@@ -178,8 +201,8 @@ impl Cut {
         let tris = tris.iter().map(|t| Triangle { corners: t.corners.map(own) }).collect();
         let pos = corners.iter().map(|c| whole.pos[c.slot()]).collect();
         let kept = corners.iter().enumerate().filter(|(_, c)| shared.binary_search(c).is_ok()).map(|(at, _)| at);
-        let standing = Standing { kept: kept.collect(), ..Standing::of(Welded { pos, tris }) };
-        Cut { corners, standing }
+        let standing = Standing { kept: kept.collect(), ..Standing::of(Welded { pos, tris }, how)? };
+        Some(Cut { corners, standing })
     }
 }
 
@@ -190,14 +213,20 @@ struct Welded {
 }
 
 impl Welded {
-    fn of(mesh: &Mesh) -> Welded {
+    /// The corners of `mesh` welded; `None` when the work was stopped.
+    fn of(mesh: &Mesh, how: Simplifying<'_>) -> Option<Welded> {
         let mut weld = Weld::new(weld_distance(mesh.bounds()));
         // A weld has no more nodes than the mesh had vertices, which fit `u32` by `Mesh::new`.
         let node: Vec<VertexIndex> = mesh
             .vertices()
             .iter()
-            .map(|p| VertexIndex::of_slot(weld.node(*p)).unwrap_or(VertexIndex::new(0)))
-            .collect();
+            .enumerate()
+            .map(|(at, p)| {
+                how.goes_on(at)?;
+                Some(VertexIndex::of_slot(weld.node(*p)).unwrap_or(VertexIndex::new(0)))
+            })
+            .collect::<Option<_>>()?;
+        how.waited_for()?;
         let tris = mesh
             .triangles()
             .iter()
@@ -207,15 +236,17 @@ impl Welded {
                 first != second && second != third && third != first
             })
             .collect();
-        Welded { pos: weld.into_points(), tris }
+        Some(Welded { pos: weld.into_points(), tris })
     }
 
-    /// The mesh of the triangles, keeping only the corners they use, numbered in the order they are met.
-    fn compact(&self) -> Mesh {
+    /// The mesh of the triangles, keeping only the corners they use, numbered in the order they are met;
+    /// `None` when the work was stopped.
+    fn compact(&self, how: Simplifying<'_>) -> Option<Mesh> {
         let mut renumbered: Vec<Option<VertexIndex>> = vec![None; self.pos.len()];
         let mut verts = Vec::new();
         let mut tris = Vec::with_capacity(self.tris.len());
-        for t in &self.tris {
+        for (at, t) in self.tris.iter().enumerate() {
+            how.goes_on(at)?;
             let corners = t.corners.map(|c| {
                 *renumbered[c.slot()].get_or_insert_with(|| {
                     verts.push(self.pos[c.slot()]);
@@ -225,6 +256,6 @@ impl Welded {
             });
             tris.push(Triangle { corners });
         }
-        Mesh::assembled(verts, tris, Vec::new())
+        Some(Mesh::assembled(verts, tris, Vec::new()))
     }
 }
