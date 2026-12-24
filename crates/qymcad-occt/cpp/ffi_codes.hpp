@@ -382,10 +382,10 @@ enum class QymMirrorKeeps : uint32_t {
     Both = 2,  ///< The image united with the body it reflects.
 };
 
-/// `TrianglesHeld`: what a tessellation does with the triangles a shape holds already.
+/// `TrianglesHeld`: what a tessellation, or a copy, does with the triangles a shape holds already.
 enum class QymTrianglesHeld : uint32_t {
-    Dropped = 1,  ///< Let go and laid anew at the step asked.
-    Carried = 2,  ///< Kept where they were laid for a body of this size.
+    Dropped = 1,  ///< Let go; a tessellation lays them anew at the step asked.
+    Carried = 2,  ///< Kept; by a tessellation where they were laid for a body of this size.
 };
 
 /// `ImageNames`: how the faces of a mirror image are labelled.

@@ -127,13 +127,24 @@ unsafe fn copied<T: Copy>(slice: QymSlice<T>, step: &'static str) -> Result<Vec<
     items.map(<[T]>::to_vec).ok_or_else(|| Refused::fault(step, "a view holds items behind a broken pointer"))
 }
 
-/// What a tessellation does with the triangles a shape holds already.
+/// What a tessellation, or a copy, does with the triangles a shape holds already. A copy lets them go or keeps them
+/// all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TrianglesHeld {
     /// They are let go and laid anew at the step asked; a flat face bounded by straight edges keeps its own.
     Dropped,
     /// They are kept: the shape is a rigid copy of a body drawn before, and carries the triangles of that drawing.
     Carried,
+}
+
+impl TrianglesHeld {
+    /// The choice as the bridge takes it.
+    pub(super) fn code(self) -> Code<QymTrianglesHeld> {
+        Code::of(match self {
+            TrianglesHeld::Dropped => QymTrianglesHeld::Dropped,
+            TrianglesHeld::Carried => QymTrianglesHeld::Carried,
+        })
+    }
 }
 
 /// The step of a tessellation, and what becomes of the triangles held.
@@ -162,10 +173,7 @@ pub(crate) fn tessellate(cx: &Context, shape: &Shape, laying: Laying) -> Result<
         deflection: mesh.deflection.mm,
         angle: mesh.angle.to_radians(),
         fallback: GeomQuality::Normal.angle().to_radians(),
-        held: Code::of(match held {
-            TrianglesHeld::Dropped => QymTrianglesHeld::Dropped,
-            TrianglesHeld::Carried => QymTrianglesHeld::Carried,
-        }),
+        held: held.code(),
     };
     let mut out: *mut QymMesh = ptr::null_mut();
     // SAFETY: the request and the shape it points to live for the call; `out` is a local the entry writes once.

@@ -11,13 +11,13 @@ use qymcad_kernel_port::{
 };
 use qymcad_math::{Length, Relative};
 
-use super::{CRACK, Made, OpCx, SizeTaken};
+use super::{CRACK, Made, OpCx, SizeTaken, remembered};
 use crate::bridge::{
     self, Alone, AloneReach, AloneTry, BlendSize, Blended, ChamferLegs, Context, EdgeLegs, FilletForm, FilletSize,
     LimitCorners, Refused, Room, Shape,
 };
 use crate::door::size::{Against, Attempted, Sized, at_the_limit, attempt, steps_within};
-use crate::memo::{Asked, Group, MemoKey, SharedMemo};
+use crate::memo::{Asked, Group, KeptUnder, MemoKey, SharedMemo};
 
 mod alone;
 mod chamfer;
@@ -35,25 +35,6 @@ const RUN_OUT_OVER: &[f64] = &[0.5, 1.0];
 /// How many halvings the largest radius an edge refused takes alone is found to: the radius asked over 2^7, under 1 %
 /// of it. Measured on ten bodies, eight builds found it to 1e-2 and twelve to 1e-3, 18 to 175 ms all told.
 const HALVINGS: u32 = 7;
-
-/// The outcome of `work`, asked of the memo first. A refusal is kept at once; a body is kept by the door once it has
-/// cleaned it (`OpCx::keep_cleaned`), so an answer of the memo lands with nothing left to clean.
-fn remembered(ocx: &mut OpCx<'_>, key: MemoKey, work: impl FnOnce() -> Result<Made, Refused>) -> Result<Made, Refused> {
-    if let Some(found) = ocx.memo.find(ocx.cx, &key) {
-        return found;
-    }
-    let outcome = work();
-    // counted where the kernel worked it out, whether or not it is kept after: a stop before the door keeps the body
-    // still cost the build
-    if !matches!(&outcome, Err(refused) if matches!(refused.reason(), RefusalReason::Stopped)) {
-        ocx.memo.count_whole();
-    }
-    match &outcome {
-        Ok(_) => ocx.keep_cleaned = Some(key),
-        Err(_) => ocx.memo.keep(ocx.cx, key, &outcome),
-    }
-    outcome
-}
 
 /// A FILLET. At the limiting case the door steps it back; if the edges asked do not take together, each is tried
 /// alone and the refusal says which refuse this radius and which radius they do accept, and the rest are rounded.
@@ -128,7 +109,9 @@ pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refuse
         turned: &ask.turned,
         form,
     };
-    remembered(ocx, key, || fillet_work(on, &chosen, &ask.radius).map(|made| said_on_surface(made, ask.overflow)))
+    remembered(ocx, KeptUnder::Blend(key), || {
+        fillet_work(on, &chosen, &ask.radius).map(|made| said_on_surface(made, ask.overflow))
+    })
 }
 
 /// A ROUNDING ASKED ROLLED ALONG ITS EDGES WHOSE END CLOSES ON NO FACE is built kept to its surface by the kernel, and

@@ -21,7 +21,7 @@ use qymcad_kernel_port::{
 use qymcad_math::{Length, Relative};
 
 use crate::bridge::{self, Context, Element, Precision, Refused, Shape};
-use crate::memo::{MemoKey, SharedMemo};
+use crate::memo::{KeptUnder, SharedMemo};
 use qymcad_threads::ThreadBudget;
 
 /// What one work is done with: the bridge, the held shapes (read, never changed), the source body, the memory of
@@ -41,9 +41,32 @@ pub(crate) struct OpCx<'a> {
     pub(crate) stop: &'a dyn Stop,
     /// What the faces are named after.
     pub(crate) roles: &'a RoleRecipe,
-    /// The key a blend's body is kept under in the memo once the door has cleaned it: set by a blend the memo did not
-    /// answer and that made a body; `None` for every other work.
-    pub(crate) keep_cleaned: Option<MemoKey>,
+    /// What the body is kept under in the memo once the door has cleaned it: set by a blend, or a solid of a mesh,
+    /// the memo did not answer and that made a body; `None` for every other work.
+    pub(crate) keep_cleaned: Option<KeptUnder>,
+}
+
+/// The outcome of `work`, asked of the memo first. A refusal is kept at once; a body is kept by the door once it has
+/// cleaned it (`OpCx::keep_cleaned`), so an answer of the memo lands with nothing left to clean.
+fn remembered(
+    ocx: &mut OpCx<'_>,
+    under: KeptUnder,
+    work: impl FnOnce() -> Result<Made, Refused>,
+) -> Result<Made, Refused> {
+    if let Some(found) = ocx.memo.find(ocx.cx, &under) {
+        return found;
+    }
+    let outcome = work();
+    // counted where the kernel worked it out, whether or not it is kept after: a stop before the door keeps the body
+    // still cost the build
+    if !matches!(&outcome, Err(refused) if matches!(refused.reason(), RefusalReason::Stopped)) {
+        ocx.memo.count_whole();
+    }
+    match &outcome {
+        Ok(_) => ocx.keep_cleaned = Some(under),
+        Err(_) => ocx.memo.keep(ocx.cx, under, &outcome),
+    }
+    outcome
 }
 
 impl<'a> OpCx<'a> {

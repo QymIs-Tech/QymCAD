@@ -18,8 +18,9 @@ engine,
 which reads the document's names and returns `NamedAfter`; the question door (clashes, volumes, soundness, boxes,
 solids, faces, edges); bodies saved and loaded as bytes, those of a file of the earlier format included; the exact
 exchange of STEP and IGES files; a recognised mesh (`qymcad-meshfit`) tried and built into faces; and a memory of
-blend outcomes and of the last recognitions of a mesh, shared by every session of the factory, where a mesh asked for
-by two sessions at once is recognised once. The bridge holds the only `extern "C"` block of the program.
+blend outcomes, of the last solid made of a mesh and of the last recognitions of a mesh, shared by every session of the
+factory, where a mesh asked for by two sessions at once is recognised once. The bridge holds the only `extern "C"` block
+of the program.
 
 ## Doors
 - `OcctFactory::bound_heaps` - the heaps of the C library bounded; first thing in `main`, before any thread starts
@@ -30,7 +31,7 @@ by two sessions at once is recognised once. The bridge holds the only `extern "C
   through the port's traits
 - `OcctFactory::pool_threads` - how many threads OCCT's own pool stands at now
 - `OcctFactory::edges_built_alone` - how many times a fillet built an edge alone, answers of the memory not counted
-- `OcctFactory::blends_built` - how many blends were built whole, answers of the memory not counted
+- `OcctFactory::works_built` - how many blends and solids of meshes were built whole, answers of the memory not counted
 
 ## Must not
 - be a dependency of any crate except the app (`qymcad`) and the harness (`qymcad-harness`); other crates take it in

@@ -3,7 +3,7 @@
 
 use super::{
     Asked, Attempted, BlendSize, Blended, ChamferAsk, ChamferCorner, ChamferLegs, ChamferSize, Chosen, Context,
-    EdgeChamfer, EdgeLegs, FilletPartial, Leaning, Legs, Length, LimitCorners, Made, Meeting, MemoKey, OpCx,
+    EdgeChamfer, EdgeLegs, FilletPartial, KeptUnder, Leaning, Legs, Length, LimitCorners, Made, Meeting, MemoKey, OpCx,
     ReferenceFace, RefusalReason, Refused, SETBACK_ASKED, Shape, Sized, attempt, blended_corner, bridge, choose,
     chosen_edges, overflow_asked, partial_asked, reach_asked, remembered, with_largest_share,
 };
@@ -41,7 +41,7 @@ pub(in crate::ops) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Ma
         source,
         partial_asked(overflow_asked(reach_asked(asked, ask.chain), ask.overflow), ask.partial, &ask.spans),
     )?;
-    remembered(ocx, key, || {
+    remembered(ocx, KeptUnder::Blend(key), || {
         let blended = Blended {
             source,
             edges: &chosen.edges,

@@ -1,6 +1,8 @@
 //! The operations that copy, place, split, combine or bring in whole bodies: split by a plane, pattern, mirror, move,
 //! boolean, one solid taken, a mesh made solid, a mesh recognised, an imported solid raised from its bytes.
 
+use std::sync::Arc;
+
 use qymcad_kernel_port::{
     BodyKey, BooleanAsk, FeatureCopy, FeaturePatternAsk, ImportAsk, InputBody, Joining, LandingNote, MeshAsk,
     MirrorAsk, MirrorKeeps, MirrorOf, MoveAsk, MovedNames, Named, PatternAsk, RecogniseAsk, RefusalReason, RoleSources,
@@ -9,8 +11,9 @@ use qymcad_kernel_port::{
 
 use qymcad_math::tol;
 
-use super::{Made, OpCx, tool_volume};
-use crate::bridge::{self, Combined, Mirrored, MovedLabels, Precision, Refused, Shape};
+use super::{Made, OpCx, remembered, tool_volume};
+use crate::bridge::{self, Combined, Context, Mirrored, MovedLabels, Precision, Refused, Shape};
+use crate::memo::KeptUnder;
 use crate::recognise;
 
 /// The body split by a plane into one body of solids ordered along the plane's normal; the door judges the count.
@@ -222,21 +225,23 @@ pub(super) fn take_solid(ocx: &mut OpCx<'_>, ask: TakeSolidAsk) -> Result<Made, 
     Ok(Made::plain(bridge::take_solid(ocx.cx, ocx.source()?, ask.solid)?))
 }
 
-/// A mesh made a body of its flat faces.
+/// A mesh made a body of its flat faces, asked of the memo first: the preview and Enter ask it of the same mesh, and
+/// the solid of 21 558 triangles is some 8 s of building, checking and naming.
 pub(super) fn from_mesh(ocx: &mut OpCx<'_>, ask: &MeshAsk) -> Result<Made, Refused> {
-    of_a_mesh(ocx, bridge::from_mesh(ocx.cx, &ask.mesh)?)
+    let cx = ocx.cx;
+    remembered(ocx, KeptUnder::Solid(Arc::clone(&ask.mesh)), || of_a_mesh(cx, bridge::from_mesh(cx, &ask.mesh)?))
 }
 
 /// A mesh recognised into exact surfaces, the stop asked at least once per region.
 pub(super) fn recognise(ocx: &mut OpCx<'_>, ask: &RecogniseAsk) -> Result<Made, Refused> {
     let asking = recognise::Asking { cx: ocx.cx, threads: ocx.threads, stop: ocx.stop };
     let shape = recognise::build(asking, &ocx.memo.recognised, ask)?;
-    of_a_mesh(ocx, shape)
+    of_a_mesh(ocx.cx, shape)
 }
 
 /// The body `shape` made of a mesh, with the note of the sides it stays open along.
-fn of_a_mesh(ocx: &OpCx<'_>, shape: Shape) -> Result<Made, Refused> {
-    let sides = bridge::kind(ocx.cx, &shape)?.counts.free_edges;
+fn of_a_mesh(cx: &Context, shape: Shape) -> Result<Made, Refused> {
+    let sides = bridge::kind(cx, &shape)?.counts.free_edges;
     let notes = if sides > 0 { vec![LandingNote::LeftOpen { sides }] } else { Vec::new() };
     Ok(Made { notes, ..Made::plain(shape) })
 }

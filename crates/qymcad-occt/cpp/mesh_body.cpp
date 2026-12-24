@@ -374,6 +374,23 @@ TopoDS_Shape qym_mesh_shells(const QymContext& cx, const std::vector<gp_Pnt>& co
             for (const int64_t m : members) run_of[m] = runs.size() - 1;
         }
     }
+    // the sides of a walk from the place `from` on laid as one wire of `fc`, each run of sides taken once
+    const auto lay_wire = [&](TopoDS_Face& fc, const std::vector<QymRunSide>& own, const std::vector<size_t>& walk,
+                              size_t from) {
+        TopoDS_Wire wire;
+        bld.MakeWire(wire);
+        size_t last = runs.size();
+        for (size_t k = from; k < walk.size(); ++k) {
+            const QymRunSide& ab = own[walk[k]];
+            const size_t r = run_of[side_key(ab.from, ab.to)];
+            if (r == last) continue;
+            const TopoDS_Edge& e = runs[r].edge;
+            bld.Add(wire, runs[r].from == ab.from ? e : TopoDS::Edge(e.Reversed()));
+            last = r;
+        }
+        wire.Closed(true);
+        bld.Add(fc, wire);
+    };
     // FACES: each border walked round into wires, starting where an edge starts, each run taken once
     std::unordered_map<int, TopoDS_Shell> shells;
     // the triangles of every face are its tessellation as they stand: a flat face bounded by straight edges meshes the
@@ -394,33 +411,32 @@ TopoDS_Shape qym_mesh_shells(const QymContext& cx, const std::vector<gp_Pnt>& co
             for (size_t s0 = 0; s0 < own_sides.size(); ++s0) {
                 // the first round starts only where an edge starts; the second takes whatever is left
                 if (used[s0] != 0 || (round == 0 && passes(own_sides[s0].from))) continue;
-                TopoDS_Wire wire;
-                bld.MakeWire(wire);
+                // A LOOP COMING BACK TO A NODE THE WALK STANDS ON IS A WIRE OF ITS OWN. Reported behaviour: the
+                // outline of the foot of a handle touched the hole in it at one corner, both were laid as one wire, the
+                // check called that one face of 20 645 not closed, and the repair of the whole body took 9 s.
+                std::vector<size_t> walk;
+                std::unordered_map<int, size_t> stands;  // node -> the place in the walk of the side leaving it
                 size_t s = s0;
-                size_t last = runs.size();
                 for (size_t guard = 0; guard <= own_sides.size() && used[s] == 0; ++guard) {
                     qym_hear_at(cx, looked++);
                     used[s] = 1;
-                    const QymRunSide& ab = own_sides[s];
-                    const size_t r = run_of[side_key(ab.from, ab.to)];
-                    if (r != last) {
-                        const TopoDS_Edge& e = runs[r].edge;
-                        bld.Add(wire, runs[r].from == ab.from ? e : TopoDS::Edge(e.Reversed()));
-                        last = r;
+                    stands[own_sides[s].from] = walk.size();
+                    walk.push_back(s);
+                    const int here = own_sides[s].to;
+                    if (const auto back = stands.find(here); back != stands.end()) {
+                        const size_t from = back->second;
+                        lay_wire(fc, own_sides, walk, from);
+                        for (size_t k = from; k < walk.size(); ++k) stands.erase(own_sides[walk[k]].from);
+                        walk.resize(from);
                     }
-                    const auto it = leaving.find(ab.to);
+                    const auto it = leaving.find(here);
                     if (it == leaving.end()) break;
-                    size_t next = own_sides.size();
-                    for (const size_t cand : it->second)
-                        if (used[cand] == 0) {
-                            next = cand;
-                            break;
-                        }
-                    if (next == own_sides.size()) break;
-                    s = next;
+                    const auto next = std::find_if(it->second.begin(), it->second.end(),
+                                                   [&](size_t cand) { return used[cand] == 0; });
+                    if (next == it->second.end()) break;
+                    s = *next;
                 }
-                wire.Closed(true);
-                bld.Add(fc, wire);
+                if (!walk.empty()) lay_wire(fc, own_sides, walk, 0);
             }
         }
         const std::vector<size_t>& own = tris_of[f];

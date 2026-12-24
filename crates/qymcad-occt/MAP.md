@@ -158,7 +158,7 @@ The lifecycle of what the bridge hands out: [`Shape`], a shape the C++ side hold
   - `pub(super) fn ptr(&self) -> *const QymShape` - The shape for a call that only reads it.
   - `pub(super) fn ptr_mut(&mut self) -> *mut QymShape` - The shape for a call that changes it in place (the heal and naming entries); its settled blob let go.
   - `pub(super) fn settled(&self) -> &OnceLock<ShapeBytes>` - Its settled blob, once known.
-  - `pub(crate) fn copy(&self, cx: &Context) -> Result<Shape, Refused>` - A copy of its own (`BRepBuilderAPI_Copy`), every label and what is remembered of it (volumes, validity, exact box) carried: what a question, a trial, a parcel and an answer of the memory of blends work on.
+  - `pub(crate) fn copy(&self, cx: &Context, held: TrianglesHeld) -> Result<Shape, Refused>` - A copy of its own (`BRepBuilderAPI_Copy`), every label and what is remembered of it (volumes, validity, exact box) carried, its triangles as `held` says: what a question, a trial, a parcel and an answer of the memory of blends work on.
   - `pub(crate) fn again(&self) -> Result<Shape, Refused>` - THE VERY SAME SHAPE HELD A SECOND TIME: its geometry, triangles, labels and settled blob shared, not copied.
 - `impl Drop for Shape`
   - `fn drop(&mut self)`
@@ -201,7 +201,9 @@ Triangles in and out: a shape tessellated, the edges of a shape with all the ker
 - `impl Drop for EdgesGuard`
   - `fn drop(&mut self)`
 - `unsafe fn copied<T: Copy>(slice: QymSlice<T>, step: &'static str) -> Result<Vec<T>, Refused>` - The items of a slice of a view, copied out.
-- `pub(crate) enum TrianglesHeld` - What a tessellation does with the triangles a shape holds already.
+- `pub(crate) enum TrianglesHeld` - What a tessellation, or a copy, does with the triangles a shape holds already.
+- `impl TrianglesHeld`
+  - `pub(super) fn code(self) -> Code<QymTrianglesHeld>` - The choice as the bridge takes it.
 - `pub(crate) struct Laying` - The step of a tessellation, and what becomes of the triangles held.
 - `impl Laying`
   - `pub(crate) fn anew(step: MeshStep) -> Laying` - Every face laid anew at `step`.
@@ -456,7 +458,7 @@ THE STEP BACK OF AN OPERATION WITH A SIZE. OCCT fails exactly at the boundary of
 THE BUILD DOOR every operation goes through, once, for all of them: the source checked, the work at its size (the
 
 - `pub(crate) struct Run` - What one run of the door works with: the bridge, the quality of the display meshes, the sink of developer detail, the threads the program's own part of the work is spread over, and the stop it listens to between its steps.
-- `pub(crate) struct Bodies` - The bodies the door reads and the memory of blends it keeps.
+- `pub(crate) struct Bodies` - The bodies the door reads and the memory of long works it keeps.
 - `pub(crate) struct Finished` - What the door gives back: the shape to land and what the landing says.
 - `pub(crate) fn refusal(sink: &DiagnosticSink, op: OpKind, refused: &Refused) -> KernelRefusal` - The refusal of `op`, its developer detail noted in the sink.
 - `pub(crate) fn heard(stop: &dyn Stop) -> Result<(), Refused>` - `Stopped` when the stop is asked.
@@ -468,7 +470,7 @@ THE BUILD DOOR every operation goes through, once, for all of them: the source c
 - `pub(crate) fn reading(cx: &Context, shape: Option<&Shape>, precision: Precision) -> Result<VolumeReading, Refused>` - A body measured for the intent: its volume to `precision` (none for a sheet) and how many solids it is.
 - `pub(crate) fn build(run: Run<'_>, held: Bodies<'_>, op: &BodyOperation) -> Result<Finished, KernelRefusal>` - THE DOOR: `op` built from the held bodies, cleaned, judged, named and tessellated, nothing landed.
 - `struct Landing` - What the door lands: what the work made, and where its outcome is kept once cleaned.
-- `struct KeepCleaned` - THE OUTCOME OF A BLEND KEPT AS THE DOOR CLEANED IT. Kept as the work made it, every answer of the memo was cleaned again: a fillet of the private sample vacuumCleaner leaves four cracks, and each rebuild took them out again and looked for pinched faces beside them - 110 ms of the 155 ms its node took on an answer of the memo, where the released program, which kept its blends as they landed, took 27 ms.
+- `struct KeepCleaned` - THE OUTCOME OF A BLEND, OR OF A SOLID OF A MESH, KEPT AS THE DOOR CLEANED IT. Kept as the work made it, every answer of the memo was cleaned again: a fillet of the private sample vacuumCleaner leaves four cracks, and each rebuild took them out again and looked for pinched faces beside them - 110 ms of the 155 ms its node took on an answer of the memo, where the released program, which kept its blends as they landed, took 27 ms.
 - `impl KeepCleaned<'_>`
   - `fn keep(self, cx: &Context, cleaned: Result<Shape, Refused>, parts: &Parts<'_>) -> Result<Shape, Refused>` - `cleaned` kept with the rest of what the work made, and handed back.
 - `struct Parts` - What a work made besides its shape, read to keep it whole.
@@ -476,7 +478,7 @@ THE BUILD DOOR every operation goes through, once, for all of them: the source c
 - `fn taken_apart(made: Made) -> TakenApart` - The shape of what a work made, and the rest of it.
 - `struct TakenApart` - A made result taken apart.
 - `fn moves_whole(op: &BodyOperation) -> bool` - WHETHER THE WORK ONLY PLACES A BODY THAT LANDED: a rigid copy is as sound, as clean and as drawn as the body it is of, so it is not cleaned or judged again and carries the triangles of that body.
-- `fn finish(run: Run<'_>, landing: Landing<'_>, op: &BodyOperation, before: VolumeReading) -> Result<Finished, Refused>` - The result cleaned (and kept so, for a blend the memo did not answer), the intent judged, the shape named and tessellated.
+- `fn finish(run: Run<'_>, landing: Landing<'_>, op: &BodyOperation, before: VolumeReading) -> Result<Finished, Refused>` - The result cleaned (and kept so, for a work the memo did not answer), the intent judged, the shape named and tessellated.
 - `fn pieces_taken(op: &BodyOperation) -> qymcad_kernel_port::PiecesTaken` - What a piece of a face alone in what `op` makes is named: the half of a split body taken asks for its whole.
 - `fn named(run: Run<'_>, mut shape: Shape, op: &BodyOperation, rest: &MadeRest) -> Result<Finished, Refused>` - The shape named and tessellated, with no notes yet.
 - `fn land_import(run: Run<'_>, made: Made, op: &BodyOperation) -> Result<Finished, Refused>` - A BODY BROUGHT IN FROM A FILE through the door without losing it: a copy is cleaned and checked as every result is and lands when it passes; refused, the body lands as it came and the refusal is said beside it.
@@ -517,7 +519,7 @@ The one door into the kernel: [`OcctFactory`] sets the process up once and opens
   - `pub fn start(budget: &ThreadBudget, diagnostics: &DiagnosticSink) -> Result<OcctFactory, StartRefusal>` - The process set up once: OCCT's handlers chained before the program's own for the faults it turns into exceptions (never the signals a person sends), its pool sized to [`ThreadBudget::occt_share`], and the build checked.
   - `pub fn pool_threads(&self) -> ThreadCount` - HOW MANY THREADS OCCT'S OWN POOL STANDS AT NOW, the calling one counted: the size of the budget the last call that held a budget whole ran on (`OcctSession::call`), the first start's before any.
   - `pub fn edges_built_alone(&self) -> u64` - HOW MANY TIMES A FILLET BUILT AN EDGE ALONE on a body asked, for every session of the factory: the work a fillet whose edges do not take together does to say which edge refuses (`ops::blend`), answers of the memory not counted.
-  - `pub fn blends_built(&self) -> u64` - HOW MANY BLENDS WERE WORKED OUT, built or refused, for every session of the factory, answers of the memory and stops not counted: a fillet asked again of a body in the same state, in this session or another (a trial, then the build of the document), is taken as it came and adds none.
+  - `pub fn works_built(&self) -> u64` - HOW MANY BLENDS AND SOLIDS OF MESHES WERE WORKED OUT, built or refused, for every session of the factory, answers of the memory and stops not counted: a fillet asked again of a body in the same state, or a solid of the same mesh, in this session or another (a trial, then the build of the document), is taken as it came and adds none.
   - `pub fn bound_heaps()` - THE HEAPS OF THE C LIBRARY BOUNDED for the whole process, one for two threads of the processor, at least four and at most twelve, where the GNU one gives eight a core: the pieces OCCT frees scattered over a heap per thread held the peak of a rebuild of the filter of the examples at 285-305 MB against 158-176 MB with four; with four an engine of 255 bodies took a quarter more work to bring in, its threads waiting for each other's heaps.
   - `pub fn leave() -> !` - THE PROCESS LEFT AT ONCE with success, last thing in `main`, after everything of the person is written: a call of the kernel deep in a large file cannot be broken off, and waited for it held a closed window for as long as the call ran; the ordinary way out would take the statics of OCCT down under it.
 - `impl KernelFactory for OcctFactory`
@@ -871,11 +873,11 @@ THE ONE DOOR TO C++: the `extern "C"` block of the program (the questions' entri
 
 ## `qymcad_occt::memo`
 
-THE OUTCOMES OF BLENDS KEPT, for every session of the factory: a fillet or a chamfer asked again of a body in the
+THE OUTCOMES OF LONG WORKS KEPT, for every session of the factory: a fillet or a chamfer asked again of a body in
 
 - `const HELD_BYTES: usize` - How much is kept, in bytes of the inputs, the kept bodies counted as large as their sources: a copy of a body held is some 2.5 times its blob in memory (measured on a propeller: 64 bodies of 0.1-0.5 MB, 74 MB more in the process).
 - `const HELD: usize` - How many outcomes are kept at most: refusals weigh little, this bounds their number.
-- `pub(crate) struct Asked` - What a blend was asked, as bytes in a fixed order: the kind, the edges in the order handed to the bridge, the sizes by their bits.
+- `pub(crate) struct Asked` - What a work was asked, as bytes in a fixed order: the kind, the edges in the order handed to the bridge, the sizes by their bits.
 - `impl Asked`
   - `pub(crate) fn tag(mut self, tag: u8) -> Asked` - A tag telling one part of the ask from another.
   - `pub(crate) fn count(mut self, count: usize) -> Asked` - A count.
@@ -890,14 +892,24 @@ THE OUTCOMES OF BLENDS KEPT, for every session of the factory: a fillet or a cha
   - `pub(crate) fn of(cx: &Context, source: &Shape, asked: Asked) -> Result<MemoKey, Refused>` - The key of `asked` of `source`: the state of `source` (`bridge::shape_state`), its elements by their labels and the points laid on them, in an order of their own; so a body built in one session and the same body loaded from its blob in another (a trial's copies), or built again on a copy a hit handed out, key alike.
   - `pub(crate) fn with(&self, asked: Asked) -> MemoKey` - The key of `asked` of the body whose state `self` keys (a key of nothing asked): the state read once serves the node's key and the keys of the roundings inside it.
   - `fn of_input(input: Vec<u8>) -> MemoKey` - The key of the bytes `input`.
-- `enum Outcome` - What a blend came to: the body made, or why not.
+- `pub(crate) enum KeptUnder` - WHAT THE OUTCOME OF A WORK IS KEPT UNDER: the exact input of a blend, or the mesh a solid is made of - its lists, not a copy of them.
+- `const SOLIDS: usize` - How many solids of meshes are kept: the one of the preview, for the Enter after it.
+- `struct KeptSolid` - A solid kept, or its refusal, and the mesh it was made of.
+- `impl KeptSolid`
+  - `fn is_of(&self, mesh: &Mesh) -> bool` - Whether the solid is the one of `mesh`: the same lists, or lists of the same corners and triangles.
+- `enum Outcome` - What a work came to: the body made, or why not.
+- `impl Outcome`
+  - `fn of(cx: &Context, outcome: &Result<Made, Refused>, held: TrianglesHeld) -> Option<Outcome>` - `outcome` as it is kept, its body copied; `None` for a stop, which is no outcome, and for a body that would not be copied.
+  - `fn handed_out(&self, cx: &Context, held: TrianglesHeld) -> Option<Result<Made, Refused>>` - The outcome handed out, its body a copy of its own; `None` when the body could not be copied.
 - `struct Kept` - An outcome kept under the input it answers.
 - `pub(crate) struct BlendMemo` - The outcomes kept, the newest last, the exact boxes of the bodies a cut through all of them read, and the edges a fillet tried alone.
 - `struct KeptBox` - An exact box kept under the blob of its body.
 - `const BOXES: usize` - How many exact boxes are kept at most: a box is six numbers, its key the blob of its body.
-- `fn copy_of(cx: &Context, made: &Made) -> Result<Made, Refused>` - A copy of what a work made, its body a copy of its own.
+- `fn copy_of(cx: &Context, made: &Made, held: TrianglesHeld) -> Result<Made, Refused>` - A copy of what a work made, its body a copy of its own with its triangles as `held` says.
 - `impl BlendMemo`
   - `pub(crate) fn find(&self, cx: &Context, key: &MemoKey) -> Option<Result<Made, Refused>>` - What the blend of `key` came to the last time it was asked, checked byte for byte; `None` when it was not asked, or its kept body could not be copied.
+  - `fn find_solid(&self, cx: &Context, mesh: &Mesh) -> Option<Result<Made, Refused>>` - What the solid of `mesh` came to the last time it was asked; `None` when it is not kept.
+  - `fn keep_solid(&mut self, cx: &Context, mesh: Arc<Mesh>, outcome: &Result<Made, Refused>)` - What the solid of `mesh` came to kept, the oldest let go past [`SOLIDS`].
   - `pub(crate) fn keep(&mut self, cx: &Context, key: MemoKey, outcome: &Result<Made, Refused>)` - `outcome` kept under `key`, the oldest let go past the budget.
 - `struct EdgeTried` - One edge tried alone at one radius.
 - `struct GroupBuilt` - A rounding of edges together at one radius, as OCCT built it.
@@ -905,19 +917,19 @@ THE OUTCOMES OF BLENDS KEPT, for every session of the factory: a fillet or a cha
 - `const BUILT_STATES: usize` - How many states of bodies keep their roundings: a trial and the Enter after it, and a rebuild of the timeline, ask the edges of a few bodies at most.
 - `const GROUPS: usize` - How many groups a state keeps with their bodies: the group asked, its steps back, and the group of the edges that take, of the last two clicks.
 - `pub(crate) struct Group` - A rounding of edges together at a radius on a body.
-- `pub(crate) struct SharedMemo` - THE MEMORY OF A FACTORY - its blends and its recognitions of meshes -, shared by every session it opens and every parcel of them.
+- `pub(crate) struct SharedMemo` - THE MEMORY OF A FACTORY - its blends, its solids of meshes and its recognitions of meshes -, shared by every session it opens and every parcel of them.
 - `impl std::fmt::Debug for SharedMemo`
   - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
 - `impl SharedMemo`
-  - `pub(crate) fn find(&self, cx: &Context, key: &MemoKey) -> Option<Result<Made, Refused>>` - What the blend of `key` came to the last time any session asked it (`BlendMemo::find`).
-  - `pub(crate) fn count_whole(&self)` - One blend more worked out whole by the kernel, the memory not having answered it.
-  - `pub(crate) fn keep(&self, cx: &Context, key: MemoKey, outcome: &Result<Made, Refused>)` - `outcome` kept under `key` (`BlendMemo::keep`).
+  - `pub(crate) fn find(&self, cx: &Context, under: &KeptUnder) -> Option<Result<Made, Refused>>` - What the work of `under` came to the last time any session asked it (`BlendMemo::find`, `BlendMemo::find_solid`).
+  - `pub(crate) fn count_whole(&self)` - One blend, or solid of a mesh, more worked out whole by the kernel, the memory not having answered it.
+  - `pub(crate) fn keep(&self, cx: &Context, under: KeptUnder, outcome: &Result<Made, Refused>)` - `outcome` kept under `under` (`BlendMemo::keep`, `BlendMemo::keep_solid`).
   - `pub(crate) fn exact_box(&self, key: &MemoKey) -> Option<qymcad_math::Box3>` - The exact box of a body of the blob of `key`, as any session asked it before (`BlendMemo::exact_box`).
   - `pub(crate) fn keep_box(&self, key: MemoKey, exact: qymcad_math::Box3)` - The exact box `exact` of a body of the blob of `key` kept (`BlendMemo::keep_box`).
   - `pub(crate) fn alone(&self, state: &MemoKey, edge: NameId, radius: Length) -> Option<Alone>` - What `edge` came to rounded alone at `radius` on the body of `state`, as any session tried it before (`BlendMemo::alone`).
   - `pub(crate) fn keep_alone(&self, state: &MemoKey, edge: NameId, radius: Length, alone: Alone)` - What `edge` came to rounded alone at `radius` on the body of `state` kept, and the build counted (`BlendMemo::keep_alone`).
   - `pub(crate) fn built_alone(&self) -> u64` - How many times an edge was built alone by the sessions of the factory, answers of the memory not counted.
-  - `pub(crate) fn built_whole(&self) -> u64` - How many blends the sessions of the factory worked out whole, answers of the memory and stops not counted.
+  - `pub(crate) fn built_whole(&self) -> u64` - How many blends and solids of meshes the sessions of the factory worked out whole, answers of the memory and stops not counted.
   - `pub(crate) fn group(&self, cx: &Context, state: &MemoKey, group: Group<'_>) -> Option<Result<Shape, Refused>>` - What `group` came to on the body of `state`, as any session built it before (`BlendMemo::group`).
   - `pub(crate) fn keep_group(&self, cx: &Context, state: &MemoKey, group: Group<'_>, built: &Result<Shape, Refused>)` - What `group` came to on the body of `state` kept (`BlendMemo::keep_group`).
 - `impl BlendMemo`
@@ -1143,7 +1155,6 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 
 - `const RUN_OUT_OVER: &[f64]` - The shares of the end edge a rounding the kernel did not build is tried run out over, the shorter first: on a cone rounded into its apex a run-out over a quarter of the edge was not built, over half and over the whole of it was.
 - `const HALVINGS: u32` - How many halvings the largest radius an edge refused takes alone is found to: the radius asked over 2^7, under 1 % of it.
-- `fn remembered(ocx: &mut OpCx<'_>, key: MemoKey, work: impl FnOnce() -> Result<Made, Refused>) -> Result<Made, Refused>` - The outcome of `work`, asked of the memo first.
 - `pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refused>` - A FILLET. At the limiting case the door steps it back; if the edges asked do not take together, each is tried alone and the refusal says which refuse this radius and which radius they do accept, and the rest are rounded.
 - `fn said_on_surface(mut made: Made, overflow: BlendOverflow) -> Made` - A ROUNDING ASKED ROLLED ALONG ITS EDGES WHOSE END CLOSES ON NO FACE is built kept to its surface by the kernel, and says so in yellow: an edge R3 between the rounded feet of two bosses holds its end only with the ball on the plate's side extended into the boss.
 - `fn reach_asked(asked: Asked, chain: ChainReach) -> Asked` - The key of a blend asked of the edges asked only, told apart from one reaching along the tangent chain; a blend reaching the chain adds nothing to its key.
@@ -1204,9 +1215,9 @@ The operations that copy, place, split, combine or bring in whole bodies: split 
 - `fn gathered(ocx: &OpCx<'_>, with: &[BodyKey]) -> Result<Option<Shape>, Refused>` - The source with the held bodies `with` set beside it in one compound ([`bridge::gather`]): what a clone of a part of several bodies moves or mirrors; `None` when `with` is empty, the source worked on as it is.
 - `pub(super) fn boolean(ocx: &mut OpCx<'_>, ask: &BooleanAsk) -> Result<Made, Refused>` - A boolean of the body with a held tool, the tool measured for the intent.
 - `pub(super) fn take_solid(ocx: &mut OpCx<'_>, ask: TakeSolidAsk) -> Result<Made, Refused>` - One solid of several as a body of its own.
-- `pub(super) fn from_mesh(ocx: &mut OpCx<'_>, ask: &MeshAsk) -> Result<Made, Refused>` - A mesh made a body of its flat faces.
+- `pub(super) fn from_mesh(ocx: &mut OpCx<'_>, ask: &MeshAsk) -> Result<Made, Refused>` - A mesh made a body of its flat faces, asked of the memo first: the preview and Enter ask it of the same mesh, and the solid of 21 558 triangles is some 8 s of building, checking and naming.
 - `pub(super) fn recognise(ocx: &mut OpCx<'_>, ask: &RecogniseAsk) -> Result<Made, Refused>` - A mesh recognised into exact surfaces, the stop asked at least once per region.
-- `fn of_a_mesh(ocx: &OpCx<'_>, shape: Shape) -> Result<Made, Refused>` - The body `shape` made of a mesh, with the note of the sides it stays open along.
+- `fn of_a_mesh(cx: &Context, shape: Shape) -> Result<Made, Refused>` - The body `shape` made of a mesh, with the note of the sides it stays open along.
 - `pub(super) fn land_import(ocx: &mut OpCx<'_>, ask: &ImportAsk) -> Result<Made, Refused>` - An imported solid raised from its bytes and brought in at its factor; the door lands it, cleaned or as it came.
 
 ## `qymcad_occt::ops::faces`
@@ -1269,6 +1280,7 @@ The operations that carve or grow a solid from numbers and named faces: holes, h
 The work of every [`Work`] variant: its ask record turned into the calls of the bridge, the shape it makes handed
 
 - `pub(crate) struct OpCx` - What one work is done with: the bridge, the held shapes (read, never changed), the source body, the memory of blends, the stop, and the recipe of the names.
+- `fn remembered(ocx: &mut OpCx<'_>, under: KeptUnder, work: impl FnOnce() -> Result<Made, Refused>) -> Result<Made, Refused>` - The outcome of `work`, asked of the memo first.
 - `impl<'a> OpCx<'a>`
   - `pub(crate) fn source(&self) -> Result<&'a Shape, Refused>` - The source body; a work that reads one and has none is refused (the door checks the source first, so this is a request the door let through by mistake).
   - `pub(crate) fn held(&self, key: BodyKey, input: InputBody) -> Result<&'a Shape, Refused>` - The held body `key`, named as `input` in a refusal.

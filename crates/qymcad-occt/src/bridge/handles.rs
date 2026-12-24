@@ -17,8 +17,8 @@ use crate::ffi::{
     qym_shape_copy, qym_shape_free,
 };
 
-use super::Context;
 use super::status::{Refused, check};
+use super::{Context, TrianglesHeld};
 
 /// A shape the C++ side holds, owned by one Rust value: freed by `qym_shape_free` when dropped, never twice, never
 /// one an import owns.
@@ -87,12 +87,13 @@ impl Shape {
     }
 
     /// A copy of its own (`BRepBuilderAPI_Copy`), every label and what is remembered of it (volumes, validity, exact
-    /// box) carried: what a question, a trial, a parcel and an answer of the memory of blends work on.
-    pub(crate) fn copy(&self, cx: &Context) -> Result<Shape, Refused> {
+    /// box) carried, its triangles as `held` says: what a question, a trial, a parcel and an answer of the memory of
+    /// blends work on.
+    pub(crate) fn copy(&self, cx: &Context, held: TrianglesHeld) -> Result<Shape, Refused> {
         let step = "shape/copy";
         shape_out(step, |out| {
             // SAFETY: the context and the shape live for the call; `out` points at a local the entry writes once.
-            unsafe { qym_shape_copy(cx.record(), self.ptr(), out) }
+            unsafe { qym_shape_copy(cx.record(), self.ptr(), held.code(), out) }
         })
     }
 

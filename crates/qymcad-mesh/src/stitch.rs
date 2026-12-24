@@ -3,6 +3,8 @@
 
 use std::collections::BTreeSet;
 
+use qymcad_math::work::{self, WorkKind};
+
 /// A link between two nodes of a weld.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Link {
@@ -44,6 +46,7 @@ pub(crate) struct Chains {
 pub(crate) fn chains(links: &[Link], nodes: usize) -> Chains {
     let mut seen = BTreeSet::new();
     let unique: Vec<Link> = links.iter().copied().filter(|l| l.from != l.to && seen.insert(l.pair())).collect();
+    work::did(WorkKind::NodeSetOut, nodes);
     let mut at: Vec<Vec<usize>> = vec![Vec::new(); nodes];
     for (k, link) in unique.iter().enumerate() {
         if let Some(list) = at.get_mut(link.from) {

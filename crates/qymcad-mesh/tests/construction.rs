@@ -1,6 +1,7 @@
 //! A mesh is made only from indices in range and coordinates that are finite and within the largest coordinate; a
 //! bad input comes back as a typed refusal, never as a mesh that panics later.
 
+use qymcad_math::work::{self, WorkKind};
 use qymcad_math::{Affine3, Matrix3, PackedDirection, Point3, Unit3, Vec3, pack_direction, tol};
 use qymcad_mesh::cylinders::CylinderRefusal;
 use qymcad_mesh::subdiv::CageRefusal;
@@ -316,4 +317,27 @@ fn the_borders_of_the_faces_of_a_body_are_their_loops() {
         matches!(pair, [a, b] if (*a == p(0.0, 0.0) && *b == p(1.0, 1.0)) || (*a == p(1.0, 1.0) && *b == p(0.0, 0.0)))
     });
     assert!(!inside, "the side two triangles of a face share is in its border");
+}
+
+/// The nodes set out for the borders of a strip of `faces` triangles, each a face of its own.
+fn nodes_set_out(faces: u32) -> u64 {
+    let corners =
+        (0..faces + 2).map(|k| Point3 { x: f64::from(k), y: if k % 2 == 0 { 0.0 } else { 1.0 }, z: 0.0 }).collect();
+    let mesh = Mesh::new(corners, (0..faces).map(|k| Triangle::from([k, k + 1, k + 2])).collect()).expect("a strip");
+    let each =
+        (0..faces).map(|k| qymcad_mesh::FaceTriangles { name: k, triangles: vec![TriangleIndex::new(k)] }).collect();
+    let body = qymcad_mesh::Built::new(mesh, each, Vec::new()).expect("a body of the strip");
+    let laid = work::counted(|| body.face_borders());
+    assert_eq!(laid.answer.len(), usize::try_from(faces).expect("a count"), "a loop a face of the strip");
+    laid.work.of(WorkKind::NodeSetOut)
+}
+
+/// THE BORDERS OF A BODY COST ITS FACES, not its faces times its corners: a strip of ten times the faces sets out ten
+/// times the nodes. Reported behaviour: a mesh of a handle taken as it is was previewed 3.7 s later than it was built.
+#[test]
+fn the_borders_of_ten_times_the_faces_set_out_ten_times_the_nodes() {
+    let few = nodes_set_out(20);
+    let many = nodes_set_out(200);
+    assert!(few > 0, "GUARD: no node counted");
+    assert_eq!(many, 10 * few, "20 faces set out {few} nodes, 200 faces {many}");
 }

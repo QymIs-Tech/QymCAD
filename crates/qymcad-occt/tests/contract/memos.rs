@@ -137,14 +137,14 @@ fn a_blend_asked_again_in_another_session_is_taken_as_it_came() {
     let work = rounding(&k, asked);
     let first = k.apply(Ask::on(Lands { body: 2, from: BLOCK }, work, Intent::ChangesFaces));
     let first = outcome(&k, 2, first);
-    let built = k.blends_built();
+    let built = k.works_built();
     assert_eq!(built, 1, "GUARD: the first rounding was counted {built} times, not once");
     let mut other = k.beside();
     other.block(BLOCK, 10.0, Point3::ORIGIN);
     let work = rounding(&other, asked);
     let again = other.apply(Ask::on(Lands { body: 2, from: BLOCK }, work, Intent::ChangesFaces));
     let again = outcome(&other, 2, again);
-    assert_eq!(other.blends_built(), built, "the rounding asked again in another session was built again");
+    assert_eq!(other.works_built(), built, "the rounding asked again in another session was built again");
     assert_eq!(again, first, "the rounding taken is not the one built");
 }
 
@@ -225,7 +225,7 @@ fn a_rounding_tried_on_copies_answers_the_build_on_the_document() {
     let mut trial = document.beside();
     let copies = document.session().save_bodies(&[BodyKey::from_bits(BLOCK)]).expect("the block saved");
     trial.session().load_bodies(&copies).expect("the copies loaded");
-    let worked = |k: &Kernel| Worked { blends: k.blends_built(), alone: k.edges_built_alone() };
+    let worked = |k: &Kernel| Worked { works: k.works_built(), alone: k.edges_built_alone() };
     let before = worked(&document);
     let tried = trial.apply(Ask::on(Lands { body: 2, from: BLOCK }, work.clone(), Intent::ChangesFaces));
     let after_trial = worked(&document);
@@ -233,7 +233,7 @@ fn a_rounding_tried_on_copies_answers_the_build_on_the_document() {
     let after_build = worked(&document);
     assert_eq!(tried.as_ref().err(), built.as_ref().err(), "the build answered otherwise than the trial");
     assert!(
-        after_trial.blends + after_trial.alone > before.blends + before.alone,
+        after_trial.works + after_trial.alone > before.works + before.alone,
         "GUARD: the trial built nothing: {before:?} -> {after_trial:?}"
     );
     assert_eq!(after_build, after_trial, "the build after the trial was not answered from the memory of the factory");
@@ -242,7 +242,7 @@ fn a_rounding_tried_on_copies_answers_the_build_on_the_document() {
 /// What the factory built of blends: whole, and an edge alone.
 #[derive(Debug, PartialEq, Eq)]
 struct Worked {
-    blends: u64,
+    works: u64,
     alone: u64,
 }
 

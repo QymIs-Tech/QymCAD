@@ -464,9 +464,9 @@ codes! {
 codes! {
     /// [`crate::bridge::TrianglesHeld`].
     QymTrianglesHeld {
-        /// Let go and laid anew at the step asked.
+        /// Let go; a tessellation lays them anew at the step asked.
         Dropped = 1,
-        /// Kept where they were laid for a body of this size.
+        /// Kept; by a tessellation where they were laid for a body of this size.
         Carried = 2,
     }
 }

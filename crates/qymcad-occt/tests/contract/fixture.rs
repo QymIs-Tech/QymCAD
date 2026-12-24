@@ -178,9 +178,9 @@ impl Kernel {
         self.factory.edges_built_alone()
     }
 
-    /// How many blends the factory built whole (`OcctFactory::blends_built`).
-    pub(crate) fn blends_built(&self) -> u64 {
-        self.factory.blends_built()
+    /// How many blends and solids of meshes the factory built whole (`OcctFactory::works_built`).
+    pub(crate) fn works_built(&self) -> u64 {
+        self.factory.works_built()
     }
 
     /// The face name of `id` in the names the document holds.

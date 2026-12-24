@@ -3,7 +3,6 @@
 //! on corners moved off their surfaces as a scan or a coarse export moves them, and on a mesh whose caps have a hole.
 //! The body of an open mesh is a sound skin whose only free sides are the border of the mesh.
 
-use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
@@ -15,6 +14,7 @@ use qymcad_math::{Angle, Length, Point3, Relative};
 use qymcad_mesh::{Mesh, Triangle, VertexIndex};
 
 use super::fixture::{Ask, Kernel};
+use super::kit::open_sides;
 
 /// The body recognised.
 const BUILT: u64 = 1;
@@ -128,24 +128,6 @@ fn ask_of(mesh: &Mesh) -> RecogniseAsk {
         sharp: Angle::degrees(30.0),
         within: Length::mm(WITHIN),
     }
-}
-
-/// The sides of a drawn mesh one triangle only stands on, its corners told apart by where they stand.
-fn open_sides(mesh: &Mesh) -> usize {
-    let places: Vec<_> =
-        mesh.vertices().iter().map(|p| [p.x, p.y, p.z].map(|c| ((c * 1e5).round() + 0.0).to_bits())).collect();
-    let mut sides = BTreeMap::new();
-    for triangle in mesh.triangles() {
-        let corners = triangle.corners.map(|corner| places[usize::try_from(corner.get()).expect("a corner")]);
-        for k in 0..3 {
-            let mut side = [corners[k], corners[(k + 1) % 3]];
-            side.sort_unstable();
-            if side[0] != side[1] {
-                *sides.entry(side).or_insert(0_usize) += 1;
-            }
-        }
-    }
-    sides.values().filter(|&&count| count == 1).count()
 }
 
 /// The body recognised from `mesh`, and the open sides of the mesh it is drawn by.

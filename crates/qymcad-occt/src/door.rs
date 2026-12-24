@@ -20,7 +20,7 @@ use qymcad_kernel_port::{
 use qymcad_mesh::Built;
 
 use crate::bridge::{self, BodyKindOf, Context, Laying, Precision, Refused, Shape, TrianglesHeld};
-use crate::memo::{MemoKey, SharedMemo};
+use crate::memo::{KeptUnder, SharedMemo};
 use crate::naming::{self, NamingAsk, Recipe};
 use crate::ops::{self, Made, OpCx, SizeTaken};
 use qymcad_threads::ThreadBudget;
@@ -41,12 +41,12 @@ pub(crate) struct Run<'a> {
     pub(crate) stop: &'a dyn Stop,
 }
 
-/// The bodies the door reads and the memory of blends it keeps.
+/// The bodies the door reads and the memory of long works it keeps.
 #[derive(Clone, Copy)]
 pub(crate) struct Bodies<'a> {
     /// The held shapes.
     pub(crate) shapes: &'a HashMap<BodyKey, Shape>,
-    /// The factory's memory of blends.
+    /// The factory's memory of blends and solids of meshes.
     pub(crate) memo: &'a SharedMemo,
 }
 
@@ -169,7 +169,7 @@ pub(crate) fn build(run: Run<'_>, held: Bodies<'_>, op: &BodyOperation) -> Resul
         keep_cleaned: None,
     };
     let made = ops::run(&mut ocx, &op.work).map_err(refuse)?;
-    let kept = ocx.keep_cleaned.take().map(|key| KeepCleaned { memo, key });
+    let kept = ocx.keep_cleaned.take().map(|under| KeepCleaned { memo, under });
     heard(run.stop).map_err(refuse)?;
     match op.work {
         Work::LandImport(_) => land_import(run, made, op).map_err(refuse),
@@ -210,21 +210,21 @@ pub(crate) fn build(run: Run<'_>, held: Bodies<'_>, op: &BodyOperation) -> Resul
 struct Landing<'a> {
     /// What the work made.
     made: Made,
-    /// The memo and the key the cleaned outcome is kept under, for a blend the memo did not answer.
+    /// The memo and what the cleaned outcome is kept under, for a blend or a solid of a mesh the memo did not answer.
     kept: Option<KeepCleaned<'a>>,
     /// The body the work read, measured again exactly where a percent leaves a doubt.
     source: Option<&'a Shape>,
 }
 
-/// THE OUTCOME OF A BLEND KEPT AS THE DOOR CLEANED IT. Kept as the work made it, every answer of the memo was cleaned
-/// again: a fillet of the private sample vacuumCleaner leaves four cracks, and each rebuild took them out again and
-/// looked for pinched faces beside them - 110 ms of the 155 ms its node took on an answer of the memo, where the
-/// released program, which kept its blends as they landed, took 27 ms.
+/// THE OUTCOME OF A BLEND, OR OF A SOLID OF A MESH, KEPT AS THE DOOR CLEANED IT. Kept as the work made it, every answer
+/// of the memo was cleaned again: a fillet of the private sample vacuumCleaner leaves four cracks, and each rebuild
+/// took them out again and looked for pinched faces beside them - 110 ms of the 155 ms its node took on an answer of
+/// the memo, where the released program, which kept its blends as they landed, took 27 ms.
 struct KeepCleaned<'a> {
-    /// The factory's memory of blends.
+    /// The factory's memory of blends and solids of meshes.
     memo: &'a SharedMemo,
     /// The input the outcome answers.
-    key: MemoKey,
+    under: KeptUnder,
 }
 
 impl KeepCleaned<'_> {
@@ -240,7 +240,7 @@ impl KeepCleaned<'_> {
             sites: parts.rest.sites.clone(),
             scale: parts.rest.scale,
         });
-        self.memo.keep(cx, self.key, &outcome);
+        self.memo.keep(cx, self.under, &outcome);
         outcome.map(|made| made.shape)
     }
 }
@@ -297,7 +297,7 @@ fn moves_whole(op: &BodyOperation) -> bool {
     matches!(op.work, Work::Move(_))
 }
 
-/// The result cleaned (and kept so, for a blend the memo did not answer), the intent judged, the shape named and
+/// The result cleaned (and kept so, for a work the memo did not answer), the intent judged, the shape named and
 /// tessellated.
 fn finish(run: Run<'_>, landing: Landing<'_>, op: &BodyOperation, before: VolumeReading) -> Result<Finished, Refused> {
     let Landing { made, kept, source } = landing;
@@ -400,7 +400,7 @@ fn named(run: Run<'_>, mut shape: Shape, op: &BodyOperation, rest: &MadeRest) ->
 /// the body: the rebuild it breaks off is cancelled whole.
 fn land_import(run: Run<'_>, made: Made, op: &BodyOperation) -> Result<Finished, Refused> {
     let TakenApart { shape, sliver, rest, .. } = taken_apart(made);
-    let copy = shape.copy(run.cx)?;
+    let copy = shape.copy(run.cx, TrianglesHeld::Dropped)?;
     let tried = clean::clean(run, OpKind::LandImport, copy, sliver).and_then(|clean| {
         let landed = named(run, clean, op, &rest)?;
         let drawn = clean::Drawn { mesh: landed.built.mesh(), sag: landed.sag };

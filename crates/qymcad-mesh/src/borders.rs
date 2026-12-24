@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use qymcad_math::Point3;
 
+use crate::VertexIndex;
 use crate::built::Built;
 use crate::stitch::{Link, NodePair, chains};
 
@@ -25,17 +26,25 @@ impl<T> Built<T> {
     pub fn face_borders(&self) -> Vec<BorderRun> {
         let triangles = self.mesh().triangles();
         let vertices = self.mesh().vertices();
-        let node = |v: crate::VertexIndex| usize::try_from(v.get()).ok();
         let mut runs = Vec::new();
         for face in self.faces() {
+            // THE NODES ARE THE CORNERS OF THIS FACE ALONE: numbered over the whole body, every face set out a list for
+            // every vertex, and the borders of 20 645 faces took 3.7 s of a preview
+            let mut numbers: BTreeMap<VertexIndex, usize> = BTreeMap::new();
+            let mut corners: Vec<VertexIndex> = Vec::new();
+            let mut node = |v: VertexIndex| {
+                *numbers.entry(v).or_insert_with(|| {
+                    corners.push(v);
+                    corners.len() - 1
+                })
+            };
             let mut count: BTreeMap<NodePair, usize> = BTreeMap::new();
             let mut order = Vec::new();
             for index in face.face.triangles() {
                 let Some(triangle) = usize::try_from(index.get()).ok().and_then(|k| triangles.get(k)) else { continue };
                 let [a, b, c] = triangle.corners;
                 for [from, to] in [[a, b], [b, c], [c, a]] {
-                    let (Some(from), Some(to)) = (node(from), node(to)) else { continue };
-                    let link = Link { from, to };
+                    let link = Link { from: node(from), to: node(to) };
                     let seen = count.entry(link.pair()).or_insert(0);
                     if *seen == 0 {
                         order.push(link);
@@ -44,8 +53,12 @@ impl<T> Built<T> {
                 }
             }
             let border: Vec<Link> = order.into_iter().filter(|l| count.get(&l.pair()) == Some(&1)).collect();
-            for chain in chains(&border, vertices.len()).closed {
-                let mut points: Vec<Point3> = chain.iter().filter_map(|n| vertices.get(*n).copied()).collect();
+            let place = |n: &usize| {
+                let corner = usize::try_from(corners.get(*n)?.get()).ok()?;
+                vertices.get(corner).copied()
+            };
+            for chain in chains(&border, corners.len()).closed {
+                let mut points: Vec<Point3> = chain.iter().filter_map(place).collect();
                 if let Some(first) = points.first().copied() {
                     points.push(first);
                 }

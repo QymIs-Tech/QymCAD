@@ -81,7 +81,7 @@ QymStatus qym_pool_threads(uint32_t* out) noexcept;
 
 // --- handles.cpp: shapes and rows ------------------------------------------------------------------------------------
 QymStatus qym_shape_free(QymShape* shape) noexcept;
-QymStatus qym_shape_copy(const QymContext* cx, const QymShape* shape, QymShape** out) noexcept;
+QymStatus qym_shape_copy(const QymContext* cx, const QymShape* shape, QymTrianglesHeld held, QymShape** out) noexcept;
 QymStatus qym_shape_again(const QymShape* shape, QymShape** out) noexcept;
 QymStatus qym_rows_view(const QymRows* rows, QymRowsView* view) noexcept;
 QymStatus qym_rows_free(QymRows* rows) noexcept;

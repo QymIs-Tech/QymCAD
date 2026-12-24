@@ -9,6 +9,7 @@
 //! The contract fixture is the only session over the real kernel the workspace has for checks; this crate sees no
 //! kernel of its own (`qymcad-occt` and `qymcad-threads` are dev-dependencies these probes need).
 
+use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 
 use qymcad_curve2::thread::{Hand as ThreadHand, Pitch, ThreadSide, ThreadSpec, ThreadStandard};
@@ -19,7 +20,7 @@ use qymcad_kernel_port::{
     Overlap, PartKey, PlacedBody, PrismAsk, PrismReach, Profiles, Question, RefusalReason, ToolEnds, ToolSpan, Work,
 };
 use qymcad_math::{Angle, AxisLine, Frame3, Length, Placement, Plane, Point2, Point3, Unit3, Vec3};
-use qymcad_mesh::Built;
+use qymcad_mesh::{Built, Mesh};
 
 use crate::contract::fixture;
 pub(crate) use fixture::Rod;
@@ -452,4 +453,22 @@ pub(crate) fn square_run(at: Point2, side: f64, way: Way) -> Vec<Curve> {
         Way::CounterClockwise => square(at, side),
         Way::Clockwise => backwards(&square(at, side)),
     }
+}
+
+/// The sides of a drawn mesh one triangle only stands on, its corners told apart by where they stand.
+pub(crate) fn open_sides(mesh: &Mesh) -> usize {
+    let places: Vec<_> =
+        mesh.vertices().iter().map(|p| [p.x, p.y, p.z].map(|c| ((c * 1e5).round() + 0.0).to_bits())).collect();
+    let mut sides = BTreeMap::new();
+    for triangle in mesh.triangles() {
+        let corners = triangle.corners.map(|corner| places[usize::try_from(corner.get()).expect("a corner")]);
+        for k in 0..3 {
+            let mut side = [corners[k], corners[(k + 1) % 3]];
+            side.sort_unstable();
+            if side[0] != side[1] {
+                *sides.entry(side).or_insert(0_usize) += 1;
+            }
+        }
+    }
+    sides.values().filter(|&&count| count == 1).count()
 }

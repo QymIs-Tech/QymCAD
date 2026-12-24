@@ -18,8 +18,9 @@ use crate::session::OcctSession;
 /// factory that exists stands on a kernel that refuses in words.
 #[derive(Debug)]
 pub struct OcctFactory {
-    /// The outcomes of blends, kept for every session the factory opens: a trial on a session of its own answers the
-    /// Enter on the document's (`crate::memo`). Nothing outside the crate makes a factory but [`OcctFactory::start`].
+    /// The outcomes of blends and solids of meshes, kept for every session the factory opens: a trial on a session of
+    /// its own answers the Enter on the document's (`crate::memo`). Nothing outside the crate makes a factory but
+    /// [`OcctFactory::start`].
     memo: SharedMemo,
 }
 
@@ -92,13 +93,13 @@ impl OcctFactory {
         self.memo.built_alone()
     }
 
-    /// HOW MANY BLENDS WERE WORKED OUT, built or refused, for every session of the factory, answers of the memory and
-    /// stops not counted: a fillet
-    /// asked again of a body in the same state, in this session or another (a trial, then the build of the
-    /// document), is taken as it came and adds none. Reported behaviour: Enter rebuilt a fillet its trial had just
+    /// HOW MANY BLENDS AND SOLIDS OF MESHES WERE WORKED OUT, built or refused, for every session of the factory,
+    /// answers of the memory and stops not counted: a fillet asked again of a body in the same state, or a solid of the
+    /// same mesh, in this session or another (a trial, then the build of the document), is taken as it came and adds
+    /// none. Reported behaviour: Enter rebuilt a fillet its trial had just
     /// built, 8.3 s for one of 66 edges.
     #[must_use]
-    pub fn blends_built(&self) -> u64 {
+    pub fn works_built(&self) -> u64 {
         self.memo.built_whole()
     }
 }

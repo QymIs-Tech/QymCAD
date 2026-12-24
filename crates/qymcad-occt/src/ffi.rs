@@ -331,9 +331,14 @@ unsafe extern "C" {
     /// undefined; the safe wrapper owns each pointer once.
     pub(crate) fn qym_shape_free(shape: *mut QymShape) -> QymStatus;
 
-    /// A shape of its own: a copy with its surfaces and curves (`BRepBuilderAPI_Copy`) and every label carried, for
-    /// work that may write into what it is given.
-    pub(crate) fn qym_shape_copy(cx: *const QymContext, shape: *const QymShape, out: *mut *mut QymShape) -> QymStatus;
+    /// A shape of its own: a copy with its surfaces and curves (`BRepBuilderAPI_Copy`) and every label carried, its
+    /// triangles as asked, for work that may write into what it is given.
+    pub(crate) fn qym_shape_copy(
+        cx: *const QymContext,
+        shape: *const QymShape,
+        held: Code<QymTrianglesHeld>,
+        out: *mut *mut QymShape,
+    ) -> QymStatus;
 
     /// The very shape under a second record: its geometry, its triangles, its labels and what is remembered of it
     /// shared, nothing copied but the record.
