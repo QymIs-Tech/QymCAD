@@ -50,6 +50,13 @@ fn a_projection_follows_its_rebuilt_body_as_construction_or_as_geometry() {
         }
         bench.height(block, 8.0);
         bench.settle();
+        let newest = bench.session.read().newest_step();
+        let _undone = bench.session.undo();
+        if newest.is_none() || bench.session.read().newest_step() != newest {
+            faults.push(format!("{usage:?}: the step that lays the projection anew is taken for one of the person"));
+        }
+        let _redone = bench.session.redo();
+        bench.settle();
         let after = top_of_projection(&bench, sketch);
         if after.is_none_or(|top| (top - 8.0).abs() > 1e-6) {
             faults.push(format!("{usage:?}: the block made 8 high, the projection stands {after:?} high"));

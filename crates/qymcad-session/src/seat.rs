@@ -94,6 +94,13 @@ impl<K: Ord, W, A: Clone> JobSeat<K, W, A> {
         }
     }
 
+    /// The answer of `key` let go where it is one `lost` tells: the next ask starts a job anew.
+    pub(crate) fn forget_lost(&mut self, key: &K, lost: impl FnOnce(&A) -> bool) {
+        if matches!(self.asked.get(key), Some(Stand::Answered(answer)) if lost(answer)) {
+            self.asked.remove(key);
+        }
+    }
+
     /// THE JOBS WHOSE ANSWERS WERE FORGOTTEN and not asked again since, for the tick to stop: a key asked after this
     /// is computed anew by a job of its own, whatever the one stopped still gives.
     pub(crate) fn take_forgotten(&mut self) -> Vec<JobId> {

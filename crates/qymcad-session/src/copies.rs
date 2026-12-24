@@ -13,7 +13,7 @@ use qymcad_ops::{DerivedFacts, PlateAsk, ShapeCopy, ShapeDrawn, ShapeOf};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_rebuild::{BodyKey, Derived, KernelHost, SaveTry, ShapeHeld, Sheetness, plate_operation};
 
-use crate::mesh_copy::{MeshCopied, mesh_file};
+use crate::mesh_copy::{MeshCopied, forget_unwritten, mesh_file};
 use crate::view::SessionView;
 
 /// Where the exact shapes are read from: the derived data that says where each shape is, the document's kernel, and
@@ -80,6 +80,11 @@ pub enum CopyRefused {
         /// The body.
         body: BodyRef,
     },
+    /// The job writing the copy of a mesh ended with nothing: asked again, another writes it.
+    NotWritten {
+        /// The body.
+        body: BodyRef,
+    },
     /// The copy of a mesh is being written or drawn by a job: asked again, it is given once ready.
     Waiting,
     /// The kernel is busy with a job: the copy is taken again in a moment.
@@ -94,6 +99,7 @@ impl Said for CopyRefused {
     fn phrase(&self) -> Phrase {
         match self {
             CopyRefused::NoShape { .. } => Phrase::new(key!("session-copy-no-shape")),
+            CopyRefused::NotWritten { .. } => Phrase::new(key!("session-copy-not-written")),
             CopyRefused::Waiting => Phrase::new(key!("session-copy-waiting")),
             CopyRefused::Busy => Phrase::new(key!("session-copy-busy")),
             CopyRefused::KernelRefused => Phrase::new(key!("session-copy-kernel-refused")),
@@ -104,6 +110,7 @@ impl Said for CopyRefused {
     fn tone(&self) -> Tone {
         match self {
             CopyRefused::NoShape { .. } | CopyRefused::KernelRefused => Tone::Refusal,
+            CopyRefused::NotWritten { .. } => Tone::Error,
             CopyRefused::Waiting => Tone::Info,
             CopyRefused::Busy => Tone::Warning,
             CopyRefused::NoPlate(refusal) => refusal.tone(),
@@ -120,6 +127,7 @@ impl SessionView<'_> {
     /// # Errors
     ///
     /// [`CopyRefused::Waiting`] while a heavy mesh is written, the kernel not asked meanwhile;
+    /// [`CopyRefused::NotWritten`] when its writing ended with nothing;
     /// [`CopyRefused::Busy`] when the kernel is held; [`CopyRefused::KernelRefused`] when it did not save;
     /// [`CopyRefused::NoShape`] for the first body with no shape (not built, its shape lost);
     /// [`CopyRefused::NoPlate`] for a plate the sketch does not give.
@@ -156,24 +164,35 @@ impl SessionView<'_> {
     ///
     /// # Errors
     ///
-    /// [`CopyRefused::Waiting`] while one is written; [`CopyRefused::NoShape`] for the first of no file.
+    /// [`CopyRefused::Waiting`] while one is written; [`CopyRefused::NoShape`] for the first of no file;
+    /// [`CopyRefused::NotWritten`] for the first whose writing ended with nothing, every such loss forgotten as it is
+    /// told: asked again, other jobs write them.
     fn mesh_files(self, asked: &[ShapeOf]) -> Result<Vec<Option<SideFile>>, CopyRefused> {
         let facts = self.facts();
         let mesh = |of: &ShapeOf| {
             let ShapeOf::Body(body) = of else { return None };
             let held = self.derived().body(BodyKey::from(*body)).filter(|held| held.sheet == Sheetness::Mesh)?;
-            Some(mesh_file(MeshCopied { body: *body, built: &held.built }, &facts))
+            Some(MeshCopied { body: *body, built: &held.built })
         };
+        let meshes: Vec<Option<MeshCopied<'_>>> = asked.iter().map(mesh).collect();
         // every one asked before the answer, so the heavy ones are written side by side
-        let files: Vec<Option<Result<SideFile, CopyRefused>>> = asked.iter().map(mesh).collect();
+        let files: Vec<Option<Result<SideFile, CopyRefused>>> =
+            meshes.iter().map(|mesh| mesh.map(|mesh| mesh_file(mesh, &facts))).collect();
         if files.iter().flatten().any(|file| matches!(file, Err(CopyRefused::Waiting))) {
             return Err(CopyRefused::Waiting);
         }
-        files.into_iter().map(Option::transpose).collect()
+        let files: Result<Vec<Option<SideFile>>, CopyRefused> = files.into_iter().map(Option::transpose).collect();
+        if let Err(CopyRefused::NotWritten { .. }) = &files {
+            for mesh in meshes.into_iter().flatten() {
+                forget_unwritten(mesh, &facts);
+            }
+        }
+        files
     }
 
     /// WHETHER THE COPIES OF `bodies` ARE DRAWN, each as [`DerivedFacts::body_drawn`] gives it: a step that carries
-    /// what was picked onto a copy about to be reads it so. One that is not drawn at all waits for nothing.
+    /// what was picked onto a copy about to be reads it so. One that is not drawn at all waits for nothing; a drawing
+    /// whose job ended with nothing is let go here, once none is waited for, so the next asking draws it anew.
     ///
     /// # Errors
     ///
@@ -181,8 +200,14 @@ impl SessionView<'_> {
     pub fn copies_drawn(&self, bodies: &[BodyRef]) -> Result<(), CopyRefused> {
         let facts = self.facts();
         // every one asked before the answer, so they are drawn side by side
-        let waits = bodies.iter().filter(|body| facts.body_drawn(**body) == ShapeDrawn::Waiting).count();
-        if waits == 0 { Ok(()) } else { Err(CopyRefused::Waiting) }
+        let drawn: Vec<ShapeDrawn> = bodies.iter().map(|body| facts.body_drawn(*body)).collect();
+        if drawn.contains(&ShapeDrawn::Waiting) {
+            return Err(CopyRefused::Waiting);
+        }
+        for (body, _) in bodies.iter().zip(drawn).filter(|(_, drawn)| *drawn == ShapeDrawn::Unfinished) {
+            facts.forget_undrawn(*body);
+        }
+        Ok(())
     }
 
     /// The bytes of the plate `asked` ([`plate_operation`]).

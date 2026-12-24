@@ -783,9 +783,11 @@ fn applied(host: &mut ToolHost, answer: ApplyAnswer, view: &HostView<'_>) -> Vec
             held.stage = Stage::Refused { refusal, at };
             Vec::new()
         }
-        ApplyOutcome::Busy => {
+        stopped @ (ApplyOutcome::Busy | ApplyOutcome::Overtaken) => {
             let mut effects = refresh::refresh(host, view);
-            if let Some(held) = host.held.as_mut() {
+            if let Some(held) = host.held.as_mut()
+                && matches!(stopped, ApplyOutcome::Busy)
+            {
                 held.told = vec![said::notice(&HostSaid::SessionBusy)];
             }
             effects.retain(|effect| !steps_the_tool(effect));

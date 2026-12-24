@@ -283,6 +283,8 @@ pub enum ApplyOutcome {
     Refused(Refusal),
     /// A document is being opened; nothing ran.
     Busy,
+    /// A step the person made while the request waited overtook it: nothing ran, and who let it go says so.
+    Overtaken,
 }
 
 /// A frame of the view while the tool animates.

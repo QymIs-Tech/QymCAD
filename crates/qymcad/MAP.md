@@ -1642,6 +1642,31 @@ THE WORKBENCHES BUILT AGAIN while the program runs, after an add-on was switched
   - `pub(crate) fn keep_layout(&mut self, saved: &SavedLayout)` - KEEP THE LAYOUT the person changed, in the settings: the places of each add-on whose panels stand apart under its own field ([`crate::registry::with_own_places`]), the rest under the places of the program's panels.
   - `pub(crate) fn rebuild_benches(&mut self)` - THE WORKBENCHES BUILT AGAIN from the switches the settings hold: the tool in hand put down when the new registry has no such tool, the settings rows of the workbenches now on, the values the tools read, the words of the plugins when the plugins on changed.
 
+## `qymcad::program::copying`
+
+WHAT WAITS FOR THE COPIES OF HEAVY MESHES to be written by a job: an Apply of the tool in hand, a request of a
+
+- `pub(crate) enum CopyWaited` - What waits for the copies of heavy meshes to be written.
+- `struct AskedAfter` - A request waiting, and the newest step of the person it was asked after: one made since lets it go.
+- `pub(crate) struct Copying` - THE REQUESTS WAITING FOR THE COPIES of heavy meshes to be written.
+- `impl Copying`
+  - `pub(crate) fn is_empty(&self) -> bool` - Whether none waits.
+  - `pub(crate) fn clear(&mut self)` - Every one let go: another document stands.
+  - `pub(super) fn tool_let_go(&mut self)` - The Apply of the tool put down let go; the requests of a workbench wait on.
+- `pub(super) enum Told` - Whether the person was told that the copies are being written.
+- `pub(super) struct CopiesWait` - A request not carried out yet: the copies it needs are being written, in the words that say so.
+- `pub(super) enum SectionStopped` - Why a request on an add-on's section made none of the document.
+- `impl Program`
+  - `pub(crate) fn retry_copying(&mut self)` - ASK AGAIN every request that waited for the copies of heavy meshes; where the person made a step since they were asked, they are let go in words instead: landed now, they would stand after that step and copy what it changed.
+  - `fn copying_overtaken(&mut self, waited: Vec<AskedAfter>)` - The requests `waited` overtaken by a step let go, said once: the tool in hand reads the document as it stands and is applied again by the person.
+  - `fn copying_waits_for(&mut self, one: CopyWaited)` - `one` kept until its copies are written, asked after the step the document stands at.
+  - `pub(crate) fn copying_waits(&self) -> bool` - Whether a request of a workbench waits for a copy.
+  - `pub(crate) fn copying_dropped(&mut self) -> bool` - THE REQUESTS OF A WORKBENCH WAITING FOR A COPY let go: whether there was one.
+  - `fn copies_wait(&mut self, wait: &CopiesWait, told: Told)` - The words that the copies are being written, said once.
+  - `pub(super) fn apply_job(&mut self, job: ApplyJob, told: Told) -> Vec<HostEffect>` - AN APPLY of the tool in hand carried out and answered; one that waits for copies is kept and answered later.
+  - `pub(super) fn applied(&mut self, job: ApplyJob, outcome: Result<ApplyOutcome, CopiesWait>, told: Told) -> Vec<HostEffect>` - The tool answered with `outcome` of `job`, or the job kept while its copies are written.
+  - `pub(super) fn section_asked(&mut self, section: SectionRequest, told: Told)` - A request on an add-on's section a workbench asked for, run as one step or kept while its copies are written.
+
 ## `qymcad::program::expand`
 
 THE EXPANSION OF A PICK, wired: an item of the menu of the view ([`qymcad_tool::expansions`]) built into its
@@ -1909,18 +1934,7 @@ WHAT THE ANSWER TO "THE SUPPORT IS GONE" DOES ([`crate::panels::seat_lost`]): a 
 
 THE TOOL IN HAND, wired to the program: the read view its host is handed ([`HostView`]) built from the session,
 
-- `pub(crate) enum CopyWaited` - What waits for the copies of heavy meshes to be written.
-- `enum Told` - Whether the person was told that the copies are being written.
-- `struct CopiesWait` - A request not carried out yet: the copies it needs are being written, in the words that say so.
-- `enum SectionStopped` - Why a request on an add-on's section made none of the document.
 - `impl Program`
-  - `pub(crate) fn retry_copying(&mut self)` - ASK AGAIN every request that waited for the copies of heavy meshes.
-  - `pub(crate) fn copying_waits(&self) -> bool` - Whether a request of a workbench waits for a copy.
-  - `pub(crate) fn copying_dropped(&mut self) -> bool` - THE REQUESTS OF A WORKBENCH WAITING FOR A COPY let go: whether there was one.
-  - `fn copies_wait(&mut self, wait: &CopiesWait, told: Told)` - The words that the copies are being written, said once.
-  - `fn apply_job(&mut self, job: ApplyJob, told: Told) -> Vec<HostEffect>` - AN APPLY of the tool in hand carried out and answered; one that waits for copies is kept and answered later.
-  - `fn applied(&mut self, job: ApplyJob, outcome: Result<ApplyOutcome, CopiesWait>, told: Told) -> Vec<HostEffect>` - The tool answered with `outcome` of `job`, or the job kept while its copies are written.
-  - `fn section_asked(&mut self, section: SectionRequest, told: Told)` - A request on an add-on's section a workbench asked for, run as one step or kept while its copies are written.
   - `pub(crate) fn with_host<R>(&mut self, act: impl FnOnce(&mut ToolHost, &HostView<'_>) -> R) -> R` - Hand the tool host and a read view of the world to `act`.
   - `pub(crate) fn tool_event(&mut self, event: ToolEvent)` - TELL THE TOOL IN HAND an event of its frame and carry out what it answers.
   - `pub(crate) fn tool_request(&mut self, request: ToolRequest, origin: Origin)` - A REQUEST OF THE TOOL HOST: take a tool, reopen what a record was made by, put the tool down, press a button.
@@ -1930,7 +1944,7 @@ THE TOOL IN HAND, wired to the program: the read view its host is handed ([`Host
   - `fn effect(&mut self, effect: HostEffect) -> Vec<HostEffect>`
   - `fn gesture(&mut self, job: GestureJob) -> Vec<HostEffect>` - A STEP OF THE GESTURE a tool lays its draft in: the session's gesture door, the answer handed back to the tool as the answer of a preview or of an Apply.
   - `fn finish_gesture(&mut self, request: &ApplyRequest) -> Result<ApplyOutcome, CopiesWait>` - The draft laid once more over where the gesture began, and the gesture finished: one undo step.
-  - `fn apply_request(&mut self, request: &ApplyRequest) -> Result<ApplyOutcome, CopiesWait>` - APPLY a request of the tool: one step of the session's edit door; a section of an add-on is made a request of the document by the tool crate's one door first.
+  - `pub(super) fn apply_request(&mut self, request: &ApplyRequest) -> Result<ApplyOutcome, CopiesWait>` - APPLY a request of the tool: one step of the session's edit door; a section of an add-on is made a request of the document by the tool crate's one door first.
   - `fn view_request(&mut self, request: ViewRequest)` - A VIEW a tool asked for: a section of the scene, the sketch's sheet shown flat or the space in front, both borrowed through the one loan of the session, or the view as it was - the section taken off and a view borrowed given back whole, the camera as the person left it before the tool.
   - `pub(crate) fn bench_asks(&mut self, asks: Vec<BenchAsk>)` - WHAT A WORKBENCH ASKED in answer to an action, a row of its panel or a late answer of a plugin.
   - `pub(crate) fn change_shelf(&mut self, ask: crate::doors::shelves::ShelfDo)` - THE CHANGE `ask` OF THE PERSON'S FOLDER carried out, and what came of it said.
@@ -1948,12 +1962,12 @@ THE TOOL IN HAND, wired to the program: the read view its host is handed ([`Host
 - `pub(crate) struct Holding` - What the tool in hand holds of the document, as the workbenches read it: the records in its slots, and the record it reopened for editing.
 - `pub(crate) fn held_records(tools: &ToolHost) -> Holding` - What the tool in hand holds of the document; nothing with nothing in hand.
 - `fn zoom_of(view: &qymcad_view::View) -> GrabReach` - The reach of a pick at the zoom `view` stands at, as the viewport gives a pick its reach.
-- `fn section_run(world: &World, section: &SectionRequest) -> Result<OpRequest, SectionStopped>` - THE REQUEST OF THE DOCUMENT a request on an add-on's section makes, through the tool crate's one door, the copies of shapes taken from the session.
+- `pub(super) fn section_run(world: &World, section: &SectionRequest) -> Result<OpRequest, SectionStopped>` - THE REQUEST OF THE DOCUMENT a request on an add-on's section makes, through the tool crate's one door, the copies of shapes taken from the session.
 - `enum CopyStood` - Whether the copies asked through a [`Copier`] were answered.
 - `struct Copier` - The copies of shapes the session takes, as the tool crate asks them.
 - `impl<'s> Copier<'s>`
   - `fn of(read: qymcad_session::SessionView<'s>) -> Copier<'s>` - The copies `read` gives, none asked yet.
-  - `fn stopped(&self, refused: &CopyRefused) -> Refusal` - The words of `refused`, a wait noted.
+  - `fn stopped(&self, refused: &CopyRefused) -> Refusal` - The words of `refused`, a wait and a loss noted.
 - `impl ShapeDoor for Copier<'_>`
   - `fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, Refusal>`
   - `fn copies_drawn(&self, bodies: &[BodyRef]) -> Result<(), Refusal>`

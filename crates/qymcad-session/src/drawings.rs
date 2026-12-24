@@ -109,6 +109,11 @@ impl DrawingsSeat {
         self.settle(id, ShapeDrawn::Unfinished)
     }
 
+    /// The drawing of the view of `side` let go where its job ended with nothing: asked again, it is drawn anew.
+    pub(crate) fn forget_unfinished(&mut self, side: &SideFile) {
+        self.view.forget_lost(&side.digest(), |answer| matches!(answer, ShapeDrawn::Unfinished));
+    }
+
     /// The drawing running as `id` answered.
     fn settle(&mut self, id: JobId, answer: ShapeDrawn) -> JobOf {
         match self.view.settle(id, answer.clone()) {

@@ -116,6 +116,7 @@ The seat of the values the add-ons derive off the window's thread: the path of a
   - `pub(crate) fn wants_any(&self) -> bool` - Whether a value waits to be started.
   - `pub(crate) fn landed(&mut self, id: JobId, landed: DerivedLanded) -> JobOf` - A value landed as the job `id`; [`JobOf::Other`] when no value of the seat runs as that job.
   - `pub(crate) fn ended(&mut self, id: JobId) -> JobOf` - The job `id` ended without an answer; [`JobOf::Other`] when no value of the seat runs as that job.
+  - `pub(crate) fn forget_unfinished(&mut self, key: u128)` - The value of `key` let go where its job ended with nothing: asked again, it is computed anew.
 - `pub(crate) fn derive_spec() -> JobSpec` - The spec of a derivation: quiet, and stopped once its value is let go: what it computes knows no document, so an edit made meanwhile asks another key and waits for nothing of this one, and nobody reads what this one gives.
 - `fn derive_job(make: Arc<dyn Derive>) -> Box<dyn Job<JobOut>>` - The job computing `make`, counted as [`qymcad_math::work::WorkKind::Derived`] on the thread that computes it; one let go before it started computes nothing.
 
@@ -163,6 +164,7 @@ The seat of the drawings of exact shapes no document holds as bodies: the copy o
   - `pub(crate) fn take_unasked(&mut self) -> Vec<JobId>` - The jobs of the drawings nobody asks for any more ([`FineSeat::take_unasked`]): what the tick stops.
   - `pub(crate) fn landed(&mut self, id: JobId, landed: ShapeLanded) -> JobOf` - A drawing landed as the job `id`; [`JobOf::Other`] when no drawing of the seat runs as that job.
   - `pub(crate) fn ended(&mut self, id: JobId) -> JobOf` - The job `id` ended without an answer; [`JobOf::Other`] when no drawing of the seat runs as that job.
+  - `pub(crate) fn forget_unfinished(&mut self, side: &SideFile)` - The drawing of the view of `side` let go where its job ended with nothing: asked again, it is drawn anew.
   - `fn settle(&mut self, id: JobId, answer: ShapeDrawn) -> JobOf` - The drawing running as `id` answered.
 - `fn draw_spec() -> JobSpec` - The spec of a drawing: quiet, and stopped on the way: one within a length once nobody asks for it, one of the view - kept for the document - by the end of the program alone, which would else wait for a large mesh to be split.
 - `fn draw_job(wanted: &Wanted, kernel: SideKernel) -> Box<dyn Job<JobOut>>` - The job drawing `wanted` - a bare mesh with the surfaces found in it ([`mesh_drawn`]), an exact shape ([`qymcad_kernel_port::KernelSession::drawn`]) on a kernel session of its own that holds no body, so the drawing holds no lock of the document; counted as [`qymcad_math::work::WorkKind::ShapeDrawn`] on the thread that draws it, handed back with the drawing.
@@ -250,6 +252,8 @@ The facts of the latest derived data, as the checks and the writes of the operat
 - `pub struct Facts` - The facts of one derived data, read against the revision of the document it is asked about: what the checks of the operations read, and what the program hands the read view of a tool.
 - `pub(crate) struct Seat` - What the facts ask the kernel and the solver with beyond the derived data: the clashes of an assembly measured by the kernel and remembered by revision, a pull solved over the one thread budget.
 - `impl Facts`
+  - `pub fn forget_unfinished(&self, key: u128)` - The value of `key` let go where its job ended with nothing ([`crate::derived::DerivedSeat::forget_unfinished`]).
+  - `pub(crate) fn forget_undrawn(&self, body: BodyRef)` - The drawing of the copy of the bare mesh `body` let go where its job ended with nothing ([`crate::drawings::DrawingsSeat::forget_unfinished`]).
   - `pub(crate) fn new(derived: Arc<Derived>, state: DocState) -> Facts` - The facts of `derived`, read against `state`.
   - `pub(crate) fn seated(derived: Arc<Derived>, state: DocState, seat: Seat) -> Facts` - The facts of `derived`, read against `state`, asking the kernel and the solver through `seat`.
   - `fn view(&self) -> DocView<'_>`
@@ -609,7 +613,9 @@ The copy of a bare mesh an add-on keeps of a body it works on. The one job owned
 - `impl Derive for MeshWrite`
   - `fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
 - `pub(crate) enum MeshKept` - What is held of the copy of a bare mesh written by a job.
-- `pub(crate) fn mesh_file(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> Result<SideFile, CopyRefused>` - THE COPY OF THE BARE MESH `of`: a light one written at once, a heavy one by a job ([`mesh_file_kept`]) - and here, slow but not lost for good, where that job ended with nothing.
+- `pub(crate) fn mesh_file(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> Result<SideFile, CopyRefused>` - THE COPY OF THE BARE MESH `of`: a light one written at once, a heavy one by a job ([`mesh_file_kept`]), the thread of the window never.
+- `pub(crate) fn forget_unwritten(of: MeshCopied<'_>, facts: &Facts)` - The writing of the copy of `of` let go where its job ended with nothing: asked again, another job writes it.
+- `fn written_key(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> u128` - The key the copy of the mesh `of` is written under: the address of the mesh, which names it as long as the value is kept, for the value holds the mesh; and the recipe of its body - a job that ended with nothing holds no mesh, and another may stand at its address.
 - `pub(crate) fn mesh_file_kept(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> MeshKept` - THE COPY OF THE BARE MESH `of` WRITTEN BY A JOB, asked of `facts` until it lands and kept until the body has another mesh: what a frame may ask at every turn, nothing being written on its thread.
 - `fn mesh_file_of(mesh: &Mesh) -> Option<SideFile>` - The file of the copy of `mesh`; `None` for one of no triangle, or of more than the format counts.
 - `pub(crate) fn of_mesh(bytes: &[u8]) -> bool` - Whether `bytes` are a copy of a bare mesh, not of an exact shape.
@@ -800,6 +806,7 @@ The one shape of a seat of answers a job of the next tick computes: asked by key
   - `pub(crate) fn answer(&mut self, key: K, want: impl FnOnce() -> W) -> Asked<A>` - The answer of `key`: what landed, or that it waits; a key never asked is noted as wanted, its job made of what `want` gives - called only then.
   - `pub(crate) fn known(&mut self, key: &K) -> Option<Asked<A>>` - The answer of `key` asked before: what landed, or that it waits; `None` for a key never asked, or forgotten.
   - `pub(crate) fn forget(&mut self, key: &K)` - The answer of `key` forgotten: dropped now, or when its job ends.
+  - `pub(crate) fn forget_lost(&mut self, key: &K, lost: impl FnOnce(&A) -> bool)` - The answer of `key` let go where it is one `lost` tells: the next ask starts a job anew.
   - `pub(crate) fn take_forgotten(&mut self) -> Vec<JobId>` - THE JOBS WHOSE ANSWERS WERE FORGOTTEN and not asked again since, for the tick to stop: a key asked after this is computed anew by a job of its own, whatever the one stopped still gives.
   - `pub(crate) fn start_wanted(&mut self, job: &mut dyn FnMut(&W) -> Box<dyn Job<JobOut>>, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The answers wanted and not started, each made a job by `job` and taken as running: what the tick starts.
   - `pub(crate) fn wants_any(&self) -> bool` - Whether an answer waits to be started.
@@ -997,6 +1004,7 @@ What the window, the tools and the harness read of the session: the document sho
   - `pub fn running_all(&self) -> Vec<RunningView>` - EVERY JOB STILL RUNNING, one the person let go included: what the end of the program waits for.
   - `pub fn unwritten(&self) -> Unwritten` - WHETHER A FILE ASKED FOR IS STILL TO BE WRITTEN: what the end of the program waits for to its end, the rest being given up.
   - `pub fn save_waited_for(&self) -> Option<RunningView>` - THE SAVE A LEAVING WAITS FOR: the person answered "Save" to leaving unsaved work (quit, a new document, another file), or left while a save ran, and the leaving goes on when this write lands; `None` while no leaving waits.
+  - `pub fn newest_step(&self) -> Option<StepId>` - THE NEWEST STEP THE PERSON MADE and has not undone, in the document or in the sketch open; `None` with none kept.
   - `pub fn names(&self) -> HistoryNames` - The names of the steps undo and redo reach.
   - `pub fn dirty(&self) -> Dirty` - Whether the committed head differs from the revision last written, loaded or created.
   - `pub fn file(&self) -> &'s DocFile` - The file state.

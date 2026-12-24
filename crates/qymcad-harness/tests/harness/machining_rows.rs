@@ -4,7 +4,7 @@
 //! writes; a contour of the rim of a hole deleted stays on the old copy, both rows and "Write" say its pick is gone,
 //! until it is opened and picked again.
 
-use qymcad_harness::{Driver, Fixture, RunEnds, RunOn, plan_row_words, press_machining};
+use qymcad_harness::{Driver, Fixture, RunEnds, RunOn, ToolUse, plan_row_words, press_machining};
 use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, code};
@@ -16,6 +16,9 @@ use crate::machining_engrave::{MarkAsked, row_marked};
 fn choosers(driver: &Driver) -> usize {
     driver.harness().os().asked().len()
 }
+
+/// The top of the block of the mesh file, clear of its pocket and its hole.
+const TOP_OF_MESH: Aim = Aim::Face(Point3 { x: 2.0, y: 35.0, z: crate::pocketed::HEIGHT });
 
 /// The rows of the one contour and of its setup.
 struct PlanRows {
@@ -131,6 +134,43 @@ fn a_contour_of_a_part_brought_in_again_is_carried_onto_the_new_copy_and_its_pro
     let files = crate::machining_programs::setup_written(&mut driver, 1);
     assert_eq!(files.len(), 1, "the program of the contour carried is not written: {files:?}");
     driver.quit();
+}
+
+/// OF A MESH WITH ONE HOLE LESS ONLY THE CUT OF THAT HOLE STAYS ON THE OLD COPY: a block brought as a mesh file, its
+/// pocket cleared, its outline cut and its hole drilled by the rim; the mesh recognised in the CAD, the wall of the
+/// hole removed and the part brought in again - the pocket and the outline lie on the new copy, and the row of the
+/// drilling says its one pick is gone.
+#[test]
+fn of_a_mesh_brought_in_again_with_one_hole_less_only_the_cut_of_that_hole_is_lost() {
+    let mut driver = crate::machining_mesh_cuts::block_set_up("machining-rows-mesh-hole");
+    for one in crate::machining_mesh_cuts::hole_pocket_and_outline() {
+        crate::machining_mesh_cuts::cut(&mut driver, one.command, &one.aim);
+    }
+    driver.clear_selection().expect("the selection let go");
+    crate::machining_margins::changed_and_brought_again(&mut driver, |driver| {
+        let recognise = driver.tool("part", code!("recognise")).expect("the recognition");
+        driver.use_tool(&ToolUse::of(recognise, vec![TOP_OF_MESH], Vec::new())).expect("the mesh recognised");
+        driver.settle().expect("the rebuild lands");
+        let remove = driver.tool("part", code!("remove-face")).expect("the tool");
+        // the wall of the hole across it from the eye, a corner of its 48 sides
+        let across = 5.0 * std::f64::consts::FRAC_1_SQRT_2;
+        let wall = Aim::Face(Point3 { x: 31.0 - across, y: 20.0 + across, z: 19.0 });
+        driver.use_tool(&ToolUse::of(remove, vec![wall], Vec::new())).expect("the wall of the hole removed");
+        driver.settle().expect("the rebuild lands");
+    });
+    let section = cam_section(&driver);
+    let lost: Vec<bool> = section
+        .operations()
+        .filter(|entry| section.lies_on_old_copy(entry.op))
+        .map(|entry| matches!(entry.op.kind, qymcad_cam::OperationKind::Drill(_)))
+        .collect();
+    let why = Phrase::new(key!("cam-carry-lost")).with("lost", Arg::count(1_u32)).with("all", Arg::count(1_u32));
+    let says = driver.harness().say(&why);
+    let row = plan_row_words(&driver, key!("cam-plan-drill-row"), 1);
+    let marked = row_marked(&mut driver, &MarkAsked { row: &row, says: &says });
+    driver.quit();
+    assert_eq!(lost, vec![true], "on the old copy, each whether it is the drilling");
+    assert!(marked, "`{row}` is not marked by `{says}`");
 }
 
 /// A CONTOUR WHOSE RIM IS GONE FROM THE PART BROUGHT IN AGAIN SAYS ITS PICK IS LOST UNTIL IT IS PICKED AGAIN: the

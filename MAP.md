@@ -1103,7 +1103,7 @@ Doors:
 - `History::run`, `RunBody`, `RunResult`, `Settle` - the one way to write: one run is one undo step or a refusal; `Settle` is what the commit does to the draft after the body (evaluate, lay what counts drive, solve the touched sketches), supplied by a higher layer
 - `History::new`, `History::from_loaded`, `History::from_state`, `UndoCap`, `UndoCap::FACTORY` - the history of a new document, of one read from a file, of a scratch started from another history's revision
 - `History::head`, `History::shown`, `DocState`, `DocState::view`, `DocRev`, `DocRev::number` - the committed revision (what a save writes) and the one shown while a gesture is open
-- `History::undo`, `History::redo`, `History::take_back`, `History::last_step`, `Step`, `StepId`, `UndoOutcome` - undo and redo; the last step taken back and forgotten; the step undo would reach
+- `History::undo`, `History::redo`, `History::take_back`, `History::last_step`, `History::steps_back`, `Step`, `StepId`, `UndoOutcome` - undo and redo; the last step taken back and forgotten; the step undo would reach, and every step from the newest back
 - `History::names`, `HistoryNames` - the names of the steps undo and redo reach, for the Edit menu
 - `History::gesture_begin`, `History::gesture_update`, `History::gesture_follow`, `History::gesture_hold`, `History::gesture_finish`, `History::gesture_finish_after`, `History::gesture_cancel`, `GestureId`, `Gesture`, `Updated`, `HeldFrame`, `Committed` - a drag or a held edit as one step: frames applied to where it began or to the last frame, a frame whose working state the caller holds, finish or cancel
 - `History::enter_sketch`, `History::leave_sketch`, `SketchEntered`, `Scope`, `SketchScope`, `ScopeTag` - the sketch scope: undo stops inside the sketch, its steps fold into one step on leaving
@@ -1255,7 +1255,7 @@ Must not:
 | `qymcad_doc::history::audited` | What the check of a revision found, kept with it for the check of the next. |  |  |
 | `qymcad_doc::history::fill` | What the rebuild of the head found written into the head without a step of its own. See [`History::fill`]. |  | `fill` |
 | `qymcad_doc::history::gesture` | The gestures of a history: opened on the head, updated frame by frame, finished as one step or dropped. See the |  | `gesture_begin`, `gesture_cancel`, `gesture_finish`, `gesture_finish_after`, `gesture_follow`, `gesture_hold`, `gesture_update` |
-| `qymcad_doc::history` | The history: revisions of the document, the one commit pipeline, undo and redo, the sketch scope and gestures. | `Committed`, `DocRev`, `DocState`, `Gesture`, `GestureId`, `HeldFrame`, `History`, `HistoryNames`, `RunBody`, `RunResult`, `Scope`, `ScopeTag`, `Settle`, `SketchEntered`, `SketchScope`, `Step`, `StepId`, `UndoCap`, `UndoOutcome`, `Updated` | `cap`, `enter_sketch`, `from_loaded`, `from_state`, `gesture`, `head`, `ids`, `last_step`, `leave_sketch`, `names`, `new`, `number`, `redo`, `run`, `scope`, `set_cap`, `shown`, `take_back`, `undo`, `view` |
+| `qymcad_doc::history` | The history: revisions of the document, the one commit pipeline, undo and redo, the sketch scope and gestures. | `Committed`, `DocRev`, `DocState`, `Gesture`, `GestureId`, `HeldFrame`, `History`, `HistoryNames`, `RunBody`, `RunResult`, `Scope`, `ScopeTag`, `Settle`, `SketchEntered`, `SketchScope`, `Step`, `StepId`, `UndoCap`, `UndoOutcome`, `Updated` | `cap`, `enter_sketch`, `from_loaded`, `from_state`, `gesture`, `head`, `ids`, `last_step`, `leave_sketch`, `names`, `new`, `number`, `redo`, `run`, `scope`, `set_cap`, `shown`, `steps_back`, `take_back`, `undo`, `view` |
 | `qymcad_doc::id` | Typed ids. Every record kind has its own id type (`Id<SketchRec>`, `Id<JointRec>`), so an id of one kind cannot be | `AnyId`, `Id`, `IdAlloc`, `IdMap`, `IdMove` | `first_node`, `fresh`, `get`, `insert`, `past`, `raw`, `stored_next` |
 | `qymcad_doc::key::feed` | A value fed to the key hasher through its own serialization: every field the file stores, by construction, with no |  |  |
 | `qymcad_doc::key::sums` | THE KEY OF A SKETCH BY WHAT WAS WRITTEN: the sum of each store of its items, carried from the revision before |  |  |
@@ -3877,6 +3877,7 @@ Doors:
 - `AutosaveManifest::of_text`, `RecoveryOffer::file`, `RunsSeen`, `NoRunsSeen` - the work another run left in its autosave and which runs are alive
 - `SavedMark`, `Dirty`, `DocFile`, `SessionView::dirty`, `SessionView::file` - whether the document differs from the revision last written, loaded or created; its file and the build that wrote it last (`DocFile::saved_by`)
 - `SessionView::replaced` - how many times the document was replaced by another, opened or made new: a reader tells by it that the document it worked in is gone
+- `SessionView::newest_step` - the newest step the person made, those the session lays by itself passed over: a request that waited for a job tells by it that the document moved on
 - `SessionView::title`, `DocTitle`, `DocName` - what the window is titled by
 - `SessionView::chooser_start`, `ChooserFor`, `ChooserStart` - the folder and file name a chooser opens with; an export of one component or sketch under the name of its path the interface gives
 - `SessionView::slate`, `Slate` - whether the document is still a blank slate
@@ -3889,6 +3890,7 @@ Doors:
 - `SessionView::facts`, `Facts` - the facts of the derived data a check and a tool's hooks read (placements, faces, edges, clashes, the free place beside a component)
 - `SessionView::facts`, `Facts` (its `DerivedFacts::drawn_shape`) - the drawing of an exact shape an add-on keeps in a side file, from the seat of drawings by its digest and how finely it is asked (`Fineness`: as the view draws it, or within a length of its surface), the same for the view and a tool's hooks: drawn once by a job of the tick on a kernel session of its own, the frame never waiting
 - `SessionView::facts`, `Facts` (its `DerivedFacts::body_drawn`) - a body of the CAD drawn as a copy taken of it now would be: its mesh, its edges and the kinds of its faces under the names a copy carries, at the quality the kernel meshes at, read off the last rebuild with no kernel and no wait; a bare mesh by its copy, with the faces found in it, `Waiting` while a job writes or draws it; nothing for a body not built
+- `Facts::forget_unfinished` - the value of an add-on whose job ended with nothing forgotten, so the next asking starts another job
 - `SessionView::trials`, `Trials`, `DEBOUNCE` - the kernel trials and sketch solves a tool reads before Apply (a trial names the faces the node adds; a command that lays no node is refused in words); the pause an ask following another waits, an ask after a quiet starting at the next tick
 - `SessionView::trial_starts_next` - whether a trial waits for the next tick, so the window asks for that frame
 - `OpDoor` impl for `Session` - the check of a request against the head and its preview by the kernel's trial, for tools
@@ -3916,7 +3918,7 @@ Must not:
 | `qymcad_session::drawings` | The seat of the drawings of exact shapes no document holds as bodies: the copy of a part an add-on keeps in a side |  |  |
 | `qymcad_session::export` | THE EXPORT DOORS: the bodies of the document written into an exact or a mesh file, and the curves of a sketch into | `ExportAsk`, `MeshDeflection`, `MeshDetail`, `MeshPreset`, `ShownNames`, `SketchExportAsk` | `length`, `new`, `of` |
 | `qymcad_session::export_files` | FILES WHOSE BYTES ARE MADE ALREADY, written as an export is - the same job, folder of exports and words - into one | `FilesExportAsk`, `NamedBytes` |  |
-| `qymcad_session::facts` | The facts of the latest derived data, as the checks and the writes of the operations read them | `Facts` |  |
+| `qymcad_session::facts` | The facts of the latest derived data, as the checks and the writes of the operations read them | `Facts` | `forget_unfinished` |
 | `qymcad_session::filejobs` | The jobs of the files service: every touch of the disk the session makes runs here, off the window's thread. |  |  |
 | `qymcad_session::files` | The files service of the session: new, open, save, save as, templates, recovery, and the end of the program. | `Choice`, `ChosenFile`, `CloseIntent`, `CloseOutcome`, `Dialog`, `FileOutcome`, `FileRequest`, `Leaving`, `UnsavedAnswer`, `UnsavedQuestion`, `Unwritten` | `close`, `file`, `take_chooser`, `unsaved` |
 | `qymcad_session::first_names` | The names of bodies written in after a rebuild: a body built for the first time gets the name the released program |  |  |
@@ -3950,7 +3952,7 @@ Must not:
 | `qymcad_session::tick` | The tick of the session, once per frame: the jobs that ended land, the rebuild follows the head, a trial whose |  | `tick` |
 | `qymcad_session::trouble` | Why a job of the files service did not do what it was asked: a file that does not read, a kernel that could not |  |  |
 | `qymcad_session::undo` | UNDO AND REDO of the session: the step taken back or brought back, and what the selection, the context and the |  | `redo`, `undo` |
-| `qymcad_session::view` | What the window, the tools and the harness read of the session: the document shown and its derived data, the | `RowsKey`, `SessionView` | `autosave_file`, `board`, `carried_sketch`, `clipboard`, `context`, `derived`, `derived_waits`, `dialogs`, `dirty`, `doc`, `drawing_curves`, `facts`, `faults`, `file`, `general`, `hand_shown`, `head`, `home`, `import_units`, `names`, `pending`, `read`, `replaced`, `rows_key`, `run`, `running`, `running_all`, `save_waited_for`, `selection`, `sketch_as_made`, `sketch_readings_anew`, `sketch_scope`, `state`, `trial_starts_next`, `trials`, `unwritten`, `view` |
+| `qymcad_session::view` | What the window, the tools and the harness read of the session: the document shown and its derived data, the | `RowsKey`, `SessionView` | `autosave_file`, `board`, `carried_sketch`, `clipboard`, `context`, `derived`, `derived_waits`, `dialogs`, `dirty`, `doc`, `drawing_curves`, `facts`, `faults`, `file`, `general`, `hand_shown`, `head`, `home`, `import_units`, `names`, `newest_step`, `pending`, `read`, `replaced`, `rows_key`, `run`, `running`, `running_all`, `save_waited_for`, `selection`, `sketch_as_made`, `sketch_readings_anew`, `sketch_scope`, `state`, `trial_starts_next`, `trials`, `unwritten`, `view` |
 
 ## qymcad-tree
 
@@ -5735,6 +5737,7 @@ Must not:
 | `qymcad::panels::work::tests` | The checks of the hold of the panels round the view while a loud rebuild runs. |  |  |
 | `qymcad::panels::work` | THE SIGN OF WORK IN THE BACKGROUND, as the released program painted it. A file opened, brought in or written holds |  |  |
 | `qymcad::program::benches` | THE WORKBENCHES BUILT AGAIN while the program runs, after an add-on was switched on the page of the add-ons: the |  |  |
+| `qymcad::program::copying` | WHAT WAITS FOR THE COPIES OF HEAVY MESHES to be written by a job: an Apply of the tool in hand, a request of a |  |  |
 | `qymcad::program::expand` | THE EXPANSION OF A PICK, wired: an item of the menu of the view ([`qymcad_tool::expansions`]) built into its |  |  |
 | `qymcad::program::files` | THE RECENT FILES AND THE WHOLE SELECTION, wired: a file of the recent list opened through the settings' door that |  |  |
 | `qymcad::program::frame` | THE PROGRAM'S PART OF A FRAME, as the shell runs it in its fixed phases ([`FrameHost`]): the prologue (the look, |  |  |

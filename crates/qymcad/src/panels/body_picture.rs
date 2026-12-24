@@ -199,7 +199,12 @@ impl LaidPictures for LaidPictured<'_> {
                 Err(_) => LaidPictureSeen::Refused(PictureRefused::NotDrawn { size: ask.size }.phrase()),
             },
             DerivedAnswer::Refused(why) => LaidPictureSeen::Refused(why),
-            DerivedAnswer::Waiting | DerivedAnswer::Unfinished => LaidPictureSeen::Waiting,
+            DerivedAnswer::Waiting => LaidPictureSeen::Waiting,
+            DerivedAnswer::Unfinished => {
+                // told once: asked again it is drawn anew
+                facts.forget_unfinished(key);
+                LaidPictureSeen::Refused(PictureRefused::Unfinished.phrase())
+            }
         }
     }
 }

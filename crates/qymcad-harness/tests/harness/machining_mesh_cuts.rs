@@ -24,7 +24,7 @@ const RIM: Aim = Aim::Edge(Point3 { x: 36.0, y: 20.0, z: HEIGHT });
 const LEAST_LEFT: f64 = 28_000.0;
 
 /// The block with a pocket and a hole brought in from its mesh file and set up on its bottom.
-fn block_set_up(name: &str) -> Driver {
+pub(crate) fn block_set_up(name: &str) -> Driver {
     let mut driver = crate::start(name);
     crate::part_import::brought_in(&mut driver, NewDoc::Part, "block.stl", &pocketed_stl());
     qymcad_harness::part_set_up(&mut driver, &TOP).expect("the mesh brought in and set up");
@@ -32,13 +32,22 @@ fn block_set_up(name: &str) -> Driver {
 }
 
 /// A cut of the block: its command and what it is run on.
-struct Cut {
-    command: Code,
-    aim: Aim,
+pub(crate) struct Cut {
+    pub(crate) command: Code,
+    pub(crate) aim: Aim,
+}
+
+/// The hole of the block drilled by its rim, its pocket cleared and its outline cut.
+pub(crate) fn hole_pocket_and_outline() -> [Cut; 3] {
+    [
+        Cut { command: code!("drill"), aim: RIM },
+        Cut { command: code!("pocket"), aim: FLOOR },
+        Cut { command: code!("contour"), aim: TOP },
+    ]
 }
 
 /// `command` run on the thing at `aim` and applied.
-fn cut(driver: &mut Driver, command: Code, aim: &Aim) {
+pub(crate) fn cut(driver: &mut Driver, command: Code, aim: &Aim) {
     let told = command.as_str().to_owned();
     let before = cam_section(driver).operations().count();
     qymcad_harness::run_on(driver, RunOn { aim, command, ends: RunEnds::Applied })

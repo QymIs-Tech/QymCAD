@@ -17,120 +17,19 @@ use qymcad_scene::SectionPlane;
 use qymcad_select::{Modifiers, Picked};
 use qymcad_session::{CopyRefused, GestureStep, OpOutcome, SketchScopeChange, ViewLoan};
 use qymcad_tool::{
-    AfterMade, ApplyAnswer, ApplyJob, ApplyOutcome, ApplyRequest, BenchAsk, BenchView, CommandId, FrameTick, Gesture,
-    GestureJob, GestureShow, GestureStage, GrabReach, HostEffect, HostView, Lit, Made, MakeAsk, Origin, Pick,
-    PointerPlace, PreviewAnswer, RunOutcome, RunView, SectionRequest, Sections, ShapeDoor, TakeRequest, ToolEvent,
-    ToolHint, ToolHost, ToolRequest, ViewLeft, ViewRequest, WorkbenchId, section_applied,
+    AfterMade, ApplyOutcome, ApplyRequest, BenchAsk, BenchView, CommandId, FrameTick, Gesture, GestureJob, GestureShow,
+    GestureStage, GrabReach, HostEffect, HostView, Lit, Made, MakeAsk, Origin, Pick, PointerPlace, PreviewAnswer,
+    RunOutcome, RunView, SectionRequest, Sections, ShapeDoor, TakeRequest, ToolEvent, ToolHint, ToolHost, ToolRequest,
+    ViewLeft, ViewRequest, WorkbenchId, section_applied,
 };
 use qymcad_view::{CameraChange, TURN_TIME};
 
+use super::copying::{CopiesWait, SectionStopped, Told};
 use super::{Program, World};
 use crate::ask::{ChooseFor, CommandAsk, FileAsk};
 use crate::panels::tree;
 
-/// What waits for the copies of heavy meshes to be written.
-pub(crate) enum CopyWaited {
-    /// An Apply of the tool in hand, which stays applying until it is answered.
-    Tool(ApplyJob),
-    /// A request a workbench asked for with no tool.
-    Bench(SectionRequest),
-}
-
-/// Whether the person was told that the copies are being written.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Told {
-    /// Not yet: the request is asked for the first time.
-    NotYet,
-    /// Told as the request was asked first.
-    Before,
-}
-
-/// A request not carried out yet: the copies it needs are being written, in the words that say so.
-struct CopiesWait {
-    said: Refusal,
-}
-
-/// Why a request on an add-on's section made none of the document.
-enum SectionStopped {
-    /// The copies it needs are being written.
-    Waits(CopiesWait),
-    /// It is refused.
-    Refused(Refusal),
-}
-
 impl Program {
-    /// ASK AGAIN every request that waited for the copies of heavy meshes.
-    pub(crate) fn retry_copying(&mut self) {
-        for waited in std::mem::take(&mut self.hand.copying) {
-            match waited {
-                CopyWaited::Tool(job) => {
-                    let effects = self.apply_job(job, Told::Before);
-                    self.carry_out(effects);
-                }
-                CopyWaited::Bench(section) => self.section_asked(section, Told::Before),
-            }
-        }
-    }
-
-    /// Whether a request of a workbench waits for a copy.
-    pub(crate) fn copying_waits(&self) -> bool {
-        self.hand.copying.iter().any(|waited| matches!(waited, CopyWaited::Bench(_)))
-    }
-
-    /// THE REQUESTS OF A WORKBENCH WAITING FOR A COPY let go: whether there was one.
-    pub(crate) fn copying_dropped(&mut self) -> bool {
-        let before = self.hand.copying.len();
-        self.hand.copying.retain(|waited| matches!(waited, CopyWaited::Tool(_)));
-        self.hand.copying.len() < before
-    }
-
-    /// The words that the copies are being written, said once.
-    fn copies_wait(&mut self, wait: &CopiesWait, told: Told) {
-        if told == Told::NotYet {
-            self.world.session.say(Notice::of(&wait.said), Source::Document);
-        }
-    }
-
-    /// AN APPLY of the tool in hand carried out and answered; one that waits for copies is kept and answered later.
-    fn apply_job(&mut self, job: ApplyJob, told: Told) -> Vec<HostEffect> {
-        let outcome = match super::unlink::held(self, &job.request) {
-            Some(held) => Ok(held),
-            None => self.apply_request(&job.request),
-        };
-        self.applied(job, outcome, told)
-    }
-
-    /// The tool answered with `outcome` of `job`, or the job kept while its copies are written.
-    fn applied(&mut self, job: ApplyJob, outcome: Result<ApplyOutcome, CopiesWait>, told: Told) -> Vec<HostEffect> {
-        match outcome {
-            Ok(outcome) => {
-                let answer = ApplyAnswer { ticket: job.ticket, outcome };
-                self.with_host(|tools, view| tools.step(ToolEvent::Applied(answer), view))
-            }
-            Err(wait) => {
-                self.copies_wait(&wait, told);
-                self.hand.copying.push(CopyWaited::Tool(job));
-                Vec::new()
-            }
-        }
-    }
-
-    /// A request on an add-on's section a workbench asked for, run as one step or kept while its copies are written.
-    fn section_asked(&mut self, section: SectionRequest, told: Told) {
-        match section_run(&self.world, &section) {
-            Ok(request) => self.operation(&request),
-            Err(SectionStopped::Refused(refusal)) => self.world.session.say(Notice::of(&refusal), Source::Document),
-            Err(SectionStopped::Waits(wait)) => {
-                let waits = |waited: &CopyWaited| matches!(waited, CopyWaited::Bench(held) if *held == section);
-                // pressed again while it waits, the request is one
-                if !self.hand.copying.iter().any(waits) {
-                    self.copies_wait(&wait, told);
-                    self.hand.copying.push(CopyWaited::Bench(section));
-                }
-            }
-        }
-    }
-
     /// Hand the tool host and a read view of the world to `act`.
     pub(crate) fn with_host<R>(&mut self, act: impl FnOnce(&mut ToolHost, &HostView<'_>) -> R) -> R {
         let held = held_records(&self.hand.tools);
@@ -246,7 +145,7 @@ impl Program {
             // and the trials running for them are stopped, so the kernel is free for the next tool.
             HostEffect::PutDown(_) => {
                 self.hand.previews.clear();
-                self.hand.copying.retain(|waited| matches!(waited, CopyWaited::Bench(_)));
+                self.hand.copying.tool_let_go();
                 self.world.session.let_trials_go();
                 Vec::new()
             }
@@ -332,7 +231,7 @@ impl Program {
 
     /// APPLY a request of the tool: one step of the session's edit door; a section of an add-on is made a request of
     /// the document by the tool crate's one door first.
-    fn apply_request(&mut self, request: &ApplyRequest) -> Result<ApplyOutcome, CopiesWait> {
+    pub(super) fn apply_request(&mut self, request: &ApplyRequest) -> Result<ApplyOutcome, CopiesWait> {
         let made;
         let request = match request {
             ApplyRequest::Operation(request) => request,
@@ -703,7 +602,7 @@ fn zoom_of(view: &qymcad_view::View) -> GrabReach {
 /// # Errors
 ///
 /// The copies being written; the refusal of the add-on or of the copies.
-fn section_run(world: &World, section: &SectionRequest) -> Result<OpRequest, SectionStopped> {
+pub(super) fn section_run(world: &World, section: &SectionRequest) -> Result<OpRequest, SectionStopped> {
     let read = world.session.read();
     let facts = read.facts();
     let head = read.head();
@@ -734,18 +633,22 @@ enum CopyStood {
 struct Copier<'s> {
     read: qymcad_session::SessionView<'s>,
     stood: Cell<CopyStood>,
+    /// The mesh a job ended without writing, if one did.
+    lost: Cell<Option<BodyRef>>,
 }
 
 impl<'s> Copier<'s> {
     /// The copies `read` gives, none asked yet.
     fn of(read: qymcad_session::SessionView<'s>) -> Copier<'s> {
-        Copier { read, stood: Cell::new(CopyStood::Answered) }
+        Copier { read, stood: Cell::new(CopyStood::Answered), lost: Cell::new(None) }
     }
 
-    /// The words of `refused`, a wait noted.
+    /// The words of `refused`, a wait and a loss noted.
     fn stopped(&self, refused: &CopyRefused) -> Refusal {
-        if *refused == CopyRefused::Waiting {
-            self.stood.set(CopyStood::Waits);
+        match refused {
+            CopyRefused::Waiting => self.stood.set(CopyStood::Waits),
+            CopyRefused::NotWritten { body } => self.lost.set(Some(*body)),
+            CopyRefused::NoShape { .. } | CopyRefused::Busy | CopyRefused::KernelRefused | CopyRefused::NoPlate(_) => {}
         }
         Refusal::told(refused, RefusalPlace::Whole)
     }
@@ -776,8 +679,10 @@ pub(crate) fn watch_rebuilds(world: &mut World) {
     }
     let copier = Copier::of(world.session.read());
     let now = with_views(world, &Holding::default(), |_host, bench| world.registry.standing(bench, &copier));
-    // asked again at the next frame while a copy to compare is being written
-    let at = (copier.stood.get() == CopyStood::Answered).then_some(at);
+    // asked again at the next frame while a copy to compare is being written; a mesh whose copy was lost is said, and
+    // the parts are compared at the next rebuild: jobs that end with nothing are not begun again frame after frame
+    let lost = copier.lost.get().map(|body| Notice::of(&CopyRefused::NotWritten { body }));
+    let at = (copier.stood.get() == CopyStood::Answered || lost.is_some()).then_some(at);
     let key = |watched: &qymcad_tool::Owned<qymcad_tool::Watched>| {
         watched.item.notice.as_ref().map(|notice| notice.phrase.key.clone())
     };
@@ -790,7 +695,7 @@ pub(crate) fn watch_rebuilds(world: &mut World) {
         .filter_map(|watched| watched.item.notice.clone())
         .collect();
     world.watched = super::Watching { at, standing: now };
-    for notice in fresh {
+    for notice in fresh.into_iter().chain(lost) {
         world.session.say(notice, Source::Document);
     }
 }

@@ -56,6 +56,11 @@ fn squares_ply() -> String {
 /// A file brought into a new document of `kind` through File, Import, the whole model framed by View, Fit.
 pub(crate) fn brought_in(driver: &mut Driver, kind: qymcad_harness::NewDoc, name: &str, bytes: &[u8]) {
     driver.new_document(kind).expect("a new document");
+    brought_beside(driver, name, bytes);
+}
+
+/// A file brought into the document open, beside what it holds, the whole model framed.
+pub(crate) fn brought_beside(driver: &mut Driver, name: &str, bytes: &[u8]) {
     let path = driver.home().file(name);
     std::fs::create_dir_all(path.parent().expect("a folder")).expect("the folder of the file");
     std::fs::write(&path, bytes).expect("the file is written");

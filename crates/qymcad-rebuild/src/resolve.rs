@@ -322,11 +322,13 @@ fn single(value: f64) -> f64 {
     f64::from(qymcad_math::single(value))
 }
 
-/// The pool of a picked name: its kind by the table; a name the table does not hold is taken as a face.
-fn pool_of_name(name: NameId, names: &NameTable) -> Pool {
-    match names.kind(name) {
+/// The pool of a picked name: its kind by the table; a name the table does not hold - the copy of a bare mesh keeps
+/// its names in no table - is an edge where the shape has an edge of that name, else it is taken as a face.
+fn pool_of_name(name: NameId, live: &Live<'_>) -> Pool {
+    match live.names.kind(name) {
         Some(TopoKind::Edge) => Pool::Edges,
         Some(TopoKind::Vertex) => Pool::Vertices,
+        None if live.edge(name).is_some() => Pool::Edges,
         Some(TopoKind::Face) | None => Pool::Faces,
     }
 }
@@ -403,7 +405,7 @@ impl Trail {
     fn pick(&mut self, one: Picked, live: &Live<'_>) -> Option<NameId> {
         let found = pick(one, live, &mut self.found);
         let unknown = live.names.kind(one.name).is_none();
-        let edge = pool_of_name(one.name, live.names) == Pool::Edges;
+        let edge = pool_of_name(one.name, live) == Pool::Edges;
         if found.is_none() && (edge || unknown) && !self.lost.contains(&one.name) {
             self.lost.push(one.name);
         }
@@ -627,7 +629,7 @@ fn tangent_chain(seed: Vec<NameId>, live: &Live<'_>, cos: f64) -> Vec<NameId> {
 /// witness of where it stands now ([`Witnesses`]); a face lost is looked for by place where it stood when last found
 /// by name, else where the pick saw it.
 fn pick(one: Picked, live: &Live<'_>, found: &mut Vec<Found>) -> Option<NameId> {
-    let kind = pool_of_name(one.name, live.names);
+    let kind = pool_of_name(one.name, live);
     let pool = live.pool(kind);
     let witness = live.witnessing.filter(|_| kind == Pool::Faces);
     if pool.contains(&one.name) {

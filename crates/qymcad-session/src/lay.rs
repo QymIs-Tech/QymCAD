@@ -17,6 +17,7 @@ use qymcad_notice::{Notice, Source};
 use qymcad_ops::{LayProjections, OpDoor, OpRequest, SketchOp};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
+use crate::outcome::OpOutcome;
 use crate::session::Session;
 
 /// The ties and dimensions a lay of the projections of a sketch took off it: they named a curve by what it is no
@@ -87,7 +88,10 @@ impl Session {
                 continue;
             }
             let was = self.host.history.head().view().sketch(sketch).cloned();
-            let _laid = self.run(&request);
+            // one that changed nothing made no step: the last one is the person's
+            if let OpOutcome::Done { .. } = self.run(&request) {
+                self.host.own_steps.extend(self.host.history.last_step().map(|step| step.id));
+            }
             let dropped = was.and_then(|was| TiesDropped::since(self.host.history.head().view(), &was));
             if let Some(dropped) = dropped {
                 self.board.say(Notice::of(&dropped), Source::Document);

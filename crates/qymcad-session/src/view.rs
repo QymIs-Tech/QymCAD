@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use qymcad_doc::{ComponentRec, DocState, DocView, HistoryNames, Id, Scope, SketchRec};
+use qymcad_doc::{ComponentRec, DocState, DocView, HistoryNames, Id, Scope, SketchRec, StepId};
 use qymcad_home::RunId;
 use qymcad_jobs::RunningView;
 use qymcad_math::Point2;
@@ -210,6 +210,16 @@ impl<'s> SessionView<'s> {
             return None;
         }
         self.session.running_wanted().into_iter().find(|job| job.kind == qymcad_jobs::JobKind::Save)
+    }
+
+    /// THE NEWEST STEP THE PERSON MADE and has not undone, in the document or in the sketch open; `None` with none kept.
+    /// A step the session makes by itself - projections laid after a rebuild - is passed over, and so is a name the
+    /// rebuild writes into the head, which makes no step: what a request that waits compares to tell whether the
+    /// person changed the document meanwhile.
+    #[must_use]
+    pub fn newest_step(&self) -> Option<StepId> {
+        let host = &self.session.host;
+        host.history.steps_back().map(|step| step.id).find(|step| !host.own_steps.contains(step))
     }
 
     /// The names of the steps undo and redo reach.

@@ -68,6 +68,7 @@ read.
 - `AutosaveManifest::of_text`, `RecoveryOffer::file`, `RunsSeen`, `NoRunsSeen` - the work another run left in its autosave and which runs are alive
 - `SavedMark`, `Dirty`, `DocFile`, `SessionView::dirty`, `SessionView::file` - whether the document differs from the revision last written, loaded or created; its file and the build that wrote it last (`DocFile::saved_by`)
 - `SessionView::replaced` - how many times the document was replaced by another, opened or made new: a reader tells by it that the document it worked in is gone
+- `SessionView::newest_step` - the newest step the person made, those the session lays by itself passed over: a request that waited for a job tells by it that the document moved on
 - `SessionView::title`, `DocTitle`, `DocName` - what the window is titled by
 - `SessionView::chooser_start`, `ChooserFor`, `ChooserStart` - the folder and file name a chooser opens with; an export of one component or sketch under the name of its path the interface gives
 - `SessionView::slate`, `Slate` - whether the document is still a blank slate
@@ -80,6 +81,7 @@ read.
 - `SessionView::facts`, `Facts` - the facts of the derived data a check and a tool's hooks read (placements, faces, edges, clashes, the free place beside a component)
 - `SessionView::facts`, `Facts` (its `DerivedFacts::drawn_shape`) - the drawing of an exact shape an add-on keeps in a side file, from the seat of drawings by its digest and how finely it is asked (`Fineness`: as the view draws it, or within a length of its surface), the same for the view and a tool's hooks: drawn once by a job of the tick on a kernel session of its own, the frame never waiting
 - `SessionView::facts`, `Facts` (its `DerivedFacts::body_drawn`) - a body of the CAD drawn as a copy taken of it now would be: its mesh, its edges and the kinds of its faces under the names a copy carries, at the quality the kernel meshes at, read off the last rebuild with no kernel and no wait; a bare mesh by its copy, with the faces found in it, `Waiting` while a job writes or draws it; nothing for a body not built
+- `Facts::forget_unfinished` - the value of an add-on whose job ended with nothing forgotten, so the next asking starts another job
 - `SessionView::trials`, `Trials`, `DEBOUNCE` - the kernel trials and sketch solves a tool reads before Apply (a trial names the faces the node adds; a command that lays no node is refused in words); the pause an ask following another waits, an ask after a quiet starting at the next tick
 - `SessionView::trial_starts_next` - whether a trial waits for the next tick, so the window asks for that frame
 - `OpDoor` impl for `Session` - the check of a request against the head and its preview by the kernel's trial, for tools

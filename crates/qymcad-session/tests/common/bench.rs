@@ -191,6 +191,16 @@ impl Bench {
         moved
     }
 
+    /// THE POOL ENDED under the session with its queue unrun, `held` let go, and another started that the session moves
+    /// onto: what waited in the queue ends with nothing.
+    pub(crate) fn pool_ended(&mut self, held: Hold) {
+        let next = ThreadPool::start(ThreadCount::new(WORKERS)).expect("a pool");
+        let _closed = std::mem::replace(&mut self.pool, next).close(Duration::ZERO);
+        drop(held);
+        let _landed = self.session.tick(Instant::now());
+        assert_eq!(self.session.threads_changed(self.pool.budget()), qymcad_session::PoolMove::Moved);
+    }
+
     /// The thread budget of the bench's pool, the one its session computes on.
     pub(crate) fn budget(&self) -> qymcad_threads::ThreadBudget {
         self.pool.budget()

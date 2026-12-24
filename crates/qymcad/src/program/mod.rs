@@ -9,6 +9,7 @@
 //! is changed itself, and the two halves let that be one borrow of each.
 
 pub(crate) mod benches;
+pub(crate) mod copying;
 pub(crate) mod expand;
 pub(crate) mod files;
 pub(crate) mod frame;
@@ -157,7 +158,7 @@ pub(crate) struct Hand {
     /// The previews the session answered "not yet": asked again every frame until answered.
     pub(crate) previews: Vec<PreviewJob>,
     /// What waits for the copies of heavy meshes to be written: asked again every frame until it is carried out.
-    pub(crate) copying: Vec<tool::CopyWaited>,
+    pub(crate) copying: copying::Copying,
     /// The file chooser open now, and what its path is for.
     pub(crate) choosing: Option<route::Choosing>,
     /// What the program asks the shell, applied by the window after the frame.
@@ -322,7 +323,7 @@ impl Hand {
             tools,
             benches: benches::BenchesNews::Kept,
             previews: Vec::new(),
-            copying: Vec::new(),
+            copying: copying::Copying::default(),
             choosing: None,
             shell_asks: Vec::new(),
             title: None,

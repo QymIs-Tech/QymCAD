@@ -23,6 +23,7 @@ use qymcad_rebuild::{GivenFace, drawn_faces};
 use qymcad_threads::ThreadBudget;
 
 use crate::copies::CopyRefused;
+use crate::facts::Facts;
 
 /// The first bytes of a PLY file; the kernel's shapes begin otherwise.
 const MARK: &[u8] = b"ply\n";
@@ -91,38 +92,52 @@ pub(crate) enum MeshKept {
     Lost,
 }
 
-/// THE COPY OF THE BARE MESH `of`: a light one written at once, a heavy one by a job ([`mesh_file_kept`]) - and here,
-/// slow but not lost for good, where that job ended with nothing.
+/// THE COPY OF THE BARE MESH `of`: a light one written at once, a heavy one by a job ([`mesh_file_kept`]), the
+/// thread of the window never. A job that ended with nothing is told until it is forgotten ([`forget_unwritten`]).
 ///
 /// # Errors
 ///
-/// [`CopyRefused::Waiting`] while it is written; [`CopyRefused::NoShape`] for a mesh the format does not hold.
+/// [`CopyRefused::Waiting`] while it is written; [`CopyRefused::NoShape`] for a mesh the format does not hold;
+/// [`CopyRefused::NotWritten`] where its job ended with nothing.
 pub(crate) fn mesh_file(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> Result<SideFile, CopyRefused> {
     let none = CopyRefused::NoShape { body: of.body };
-    let here = || mesh_file_of(of.built.mesh());
     if of.built.mesh().triangles().len() < HEAVY_MESH {
-        return here().ok_or(none);
+        return mesh_file_of(of.built.mesh()).ok_or(none);
     }
     match mesh_file_kept(of, facts) {
         MeshKept::Written(file) => Ok(file),
         MeshKept::NoFile => Err(none),
         MeshKept::Waiting => Err(CopyRefused::Waiting),
-        MeshKept::Lost => here().ok_or(none),
+        MeshKept::Lost => Err(CopyRefused::NotWritten { body: of.body }),
     }
+}
+
+/// The writing of the copy of `of` let go where its job ended with nothing: asked again, another job writes it.
+pub(crate) fn forget_unwritten(of: MeshCopied<'_>, facts: &Facts) {
+    facts.forget_unfinished(written_key(of, facts));
+}
+
+/// The key the copy of the mesh `of` is written under: the address of the mesh, which names it as long as the value is
+/// kept, for the value holds the mesh; and the recipe of its body - a job that ended with nothing holds no mesh, and
+/// another may stand at its address.
+fn written_key(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> u128 {
+    let mut hash = Fnv128::new();
+    hash.bytes(WRITTEN_TAG.as_bytes());
+    hash.bytes(&Arc::as_ptr(of.built).addr().to_le_bytes());
+    if let Some(recipe) = facts.body_recipe(of.body) {
+        hash.bytes(&recipe.get().to_le_bytes());
+    }
+    hash.value()
 }
 
 /// THE COPY OF THE BARE MESH `of` WRITTEN BY A JOB, asked of `facts` until it lands and kept until the body has another
 /// mesh: what a frame may ask at every turn, nothing being written on its thread.
 pub(crate) fn mesh_file_kept(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> MeshKept {
     let MeshCopied { body, built } = of;
-    let mut hash = Fnv128::new();
-    hash.bytes(WRITTEN_TAG.as_bytes());
-    // the address names the mesh as long as the value is kept: the value holds the mesh
-    hash.bytes(&Arc::as_ptr(built).addr().to_le_bytes());
     let make = || -> Arc<dyn Derive> { Arc::new(MeshWrite { built: Arc::clone(built) }) };
     let subject = (u128::from(body.node.raw()) << 32) | u128::from(body.slot.index);
     let keeps = Keeps::LastOf(LastOf { name: WRITTEN_TAG, of: subject });
-    match facts.derived(&DeriveAsk { key: hash.value(), make: &make, keeps }) {
+    match facts.derived(&DeriveAsk { key: written_key(of, facts), make: &make, keeps }) {
         DerivedAnswer::Ready(value) => {
             let written = value.downcast::<MeshWritten>().ok().filter(|held| Arc::ptr_eq(&held.built, built));
             written.and_then(|held| held.file.clone()).map_or(MeshKept::NoFile, MeshKept::Written)

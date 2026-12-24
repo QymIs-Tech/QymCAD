@@ -22,6 +22,8 @@ pub enum AppSaid {
     },
     /// A component pasted where only an assembly takes one.
     PasteNeedsAssembly,
+    /// The project changed while a part was being copied: the part was not brought in.
+    CopyOvertaken,
     /// The 3D view is drawn by the processor: no graphics card draws it.
     DrawnByProcessor {
         /// What draws it, as the system names it.
@@ -50,6 +52,7 @@ impl Said for AppSaid {
             AppSaid::DrawingDropped => Phrase::new(key!("in-import-cancelled")),
             AppSaid::DrawingLanded { curves } => Phrase::new(key!("g-sketch-imported")).with("n", Arg::count(*curves)),
             AppSaid::PasteNeedsAssembly => Phrase::new(key!("status-paste-needs-assembly")),
+            AppSaid::CopyOvertaken => Phrase::new(key!("session-copy-overtaken")),
             AppSaid::DrawnByProcessor { name } => {
                 Phrase::new(key!("gpu-on-the-processor")).with("name", Arg::Text(name.clone()))
             }
@@ -67,9 +70,10 @@ impl Said for AppSaid {
             | AppSaid::ImportDropped
             | AppSaid::DrawingDropped
             | AppSaid::DrawingLanded { .. } => Tone::Info,
-            AppSaid::DrawnByProcessor { .. } | AppSaid::GraphicsStepped { .. } | AppSaid::WindowRefused { .. } => {
-                Tone::Warning
-            }
+            AppSaid::CopyOvertaken
+            | AppSaid::DrawnByProcessor { .. }
+            | AppSaid::GraphicsStepped { .. }
+            | AppSaid::WindowRefused { .. } => Tone::Warning,
         }
     }
 }

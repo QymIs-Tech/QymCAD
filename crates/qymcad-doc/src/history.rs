@@ -562,6 +562,11 @@ impl History {
         self.undo.back().filter(|s| self.reaches(s))
     }
 
+    /// Every step kept, the newest first, whatever the scope reaches.
+    pub fn steps_back(&self) -> impl Iterator<Item = &Step> {
+        self.undo.iter().rev()
+    }
+
     /// Opens the scope of a sketch: undo now stops at the step on top, and the document's redo steps wait aside. An
     /// open gesture is finished first.
     pub fn enter_sketch(&mut self, sketch: Id<SketchRec>) -> SketchEntered {

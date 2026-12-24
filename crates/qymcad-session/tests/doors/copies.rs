@@ -7,8 +7,9 @@
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
-use qymcad_doc::{BodyRef, BodySlot, Id, SketchRec};
+use qymcad_doc::{BodyRef, BodySlot, Id, Picked, PlaceHint, SketchRec};
 use qymcad_kernel_port::{
     Answer, BodyBlob, BodyBlobs, BodyKey, DiagnosticSink, Drawn, Fineness, GeomQuality, KernelFactory, KernelSettings,
     Question, ShapeBytes, SolidInfo, SurfaceKind,
@@ -18,11 +19,11 @@ use qymcad_math::{Length, Point2, Point3, Unit3, Vec2, Vec3};
 use qymcad_mesh::Triangle3;
 use qymcad_occt::OcctFactory;
 use qymcad_ops::{BodyDrawn, DerivedFacts, HoleEnd, HolesAsk, PlateAsk, ShapeCopy, ShapeDrawn, ShapeOf, holes_along};
-use qymcad_rebuild::Sheetness;
+use qymcad_rebuild::{NameOn, ShapeNames, Sheetness, name_on};
 use qymcad_session::{CopyRefused, FileOutcome, FileRequest, ImportFrom, NewKind};
 use qymcad_threads::{ThreadCount, ThreadPool};
 
-use crate::bench::{Bench, Circle, Rect};
+use crate::bench::{Bench, Circle, Jobs, Rect};
 
 /// The bodies of the document by how they are made: exact or a mesh.
 fn bodies(bench: &Bench, mesh: Sheetness) -> Vec<BodyRef> {
@@ -204,6 +205,101 @@ fn a_heavy_mesh_is_copied_by_a_job_and_the_asking_writes_nothing() {
     let landed = landed.answer.expect("the copy landed");
     assert!(landed[0].file.bytes().starts_with(b"ply\n"), "the copy is no mesh file");
     assert_eq!(bench.session.read().copy_shapes(&asked).as_ref(), Ok(&landed), "asked again it is another copy");
+}
+
+/// A HEAVY MESH WHOSE WRITING ENDED WITH NOTHING - the threads it waited for ended - is said not written, the asking
+/// writing nothing itself; asked again, another job writes it, and the copy is given.
+#[test]
+fn a_heavy_mesh_whose_writing_ended_with_nothing_is_said_and_written_by_a_job_when_asked_again() {
+    let mut bench = Bench::with_jobs("copies-heavy-lost", Jobs::OnWorkers);
+    let stl = crate::import::stl_of(&bench.folder(), "sheet.stl", &sheet_of(102));
+    crate::import_sources::land(&mut bench, ImportFrom::File(stl));
+    bench.settle();
+    let mesh = *bodies(&bench, Sheetness::Mesh).first().expect("GUARD: the sheet is a mesh body");
+    let asked = [ShapeOf::Body(mesh)];
+    let held = bench.hold_workers();
+    assert_eq!(bench.session.read().copy_shapes(&asked), Err(CopyRefused::Waiting), "GUARD: a job writes it");
+    let _started = bench.session.tick(Instant::now());
+    bench.pool_ended(held);
+    let lost = counted(|| bench.session.read().copy_shapes(&asked));
+    assert_eq!(lost.answer, Err(CopyRefused::NotWritten { body: mesh }), "the loss is not said");
+    assert_eq!(lost.work.of(WorkKind::ShapeSaved), 0, "the asking wrote the mesh itself");
+    assert_eq!(bench.session.read().copy_shapes(&asked), Err(CopyRefused::Waiting), "it is not written anew");
+    bench.settle();
+    assert!(bench.session.read().copy_shapes(&asked).is_ok(), "asked again it is not given");
+}
+
+/// A COPY OF A MESH WHOSE DRAWING ENDED WITH NOTHING is waited for no more - a part is brought in without it - and is
+/// drawn anew when asked again.
+#[test]
+fn a_copy_whose_drawing_ended_with_nothing_is_not_waited_for_and_is_drawn_anew_when_asked_again() {
+    let mut bench = Bench::with_jobs("copies-drawing-lost", Jobs::OnWorkers);
+    let stl = crate::import::block_stl(&bench.folder());
+    crate::import_sources::land(&mut bench, ImportFrom::File(stl));
+    bench.settle();
+    let mesh = *bodies(&bench, Sheetness::Mesh).first().expect("GUARD: the block is a mesh body");
+    // its copy is written first, and drawn once asked again
+    let _writing = bench.session.read().facts().body_drawn(mesh);
+    bench.settle();
+    let held = bench.hold_workers();
+    assert_eq!(bench.session.read().copies_drawn(&[mesh]), Err(CopyRefused::Waiting), "GUARD: a job draws it");
+    let _started = bench.session.tick(Instant::now());
+    bench.pool_ended(held);
+    assert_eq!(bench.session.read().copies_drawn(&[mesh]), Ok(()), "a drawing lost is waited for");
+    assert_eq!(bench.session.read().copies_drawn(&[mesh]), Err(CopyRefused::Waiting), "it is not drawn anew");
+    bench.settle();
+    let drawn = bench.session.read().facts().body_drawn(mesh);
+    assert!(matches!(drawn, ShapeDrawn::Drawn(_)), "asked again it is not drawn");
+}
+
+/// The block with its hole filled: the wall of the hole gone, and each side of its two rims joined to the middle of it,
+/// facing up at the top and down at the bottom.
+fn without_the_hole() -> Vec<crate::pocketed::CutFace> {
+    let mut faces = crate::pocketed::block();
+    let hole = faces.pop().expect("the wall of the hole");
+    let crate::pocketed::Wall::Round(axis) = hole.wall else { panic!("GUARD: the last face is no hole") };
+    for (place, height) in [(0, crate::pocketed::HEIGHT), (1, 0.0)] {
+        let middle = Point3 { z: height, ..axis.origin };
+        let sides = hole.triangles.iter().filter_map(|one| {
+            let mut rim = one.corners.into_iter().filter(|at| (at.z - height).abs() < 1e-9);
+            // a triangle of the wall has a side on one rim and a corner on the other
+            rim.next().zip(rim.next())
+        });
+        let filled = sides.map(|(from, to)| {
+            let up = (from - middle).cross(to - middle).z > 0.0;
+            Triangle3 { corners: if up == (place == 0) { [middle, from, to] } else { [middle, to, from] } }
+        });
+        let filled: Vec<Triangle3> = filled.collect();
+        faces[place].triangles.extend(filled);
+    }
+    faces
+}
+
+/// OF A MESH WITH ONE HOLE LESS every face but the wall of the hole is found again by where a cut kept it: the names of
+/// the two copies are others, for their triangles are joined another way.
+#[test]
+fn of_a_mesh_without_its_hole_every_face_but_the_wall_of_the_hole_is_found_again() {
+    let laid = |faces: Vec<crate::pocketed::CutFace>| -> Vec<Triangle3> {
+        faces.into_iter().flat_map(|face| face.triangles).collect()
+    };
+    let was = mesh_copy_drawn("copies-hole-was", &laid(crate::pocketed::block()));
+    let now = mesh_copy_drawn("copies-hole-gone", &laid(without_the_hole()));
+    let names = qymcad_doc::NameTable::default();
+    let shape = ShapeNames { built: &now.built, lines: &now.lines, kinds: &now.faces, names: &names };
+    let mesh = was.built.mesh();
+    let mut faults = Vec::new();
+    for face in was.built.faces() {
+        // the place a cut keeps: a point of a flat face facing its way, the middle of the axis of a hole
+        let round = was.faces.axes().contains_key(&face.name);
+        let of_a_triangle = || mesh.placed(face.face.triangles()[0]).expect("a triangle").centroid();
+        let at = if round { face.face.centroid() } else { of_a_triangle() };
+        let seen = Some(PlaceHint { at, way: face.face.normal() });
+        let found = name_on(Picked { name: face.name, seen }, shape);
+        if (found == NameOn::Lost) != round {
+            faults.push(format!("{:?} at {at:?}, the wall of the hole {round}: {found:?}", face.name));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }
 
 #[test]

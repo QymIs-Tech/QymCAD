@@ -249,6 +249,8 @@ pub(crate) struct DocHost {
     pub(crate) file: DocFile,
     pub(crate) autosave: Autosaver,
     pub(crate) context: ContextPath,
+    /// The steps the session made by itself: the projections laid after a rebuild ([`crate::lay`]).
+    pub(crate) own_steps: BTreeSet<StepId>,
     /// The context each step of the document stood in ([`crate::stood`]).
     pub(crate) stood: BTreeMap<StepId, crate::stood::Stood>,
     pub(crate) selection: Selection,
@@ -359,6 +361,7 @@ impl DocHost {
             file,
             autosave: Autosaver::new(env.autosave, env.now),
             context,
+            own_steps: BTreeSet::new(),
             stood: BTreeMap::new(),
             selection: Selection::default(),
             hand: Vec::new(),

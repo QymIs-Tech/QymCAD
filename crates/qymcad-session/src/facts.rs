@@ -92,6 +92,24 @@ pub(crate) struct Seat {
 }
 
 impl Facts {
+    /// The value of `key` let go where its job ended with nothing ([`crate::derived::DerivedSeat::forget_unfinished`]).
+    pub fn forget_unfinished(&self, key: u128) {
+        if let Some(seat) = &self.seat {
+            seat.add_on_values.lock().unwrap_or_else(PoisonError::into_inner).forget_unfinished(key);
+        }
+    }
+
+    /// The drawing of the copy of the bare mesh `body` let go where its job ended with nothing
+    /// ([`crate::drawings::DrawingsSeat::forget_unfinished`]).
+    pub(crate) fn forget_undrawn(&self, body: BodyRef) {
+        let Some(seat) = &self.seat else { return };
+        let mesh = self.derived.body(BodyKey::from(body)).filter(|held| held.sheet == Sheetness::Mesh);
+        let kept = mesh.map(|held| mesh_file_kept(MeshCopied { body, built: &held.built }, self));
+        if let Some(MeshKept::Written(side)) = kept {
+            seat.drawings.lock().unwrap_or_else(PoisonError::into_inner).forget_unfinished(&side);
+        }
+    }
+
     /// The facts of `derived`, read against `state`.
     pub(crate) fn new(derived: Arc<Derived>, state: DocState) -> Facts {
         Facts { derived, state, seat: None }

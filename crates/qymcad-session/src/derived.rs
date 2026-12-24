@@ -118,6 +118,11 @@ impl DerivedSeat {
     pub(crate) fn ended(&mut self, id: JobId) -> JobOf {
         self.seat.settle(id, DerivedAnswer::Unfinished)
     }
+
+    /// The value of `key` let go where its job ended with nothing: asked again, it is computed anew.
+    pub(crate) fn forget_unfinished(&mut self, key: u128) {
+        self.seat.forget_lost(&key, |answer| matches!(answer, DerivedAnswer::Unfinished));
+    }
 }
 
 /// The spec of a derivation: quiet, and stopped once its value is let go: what it computes knows no document, so an
