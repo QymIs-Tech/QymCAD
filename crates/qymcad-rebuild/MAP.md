@@ -775,6 +775,8 @@ What a pass does with the answer of a node's build: its names into the table, it
   - `fn colours_of(&self, id: Id<Node>, body: &LandedBody) -> Arc<BTreeMap<NameId, Rgb>>` - The colours single faces of a landed body carry, by name: for an import, the colours its file gives faces by place, each on the name its face landed as; for any other node, the colours of the bodies it reads, on the faces that kept their names or are the images of a coloured face (an instance of another part, a copy).
 - `fn image_of(names: &NameTable, face: NameId) -> Option<NameId>` - The face a face is the image of, when the table names it as the image of a face in a copy: an instance of another part, a copy of a pattern, a piece made a part.
 - `pub(crate) fn mesh_body(pass: &mut Pass<'_>, node: &Node, f: &MeshPieceFeature, files: &dyn EmbeddedFiles) -> Result<BodyDerived, Refusal>` - A piece of a mesh file as a mesh body: read by the program's mesh reader, taken at its scale, cut into faces a person can pick, each named after the node and its place, so a reference to a face of the mesh survives a rebuild.
+- `pub(crate) struct MeshOf` - A mesh a node makes, and what its faces are named by.
+- `pub(crate) fn mesh_laid(pass: &mut Pass<'_>, node: &Node, made: MeshOf) -> Result<Option<BodyDerived>, Refusal>` - THE MESH `made` AS A BODY of `node`: cut into faces a person can pick, their names in the table of the pass.
 
 ## `qymcad_rebuild::letters`
 
@@ -804,8 +806,13 @@ The edges of a body of a bare mesh: its feature edges, where two of its faces me
 - `const MOST_FACES: usize` - The most faces a mesh is cut into.
 - `pub struct GivenFace` - A face a mesh is given: its triangles, and the surface they are known to lie on.
 - `pub(crate) struct LaidMesh` - A BARE MESH LAID OUT AS A BODY: its faces - where the mesh turns by more than [`crate::land::MESH_FACE_ANGLE`] (one face past [`MOST_FACES`] of them), or as given ([`drawn_faces`]) -, each named by its place under a key, its feature edges, their lines and their vertices, and every name it gives - the one laying out of a mesh body, landed by the rebuild ([`crate::land`]) or drawn alone ([`drawn_mesh`]).
-- `pub(crate) fn laid_mesh(mesh: Mesh, names: NodeKey) -> Result<LaidMesh, MeshRefusal>` - THE MESH `mesh` LAID OUT AS A BODY cut by angle, its faces named under `names` ([`LaidMesh`]).
-- `fn laid_faces(mesh: Mesh, names: NodeKey, cut: Vec<GivenFace>) -> Result<LaidMesh, MeshRefusal>` - The mesh `mesh` laid out as a body of the faces `cut`, each named by its place among them under `names`.
+- `pub(crate) struct MeshNames` - What the faces of a mesh are named by: a key, and the place among the names of that key the first of them takes.
+- `impl MeshNames`
+  - `pub(crate) fn alone(under: NodeKey) -> MeshNames` - The names of the only mesh of `under`.
+  - `pub(crate) fn of_piece(under: NodeKey, place: u32) -> MeshNames` - The names of the mesh at `place` among the meshes of `under`, each with room for [`MOST_FACES`] faces, so the names of one do not shift with the count of faces of another.
+  - `pub(crate) fn face(self, index: usize) -> FaceName` - The name of the face at `index` among the faces of the mesh.
+- `pub(crate) fn laid_mesh(mesh: Mesh, names: MeshNames) -> Result<LaidMesh, MeshRefusal>` - THE MESH `mesh` LAID OUT AS A BODY cut by angle, its faces named by `names` ([`LaidMesh`]).
+- `fn laid_faces(mesh: Mesh, names: MeshNames, cut: Vec<GivenFace>) -> Result<LaidMesh, MeshRefusal>` - The mesh `mesh` laid out as a body of the faces `cut`, each named by its place among them under `names`.
 - `pub fn drawn_mesh(mesh: Mesh, names: NodeKey) -> Result<Drawn, MeshRefusal>` - A BARE MESH DRAWN AS A BODY IS, no document holding it: [`laid_mesh`], its names kept by no table - what a view lays beside the bodies (the table of a machine under the parts brought in).
 - `pub fn drawn_faces(mesh: Mesh, names: NodeKey, faces: Vec<GivenFace>) -> Result<Drawn, MeshRefusal>` - A BARE MESH DRAWN AS A BODY OF THE FACES `faces` IS, no document holding it: as [`drawn_mesh`] with the faces and their kinds given, not cut by angle, so its holes and its flat faces are read as those of an exact shape.
 - `fn drawn(laid: LaidMesh) -> Drawn` - The mesh laid out as it is drawn, its names kept by no table.
@@ -827,6 +834,22 @@ The edges of a body of a bare mesh: its feature edges, where two of its faces me
 - `pub(crate) fn at_share(points: &[Point3], share: f64) -> Option<ChordAt>` - THE POINT OF THE LINE `points` AT `share` OF ITS LENGTH from its first point, on the first chord of some length that reaches it: the one walk along a line of points to a share of it.
 - `pub(crate) fn out_between(built: &Built<NameId>, faces: FacePair, at: Point3) -> Option<Unit3>` - THE WAY OUT OF THE CORNER two faces of `built` make at `at`, a point of the edge they meet along: in each face the triangle with a side nearest `at` - the face's own side on the edge - and the sum of the two triangles' normals, which face out of the body by their winding (the kernel lays every face outward; a mesh read from a file is trusted as it is wound).
 - `struct FaceNear` - A face near a point: the distance of its nearest side and the normal of the triangle holding it.
+
+## `qymcad_rebuild::mesh_split`
+
+A MESH BODY SPLIT BY A PLANE: the split of a body whose source has no exact shape. The one job owned here is "the two
+
+- `const ABOVE: BodySlot` - The slot of the mesh above the plane; the one below is the node's own body.
+- `struct Split` - The two meshes of a split, and the names its plane was carried onto.
+- `fn of_mesh(ctx: &Ctx<'_>, f: &SplitBodyFeature) -> bool` - Whether the body `f` splits is a mesh, as `ctx` holds it.
+- `fn halves(ctx: &Ctx<'_>, node: Id<Node>, f: &SplitBodyFeature) -> Result<Split, Refusal>` - The mesh `f` splits, cut by its plane.
+- `fn left_open(halves: &MeshHalves) -> Option<LandingNote>` - The note of a cut left open; `None` for one closed.
+- `pub fn mesh_split_trial(state: &DocState, derived: &Derived, node: Id<Node>, stop: &dyn Stop) -> Result<Option<TrialOutcome>, Refusal>` - WHAT THE NODE `node` OF `state` SPLITS ITS MESH BODY INTO, read against `derived`: what a trial of the split asks, no kernel at hand.
+- `impl Pass<'_>`
+  - `pub(crate) fn splits_a_mesh(&self, id: Id<Node>, f: &SplitBodyFeature) -> bool` - Whether the node `id` splits a mesh body.
+  - `pub(crate) fn split_mesh(&mut self, node: &Node, f: &SplitBodyFeature, kernel: &mut dyn KernelSession)` - The split of a mesh body derived: each side of the plane a mesh body of its own slot, a slot the person deleted left out.
+- `struct Side` - A side of the plane: the slot it stands in, and its mesh.
+- `struct StandsAt` - A piece laid, and where it stands.
 
 ## `qymcad_rebuild::note`
 
@@ -902,6 +925,7 @@ The state of one rebuild pass while it runs: the derived data filled node by nod
   - `fn value_fault(&self, id: Id<Node>) -> Option<Refusal>` - The first value of a node with a fault, as its refusal.
   - `fn held_back(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready>` - Settles a node that cannot build at all: a node whose input is not built, a node with a value at fault.
   - `pub(crate) fn ctx<'c>(&'c self, names: &'c Arc<NameTable>, node: Id<Node>) -> Ctx<'c>` - What a translation in this pass reads, with the table of names `names` as the pass held it: the revision, the bodies, datums and sketches derived so far, the witnesses of the faces references name, this pass writing the ones it finds by name, and where the pieces gone `node` reads stand.
+  - `fn split_of_mesh(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready>` - A split of a mesh body derived with no kernel; `None` for every other node.
   - `fn unread(&mut self, id: Id<Node>, refusal: Refusal, watch: &RebuildWatch<'_>)` - The file of the import `id` not read: a file not read for the stop is no refusal of the node.
   - `fn prepare(&mut self, node: &Node, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>) -> Ready` - Prepares an active node: its cascade and values checked, a sketch or a datum placed, a mesh piece read, every other node translated into a job.
   - `fn mark(&mut self, id: Id<Node>, note: NodeNote)` - Marks the node `id` settled this pass with the note `note`.
@@ -1350,10 +1374,10 @@ THE TRANSLATOR from a node of the timeline to the one build request of the kerne
 - `fn intent_of(node: &Node) -> Intent` - The intent a node's own operation declares; a node that builds a body without declaring one is judged by its faces only.
 - `fn isolation(ctx: &Ctx<'_>, node: &Node) -> Result<(), Refusal>` - Refuses a node that reads a body of another part, except a piece made a part, which reads the part it came from, and the axis along an edge of another part ([`crate::sketch::foreign_read`]), which its external reference holds.
 - `pub(crate) fn translate(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>) -> Result<Option<Translated>, Refusal>` - THE TRANSLATION of a node, or `None` for a node that builds no body through the kernel.
-- `struct Outside` - What a translation outside a rebuild holds for its context: the chain of the document, the names, no solid of an import read.
+- `pub(crate) struct Outside` - What a translation outside a rebuild holds for its context: the chain of the document, the names, no solid of an import read.
 - `impl Outside`
-  - `fn of(state: &DocState, derived: &Derived) -> Outside` - For the revision `state` with the derived data `derived`.
-  - `fn ctx<'a>(&'a self, state: &'a DocState, derived: &'a Derived) -> Ctx<'a>` - The context of it, its witnesses read and none written, no value marked read and no lost piece standing.
+  - `pub(crate) fn of(state: &DocState, derived: &Derived) -> Outside` - For the revision `state` with the derived data `derived`.
+  - `pub(crate) fn ctx<'a>(&'a self, state: &'a DocState, derived: &'a Derived) -> Ctx<'a>` - The context of it, its witnesses read and none written, no value marked read and no lost piece standing.
 - `pub fn body_operation(state: &DocState, derived: &Derived, node: Id<Node>) -> Result<Option<BodyOperation>, Refusal>` - THE BUILD REQUEST of node `node` of the revision `state`, read against the derived data `derived` (bodies, datum places, sketch planes, names): what the rebuild hands the kernel, and what a tool's trial asks the kernel to try.
 - `pub fn plate_operation(state: &DocState, derived: &Derived, asked: PlateAsk) -> Result<BodyOperation, Refusal>` - THE BUILD REQUEST OF THE PLATE `asked` of the revision `state`, read against `derived`: the contours of the plate ([`qymcad_ops::plate_contours`]) pushed down from the plane of their sketch, in the frame of its part - for a kernel session that holds no body of the document.
 - `pub fn values_read(state: &DocState, derived: &Derived, node: Id<Node>) -> Result<BTreeSet<ValueKey>, Refusal>` - THE VALUES A NODE READS, for a check that the numbers a node holds are the numbers its build reads: the node `node` of `state` translated as [`body_operation`] translates it, every key of a value it asks written down.
@@ -1392,7 +1416,7 @@ The translators of the nodes that make a solid from a profile or from numbers: p
 The translators of the nodes on surfaces and on the faces of a body as a surface: copy, offset, replace, patch,
 
 - `pub(super) fn feature_plane(ctx: &Ctx<'_>, plane: &FeaturePlane, body: impl FnOnce() -> Result<BodyKey, Refusal>) -> Result<PlaneRead, Refusal>` - The plane a node cuts, splits or mirrors by, read at this rebuild: a base plane, a datum, or a flat face of `body`.
-- `pub(super) struct PlaneRead` - A plane read, with the names carried on the way.
+- `pub(crate) struct PlaneRead` - A plane read, with the names carried on the way.
 - `fn offset_plane(ctx: &Ctx<'_>, node: Id<Node>, read: &PlaneRead) -> Result<Plane, Refusal>` - The plane shifted along its normal by the node's split offset.
 - `pub(super) fn face_copy(ctx: &Ctx<'_>, f: &FaceCopyFeature) -> Result<Asked, Refusal>` - Faces copied out as a sheet.
 - `pub(super) struct FacesOf` - Faces of a body a node works on, and the word for them in a refusal.
@@ -1403,6 +1427,7 @@ The translators of the nodes on surfaces and on the faces of a body as a surface
 - `pub(super) fn stitch(ctx: &Ctx<'_>, node: Id<Node>, f: &StitchFeature) -> Result<Asked, Refusal>` - Sheets sewn into one surface, or a solid when they close.
 - `pub(super) fn trim(ctx: &Ctx<'_>, f: &TrimFeature) -> Result<Asked, Refusal>` - A sheet cut by a body, the piece nearest the point kept.
 - `pub(super) fn split_face(ctx: &Ctx<'_>, node: Id<Node>, f: &SplitFaceFeature) -> Result<Asked, Refusal>` - Faces split by a plane, the body left whole.
+- `pub(crate) fn split_plane(ctx: &Ctx<'_>, node: Id<Node>, f: &SplitBodyFeature) -> Result<PlaneRead, Refusal>` - The plane the node `node` splits its body by, read at this rebuild and shifted by its offset.
 - `pub(super) fn split_body(ctx: &Ctx<'_>, node: Id<Node>, f: &SplitBodyFeature) -> Result<Asked, Refusal>` - A body split by a plane into pieces, each a slot of the node.
 
 ## `qymcad_rebuild::wave`

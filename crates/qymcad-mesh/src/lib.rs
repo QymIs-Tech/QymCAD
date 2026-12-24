@@ -12,6 +12,7 @@
 //! - [`triangulate`]: the one triangulation of a polygon with holes (section caps, profiles, polygons of mesh
 //!   files); [`flatten`] lays a polygon in space onto its own plane first.
 //! - [`Mesh::section`]: the cap of a plane section, from the mesh alone.
+//! - [`Mesh::halves`]: a mesh cut by a plane into two meshes, each closed at the cut.
 //! - [`Mesh::simplified`]: fewer triangles within a deviation.
 //! - [`Mesh::of_heights`]: a field of heights over a bottom as a closed mesh, what is left of a block cut from above.
 //! - [`Mesh::walls_lit`]: the steps of such a field lit as the outline they stand for.
@@ -26,6 +27,7 @@ mod borders;
 mod built;
 mod bvh;
 mod faces;
+mod halves;
 mod heights;
 mod lit;
 mod mesh;
@@ -47,11 +49,14 @@ pub use borders::BorderRun;
 pub use built::{Built, BuiltParts, EdgeCircle, EdgeShape, FaceTriangles, MeshEdge, NamedFace};
 pub use bvh::{Bvh, HighestAsk, Line, Straightened, Visited, entry, span_of};
 pub use faces::{MeshFace, Outline};
+pub use halves::{HalvesTogether, MeshHalves, MeshSplitRefusal};
 pub use heights::{Floors, HeightField};
 pub use lit::HeightsAbout;
 pub use mesh::{Facet, Mesh, MeshRefusal, Triangle, Triangle3, TriangleIndex, VertexIndex};
 pub use section::{CapRegion, SectionCap};
 pub use shelf::MeshShelf;
 pub use simplify::Simplifying;
-pub use triangulate::{Corner2, Ring, RingCorner, Triangle2, TriangulateRefusal, flatten, triangulate};
+pub use triangulate::{
+    Corner2, Ring, RingCorner, Triangle2, TriangulateRefusal, flatten, triangulate, triangulate_every_corner,
+};
 pub use weld::{Weld, weld_distance};

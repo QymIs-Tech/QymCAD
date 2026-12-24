@@ -978,6 +978,10 @@ mesh-triangle-out-of-range = Грань сітки називає трикутн
 mesh-empty-face = Грань сітки не містить жодного трикутника. Сітку пошкоджено.
 mesh-map-singular = Переміщення сплющує сітку або містить число, що не є скінченним. Перевірте масштаб і переміщення.
 
+# A mesh cut by a plane into two.
+mesh-split-plane-misses = Площина не ріже сітку: уся вона лежить по один бік. Посуньте площину.
+mesh-split-stopped = Розріз сітки зупинено.
+
 # A subdivision cage that cannot be taken.
 mesh-cage-too-many-points = Поділений каркас має більше точок, ніж тримає програма ({ $count }). Поділіть його меншу кількість разів.
 mesh-cage-point-not-finite = Точка { $point } каркаса містить число, що не є скінченним.
@@ -1255,6 +1259,12 @@ kernel-note-kept-on-surface = Заокруглення вздовж ребер �
     [one] цей контур побудовано
    *[other] ці контури побудовано
 } по поверхні граней за їхніми ребрами. Перевірте кінець заокруглення; відкрийте його знову й застосуйте, щоб заокруглення вибрало саме, або позначте «Зберігати поверхню».
+# A warning on the bodies of a split: a mesh is open where the plane cuts it; $ends is how many places its walls end at.
+kernel-note-cut-left-open = Сітка відкрита там, де її ріже площина, тому зріз не закрито ({ $ends ->
+    [one] { $ends } розрив
+    [few] { $ends } розриви
+   *[many] { $ends } розривів
+} контуру). Посуньте площину повз діру або виправте сітку.
 # An operation refusal: it was to add material and added none; volumes in mm^3.
 kernel-nothing-added = Операція не додала матеріалу ({ $before } -> { $after } мм³). Перевірте значення операції та її положення відносно тіла.
 # An intersection refusal: the bodies share no volume.

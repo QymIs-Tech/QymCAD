@@ -30,6 +30,8 @@ face. Click the mesh, choose what to get, **Enter**.
 - **The mesh is consumed.** The tree keeps a "Recognised body" node (with **As it is**, "Solid from a mesh") and the
   mesh leaves the screen.
   Undo brings it back in one step.
+- **Only a part of the mesh is needed** - first cut the mesh by a plane ([Split body](part/13-split-body)), then
+  recognise the part you need. The rest stays a mesh.
 - **A click on anything but a mesh** picks nothing and says so at once.
 - **What fits no surface stays as pieces of mesh inside the body.** If there are many, raise the
   tolerance or take **As it is**.

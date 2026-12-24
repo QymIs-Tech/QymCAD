@@ -50,6 +50,7 @@ mod key;
 mod land;
 mod letters;
 mod mesh_edges;
+mod mesh_split;
 mod note;
 mod opened;
 mod pass;
@@ -88,6 +89,7 @@ pub use interference::{
 };
 pub use key::RecipeKey;
 pub use mesh_edges::{GivenFace, drawn_faces, drawn_mesh};
+pub use mesh_split::mesh_split_trial;
 pub use note::{KeptNote, NodeNote};
 pub use opened::{KeptShape, ShownBody, shown_body};
 pub use plan::{RebuildPlan, Wave, plan};

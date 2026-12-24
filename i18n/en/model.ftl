@@ -978,6 +978,10 @@ mesh-triangle-out-of-range = A face of the mesh names triangle { $triangle }, an
 mesh-empty-face = A face of the mesh holds no triangle. The mesh is damaged.
 mesh-map-singular = The move flattens the mesh, or holds a number that is not finite. Check the scale and the move.
 
+# A mesh cut by a plane into two.
+mesh-split-plane-misses = The plane does not cut the mesh: all of it lies on one side. Move the plane.
+mesh-split-stopped = The cut of the mesh was stopped.
+
 # A subdivision cage that cannot be taken.
 mesh-cage-too-many-points = The subdivided cage has more points than the program holds ({ $count }). Subdivide fewer times.
 mesh-cage-point-not-finite = Point { $point } of the cage holds a number that is not finite.
@@ -1243,6 +1247,11 @@ kernel-note-kept-on-surface = Rolled along its edges, { $contours ->
     [one] it was
    *[other] they were
 } built keeping to the surface of the faces past their edges. Check the end of the rounding; reopen it and apply it to let the rounding choose, or tick "Keep surface".
+# A warning on the bodies of a split: a mesh is open where the plane cuts it; $ends is how many places its walls end at.
+kernel-note-cut-left-open = The mesh is open where the plane cuts it, so the cut is not closed ({ $ends ->
+    [one] { $ends } break
+   *[other] { $ends } breaks
+} in its outline). Move the plane past the hole, or mend the mesh.
 # An operation refusal: it was to add material and added none; volumes in mm^3.
 kernel-nothing-added = The operation added no material ({ $before } -> { $after } mm³). Check the values of the operation and where it stands against the body.
 # An intersection refusal: the bodies share no volume.

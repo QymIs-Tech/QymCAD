@@ -966,6 +966,10 @@ mesh-triangle-out-of-range = Тордың беті { $triangle } үшбұрыш�
 mesh-empty-face = Тордың бір бетінде бірде-бір үшбұрыш жоқ. Тор бүлінген.
 mesh-map-singular = Жылжыту торды жазық етіп жаншиды немесе онда ақырлы емес сан бар. Масштаб пен жылжытуды тексеріңіз.
 
+# A mesh cut by a plane into two.
+mesh-split-plane-misses = Жазықтық торды кеспейді: ол түгелдей бір жағында жатыр. Жазықтықты жылжытыңыз.
+mesh-split-stopped = Торды кесу тоқтатылды.
+
 # A subdivision cage that cannot be taken.
 mesh-cage-too-many-points = Бөлінген қаңқада бағдарлама ұстай алатыннан көп нүкте бар ({ $count }). Оны азырақ рет бөліңіз.
 mesh-cage-point-not-finite = Қаңқаның { $point } нүктесінде ақырлы емес сан бар.
@@ -1219,6 +1223,11 @@ kernel-note-kept-on-surface = Қырлар бойымен дөңгелектеу
     [one] бұл контур
    *[other] бұл контурлар
 } беттердің қырларынан әрі олардың бетімен салынды. Дөңгелектеудің ұшын тексеріңіз; оны қайта ашып қолданыңыз, сонда дөңгелектеу өзі таңдайды, не «Бетті сақтау» белгілеңіз.
+# A warning on the bodies of a split: a mesh is open where the plane cuts it; $ends is how many places its walls end at.
+kernel-note-cut-left-open = Жазықтық кесетін жерде тор ашық, сондықтан кесік жабылмады (контурда { $ends ->
+    [one] { $ends } үзік
+   *[other] { $ends } үзік
+}). Жазықтықты тесіктен әрі жылжытыңыз немесе торды жөндеңіз.
 # An operation refusal: it was to add material and added none; volumes in mm^3.
 kernel-nothing-added = Операция материал қоспады ({ $before } -> { $after } мм³). Операция мәндерін және оның денеге қатысты орнын тексеріңіз.
 # An intersection refusal: the bodies share no volume.

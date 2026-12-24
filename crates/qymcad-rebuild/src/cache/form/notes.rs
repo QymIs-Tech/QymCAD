@@ -22,6 +22,7 @@ pub(super) enum CachedNote {
     ContoursLost { asked: u32, lost: u32 },
     SeatLost,
     SeatAside,
+    CutLeftOpen { ends: u32 },
 }
 
 /// How a body stands off the one a file kept, as the cache keeps it.
@@ -56,6 +57,7 @@ impl CachedNote {
             NodeNote::Landing(LandingNote::KeptOnSurface { contours }) => {
                 CachedNote::KeptOnSurface { contours: *contours }
             }
+            NodeNote::Landing(LandingNote::CutLeftOpen { ends }) => CachedNote::CutLeftOpen { ends: *ends },
             NodeNote::FoundByPlace { was, now } => CachedNote::FoundByPlace { was: *was, now: *now },
             NodeNote::ContoursLost { asked, lost } => CachedNote::ContoursLost { asked: *asked, lost: *lost },
             NodeNote::SeatLost => CachedNote::SeatLost,
@@ -97,6 +99,7 @@ impl CachedNote {
                 },
             },
             CachedNote::InnerRoundingSharp { edges } => NodeNote::Landing(LandingNote::InnerRoundingSharp { edges }),
+            CachedNote::CutLeftOpen { ends } => NodeNote::Landing(LandingNote::CutLeftOpen { ends }),
             CachedNote::KeptOnSurface { contours } => NodeNote::Landing(LandingNote::KeptOnSurface { contours }),
             CachedNote::Kept(kept) => NodeNote::Kept(match kept {
                 CachedKept::KeptAsItCame => KeptNote::KeptAsItCame,

@@ -774,7 +774,10 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
 - `enum GhostAsked` - What the kernel answered of the ghost of a refused rounding.
 - `fn ghost_of(work: &TrialWork, op: &BodyOperation, kernel: &KernelRefusal) -> GhostAsked` - THE GHOST OF A ROUNDING THE KERNEL REFUSED, asked right after its trial: the ribbon of its radius along each edge the refusal names, where the person sees it run past a face.
 - `fn first_legs(work: &TrialWork, op: &BodyOperation) -> Vec<FirstLeg>` - The face the first leg of each edge of the chamfer or the rounding of two legs `op` lies on, asked of the kernel right after its trial: the work the rebuild translated, its edges flipped already resolved.
-- `fn fresh_faces(derived: &Derived, op: &BodyOperation, trial: &TrialOutcome) -> Arc<[Triangle3]>` - The triangles of the faces of the body `trial` lands that the body `op` works on does not have, by name: what the node adds.
+- `struct Beside` - What a trial's body is shown with: the faces that stood before it, and the first legs of a chamfer.
+- `fn shown(work: &TrialWork, trial: TrialOutcome, beside: Beside) -> Found` - The answer of a trial that built its body, as the view shows it.
+- `fn faces_worked_on(derived: &Derived, op: &BodyOperation) -> BTreeSet<NameId>` - The names of the faces of the body `op` works on; none with no body worked on.
+- `fn fresh_faces(trial: &TrialOutcome, had: &BTreeSet<NameId>) -> Arc<[Triangle3]>` - The triangles of the faces of the body `trial` lands that are not among `had`, the faces of the body worked on: what the node adds.
 - `fn tried(work: &TrialWork, ask: &TrialAsk, watch: &JobWatch<'_>) -> Found` - Tries a body operation as it is, or runs a request on a scratch history and tries the node it makes or changes.
 - `enum Creates` - Whether a request is meant to lay a node.
 - `fn creates(request: &OpRequest) -> Creates` - Whether `request` is meant to lay a node: a feature made, alone or named, or a batch with such a step.

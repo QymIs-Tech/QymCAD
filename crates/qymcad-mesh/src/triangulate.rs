@@ -24,6 +24,20 @@ const AREA_NOISE: f64 = 1e-10;
 /// piece of area. 1e-9 lies between the two by six decades either way.
 const AREA_AGREEMENT: f64 = 1e-9;
 
+/// The same share where every corner is kept ([`triangulate_every_corner`]): a corner on a straight run is off it by the
+/// rounding of its coordinates, some 1e-16 of the squared size, and the corners of an arc cut into a thousand sides a
+/// millimetre turn by 1e-13 of it on a part of 100 mm: the arc is no straight run.
+const KEPT_NOISE: f64 = 1e-14;
+
+/// What becomes of a corner that does not turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StraightCorners {
+    /// It goes with no triangle: it holds no area.
+    Dropped,
+    /// It is a corner of the triangles beside it, as every other.
+    Kept,
+}
+
 /// Which ring of the input a point belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ring {
@@ -159,6 +173,27 @@ impl Said for TriangulateRefusal {
 /// A [`TriangulateRefusal`]: a ring that is too short, not finite or flat; a hole outside the outline or not
 /// bridgeable; rings crossing themselves or each other.
 pub fn triangulate(outer: &[Point2], holes: &[Vec<Point2>]) -> Result<Vec<Triangle2>, TriangulateRefusal> {
+    filled(outer, holes, StraightCorners::Dropped)
+}
+
+/// The triangles of [`triangulate`] with EVERY CORNER OF THE RINGS KEPT, the ones on a straight run too: every side of
+/// a ring is the side of one triangle, so the triangles close a mesh whose walls end at those very corners. Filled by
+/// [`triangulate`], a box whose walls are cut into two triangles each stays open at the corner in the middle of every
+/// side of the cut.
+///
+/// # Errors
+///
+/// As [`triangulate`].
+pub fn triangulate_every_corner(outer: &[Point2], holes: &[Vec<Point2>]) -> Result<Vec<Triangle2>, TriangulateRefusal> {
+    filled(outer, holes, StraightCorners::Kept)
+}
+
+/// The triangles of the polygon, a corner that does not turn kept or not.
+fn filled(
+    outer: &[Point2],
+    holes: &[Vec<Point2>],
+    straight: StraightCorners,
+) -> Result<Vec<Triangle2>, TriangulateRefusal> {
     let size = Box2::of_points(outer.iter().chain(holes.iter().flatten()).copied()).size().length();
     let noise = AREA_NOISE * size * size;
     let outline = prepared(outer, Ring::Outer, noise)?;
@@ -192,7 +227,11 @@ pub fn triangulate(outer: &[Point2], holes: &[Vec<Point2>]) -> Result<Vec<Triang
     while let Some(hole) = waiting.pop() {
         bridge(&mut polygon, &hole, &waiting, noise)?;
     }
-    let triangles = clip(polygon, noise)?;
+    let bends = match straight {
+        StraightCorners::Dropped => noise,
+        StraightCorners::Kept => KEPT_NOISE * size * size,
+    };
+    let triangles = clip(Clipping::of(polygon, Bends { noise: bends, straight }))?;
     let covered: f64 = triangles.iter().map(|t| t.signed_area()).sum();
     if (covered - expected).abs() > AREA_AGREEMENT * expected.abs() + noise {
         return Err(TriangulateRefusal::Crossing);
@@ -474,9 +513,8 @@ fn blocks(meeting: Meeting, noise: f64) -> bool {
 }
 
 /// The ears of a counter-clockwise polygon, clipped one by one.
-fn clip(polygon: Vec<Corner2>, noise: f64) -> Result<Vec<Triangle2>, TriangulateRefusal> {
-    let mut out = Vec::with_capacity(polygon.len());
-    let mut left = Clipping::of(polygon, noise);
+fn clip(mut left: Clipping) -> Result<Vec<Triangle2>, TriangulateRefusal> {
+    let mut out = Vec::with_capacity(left.count);
     let mut start = left.head;
     while left.count > 3 {
         let Some(ear) = left.find_ear(start) else { return Err(TriangulateRefusal::Crossing) };
@@ -490,7 +528,8 @@ fn clip(polygon: Vec<Corner2>, noise: f64) -> Result<Vec<Triangle2>, Triangulate
         start = left.cut_off(at);
     }
     let last = (left.count == 3).then(|| left.triangle(left.nodes[left.head].after));
-    out.extend(last.filter(|t| t.signed_area() * 2.0 > noise));
+    let kept = left.bends.straight == StraightCorners::Kept;
+    out.extend(last.filter(|t| kept || t.signed_area() * 2.0 > left.bends.noise));
     Ok(out)
 }
 
@@ -512,6 +551,13 @@ struct Node {
     rank: usize,
 }
 
+/// How a bend is read: below which area it is none, and what becomes of a corner with none.
+#[derive(Clone, Copy)]
+struct Bends {
+    noise: f64,
+    straight: StraightCorners,
+}
+
 /// THE POLYGON BEING CLIPPED: its corners in a linked ring, so a corner goes without the others being moved, and its
 /// reflex corners, the only ones that may stop an ear, in the order they stand along the longer side of its box, so an
 /// ear is tried against those within its width there and not against all.
@@ -527,9 +573,10 @@ struct Clipping {
     along: PlaneAxis,
     /// Where every corner of the polygon stands along it, ascending, and which corner it is.
     stands: Vec<Stand>,
-    /// The places in [`Clipping::stands`] of the corners left that are reflex.
+    /// The places in [`Clipping::stands`] of the corners left that are reflex, and, where they are kept, of those that
+    /// do not turn: an ear over one of them would leave it on a side with nothing beside it.
     reflex: BTreeSet<usize>,
-    noise: f64,
+    bends: Bends,
 }
 
 /// Where a corner stands along the longer side.
@@ -539,7 +586,7 @@ struct Stand {
 }
 
 impl Clipping {
-    fn of(polygon: Vec<Corner2>, noise: f64) -> Clipping {
+    fn of(polygon: Vec<Corner2>, bends: Bends) -> Clipping {
         let count = polygon.len();
         let size = Box2::of_points(polygon.iter().map(|c| c.point)).size();
         let along = if size.y > size.x { PlaneAxis::Y } else { PlaneAxis::X };
@@ -559,7 +606,7 @@ impl Clipping {
         for (rank, stand) in stands.iter().enumerate() {
             nodes[stand.node].rank = rank;
         }
-        let mut clipping = Clipping { nodes, head: 0, count, along, stands, reflex: BTreeSet::new(), noise };
+        let mut clipping = Clipping { nodes, head: 0, count, along, stands, reflex: BTreeSet::new(), bends };
         for at in 0..count {
             clipping.turned(at);
         }
@@ -570,7 +617,12 @@ impl Clipping {
     fn turned(&mut self, at: usize) {
         let corner = self.neighbours(at);
         let rank = self.nodes[at].rank;
-        if turn(Triad { first: corner.prev, second: corner.tip, third: corner.next }) < -self.noise {
+        let bend = turn(Triad { first: corner.prev, second: corner.tip, third: corner.next });
+        let stops = match self.bends.straight {
+            StraightCorners::Dropped => bend < -self.bends.noise,
+            StraightCorners::Kept => bend <= self.bends.noise,
+        };
+        if stops {
             self.reflex.insert(rank);
         } else {
             self.reflex.remove(&rank);
@@ -610,21 +662,26 @@ impl Clipping {
         before
     }
 
-    /// The first corner that can go, looked for from `start` round the polygon.
+    /// The first corner that can go, looked for from `start` round the polygon. Where straight corners are kept, one of
+    /// them goes only when no other can, as a triangle of no area: its sides are still the sides of triangles.
     fn find_ear(&self, start: usize) -> Option<Ear> {
         let mut at = start;
+        let mut flat = None;
         for _ in 0..self.count {
             let corner = self.neighbours(at);
             let bend = turn(Triad { first: corner.prev, second: corner.tip, third: corner.next });
-            if bend.abs() <= self.noise {
-                return Some(Ear::Straight(at));
+            if bend.abs() <= self.bends.noise {
+                match self.bends.straight {
+                    StraightCorners::Dropped => return Some(Ear::Straight(at)),
+                    StraightCorners::Kept => flat = flat.or(Some(Ear::Cut(at))),
+                }
             }
-            if bend > self.noise && !self.blocked(at, bend) {
+            if bend > self.bends.noise && !self.blocked(at, bend) {
                 return Some(Ear::Cut(at));
             }
             at = self.nodes[at].after;
         }
-        None
+        flat
     }
 
     /// True when a reflex corner of the polygon lies inside or on the ear at `at`, whose corner bends by `bend`. Only
@@ -636,7 +693,7 @@ impl Clipping {
         let ear = self.neighbours(at);
         self.reflex_within(ear, bend).any(|point| {
             did(WorkKind::CornerTried, 1);
-            ear.covers(point, self.noise) && !ear.stands_at(point)
+            ear.covers(point, self.bends.noise) && !ear.stands_at(point)
         })
     }
 
@@ -647,7 +704,7 @@ impl Clipping {
         let [prev, tip, next] = [ear.prev, ear.tip, ear.next].map(|p| self.along.of(p));
         let least = prev.min(tip).min(next);
         let most = prev.max(tip).max(next);
-        let slack = 3.0 * (self.noise / bend) * (most - least) + tol::SAME_POINT.mm;
+        let slack = 3.0 * (self.bends.noise / bend) * (most - least) + tol::SAME_POINT.mm;
         let from = self.stands.partition_point(|stand| stand.at < least - slack);
         let to = self.stands.partition_point(|stand| stand.at <= most + slack);
         self.reflex.range(from..to).map(|rank| self.nodes[self.stands[*rank].node].corner.point)

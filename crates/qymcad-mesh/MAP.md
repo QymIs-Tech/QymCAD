@@ -139,6 +139,53 @@ Faces of a mesh: groups of triangles with their area-weighted normal, centroid a
   - `pub fn face_outline(&self, face: &MeshFace, frame: Frame3) -> Result<Outline, MeshRefusal>` - The border of `face` (the sides only one of its triangles has) stitched into loops and laid flat in `frame`.
   - `pub(crate) fn face_from(&self, triangles: Vec<TriangleIndex>) -> MeshFace` - The face of triangles known to be places of this mesh.
 
+## `qymcad_mesh::halves`
+
+A mesh cut by a plane into two, each closed at the cut: what the part of a mesh a person works on is taken by.
+
+- `const LOOKED_AT_A_TIME: usize` - How many corners or triangles a loop looks at between two askings whether the cut is still waited for: under a millisecond of work.
+- `pub struct MeshHalves` - A mesh cut by a plane.
+- `pub struct HalvesTogether` - Both sides of a cut as one mesh: what a preview of the split shows.
+- `impl MeshHalves`
+  - `pub fn together(&self) -> Result<HalvesTogether, MeshRefusal>` - THE TWO MESHES AS ONE, the triangles of the cut told apart from the walls.
+- `pub enum MeshSplitRefusal` - Why a mesh was not cut by a plane.
+- `impl Said for MeshSplitRefusal`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `impl Mesh`
+  - `pub fn halves(&self, plane: Plane, stopped: &(dyn Fn() -> bool + Sync)) -> Result<MeshHalves, MeshSplitRefusal>` - THE MESH CUT BY `plane` INTO TWO, each closed at the cut (see the module).
+- `fn waited_for(at: usize, stopped: &(dyn Fn() -> bool + Sync)) -> Result<(), MeshSplitRefusal>` - Asked at the item `at` of a loop, every [`LOOKED_AT_A_TIME`] of them.
+- `enum Stands` - Where a node stands against the plane.
+- `struct Node` - A corner of the meshes cut off.
+- `struct Cutting` - The mesh being cut: its nodes, those the cut adds among them, and the triangles of either side by their nodes.
+- `impl Cutting`
+  - `fn of(mesh: &Mesh, plane: Plane, stopped: &(dyn Fn() -> bool + Sync)) -> Result<Cutting, MeshSplitRefusal>` - The corners of `mesh` welded and stood against `plane`, no triangle taken yet.
+  - `fn node_on_plane(&mut self, p: Point3) -> usize` - The node on the plane at the foot of `p`.
+  - `fn crossing(&mut self, side: Link) -> usize` - The node the side `side`, its ends on either side of the plane, crosses it at.
+  - `fn take(&mut self, corners: [VertexIndex; 3])` - The triangle of the vertices `corners`, on the side it lies on or cut between the two.
+  - `fn faces_up(&self, corners: [usize; 3]) -> bool` - Whether a triangle lying in the plane faces along its normal: its material is below then.
+  - `fn cut(&mut self, corners: [usize; 3])` - The triangle of `corners`, on both sides of the plane, cut at it.
+- `fn keep(triangles: &mut Vec<[usize; 3]>, ring: &[usize])` - The convex ring `ring` as triangles about its first node; one with two corners at one node is none.
+- `struct Outline` - WHAT A SIDE OF THE CUT IS LEFT OPEN BY on the plane: every side of a triangle there that no other triangle runs the other way, and how many times more it is run from its lower node than back.
+- `impl Outline`
+  - `fn of(nodes: &[Node], triangles: &[[usize; 3]]) -> Outline`
+  - `fn turned(mut self) -> Outline` - The outline run the other way.
+  - `fn sides(&self) -> Vec<Link>` - The sides the filling of the outline has along it: each run the other way than the triangles beside it, so the filling lies on the left of them all.
+- `struct Cap` - The filling of an outline, counter-clockwise about the normal of the plane.
+- `impl Cap`
+  - `fn over(outline: &Outline, flat: impl Fn(usize) -> Point2, near: f64) -> Cap` - The filling of `outline`, its nodes laid flat by `flat`; a loop no wider than `near` is filled from one corner.
+- `struct Loop` - A loop of an outline: its nodes, and where they lie.
+- `fn fill_alone(triangles: &mut Vec<[usize; 3]>, alone: &Loop<'_>)` - The loop filled by itself, faced as it runs; one crossing itself is filled from its first corner, over itself in places and closed all the same.
+- `struct Walked` - The loops of an outline.
+- `struct Leaving` - The sides still to walk, by the node each leaves.
+- `impl Leaving<'_>`
+  - `fn next(&mut self, came: Link, flat: &impl Fn(usize) -> Point2) -> Option<Link>` - The side to go on by from the end of `came`, taken: the first met turning clockwise from the way back, so what lies on the left of the walk is one piece and loops touching at a node do not run through one another.
+  - `fn walk(&mut self, node: usize, flat: &impl Fn(usize) -> Point2) -> Option<Walk>` - The walk from `node` on, until it comes back there or can go no further; `None` when nothing leaves it.
+- `struct Walk` - A walk along an outline.
+- `enum WalkEnd` - How a walk ended.
+- `fn walked(sides: &[Link], flat: &impl Fn(usize) -> Point2) -> Walked` - THE SIDES WALKED INTO LOOPS: first from the nodes more sides leave than come to, where the mesh itself is open and no walk closes, then from the nodes one side leaves, then from those where loops touch.
+- `fn mesh_of(nodes: &[Node], triangles: &[[usize; 3]]) -> Result<Mesh, MeshRefusal>` - The mesh of `triangles`, holding the nodes they stand on and no other.
+
 ## `qymcad_mesh::heights`
 
 A field of heights made a closed mesh: what is left of a block of material cut from above, drawn. The one job owned
@@ -270,8 +317,9 @@ The cap of a plane section, computed from the mesh alone: the closed slice a pla
   - `fn section_exactly(&self, plane: Plane) -> SectionCap` - The cap the plane cuts through the mesh, the plane taken as it is.
 - `struct Cut` - The piece of the slice one triangle gives.
 - `fn cut_of(t: Triangle3, plane: Plane, near: f64) -> Option<Cut>` - The piece of the slice in triangle `t`: between the points where its sides cross the plane, or along its side lying in the plane when its third corner is off it.
-- `fn encloses(ring: &[Point2], near: f64) -> bool` - True when a loop is a region at all: three points or more and wider than the weld distance on average (its area over its length).
-- `fn nest(loops: &[Vec<Point2>]) -> Vec<CapRegion>` - The loops sorted into regions: a loop is an outline when an even number of larger loops hold it, and the loops one level deeper that it holds are its holes.
+- `pub(crate) fn encloses(ring: &[Point2], near: f64) -> bool` - True when a loop is a region at all: three points or more and wider than the weld distance on average (its area over its length).
+- `pub(crate) struct Nested` - A region of loops, by their places in the list given.
+- `pub(crate) fn nest(loops: &[Vec<Point2>]) -> Vec<Nested>` - The loops sorted into regions: a loop is an outline when an even number of larger loops hold it, and the loops one level deeper that it holds are its holes.
 - `fn probe(ring: &[Point2]) -> Option<Point2>` - A point inside the loop: halfway from a corner to the middle of its two neighbours, at the first corner where that point is inside.
 
 ## `qymcad_mesh::shading`
@@ -486,6 +534,8 @@ The one triangulation of the program: a polygon with holes cut into triangles by
 
 - `const AREA_NOISE: f64` - A cross product of two sides below this share of the square of the polygon's size counts as zero.
 - `const AREA_AGREEMENT: f64` - The share of the polygon's area by which the triangles' total area may differ from it.
+- `const KEPT_NOISE: f64` - The same share where every corner is kept ([`triangulate_every_corner`]): a corner on a straight run is off it by the rounding of its coordinates, some 1e-16 of the squared size, and the corners of an arc cut into a thousand sides a millimetre turn by 1e-13 of it on a part of 100 mm: the arc is no straight run.
+- `enum StraightCorners` - What becomes of a corner that does not turn.
 - `pub enum Ring` - Which ring of the input a point belongs to.
 - `pub struct RingCorner` - Where a corner of a triangle came from: a ring and the place of the point in it.
 - `pub struct Corner2` - A corner of a triangle of [`triangulate`]: the point and where it came from, so a reader of a mesh file can map the triangle back to its own vertex places.
@@ -499,6 +549,8 @@ The one triangulation of the program: a polygon with holes cut into triangles by
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub fn triangulate(outer: &[Point2], holes: &[Vec<Point2>]) -> Result<Vec<Triangle2>, TriangulateRefusal>` - The triangles of the polygon `outer` with the holes `holes`, counter-clockwise, covering the polygon once.
+- `pub fn triangulate_every_corner(outer: &[Point2], holes: &[Vec<Point2>]) -> Result<Vec<Triangle2>, TriangulateRefusal>` - The triangles of [`triangulate`] with EVERY CORNER OF THE RINGS KEPT, the ones on a straight run too: every side of a ring is the side of one triangle, so the triangles close a mesh whose walls end at those very corners.
+- `fn filled(outer: &[Point2], holes: &[Vec<Point2>], straight: StraightCorners) -> Result<Vec<Triangle2>, TriangulateRefusal>` - The triangles of the polygon, a corner that does not turn kept or not.
 - `pub fn flatten(points: &[Point3]) -> Option<Vec<Point2>>` - The points of a polygon in space laid onto its own plane, counter-clockwise about the normal the polygon's winding gives (Newell's normal), in the frame [`Frame3::from_normal`] makes of that plane: what a reader of a mesh file does with a polygon of more than three corners before [`triangulate`].
 - `pub(crate) struct Triad` - Three points in the order a turn is read through them.
 - `pub(crate) fn turn(points: Triad) -> f64` - Twice the signed area of the triangle `first`, `second`, `third`: positive when it turns counter-clockwise.
@@ -521,13 +573,14 @@ The one triangulation of the program: a polygon with holes cut into triangles by
 - `struct Meeting` - A bridge between two rings and a side of a ring it is checked against.
 - `fn rings_sides(ring: &[Corner2]) -> impl Iterator<Item = Segment> + '_`
 - `fn blocks(meeting: Meeting, noise: f64) -> bool` - True when `side` stops the bridge `bridge`: it crosses it, or one of its ends lies on it.
-- `fn clip(polygon: Vec<Corner2>, noise: f64) -> Result<Vec<Triangle2>, TriangulateRefusal>` - The ears of a counter-clockwise polygon, clipped one by one.
+- `fn clip(mut left: Clipping) -> Result<Vec<Triangle2>, TriangulateRefusal>` - The ears of a counter-clockwise polygon, clipped one by one.
 - `enum Ear` - A corner that can go, by its place in the polygon.
 - `struct Node` - A corner of the polygon being clipped, and the places of its neighbours among the corners left.
+- `struct Bends` - How a bend is read: below which area it is none, and what becomes of a corner with none.
 - `struct Clipping` - THE POLYGON BEING CLIPPED: its corners in a linked ring, so a corner goes without the others being moved, and its reflex corners, the only ones that may stop an ear, in the order they stand along the longer side of its box, so an ear is tried against those within its width there and not against all.
 - `struct Stand` - Where a corner stands along the longer side.
 - `impl Clipping`
-  - `fn of(polygon: Vec<Corner2>, noise: f64) -> Clipping`
+  - `fn of(polygon: Vec<Corner2>, bends: Bends) -> Clipping`
   - `fn turned(&mut self, at: usize)` - Reads whether the corner at `at` is reflex, as its neighbours stand now.
   - `fn neighbours(&self, at: usize) -> Neighbours` - The corner at `at` with the points before and after it.
   - `fn triangle(&self, at: usize) -> Triangle2` - The triangle the corner at `at` makes with its neighbours.

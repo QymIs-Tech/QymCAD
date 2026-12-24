@@ -12,10 +12,10 @@ pub(crate) struct Link {
 
 /// A link without its direction, the lower node first: a link given twice (an edge lying in a section plane comes
 /// from both triangles at it) is walked once.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct NodePair {
-    low: usize,
-    high: usize,
+    pub(crate) low: usize,
+    pub(crate) high: usize,
 }
 
 impl Link {

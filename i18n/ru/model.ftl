@@ -1035,6 +1035,10 @@ mesh-triangle-out-of-range = Грань сетки называет треуго
 mesh-empty-face = В грани сетки нет ни одного треугольника. Сетка повреждена.
 mesh-map-singular = Перемещение сплющивает сетку или содержит число, которое не является конечным. Проверьте масштаб и перемещение.
 
+# A mesh cut by a plane into two.
+mesh-split-plane-misses = Плоскость не режет сетку: вся она лежит по одну сторону. Сдвиньте плоскость.
+mesh-split-stopped = Разрез сетки остановлен.
+
 # A subdivision cage that cannot be taken.
 mesh-cage-too-many-points = В разбитом каркасе больше точек, чем держит программа ({ $count }). Разбейте его меньшее число раз.
 mesh-cage-point-not-finite = Точка { $point } каркаса содержит число, которое не является конечным.
@@ -1315,6 +1319,12 @@ kernel-note-kept-on-surface = Скругление по рёбрам не смо
     [one] этот контур построен
    *[other] эти контуры построены
 } по поверхности граней за их рёбрами. Проверьте конец скругления; откройте его снова и примените, чтобы скругление выбрало само, или отметьте «Сохранять поверхность».
+# A warning on the bodies of a split: a mesh is open where the plane cuts it; $ends is how many places its walls end at.
+kernel-note-cut-left-open = Сетка открыта там, где её режет плоскость, поэтому срез не закрыт ({ $ends ->
+    [one] { $ends } разрыв
+    [few] { $ends } разрыва
+   *[many] { $ends } разрывов
+} контура). Сдвиньте плоскость мимо дыры или исправьте сетку.
 # An operation refusal: it was to add material and added none; volumes in mm^3.
 kernel-nothing-added = Операция не добавила материала ({ $before } -> { $after } мм³). Проверьте значения операции и её положение относительно тела.
 # An intersection refusal: the bodies share no volume.

@@ -42,7 +42,7 @@ const PLACES: [MintPlace; 8] = [
     },
     MintPlace {
         file: "crates/qymcad-rebuild/src/land.rs",
-        function: "mesh_body",
+        function: "mesh_laid",
         why: Reason("a face of a mesh piece has no history and no neighbour named, so it is named by its index"),
     },
     MintPlace {

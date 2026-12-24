@@ -41,7 +41,7 @@ use qymcad_ops::{
     solve_sketch_on,
 };
 use qymcad_phrase::{Phrase, key};
-use qymcad_rebuild::{AskAnswer, Derived, DerivedRev, KernelHost, TrialTry, body_operation};
+use qymcad_rebuild::{AskAnswer, Derived, DerivedRev, KernelHost, TrialTry, body_operation, mesh_split_trial};
 use qymcad_solver::sketch::{DiagnosisMemo, Drag, SketchProblem};
 use qymcad_threads::ThreadBudget;
 
@@ -376,12 +376,7 @@ fn busy() -> Found {
 fn kernel_trial(work: &TrialWork, op: &BodyOperation, watch: &JobWatch<'_>) -> Found {
     match work.kernel.trial_if_free(op, watch.stop) {
         TrialTry::Tried(Ok(trial)) => {
-            let fresh = fresh_faces(&work.derived, op, &trial);
-            let world = part_world(work);
-            let legs = first_legs(work, op);
-            let outline: Arc<[qymcad_mesh::BorderRun]> = trial.built.face_borders().into();
-            let outcome = Some(Arc::new(PreviewBody { trial, fresh, world, legs, outline }));
-            Found { answer: TrialAnswer::Fits, outcome, ghost: None, legs: None }
+            shown(work, trial, Beside { had: faces_worked_on(&work.derived, op), legs: first_legs(work, op) })
         }
         TrialTry::Tried(Err(kernel)) => {
             let ghost = match ghost_of(work, op, &kernel) {
@@ -468,16 +463,35 @@ fn first_legs(work: &TrialWork, op: &BodyOperation) -> Vec<FirstLeg> {
     }
 }
 
-/// The triangles of the faces of the body `trial` lands that the body `op` works on does not have, by name: what the
-/// node adds. A face the work leaves as it was keeps its name, so it is not among them; a face it cuts in pieces is
-/// named anew and is, as the released preview filled it; with no body worked on, every face is.
-fn fresh_faces(derived: &Derived, op: &BodyOperation, trial: &TrialOutcome) -> Arc<[Triangle3]> {
+/// What a trial's body is shown with: the faces that stood before it, and the first legs of a chamfer. None of either
+/// for a node that works with no body the kernel holds.
+#[derive(Default)]
+struct Beside {
+    had: BTreeSet<NameId>,
+    legs: Vec<FirstLeg>,
+}
+
+/// The answer of a trial that built its body, as the view shows it.
+fn shown(work: &TrialWork, trial: TrialOutcome, beside: Beside) -> Found {
+    let fresh = fresh_faces(&trial, &beside.had);
+    let outline: Arc<[qymcad_mesh::BorderRun]> = trial.built.face_borders().into();
+    let outcome = Some(Arc::new(PreviewBody { trial, fresh, world: part_world(work), legs: beside.legs, outline }));
+    Found { answer: TrialAnswer::Fits, outcome, ghost: None, legs: None }
+}
+
+/// The names of the faces of the body `op` works on; none with no body worked on.
+fn faces_worked_on(derived: &Derived, op: &BodyOperation) -> BTreeSet<NameId> {
     // the derived bodies are keyed by node and slot; the kernel's key is their packing, which has no way back
     let worked = op.source.and_then(|source| {
         derived.bodies().iter().find(|(key, _)| key.kernel().ok() == Some(source)).map(|(_, body)| body)
     });
-    let had: BTreeSet<NameId> =
-        worked.map(|body| body.built.faces().iter().map(|face| face.name).collect()).unwrap_or_default();
+    worked.map(|body| body.built.faces().iter().map(|face| face.name).collect()).unwrap_or_default()
+}
+
+/// The triangles of the faces of the body `trial` lands that are not among `had`, the faces of the body worked on:
+/// what the node adds. A face the work leaves as it was keeps its name, so it is not among them; a face it cuts in
+/// pieces is named anew and is, as the released preview filled it; with no body worked on, every face is.
+fn fresh_faces(trial: &TrialOutcome, had: &BTreeSet<NameId>) -> Arc<[Triangle3]> {
     let mesh = trial.built.mesh();
     trial
         .built
@@ -520,6 +534,11 @@ fn tried(work: &TrialWork, ask: &TrialAsk, watch: &JobWatch<'_>) -> Found {
         Committed::Unchanged => work.head.clone(),
     };
     let Some(node) = node_of(&request, &ran.applied.made) else { return laid_nothing() };
+    match mesh_split_trial(&state, &work.derived, node, watch.stop) {
+        Ok(Some(trial)) => return shown(work, trial, Beside::default()),
+        Ok(None) => {}
+        Err(refusal) => return refused(refusal),
+    }
     match body_operation(&state, &work.derived, node) {
         Ok(Some(op)) => kernel_trial(work, &op, watch),
         Ok(None) => fits,

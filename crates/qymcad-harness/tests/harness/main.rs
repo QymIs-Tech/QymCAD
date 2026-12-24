@@ -104,6 +104,7 @@ mod part_flip;
 mod part_fresh;
 mod part_import;
 mod part_kept;
+mod part_mesh_split;
 mod part_move;
 mod part_patterns;
 mod part_placed;

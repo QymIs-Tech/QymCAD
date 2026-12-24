@@ -120,12 +120,39 @@ pub(crate) struct LaidMesh {
     pub(crate) kinds: FaceKinds,
 }
 
-/// THE MESH `mesh` LAID OUT AS A BODY cut by angle, its faces named under `names` ([`LaidMesh`]).
+/// What the faces of a mesh are named by: a key, and the place among the names of that key the first of them takes. Two
+/// meshes of one node start apart, so no face of one takes the name of a face of the other.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MeshNames {
+    pub(crate) under: NodeKey,
+    pub(crate) from: u32,
+}
+
+impl MeshNames {
+    /// The names of the only mesh of `under`.
+    pub(crate) fn alone(under: NodeKey) -> MeshNames {
+        MeshNames { under, from: 0 }
+    }
+
+    /// The names of the mesh at `place` among the meshes of `under`, each with room for [`MOST_FACES`] faces, so the
+    /// names of one do not shift with the count of faces of another.
+    pub(crate) fn of_piece(under: NodeKey, place: u32) -> MeshNames {
+        MeshNames { under, from: place.saturating_mul(qymcad_value::count32(MOST_FACES)) }
+    }
+
+    /// The name of the face at `index` among the faces of the mesh.
+    pub(crate) fn face(self, index: usize) -> FaceName {
+        let source = NameSource::Index { index: self.from.saturating_add(qymcad_value::count32(index)) };
+        FaceName::whole(self.under, FaceRole::Placed, source)
+    }
+}
+
+/// THE MESH `mesh` LAID OUT AS A BODY cut by angle, its faces named by `names` ([`LaidMesh`]).
 ///
 /// # Errors
 ///
 /// The [`MeshRefusal`] of a face whose triangles the mesh does not hold.
-pub(crate) fn laid_mesh(mesh: Mesh, names: NodeKey) -> Result<LaidMesh, MeshRefusal> {
+pub(crate) fn laid_mesh(mesh: Mesh, names: MeshNames) -> Result<LaidMesh, MeshRefusal> {
     let mut cut = mesh.faces_by_angle(Angle::degrees(crate::land::MESH_FACE_ANGLE));
     if cut.len() > MOST_FACES {
         cut = vec![mesh.face_of(mesh.triangle_indices().collect())?];
@@ -140,13 +167,12 @@ pub(crate) fn laid_mesh(mesh: Mesh, names: NodeKey) -> Result<LaidMesh, MeshRefu
 /// # Errors
 ///
 /// The [`MeshRefusal`] of a face whose triangles the mesh does not hold.
-fn laid_faces(mesh: Mesh, names: NodeKey, cut: Vec<GivenFace>) -> Result<LaidMesh, MeshRefusal> {
+fn laid_faces(mesh: Mesh, names: MeshNames, cut: Vec<GivenFace>) -> Result<LaidMesh, MeshRefusal> {
     let mut given: Vec<NewName> = Vec::new();
     let mut faces: Vec<FaceTriangles<NameId>> = Vec::new();
     let mut kept = KindsKept::default();
     for (index, GivenFace { triangles, kind, axis }) in cut.into_iter().enumerate() {
-        let source = NameSource::Index { index: qymcad_value::count32(index) };
-        let name = FaceName::whole(names, FaceRole::Placed, source);
+        let name = names.face(index);
         let id = NameId::of_face(&name);
         given.push(NewName::Face { id, name });
         faces.push(FaceTriangles { name: id, triangles });
@@ -171,7 +197,7 @@ fn laid_faces(mesh: Mesh, names: NodeKey, cut: Vec<GivenFace>) -> Result<LaidMes
 ///
 /// The [`MeshRefusal`] of a face whose triangles the mesh does not hold.
 pub fn drawn_mesh(mesh: Mesh, names: NodeKey) -> Result<Drawn, MeshRefusal> {
-    laid_mesh(mesh, names).map(drawn)
+    laid_mesh(mesh, MeshNames::alone(names)).map(drawn)
 }
 
 /// A BARE MESH DRAWN AS A BODY OF THE FACES `faces` IS, no document holding it: as [`drawn_mesh`] with the faces and
@@ -182,7 +208,7 @@ pub fn drawn_mesh(mesh: Mesh, names: NodeKey) -> Result<Drawn, MeshRefusal> {
 ///
 /// The [`MeshRefusal`] of a face whose triangles the mesh does not hold.
 pub fn drawn_faces(mesh: Mesh, names: NodeKey, faces: Vec<GivenFace>) -> Result<Drawn, MeshRefusal> {
-    laid_faces(mesh, names, faces).map(drawn)
+    laid_faces(mesh, MeshNames::alone(names), faces).map(drawn)
 }
 
 /// The mesh laid out as it is drawn, its names kept by no table.

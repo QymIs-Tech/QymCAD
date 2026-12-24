@@ -45,6 +45,15 @@ A base plane, a datum or a flat face of the body; a curved face is refused ("The
 datum plane, also click the body to split ("Pick a part first"). The offset is a number and takes a formula — so the parting line can
 follow a dimension of the part instead of staying put.
 
+## A mesh
+
+An imported mesh (STL, OBJ, 3MF) is cut the same way: click the plane and the body and set the offset. The cut is shown
+before **Enter**. Two meshes come out, each closed at the cut. Either of them can then be
+[recognised](part/26-recognise) while the other stays a mesh: of a large intricate part only the piece you need, a
+base with holes for one, is turned into exact surfaces.
+
+Where the mesh is open at the plane the cut stays open, and the row of the split warns of it.
+
 ## Do not confuse it with “split faces”
 
 [Split faces](part/14-split-face) cuts only the surface and does not divide the body: it stays one,

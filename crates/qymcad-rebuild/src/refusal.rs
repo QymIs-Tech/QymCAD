@@ -8,6 +8,7 @@ use qymcad_doc::{
     RefusalPlace, SketchRec, SourceRec, Unplaced, raw_of,
 };
 use qymcad_kernel_port::ExchangeError;
+use qymcad_mesh::MeshSplitRefusal;
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
 /// A reason the rebuild gives itself.
@@ -159,6 +160,8 @@ pub enum RebuildRefusal {
         /// The embedded file.
         source: Id<SourceRec>,
     },
+    /// A mesh was not split by the plane of the node.
+    MeshNotSplit(MeshSplitRefusal),
     /// A topological name the kernel gave clashes with another in the table.
     NameClash(NameClash),
     /// The copies of a pattern multiply past the limit.
@@ -316,6 +319,7 @@ impl Said for RebuildRefusal {
             RebuildRefusal::MeshPieceUnread { source } => {
                 Phrase::new(key!("rebuild-mesh-piece-unread")).with("source", id_arg(AnyId::Source(*source)))
             }
+            RebuildRefusal::MeshNotSplit(why) => why.phrase(),
             RebuildRefusal::NameClash(clash) => clash.phrase(),
             RebuildRefusal::PatternTooLarge { asked } => {
                 Phrase::new(key!("rebuild-pattern-too-large")).with("asked", Arg::count(*asked))
@@ -361,6 +365,7 @@ impl Said for RebuildRefusal {
         match self {
             RebuildRefusal::Reference(fault) => fault.tone(),
             RebuildRefusal::ImportUnread(error) => error.tone(),
+            RebuildRefusal::MeshNotSplit(why) => why.tone(),
             RebuildRefusal::NameClash(clash) => clash.tone(),
             RebuildRefusal::BodyKeyTooLarge { .. } | RebuildRefusal::ParcelLost => Tone::Error,
             RebuildRefusal::InputGone { .. }

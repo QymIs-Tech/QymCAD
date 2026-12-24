@@ -186,6 +186,11 @@ pub enum LandingNote {
         /// How many of its contours were built so.
         contours: u32,
     },
+    /// A mesh split where it is open: the walls of the cut do not meet round it, and it was left open there.
+    CutLeftOpen {
+        /// How many places the walls end at without meeting.
+        ends: u32,
+    },
 }
 
 /// The most parts a step back is said in: one part in 10^12 lies far past the finest step the kernel takes (2e-8 of a
@@ -220,6 +225,9 @@ impl Said for LandingNote {
             LandingNote::KeptOnSurface { contours } => {
                 Phrase::new(key!("kernel-note-kept-on-surface")).with("contours", Arg::count(*contours))
             }
+            LandingNote::CutLeftOpen { ends } => {
+                Phrase::new(key!("kernel-note-cut-left-open")).with("ends", Arg::count(*ends))
+            }
         }
     }
 
@@ -230,7 +238,8 @@ impl Said for LandingNote {
             | LandingNote::RanOut { .. }
             | LandingNote::KeptAsItCame { .. }
             | LandingNote::InnerRoundingSharp { .. }
-            | LandingNote::KeptOnSurface { .. } => Tone::Warning,
+            | LandingNote::KeptOnSurface { .. }
+            | LandingNote::CutLeftOpen { .. } => Tone::Warning,
         }
     }
 }

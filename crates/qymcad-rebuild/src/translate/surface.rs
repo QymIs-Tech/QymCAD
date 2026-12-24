@@ -40,9 +40,9 @@ pub(super) fn feature_plane(
 }
 
 /// A plane read, with the names carried on the way.
-pub(super) struct PlaneRead {
-    pub(super) plane: Plane,
-    pub(super) found: Vec<crate::Found>,
+pub(crate) struct PlaneRead {
+    pub(crate) plane: Plane,
+    pub(crate) found: Vec<crate::Found>,
 }
 
 /// The plane shifted along its normal by the node's split offset.
@@ -131,10 +131,16 @@ pub(super) fn split_face(ctx: &Ctx<'_>, node: Id<Node>, f: &SplitFaceFeature) ->
     Ok(Asked::on(Some(ctx.held(body)?), Work::SplitFaces(SplitFacesAsk { plane })).found(read.found))
 }
 
+/// The plane the node `node` splits its body by, read at this rebuild and shifted by its offset.
+pub(crate) fn split_plane(ctx: &Ctx<'_>, node: Id<Node>, f: &SplitBodyFeature) -> Result<PlaneRead, Refusal> {
+    let read = feature_plane(ctx, &f.plane, || Ok(BodyKey::from(f.source)))?;
+    let plane = offset_plane(ctx, node, &read)?;
+    Ok(PlaneRead { plane, found: read.found })
+}
+
 /// A body split by a plane into pieces, each a slot of the node.
 pub(super) fn split_body(ctx: &Ctx<'_>, node: Id<Node>, f: &SplitBodyFeature) -> Result<Asked, Refusal> {
     let body = BodyKey::from(f.source);
-    let read = feature_plane(ctx, &f.plane, || Ok(body))?;
-    let plane = offset_plane(ctx, node, &read)?;
-    Ok(Asked::on(Some(ctx.held(body)?), Work::SplitBody(SplitAsk { plane })).found(read.found).parting())
+    let PlaneRead { plane, found } = split_plane(ctx, node, f)?;
+    Ok(Asked::on(Some(ctx.held(body)?), Work::SplitBody(SplitAsk { plane })).found(found).parting())
 }

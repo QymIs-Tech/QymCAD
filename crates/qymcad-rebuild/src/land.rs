@@ -12,11 +12,12 @@ use qymcad_doc::{
 };
 use qymcad_kernel_port::{FaceKinds, FaceRole, KernelSession, LandingNote, NameSource, RefusalReason};
 use qymcad_math::{Affine3, Rgb};
-use qymcad_mesh::Built;
+use qymcad_mesh::{Built, Mesh};
 
 use crate::again::StandsAs;
 use crate::build::{LandedBody, NodeBuilt};
 use crate::derived::LighterMemo;
+use crate::mesh_edges::MeshNames;
 use crate::pass::Pass;
 use crate::{
     BodyDerived, EmbeddedFiles, Found, FoundBy, Kept, NodeDerived, NodeFailure, NodeNote, NodeOutcome, Rebound,
@@ -300,12 +301,32 @@ pub(crate) fn mesh_body(
     } else {
         mesh
     };
-    let laid = crate::mesh_edges::laid_mesh(mesh, id.key()).map_err(|_| unread())?;
+    mesh_laid(pass, node, MeshOf { mesh, names: MeshNames::alone(id.key()) })?.ok_or_else(unread)
+}
+
+/// A mesh a node makes, and what its faces are named by.
+pub(crate) struct MeshOf {
+    /// The mesh.
+    pub(crate) mesh: Mesh,
+    /// The names of its faces.
+    pub(crate) names: MeshNames,
+}
+
+/// THE MESH `made` AS A BODY of `node`: cut into faces a person can pick, their names in the table of the pass. `None`
+/// for a mesh with a face that names no triangle.
+///
+/// # Errors
+///
+/// [`RebuildRefusal::NameClash`] for a name that stands for another face.
+pub(crate) fn mesh_laid(pass: &mut Pass<'_>, node: &Node, made: MeshOf) -> Result<Option<BodyDerived>, Refusal> {
+    let Ok(laid) = crate::mesh_edges::laid_mesh(made.mesh, made.names) else { return Ok(None) };
     for name in &laid.names {
-        Arc::make_mut(&mut pass.names).intern(name).map_err(|clash| RebuildRefusal::NameClash(clash).of_node(id))?;
+        Arc::make_mut(&mut pass.names)
+            .intern(name)
+            .map_err(|clash| RebuildRefusal::NameClash(clash).of_node(node.id))?;
     }
     let built = laid.built;
-    Ok(BodyDerived {
+    Ok(Some(BodyDerived {
         built: Arc::new(built),
         sheet: Sheetness::Mesh,
         kinds: FaceKinds::default(),
@@ -318,5 +339,5 @@ pub(crate) fn mesh_body(
         vertices: Arc::new(laid.vertices),
         lighter: LighterMemo::default(),
         boxes: crate::derived::BoxMemo::default(),
-    })
+    }))
 }

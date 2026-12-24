@@ -9,10 +9,14 @@
 use std::f64::consts::{PI, TAU};
 use std::path::PathBuf;
 
-use qymcad_doc::{ComponentRec, FeatureKind, Id, MeshRecognisedFeature, MeshSolidFeature, Node, Value};
+use qymcad_doc::{
+    BasePlane, BodyRef, BodySlot, ComponentRec, FeatureField, FeatureKind, FeaturePlane, FeatureValue, Id,
+    MeshRecognisedFeature, MeshSolidFeature, Node, SplitBodyFeature, Value, ValueInput, ValueKey,
+};
+use qymcad_kernel_port::PieceCount;
 use qymcad_math::Point3;
 use qymcad_mesh::Triangle3;
-use qymcad_rebuild::BodyKey;
+use qymcad_rebuild::{BodyKey, Sheetness};
 use qymcad_session::ImportFrom;
 
 use crate::bench::Bench;
@@ -53,6 +57,66 @@ fn a_mesh_brought_in_becomes_a_solid_of_its_flat_faces_in_its_part() {
     assert_eq!(consumed, Some(solid), "the mesh stands beside the solid, a second body of the part");
     assert_eq!(stands, Some(part), "the solid does not stand in the mesh's part");
     assert!((bench.part_volume(part) - 12_000.0).abs() < 1e-6, "the part does not end in the solid");
+}
+
+/// The split of `mesh` across, `at` above the plane XY of its part.
+fn split_at(mesh: Id<Node>, at: f64) -> FeatureKind {
+    FeatureKind::SplitBody(SplitBodyFeature {
+        source: Bench::body_ref(mesh),
+        plane: FeaturePlane::World(BasePlane::Xy),
+        offset: Value::literal(at),
+        pieces: PieceCount::of(2),
+    })
+}
+
+#[test]
+fn a_mesh_is_split_by_a_plane_and_one_part_of_it_is_recognised() {
+    let mut bench = Bench::new("mesh-split-recognised");
+    let file = block_stl(&bench.folder());
+    let Brought { mesh, .. } = brought(&mut bench, file);
+    let split = bench.feature(split_at(mesh, 4.0));
+    bench.settle();
+    let own = BodyRef { node: split, slot: BodySlot::OWN };
+    let above = BodyRef { node: split, slot: BodySlot { index: 1 } };
+    let volume = |bench: &Bench, body: BodyRef| {
+        let held = bench.derived().body(BodyKey::from(body)).expect("a side of the split");
+        assert_eq!(held.sheet, Sheetness::Mesh, "a side of a mesh is a mesh");
+        held.built.mesh().volume()
+    };
+    // the block stands 40 x 30 from the plane XY, 10 high
+    assert!((volume(&bench, own) - 4_800.0).abs() < 1e-6);
+    assert!((volume(&bench, above) - 7_200.0).abs() < 1e-6);
+    let exact = bench.feature(FeatureKind::MeshRecognised(MeshRecognisedFeature {
+        source: own,
+        tolerance: Value::literal(1.0),
+        sharp: Value::literal(30.0),
+        simplify: Value::literal(0.0),
+    }));
+    bench.settle();
+    assert_eq!(bench.body(exact).built.faces().len(), 6, "the part recognised is a box");
+    assert!((bench.body(exact).built.mesh().volume() - 4_800.0).abs() < 1e-6);
+    assert!((volume(&bench, above) - 7_200.0).abs() < 1e-6, "the other part is a mesh still");
+    let consumed = |body: BodyRef| bench.derived().body(BodyKey::from(body)).and_then(|held| held.consumed_by);
+    assert_eq!([consumed(own), consumed(above)], [Some(exact), None]);
+    // the plane moved, the part recognised is recognised again on what is below it now
+    let offset = ValueKey::Feature(FeatureValue { node: split, field: FeatureField::SplitOffset });
+    let _moved = bench.set(offset, ValueInput::Literal(6.0));
+    bench.settle();
+    assert_eq!(bench.body(exact).built.faces().len(), 6);
+    assert!((bench.body(exact).built.mesh().volume() - 7_200.0).abs() < 1e-6, "the part does not follow the plane");
+    assert!((volume(&bench, above) - 4_800.0).abs() < 1e-6);
+}
+
+#[test]
+fn a_plane_beside_a_mesh_splits_nothing_and_the_node_says_so() {
+    let mut bench = Bench::new("mesh-split-missed");
+    let file = block_stl(&bench.folder());
+    let Brought { mesh, .. } = brought(&mut bench, file);
+    let split = bench.feature(split_at(mesh, 25.0));
+    bench.settle();
+    let failed = bench.newly_failed(&[]);
+    assert_eq!(bench.failed_nodes(), vec![split]);
+    assert!(failed.iter().all(|why| why.contains("mesh-split-plane-misses")), "{failed:?}");
 }
 
 /// A ball of a mesh: its radius, its bands from pole to pole and the steps of each round it.

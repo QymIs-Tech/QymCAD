@@ -98,7 +98,13 @@ impl Mesh {
             .map(|chain| chain.iter().map(|&n| flat[n]).collect::<Vec<Point2>>())
             .filter(|ring| encloses(ring, near))
             .collect();
-        let regions = nest(&loops);
+        let regions: Vec<CapRegion> = nest(&loops)
+            .into_iter()
+            .map(|nested| CapRegion {
+                outer: loops[nested.outer].clone(),
+                holes: nested.holes.into_iter().map(|hole| loops[hole].clone()).collect(),
+            })
+            .collect();
         let mut triangles = Vec::new();
         let mut refused = Vec::new();
         for region in &regions {
@@ -151,9 +157,17 @@ fn cut_of(t: Triangle3, plane: Plane, near: f64) -> Option<Cut> {
 
 /// True when a loop is a region at all: three points or more and wider than the weld distance on average (its area
 /// over its length). A sliver where the plane grazes an edge is not a region.
-fn encloses(ring: &[Point2], near: f64) -> bool {
+pub(crate) fn encloses(ring: &[Point2], near: f64) -> bool {
     let length: f64 = ring.iter().zip(ring.iter().cycle().skip(1)).map(|(a, b)| a.distance(*b)).sum();
     ring.len() >= 3 && ring_area(ring).abs() > near * length
+}
+
+/// A region of loops, by their places in the list given.
+pub(crate) struct Nested {
+    /// The outline.
+    pub(crate) outer: usize,
+    /// The holes directly inside it.
+    pub(crate) holes: Vec<usize>,
 }
 
 /// The loops sorted into regions: a loop is an outline when an even number of larger loops hold it, and the loops
@@ -162,7 +176,7 @@ fn encloses(ring: &[Point2], near: f64) -> bool {
 /// Whether a loop holds another is asked of a point known to lie inside the other, never of its centroid: on a
 /// C-shaped loop the centroid lies outside the loop, the nesting came out wrong and parts of the cap were filled
 /// wrongly.
-fn nest(loops: &[Vec<Point2>]) -> Vec<CapRegion> {
+pub(crate) fn nest(loops: &[Vec<Point2>]) -> Vec<Nested> {
     let areas: Vec<f64> = loops.iter().map(|ring| ring_area(ring).abs()).collect();
     let probes: Vec<Option<Point2>> = loops.iter().map(|ring| probe(ring)).collect();
     let holds = |outer: usize, inner: usize| {
@@ -171,12 +185,9 @@ fn nest(loops: &[Vec<Point2>]) -> Vec<CapRegion> {
     let depth: Vec<usize> = (0..loops.len()).map(|i| (0..loops.len()).filter(|&j| holds(j, i)).count()).collect();
     (0..loops.len())
         .filter(|&i| depth[i].is_multiple_of(2))
-        .map(|i| CapRegion {
-            outer: loops[i].clone(),
-            holes: (0..loops.len())
-                .filter(|&j| depth[j] == depth[i] + 1 && holds(i, j))
-                .map(|j| loops[j].clone())
-                .collect(),
+        .map(|i| Nested {
+            outer: i,
+            holes: (0..loops.len()).filter(|&j| depth[j] == depth[i] + 1 && holds(i, j)).collect(),
         })
         .collect()
 }

@@ -33,6 +33,7 @@ mod helix;
 pub(crate) use finish::reach_of;
 mod profile;
 mod surface;
+pub(crate) use surface::split_plane;
 
 /// Whether the result of a node may fall into pieces that become bodies of their own (a cut, an intersection, a
 /// split), must stay in as many pieces as its source (an addition, a shell), or stays one body however many solids it
@@ -243,7 +244,7 @@ pub(crate) fn translate(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>) 
 
 /// What a translation outside a rebuild holds for its context: the chain of the document, the names, no solid of an
 /// import read.
-struct Outside {
+pub(crate) struct Outside {
     chain: Chain,
     names: Arc<NameTable>,
     imports: BTreeMap<ImportOf, qymcad_kernel_port::ShapeBytes>,
@@ -251,12 +252,12 @@ struct Outside {
 
 impl Outside {
     /// For the revision `state` with the derived data `derived`.
-    fn of(state: &DocState, derived: &Derived) -> Outside {
+    pub(crate) fn of(state: &DocState, derived: &Derived) -> Outside {
         Outside { chain: Chain::of(state.view()), names: derived.names_shared(), imports: BTreeMap::new() }
     }
 
     /// The context of it, its witnesses read and none written, no value marked read and no lost piece standing.
-    fn ctx<'a>(&'a self, state: &'a DocState, derived: &'a Derived) -> Ctx<'a> {
+    pub(crate) fn ctx<'a>(&'a self, state: &'a DocState, derived: &'a Derived) -> Ctx<'a> {
         Ctx {
             view: state.view(),
             evaluation: &state.evaluation,

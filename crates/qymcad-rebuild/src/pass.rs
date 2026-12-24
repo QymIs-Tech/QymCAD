@@ -367,6 +367,15 @@ impl<'a> Pass<'a> {
         }
     }
 
+    /// A split of a mesh body derived with no kernel; `None` for every other node.
+    fn split_of_mesh(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready> {
+        let FeatureKind::SplitBody(f) = &node.kind else { return None };
+        self.splits_a_mesh(node.id, f).then(|| {
+            self.split_mesh(node, f, kernel);
+            Ready::Done
+        })
+    }
+
     /// The file of the import `id` not read: a file not read for the stop is no refusal of the node.
     fn unread(&mut self, id: Id<Node>, refusal: Refusal, watch: &RebuildWatch<'_>) {
         if watch.stop.asked() {
@@ -380,7 +389,8 @@ impl<'a> Pass<'a> {
     /// other node translated into a job.
     fn prepare(&mut self, node: &Node, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>) -> Ready {
         let id = node.id;
-        if let Some(ready) = self.held_back(node, kernel).or_else(|| self.repeated(node, kernel)) {
+        let done = self.held_back(node, kernel).or_else(|| self.repeated(node, kernel));
+        if let Some(ready) = done.or_else(|| self.split_of_mesh(node, kernel)) {
             return ready;
         }
         match &node.kind {
