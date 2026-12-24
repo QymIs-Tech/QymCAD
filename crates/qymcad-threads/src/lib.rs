@@ -35,10 +35,11 @@
 //! through [`ServiceHandle::stop_and_join`]. It computes only the little it does when it wakes.
 //!
 //! **No `std::thread::spawn` anywhere else in the program.** This crate is the only place a thread is started: the
-//! workers of the pool, the scoped helpers of a map, and the threads of [`service`]. A scoped helper is a thread started under a permit for the
-//! length of one map, because a closure borrowing the caller's data cannot be handed to a long-lived worker without
-//! `unsafe`, and `unsafe` is not allowed outside the kernel bridge; measured, a thread starts in about 20 us, so an
-//! item should be worth that (a caller with light items batches them into chunks and maps the chunks).
+//! workers of the pool, the scoped helpers of a map, and the threads of [`service`]. A scoped helper is a thread
+//! started under a permit for the length of one map, because a closure borrowing the caller's data cannot be handed to
+//! a long-lived worker without `unsafe`, and `unsafe` is not allowed outside the kernel bridge; measured, a thread
+//! starts in about 20 us, so an item should be worth that (a caller with light items batches them into chunks and maps
+//! the chunks).
 //!
 //! There are no globals: the pool is an owned value, and the program ends by [`ThreadPool::close`], which waits for
 //! the workers, so no thread is left inside the kernel when its static destructors run.
@@ -56,7 +57,7 @@ mod whole;
 
 pub use count::ThreadCount;
 pub use lane::{Asked, CallNumber, Heard, InLane, Lane, Numbers, heard};
-pub use map::{ItemFailed, map_on};
+pub use map::{ItemFailed, map_counted, map_on};
 pub use pool::{Closed, StartRefused, ThreadBudget, ThreadPool, Usage};
 pub use service::{Paused, ServiceEnd, ServiceHandle, ServiceName, ServiceStop, service};
 pub use stack::THREAD_STACK;

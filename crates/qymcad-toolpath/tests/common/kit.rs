@@ -3,12 +3,50 @@
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Arc2, Bulge, Closure, Contour, Curve, EllipseArc2, Segment2, Sweep, TaggedEdge};
+use qymcad_math::work::{WorkKind, counted};
 use qymcad_math::{Angle, Length, Point2, Point3, Vec2, ring_area, tol};
+use qymcad_mesh::Triangle3;
+use qymcad_threads::{ThreadCount, ThreadPool};
 use qymcad_toolpath::{
     ClearBy, ConeSize, Course, Direction, EndMill, Entry, EntrySlope, Feed, FeedTable, FlatEndMillSize, Heights,
     HeightsSpec, InnerCorners, Lead, LeadSize, Leads, Motion, MoveKind, PocketJob, ProfileJob, Side, SidedChain,
-    SpindleTurn, Start, StepDown, Stepover, Toolpath,
+    SpindleTurn, Start, StepDown, Stepover, Surface, Toolpath,
 };
+
+/// `laid` over the part `triangles` is the same path on the thread of its caller and on four, by as many triangles
+/// tried under the cutter - and wanted no more in the middle of it, it is laid on neither.
+pub(crate) fn same_on_threads<E: std::fmt::Debug>(
+    triangles: &[Triangle3],
+    laid: impl Fn(&Surface, &dyn Fn() -> bool) -> Result<Toolpath, E>,
+) {
+    let pool = ThreadPool::start(ThreadCount::new(4)).expect("a pool");
+    let threads = pool.budget();
+    let surfaces = [None, Some(&threads)].map(|threads| Surface::of_on(triangles, threads).expect("a part"));
+    let asked = std::cell::Cell::new(0_u32);
+    let [alone, abreast] = surfaces.each_ref().map(|surface| {
+        asked.set(0);
+        counted(|| {
+            laid(surface, &|| {
+                asked.set(asked.get() + 1);
+                false
+            })
+        })
+    });
+    let touched = [&alone, &abreast].map(|one| one.work.of(WorkKind::TriangleTouched));
+    assert!(alone.answer.is_ok(), "GUARD: no path: {:?}", alone.answer.err());
+    assert_eq!(alone.answer.ok(), abreast.answer.ok(), "the threads change the path");
+    assert_eq!(touched[0], touched[1], "the threads change the work");
+    let half = asked.get() / 2;
+    for surface in &surfaces {
+        asked.set(0);
+        let stopped = || {
+            asked.set(asked.get() + 1);
+            asked.get() > half
+        };
+        assert!(laid(surface, &stopped).is_err(), "a path wanted no more is laid to its end");
+        assert!(asked.get() <= half + 1, "a path wanted no more goes on: asked {} times past {half}", asked.get());
+    }
+}
 
 /// A shape a profile is run round, by name.
 pub(crate) struct Shape {

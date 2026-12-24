@@ -137,6 +137,42 @@ pub(crate) struct RoomAsk<'a> {
     pub(crate) over: Span2,
 }
 
+/// What the stock holds for a room ([`StockRooms::look`]).
+pub(crate) enum Looked {
+    /// Nothing over its level.
+    Clear,
+    /// Material the cutter does not get into: a room too small for it, or one buried.
+    Shut,
+    /// Material to clear.
+    Open(Box<OpenRoom>),
+}
+
+/// A room with material to clear in it.
+pub(crate) struct OpenRoom {
+    layer: Layer,
+    walls: Room<()>,
+    /// The stock it is found in.
+    stock: BlockLeft,
+    /// The stock once it is cleared.
+    sunk: BlockLeft,
+}
+
+impl Looked {
+    /// The stock once the room is cleared; `None` where nothing in it is.
+    pub(crate) fn sunk(&self) -> Option<&BlockLeft> {
+        match self {
+            Looked::Open(open) => Some(&open.sunk),
+            Looked::Clear | Looked::Shut => None,
+        }
+    }
+}
+
+/// A room looked at and its plan.
+pub(crate) struct Weighed {
+    pub(crate) looked: Looked,
+    pub(crate) standing: Standing,
+}
+
 impl StockRooms {
     /// How far off its axis the cutter leaves a floor clear, but for a ridge of [`MOST_RIDGE`].
     pub(crate) fn clears(&self) -> Length {
@@ -158,41 +194,81 @@ impl StockRooms {
         planned: &mut Planned,
         at: RoomAt<'_>,
     ) -> Result<(), RoomsRefusal> {
-        let RoomAt { ask: RoomAsk { room, z, over }, level, turn } = at;
-        let job = self.pocket(Layer { above: self.heights.top(), z })?;
-        let walls = job.room(room.clone()).map_err(RoomsRefusal::Pocket)?;
+        let looked = self.look(left, at.ask)?;
+        let standing = self.plan(at.ask, &looked)?;
+        if let Some(sunk) = self.settle(planned, at, Weighed { looked, standing }) {
+            *left = sunk;
+        }
+        Ok(())
+    }
+
+    /// WHAT THE STOCK `left` HOLDS FOR THE ROOM of `ask`, and that stock with the room cleared: the quick half of a
+    /// room, enough to look at the next one as if this one were cut.
+    pub(crate) fn look(&self, left: &BlockLeft, ask: RoomAsk<'_>) -> Result<Looked, RoomsRefusal> {
+        let RoomAsk { room, z, .. } = ask;
+        let walls = self.pocket(Layer { above: self.heights.top(), z })?;
+        let walls = walls.room(room.clone()).map_err(RoomsRefusal::Pocket)?;
         let mut sunk = left.clone();
         let floor = clear_at(left, z);
-        let Some(tops) = self.sunk(&mut sunk, &walls, z).filter(|tops| tops.all > floor) else { return Ok(()) };
+        let Some(tops) = self.sunk(&mut sunk, &walls, z).filter(|tops| tops.all > floor) else {
+            return Ok(Looked::Clear);
+        };
         let above = tops.over(floor).min(self.heights.top());
         // a room so small that the cutter turns on the spot in it, or under material no room over it got to
         let narrow = room.outer.length() < self.tool.diameter().length().mm;
         let buried = above - z > self.step_down.length().mm + self.tool.corner().mm + LIP;
         if narrow || buried {
-            planned.not_reached(&room.outer);
-            return Ok(());
+            return Ok(Looked::Shut);
         }
-        let stands = |p: Point2| left.height_over(p).is_some_and(|height| f64::from(height) > floor);
-        let opened = self.opened(at.ask, &stands)?;
-        let go = opened.as_ref().map_or(RingsGo::Outward, |opened| opened.go);
-        let ringed = opened.as_ref().map_or(room, |opened| &opened.room);
-        let stands = Stands { at: &stands, over, clears: self.clears(), rings: go, ignored: self.ignored };
-        let standing = match job.plan_standing(ringed, stands) {
-            Err(PocketRefusal::ToolTooBig { .. }) => Standing::NotReached,
-            standing => standing.map_err(RoomsRefusal::Pocket)?,
+        Ok(Looked::Open(Box::new(OpenRoom { layer: Layer { above, z }, walls, stock: left.clone(), sunk })))
+    }
+
+    /// How the room of `ask` is cleared of what `looked` found in it: the slow half, of nothing but the two of them.
+    pub(crate) fn plan(&self, ask: RoomAsk<'_>, looked: &Looked) -> Result<Standing, RoomsRefusal> {
+        let open = match looked {
+            Looked::Clear => return Ok(Standing::TooThin),
+            Looked::Shut => return Ok(Standing::NotReached),
+            Looked::Open(open) => open,
         };
-        match standing {
+        let job = self.pocket(Layer { above: self.heights.top(), z: ask.z })?;
+        let floor = clear_at(&open.stock, ask.z);
+        let stands = |p: Point2| open.stock.height_over(p).is_some_and(|height| f64::from(height) > floor);
+        let opened = self.opened(ask, &stands)?;
+        let go = opened.as_ref().map_or(RingsGo::Outward, |opened| opened.go);
+        let ringed = opened.as_ref().map_or(ask.room, |opened| &opened.room);
+        let stands = Stands { at: &stands, over: ask.over, clears: self.clears(), rings: go, ignored: self.ignored };
+        match job.plan_standing(ringed, stands) {
+            Err(PocketRefusal::ToolTooBig { .. }) => Ok(Standing::NotReached),
+            standing => standing.map_err(RoomsRefusal::Pocket),
+        }
+    }
+
+    /// THE ROOM OF `at` WITH ITS PLAN TAKEN INTO `planned`: the stock it leaves, or `None` where it stands as it did.
+    pub(crate) fn settle(&self, planned: &mut Planned, at: RoomAt<'_>, weighed: Weighed) -> Option<BlockLeft> {
+        let RoomAt { ask, level, turn } = at;
+        let open = match weighed.looked {
+            Looked::Clear => return None,
+            Looked::Shut => {
+                planned.not_reached(&ask.room.outer);
+                return None;
+            }
+            Looked::Open(open) => open,
+        };
+        let OpenRoom { layer, walls, sunk, .. } = *open;
+        match weighed.standing {
             Standing::Planned(plan) => {
                 let bounds = walls.region.outer.bounds();
                 let at = NodeAt { level, turn, bounds, begins: plan.begins() };
-                planned.nodes.push(Node { at, layer: Layer { above, z }, walls, plan });
-                *left = sunk;
+                planned.nodes.push(Node { at, layer, walls, plan });
+                Some(sunk)
             }
             // all that stands is too thin to be cut: sunk with the room, or the level under it would find it buried
-            Standing::TooThin if self.ignored.mm > 0.0 => *left = sunk,
-            Standing::TooThin | Standing::NotReached => planned.not_reached(&room.outer),
+            Standing::TooThin if self.ignored.mm > 0.0 => Some(sunk),
+            Standing::TooThin | Standing::NotReached => {
+                planned.not_reached(&ask.room.outer);
+                None
+            }
         }
-        Ok(())
     }
 
     /// The stock `left` sunk to `z` under the cutter going everywhere in the room `walls`; how high what it took from
@@ -205,17 +281,12 @@ impl StockRooms {
         let along = |cutter: CutterSwept| -> Vec<Sweep3> {
             walls.loops.iter().flatten().filter_map(|piece| swept_at(*piece, z, cutter)).collect()
         };
-        let highest = |left: &BlockLeft, along: &[Sweep3]| {
-            along.iter().filter_map(|swept| left.top_under(swept)).reduce(f64::max)
-        };
         let whole = along(cutter);
-        let at_rim = highest(left, &whole);
-        let within = highest(left, &along(slim));
-        for swept in &whole {
-            left.cut(swept);
-        }
+        let at_rim = left.highest_under(&whole);
+        let within = left.highest_under(&along(slim));
+        left.cut_by_all(&whole);
         let inside = match walls.region.outer.bounds() {
-            Box2::Spanned(over) => left.sink(over, z, |p| walls.region.contains(p)),
+            Box2::Spanned(over) => left.sink(over, z, |y| walls.region.runs_at(y)),
             Box2::Empty => None,
         };
         let off_walls = within.into_iter().chain(inside).reduce(f64::max);

@@ -47,6 +47,7 @@ mod flats;
 mod holder;
 mod hole_cutter;
 mod input;
+mod laid;
 mod lead;
 mod left;
 mod link;
@@ -94,7 +95,7 @@ pub use cutting::{
     ChipLoadPoint, CutterMaterial, CuttingAsk, CuttingPlan, CuttingRefusal, CuttingRemark, Engagement, MachineFrame,
     MachineLimits, MaterialCutting, MaterialProblem, SpindleIntent, SpindleLimits, cutting_rates,
 };
-pub use drawn::{DrawnRun, RunKind};
+pub use drawn::{CourseRun, DrawnRun, RunKind};
 pub use drill::{DrillJob, HoleAt};
 pub use entry::{Between, Entry, EntryRefusal, EntrySlope, HelixEntry};
 pub use face::{FaceJob, FaceRefusal, FaceRows, RunOut};
@@ -103,8 +104,8 @@ pub use holder::{Holder, HolderStep, SpindleNose, StepOver};
 pub use hole_cutter::{HoleCutter, Tap, ThreadMill};
 pub use input::{FinishStock, Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown, Stepover};
 pub use left::{
-    BlockAsk, BlockGrid, BlockLeft, BlockRefusal, CellAt, Column, CutDone, Gap, HeightTile, TILE, TileLayer,
-    TileMaterial, TilePlace,
+    BlockAsk, BlockGrid, BlockLeft, BlockRefusal, CellAt, Column, CutDone, Gap, HeightTile, SweepTurn, TILE, TileLayer,
+    TileMaterial, TilePlace, TurnsTaken,
 };
 pub use moved::MovedRefusal;
 pub use moves::{
@@ -124,7 +125,8 @@ pub use program::{
 pub use project::{EngravedDepth, ProjectJob, ProjectRefusal};
 pub use rate::{AxisFeeds, Feed, SpindleSpeed};
 pub use reach::{
-    BodyHeld, BodyIs, DrawnPiece, Ground, Known, Pieces, Reached, TOUCHED, ToolPiece, ToolReach, Wrong, wrong_in,
+    BodyHeld, BodyIs, DrawnPiece, Ground, Known, PieceSweep, Pieces, Reached, TOUCHED, ToolPiece, ToolReach, Wrong,
+    wrong_in,
 };
 pub use records::{Bought, ChipFlow, MaterialFamily, MaterialRecord, RecordName, ToolBody, ToolRecord};
 pub use relief::InnerCorners;

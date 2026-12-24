@@ -179,6 +179,18 @@ impl Box2 {
         }
     }
 
+    /// What the two boxes share; empty where they stand apart.
+    #[must_use]
+    pub fn common(self, other: Box2) -> Box2 {
+        match (self, other) {
+            (Box2::Spanned(one), Box2::Spanned(two)) if self.meets(other) => Box2::Spanned(Span2 {
+                min: Point2 { x: one.min.x.max(two.min.x), y: one.min.y.max(two.min.y) },
+                max: Point2 { x: one.max.x.min(two.max.x), y: one.max.y.min(two.max.y) },
+            }),
+            (Box2::Spanned(_) | Box2::Empty, _) => Box2::Empty,
+        }
+    }
+
     /// The size along each axis; zero for an empty box.
     #[must_use]
     pub fn size(self) -> Vec2 {

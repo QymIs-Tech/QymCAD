@@ -39,7 +39,7 @@ fn bring(sheet: SheetOf) -> qymcad_cam::Bring {
     let source = SheetSource::new(sketch, Length::mm(thick)).expect("a sheet");
     let extent = span(Point3 { x: 0.0, y: 0.0, z: -thick }, Vec3 { x: 20.0, y: 20.0, z: thick });
     let recipe = Bits128::of(u128::from(thick.to_bits()));
-    let copy = CopyHeld::Taken(Arc::from(thick.to_le_bytes()));
+    let copy = CopyHeld::Taken(qymcad_doc::SideFile::new(Arc::from(thick.to_le_bytes())));
     qymcad_cam::Bring { recipe, copy, ..bring_of(PartSource { component, shape: ShapeSource::Sheet(source) }, extent) }
 }
 
@@ -97,7 +97,7 @@ impl TwoSheets {
     fn made(&mut self, at: usize, thick: f64) {
         let body = bring(SheetOf { component: self.component, sketch: self.sketches[at], thick });
         let ask = ReimportAsk { part: self.parts[at], body };
-        self.section = apply(&self.section, &CamOp::Reimport(ask)).expect("brought in again").section;
+        self.section = apply(&self.section, &CamOp::Reimport(Box::new(ask))).expect("brought in again").section;
     }
 
     /// How deep the pocket `id` goes under each sketch.

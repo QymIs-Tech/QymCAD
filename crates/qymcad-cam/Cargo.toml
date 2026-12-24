@@ -23,6 +23,8 @@ qymcad-mesh.workspace = true
 qymcad-home.workspace = true
 # a template of operations is a record of a library of the person's (`cam/templates`)
 qymcad-tooling.workspace = true
+# a stock is cut tile by tile on the threads of the machine
+qymcad-threads.workspace = true
 # the cells of a stock are counted as numbers
 qymcad-value.workspace = true
 # the built-in templates are the same files baked in

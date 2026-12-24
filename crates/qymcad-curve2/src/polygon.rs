@@ -6,6 +6,7 @@
 //! tolerance of a touch, and tries a point against the edges of its band alone. Tried against every edge, a loop of
 //! a spline nested in another, 5 000 points each, took 140 ms to place at every rebuild of the sketch.
 
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Box2, Point2, Span2};
 use qymcad_value::{CellSide, grid_cell};
 
@@ -33,7 +34,7 @@ impl Bands {
     /// The bands of `poly`, `sqrt(n)` of them for `n` points.
     pub(crate) fn of(poly: &[Point2]) -> Bands {
         let n = poly.len();
-        qymcad_math::work::did(qymcad_math::work::WorkKind::EdgeBanded, n);
+        did(WorkKind::EdgeBanded, n);
         let span = match Box2::of_points(poly.iter().copied()) {
             Box2::Spanned(span) => span,
             Box2::Empty => Span2 { min: Point2 { x: f64::MAX, y: f64::MAX }, max: Point2 { x: f64::MIN, y: f64::MIN } },
@@ -58,7 +59,30 @@ impl Bands {
         let Loops { outer, inner } = loops;
         !inner.is_empty()
             && outer.len() >= 3
-            && inner.iter().all(|p| qymcad_math::odd_crossings(outer, *p, &mut self.near(p.y).iter().copied()))
+            && inner.iter().all(|p| {
+                let near = self.near(p.y);
+                did(WorkKind::EdgeCrossed, near.len());
+                qymcad_math::odd_crossings(outer, *p, &mut near.iter().copied())
+            })
+    }
+
+    /// Where the edges of `outer`, those of these bands, cross the line of height `y`, from the lowest X on: `p` on
+    /// that line lies inside where an odd number of them stand past it, the very places
+    /// [`qymcad_math::odd_crossings`] reads one point against.
+    pub(crate) fn crossings(&self, outer: &[Point2], y: f64) -> Vec<f64> {
+        let near = self.near(y);
+        did(WorkKind::EdgeCrossed, near.len());
+        let count = outer.len().max(1);
+        let edge = |i: &usize| Some(crate::Segment2 { from: *outer.get(*i)?, to: *outer.get((i + 1) % count)? });
+        let ends = near.iter().filter_map(edge);
+        let crossed = ends.filter(|edge| (edge.from.y > y) != (edge.to.y > y));
+        let at_line = |edge: crate::Segment2| {
+            let (a, b) = (edge.from, edge.to);
+            a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x)
+        };
+        let mut at: Vec<f64> = crossed.map(at_line).collect();
+        at.sort_by(f64::total_cmp);
+        at
     }
 
     /// The edges of the band height `y` falls in; none for a height outside the polygon.

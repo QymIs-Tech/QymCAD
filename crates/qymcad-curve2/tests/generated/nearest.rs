@@ -5,8 +5,10 @@
 
 use core::f64::consts::FRAC_PI_4;
 
-use proptest::prelude::{Just, Strategy, prop_assert, prop_oneof, proptest};
-use qymcad_curve2::{BSpline, CubicBezier, Curve};
+use proptest::prelude::{Just, Strategy, prop_assert, prop_assert_eq, prop_oneof, proptest};
+use qymcad_curve2::{
+    Arc2, BSpline, Closure, Contour, CubicBezier, Curve, EllipseArc2, Segment2, SplineThrough, Sweep, TaggedEdge,
+};
 use qymcad_math::{Angle, Point2, Vec2};
 
 use crate::strategies::{config, curve, places, point, spline};
@@ -76,6 +78,80 @@ proptest! {
                 let off = c.nearest(p + hair).point.distance(p + hair);
                 prop_assert!(off <= tol::SAME_POINT.mm * scale, "{size} off the curve, answered {off} off");
             }
+        }
+    }
+}
+
+/// What an edge of a chain is.
+#[derive(Clone, Copy, Debug)]
+enum Kind {
+    Line,
+    HalfRound,
+    HalfOval,
+    Spline,
+}
+
+/// An edge of `kind` from `from` to `to`, bowed aside by a share of its length where it is bowed.
+fn edge(kind: Kind, ends: Segment2) -> Curve {
+    let Segment2 { from, to } = ends;
+    let half = (to - from) * 0.5;
+    let centre = from + half;
+    let turned = Sweep::Part(Angle::degrees(180.0));
+    match kind {
+        Kind::Line => Curve::Line(ends),
+        Kind::HalfRound => {
+            Curve::Round(Arc2 { centre, radius: half.length(), start: (half * -1.0).heading(), sweep: turned })
+        }
+        Kind::HalfOval => Curve::Oval(EllipseArc2 {
+            centre,
+            major: half * -1.0,
+            minor: half.left() * -1.7,
+            start: Angle::ZERO,
+            sweep: turned,
+        }),
+        Kind::Spline => {
+            let nodes = vec![from, centre + half.left() * 0.9, centre + half * 0.4 - half.left() * 0.6, to];
+            let through = SplineThrough { nodes, handles: Vec::new(), closure: Closure::Open };
+            Curve::Spline(BSpline::through(&through).expect("a spline through four points apart"))
+        }
+    }
+}
+
+/// A chain of 70 to 160 edges of every kind, each a step from the one before: more than a contour goes through one by
+/// one when it is asked how far a place stands.
+fn chain() -> impl Strategy<Value = Contour<u32>> {
+    let kind = prop_oneof![Just(Kind::Line), Just(Kind::HalfRound), Just(Kind::HalfOval), Just(Kind::Spline)];
+    proptest::collection::vec((kind, -1.2..1.2_f64, 0.5..12.0_f64), 70..160).prop_map(|steps| {
+        let mut from = Point2::ORIGIN;
+        let mut heading = 0.0;
+        let mut edges = Vec::new();
+        for (tag, step) in (0..).zip(steps) {
+            heading += step.1;
+            let to = from + Vec2::at_heading(Angle::radians(heading)) * step.2;
+            edges.push(TaggedEdge { curve: edge(step.0, Segment2 { from, to }), tag });
+            from = to;
+        }
+        Contour::new(edges).expect("each edge begins where the one before it ends")
+    })
+}
+
+proptest! {
+    #![proptest_config(config(48))]
+
+    /// How far a place stands from a contour of many edges is how far it stands from the nearest of them, each asked.
+    #[test]
+    fn a_contour_of_many_edges_stands_as_far_as_the_nearest_of_them(
+        chain in chain(),
+        spots in proptest::collection::vec((0.0..1.0_f64, -15.0..15.0_f64, -15.0..15.0_f64), 24),
+    ) {
+        let count = f64::from(u32::try_from(chain.edges().len()).expect("a small count"));
+        for spot in spots {
+            // about the chain, so the nearest edge is among those beside it and not the one at its end
+            let along = qymcad_value::grid_cell(spot.0 * (count - 1.0), qymcad_value::CellSide::UNIT).expect("a place");
+            let beside = &chain.edges()[usize::try_from(along).expect("a place")].curve;
+            let p = beside.at(beside.range().from) + Vec2 { x: spot.1, y: spot.2 };
+            let each = chain.edges().iter().map(|edge| edge.curve.nearest(p).point.distance(p));
+            prop_assert_eq!(chain.distance_to(p), each.reduce(f64::min), "from {:?}", p);
         }
     }
 }

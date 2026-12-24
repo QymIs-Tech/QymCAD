@@ -5,28 +5,33 @@
 //! way from an operation to the next is run with it as the shortest safe one ([`Clocked::led_by`]): up, the tool
 //! changed there, across and down to the first place; the way to the first of them starts where nobody here knows.
 
+mod batch;
+mod held;
 mod hollows;
 mod leave;
 mod start;
 
 use std::sync::Arc;
 
-use qymcad_math::{Box2, Length, Point3, Span3, tol};
+use qymcad_math::work::{WorkKind, did};
+use qymcad_math::{Length, Point3, Span3};
 use qymcad_mesh::Triangle3;
+use qymcad_threads::ThreadBudget;
 use qymcad_toolpath::{
-    AxisFeeds, BlockLeft, CellAt, ChangeSeconds, Clocked, CutDone, CutterShape, CutterSwept, DrillCycle, Ground,
-    HoleCutter, PathLink, Pieces, Spent, SpindleNose, Stretch, Sweep3, TOUCHED, ToolPiece, ToolReach,
+    AxisFeeds, BlockLeft, CellAt, ChangeSeconds, Clocked, CutterShape, CutterSwept, DrillCycle, PathLink, Spent,
+    SpindleNose, Stretch, Sweep3, TOUCHED, ToolReach,
 };
 
+use held::{GoesIn, PartsHeld, stands_in};
 use hollows::{Hollow, hollows_drawn};
 pub use leave::{LeaveAsk, StockFound, StockLeft, left_after};
 pub(crate) use start::untouched;
 pub use start::{RestBefore, StockStart};
 
-use crate::clash::{self, ClashGrounds, ClashKind, GroundsAsk};
+use crate::clash::{ClashGrounds, GroundsAsk};
 use crate::{
-    CamRefusal, CopyCut, CurvesTaken, FixturesLaid, HeightAt, HeightFrom, OperationDraft, OperationId, OperationInput,
-    OperationKind, OperationParts, PathOf, PathWork, SetupLaid,
+    CamRefusal, CopyCut, FixturesLaid, OperationDraft, OperationId, OperationInput, OperationParts, PathOf, PathWork,
+    SetupLaid,
 };
 
 /// How many cells of the longer side of the stock its grid has: a part of 100 mm is cut in cells of 0.1 mm.
@@ -34,8 +39,11 @@ const CELLS_ALONG: f64 = 1000.0;
 /// The finest cell, mm: under it the steps of the walls are finer than the sag the path is drawn with.
 const FINEST_CELL: f64 = 0.05;
 /// How many cells are tried between two places the stock is kept whole at: a jump to any time cuts as many again at
-/// most, and one move - 0.11 s in a release build.
-const CELLS_BETWEEN: u64 = 1_000_000;
+/// most, and one move - 0.03 s in a release build, a frame of a slider dragged.
+const CELLS_BETWEEN: f64 = 300_000.0;
+/// How many places of a run its stock is kept whole at: past them every second is let go and the cells between are
+/// doubled, so a run of any length holds no more. A place kept shares every tile no cut touched since the one before.
+const MOST_KEPT: usize = 2_000;
 /// How deep a cut may go into a part and say nothing, mm: a floor is cut at the very height of its face, so all that is
 /// left under it is rounding; a hundredth is what a mill is set to. The same hundredth over the bottom makes a column
 /// of the stock a setup before left material: a cell cut through stands at the bottom to the rounding of f32.
@@ -55,6 +63,9 @@ pub struct SimOperation {
     /// The top of the material it finds left over the zero: the floor of the facings before it
     /// ([`crate::CamSection::measured_before`]).
     pub left_top: f64,
+    /// Its path at all its copies ([`crate::laid_path`]) where it is computed already - the one the view shows, equal
+    /// to what the run would compute; `None` for one the run computes itself.
+    pub laid: Option<Arc<PathOf>>,
 }
 
 /// THE PARTS OF A SETUP as a cut must leave them.
@@ -85,7 +96,9 @@ pub struct SimAsk<'a> {
     pub nose: Option<&'a SpindleNose>,
     /// How long its machine changes a tool, where that is told: untold, a change takes no time of the run.
     pub change: Option<ChangeSeconds>,
-    /// Whether whoever asked wants it no more: asked before each operation and each of its moves.
+    /// The threads the stock is cut on beside this one; `None`: on this one alone.
+    pub threads: Option<&'a ThreadBudget>,
+    /// Whether whoever asked wants it no more: asked before each operation and each batch of its moves.
     pub stopped: &'a dyn Fn() -> bool,
 }
 
@@ -207,16 +220,19 @@ pub struct Simulation {
 }
 
 /// A run being made: the stock as it is cut on, the parts as the cuts meant to go into them leave them, and the cells
-/// tried since the stock was last kept.
+/// its cutters may have covered since the stock was last kept.
 struct Running<'a> {
     /// Whether the run is wanted no more ([`SimAsk::stopped`]).
     stopped: &'a dyn Fn() -> bool,
+    threads: Option<&'a ThreadBudget>,
     /// The box of the stock: no piece over its top meets it.
     block: Span3,
     now: StockAt,
     parts: Option<PartsHeld>,
-    tried: u64,
+    tried: f64,
     kept: Vec<StockAt>,
+    /// How many cells are tried between two places kept: [`CELLS_BETWEEN`], doubled whenever [`MOST_KEPT`] are.
+    between: f64,
     events: Vec<SimEvent>,
 }
 
@@ -253,11 +269,13 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
     })?;
     let mut running = Running {
         stopped: ask.stopped,
+        threads: ask.threads,
         block: ask.setup.block,
         now: whole.clone(),
         parts,
-        tried: 0,
+        tried: 0.0,
         kept: Vec::new(),
+        between: CELLS_BETWEEN,
         events: Vec::new(),
     };
     let mut runs: Vec<SimRun> = Vec::new();
@@ -269,8 +287,8 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
     for (one, reach) in ask.operations.iter().zip(reaches) {
         running.wanted()?;
         let before = RestBefore { left: &running.now.left, frame: ask.setup.frame };
-        let path = match path_in(ask.setup, one, StockFound::after(before, uncut), ask.stopped) {
-            Ok(path) => path,
+        let mut clocked = match clocked_in(ask.setup, one, StockFound::after(before, uncut), ask.rates, ask.stopped) {
+            Ok(clocked) => clocked,
             // a run given up is no operation left out
             Err(CamRefusal::Stopped) => return Err(CamRefusal::Stopped),
             // an operation cut copy by copy is refused at every one: it is named once
@@ -281,7 +299,6 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
                 continue;
             }
         };
-        let mut clocked = path.clocked(ask.rates);
         let tool = &one.asked.tool;
         let ends = clocked.stretches().last().map(|last| last.course.to());
         if let Some(LeftAt { place, number }) = left_at {
@@ -304,21 +321,32 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
     Ok(Simulation { runs, whole, kept, events, left_out, total, parts })
 }
 
-/// THE PATH OF `one` OF THE SETUP `setup` as a run cuts it, finding the stock `found`: the one path of the simulation
-/// and of the stock an operation after it finds.
-fn path_in(
+/// THE PATH OF `one` OF THE SETUP `setup` against the clock of a machine that flies at `rates`, as a run cuts it
+/// finding the stock `found`: the one path of the simulation and of the stock an operation after it finds. A path laid
+/// already stands in the axes its own tool is touched off in, along the Z of the setup from the axes of the run: it is
+/// carried into them.
+fn clocked_in(
     setup: SetupLaid,
     one: &SimOperation,
     found: StockFound<'_>,
+    rates: AxisFeeds,
     stopped: &dyn Fn() -> bool,
-) -> Result<PathOf, CamRefusal> {
+) -> Result<Clocked, CamRefusal> {
+    if let Some(laid) = &one.laid {
+        let clocked = laid.of_copy(&one.asked.copies, one.cut)?.clocked(rates);
+        if laid.frame == setup.frame {
+            return Ok(clocked);
+        }
+        return Ok(clocked.raised(setup.in_setup(laid.frame.point(Point3::ORIGIN)).z));
+    }
     let input = OperationInput { found, ..one.input_in(setup) };
-    match one.cut {
+    let path = match one.cut {
         CopyCut::Every => crate::laid_path(input, &one.asked.copies, stopped),
         CopyCut::At(copy) => {
             crate::copies::copy_path(&input, crate::copies::CopyOf { copies: &one.asked.copies, copy }, stopped)
         }
-    }
+    }?;
+    Ok(path.clocked(rates))
 }
 
 impl SimOperation {
@@ -330,68 +358,11 @@ impl SimOperation {
     }
 }
 
-/// How an operation goes into the parts.
-#[derive(Clone, Copy, Debug)]
-enum GoesIn {
-    /// By what it is for: an engraving, a slot, and a cut along a sketch, go into a part where the drawing asks it - a
-    /// pocket drawn on a solid block is meant to go into it - and a cut taken by the outline of the part goes into it
-    /// by the depth typed: a flat on a cylinder laid on its side.
-    Meant,
-    /// This far at most: a drill leaves the cone of its own point, whatever the end of the hole is drawn like, a
-    /// counterbore a flat floor; a cut over a surface strays from it within the tolerance it is asked.
-    UpTo(Length),
-    /// Not at all.
-    Never,
-}
-
 /// How an operation goes into the parts, and the hollows it is drawn as.
 #[derive(Clone, Copy)]
 struct Going<'a> {
     into: GoesIn,
     hollows: &'a [Hollow],
-}
-
-impl GoesIn {
-    /// Of the operation `asked`.
-    fn of(asked: &OperationDraft) -> GoesIn {
-        let drawn = |curves: &CurvesTaken| curves.sketch().is_some() || curves.outlines_part();
-        match &asked.kind {
-            OperationKind::Engrave(_)
-            | OperationKind::VCarve(_)
-            | OperationKind::Chamfer(_)
-            | OperationKind::Slot(_)
-            | OperationKind::Thread(_) => GoesIn::Meant,
-            // a drawing goes under the surface by its depth
-            OperationKind::Surface(surface) if surface.way.curves().is_some() => GoesIn::Meant,
-            OperationKind::Surface(surface) => GoesIn::UpTo(surface.tolerance),
-            OperationKind::Contour(contour) if contour.curves.iter().all(drawn) => GoesIn::Meant,
-            OperationKind::Pocket(pocket) if pocket.curves.iter().all(drawn) => GoesIn::Meant,
-            // the holes of a sketch go into the part where the drawing asks them
-            OperationKind::Drill(drill) if drill.holes.sketch().is_some() => GoesIn::Meant,
-            OperationKind::Bore(bore) if bore.holes.sketch().is_some() => GoesIn::Meant,
-            // a facing whose depth was typed past its own level - the top of the part, the face picked - cuts a flat
-            // into the part as asked; the tool told how deep it goes in before it was made
-            OperationKind::Face(face) if under_its_level(face.heights.bottom) => GoesIn::Meant,
-            // a cone, a tap and a reamer cut past the plain wall of the hole drawn: a countersink, a thread, a size
-            OperationKind::Drill(_) => match asked.tool.hole_cutter() {
-                Ok(HoleCutter::Twist(drill)) => GoesIn::UpTo(drill.tip_length()),
-                Ok(HoleCutter::Counterbore(_)) => GoesIn::UpTo(Length::mm(0.0)),
-                Ok(HoleCutter::Cone(_) | HoleCutter::Tap(_) | HoleCutter::Reamer(_)) => GoesIn::Meant,
-                Err(_) => GoesIn::Never,
-            },
-            OperationKind::Contour(_)
-            | OperationKind::Pocket(_)
-            | OperationKind::Flats(_)
-            | OperationKind::Face(_)
-            | OperationKind::Bore(_) => GoesIn::Never,
-        }
-    }
-}
-
-/// Whether `bottom` stands under the level of the cut it is counted from by more than [`tol::HELD`]: past that the
-/// tool of the cut says how deep it goes into the part.
-fn under_its_level(bottom: HeightAt) -> bool {
-    bottom.from == HeightFrom::Chain && bottom.offset.mm < -tol::HELD.mm
 }
 
 impl PathOf {
@@ -437,6 +408,22 @@ impl SimRun {
         }
         whole.upto((time - stretch.start) / stretch.takes)
     }
+
+    /// THE STRETCHES GONE OVER in `span`, the one it begins within first: found by halves, so a frame of a run played
+    /// walks the moves it plays and none of the rest.
+    fn going(&self, span: Between) -> &[Stretch] {
+        let stretches = self.clocked.stretches();
+        let first = stretches.partition_point(|stretch| stretch.start < span.from).saturating_sub(1);
+        let past = stretches.partition_point(|stretch| stretch.start < span.until);
+        stretches.get(first..past).unwrap_or(&[])
+    }
+}
+
+/// A span of the time of a run, seconds from its start.
+#[derive(Clone, Copy)]
+struct Between {
+    from: f64,
+    until: f64,
 }
 
 impl StockAt {
@@ -461,161 +448,6 @@ impl Running<'_> {
     /// [`CamRefusal::Stopped`] once it is not.
     fn wanted(&self) -> Result<(), CamRefusal> {
         if (self.stopped)() { Err(CamRefusal::Stopped) } else { Ok(()) }
-    }
-
-    /// One operation cut, its events noted: one for moves in a row that go wrong alike.
-    ///
-    /// # Errors
-    ///
-    /// [`CamRefusal::Stopped`] for a run wanted no more.
-    fn run(&mut self, run: &SimRun, going: Going<'_>, grounds: &ClashGrounds) -> Result<(), CamRefusal> {
-        let Going { into, hollows } = going;
-        let mut last: Option<SimEventKind> = None;
-        let before = self.parts.clone();
-        let stock = self.now.left.clone();
-        for stretch in run.clocked.stretches() {
-            self.wanted()?;
-            let struck = self.struck(run, stretch, grounds);
-            let swept = run.swept(stretch);
-            let done = self.now.left.cut(&swept);
-            let wrong = struck.or_else(|| match stretch.spent {
-                Spent::Feed
-                    if done.deepest > TOUCHED
-                        && self.parts.as_mut().is_some_and(|parts| parts.gouged(&swept, into)) =>
-                {
-                    Some(SimEventKind::Gouge)
-                }
-                Spent::Feed | Spent::Air | Spent::Pause => wrong_with(stretch, run.cutter, done),
-            });
-            let until = stretch.start + stretch.takes;
-            match (wrong, self.events.last_mut()) {
-                (Some(kind), Some(event)) if last == Some(kind) => event.until = until,
-                (Some(kind), _) => {
-                    self.events.push(SimEvent { kind, operation: run.operation, time: stretch.start, until });
-                }
-                (None, _) => {}
-            }
-            last = wrong;
-            self.now.time = stretch.start + stretch.takes;
-            self.tried += u64::from(done.tried);
-            if self.tried >= CELLS_BETWEEN {
-                self.kept.push(self.now.clone());
-                self.tried = 0;
-            }
-        }
-        if let (GoesIn::Meant | GoesIn::UpTo(_), Some(parts), Some(before)) = (into, &mut self.parts, &before) {
-            parts.ask_hollows(hollows, self.stopped)?;
-            parts.after(before, &stock);
-        }
-        Ok(())
-    }
-}
-
-impl Running<'_> {
-    /// What goes wrong on `stretch` of `run` before it cuts: the tool against the clamps, then its pieces past the
-    /// flutes against the stock as the operations before left it - the part in it with it.
-    fn struck(&self, run: &SimRun, stretch: &Stretch, grounds: &ClashGrounds) -> Option<SimEventKind> {
-        let clamps = clash::struck(&run.reach, grounds, stretch).map(|struck| match struck.kind {
-            ClashKind::CutterInFixture => SimEventKind::CutterInFixture,
-            ClashKind::RapidInFixture => SimEventKind::RapidInFixture,
-            ClashKind::HolderInFixture | ClashKind::HolderInPart | ClashKind::ShankInPart => {
-                SimEventKind::HolderInFixture
-            }
-            ClashKind::SpindleInFixture | ClashKind::SpindleInPart => SimEventKind::SpindleInFixture,
-        });
-        clamps.or_else(|| {
-            let block = self.block;
-            let plan = Box2::of_points([block.min.flat(), block.max.flat()]);
-            let stock = Ground { left: &self.now.left, plan, top: block.max.z };
-            let reached = run.reach.met(stretch.course, stock, Pieces::PastFlutes)?;
-            Some(match reached.piece {
-                ToolPiece::Holder => SimEventKind::HolderInStock,
-                ToolPiece::Spindle => SimEventKind::SpindleInStock,
-                ToolPiece::Shank | ToolPiece::Flutes => SimEventKind::ShankInStock,
-            })
-        })
-    }
-}
-
-/// THE PARTS A RUN IS HELD AGAINST, drawn in from their walls but for [`PartsHeld::asked`].
-#[derive(Clone, Debug)]
-struct PartsHeld {
-    /// With what was engraved into them: what a cut is weighed against.
-    engraved: BlockLeft,
-    /// With the cones the points of the drills left too: what is under them is spoilt.
-    allowed: BlockLeft,
-    /// As they are asked to come out, their walls where they stand: the shape of the CAD with what is cut into it as
-    /// meant. What the stock left is compared with.
-    asked: BlockLeft,
-}
-
-impl PartsHeld {
-    /// Whether the cut `swept` of an operation that goes in as `into` goes into the parts further. The cone of a drill
-    /// is weighed against the parts without those of the strokes before it, so steps down are weighed together. What
-    /// is meant to go in leaves the parts as it cuts them.
-    fn gouged(&mut self, swept: &Sweep3, into: GoesIn) -> bool {
-        let most = match into {
-            GoesIn::Meant => {
-                self.engraved.cut(swept);
-                self.allowed.cut(swept);
-                self.asked.cut(swept);
-                return false;
-            }
-            GoesIn::UpTo(most) => most.mm + GOUGED,
-            GoesIn::Never => GOUGED,
-        };
-        let deepest = self.engraved.met(swept).deepest;
-        if matches!(into, GoesIn::UpTo(_)) && deepest > 0.0 && deepest <= most {
-            self.allowed.cut(swept);
-            self.asked.cut(swept);
-        }
-        deepest > most
-    }
-
-    /// THE HOLLOWS A POCKET WAS DRAWN AS asked of the parts whole: what its cutter left in their corners is material
-    /// left, not the shape asked for.
-    ///
-    /// # Errors
-    ///
-    /// [`CamRefusal::Stopped`] once `stopped`, asked at every hollow and in it, says so.
-    fn ask_hollows(&mut self, hollows: &[Hollow], stopped: &dyn Fn() -> bool) -> Result<(), CamRefusal> {
-        for hollow in hollows {
-            if let Box2::Spanned(over) = hollow.region.outer.bounds() {
-                let _top = self.asked.sink(over, hollow.bottom, |p| !stopped() && hollow.region.contains(p));
-            }
-            if stopped() {
-                return Err(CamRefusal::Stopped);
-            }
-        }
-        Ok(())
-    }
-
-    /// The parts after an operation, `before` as they stood before it with `stock` over them: what was spoilt then
-    /// stays spoilt, however deep the operation was meant to go there.
-    fn after(&mut self, before: &PartsHeld, stock: &BlockLeft) {
-        let spoilt = |at: CellAt| stands_in(&before.allowed, at, stock);
-        self.allowed = self.allowed.with_cells_of(&before.allowed, spoilt);
-        self.asked = self.asked.with_cells_of(&before.asked, spoilt);
-    }
-}
-
-/// Whether the cell `at` of the stock `left` stands under the parts `parts`.
-fn stands_in(parts: &BlockLeft, at: CellAt, left: &BlockLeft) -> bool {
-    let gone = parts.height(at).zip(left.height(at)).map(|(part, left)| f64::from(part) - f64::from(left));
-    gone.is_some_and(|gone| gone > GOUGED)
-}
-
-/// What goes wrong on `stretch`, which took `done` off the stock.
-fn wrong_with(stretch: &Stretch, cutter: CutterShape, done: CutDone) -> Option<SimEventKind> {
-    if done.deepest <= TOUCHED {
-        return None;
-    }
-    let way = stretch.course.to() - stretch.course.from();
-    let straight_down = way.z < 0.0 && way.x.hypot(way.y) <= tol::SAME_POINT.mm;
-    match stretch.spent {
-        Spent::Air => Some(SimEventKind::RapidInStock),
-        Spent::Feed => (straight_down && !cutter.cuts_at_centre()).then_some(SimEventKind::PlungeInStock),
-        Spent::Pause => None,
     }
 }
 
@@ -716,13 +548,15 @@ impl Simulation {
     #[must_use]
     pub fn stock_at(&self, time: f64, held: Option<&StockAt>) -> StockAt {
         let time = time.min(self.total).max(0.0);
-        let before = self.kept.iter().take_while(|kept| kept.time <= time).last().unwrap_or(&self.whole);
+        let past = self.kept.partition_point(|kept| kept.time <= time);
+        let before = past.checked_sub(1).and_then(|last| self.kept.get(last)).unwrap_or(&self.whole);
         let ours = |held: &&StockAt| Arc::ptr_eq(&held.of, &self.whole.of);
         let from = held.filter(ours).filter(|held| held.time <= time && held.time >= before.time).unwrap_or(before);
         let mut now = from.clone();
         for run in self.runs.iter().filter(|run| run.start < time) {
-            for stretch in run.clocked.stretches() {
-                if stretch.start + stretch.takes >= from.time && stretch.start < time {
+            for stretch in run.going(Between { from: from.time, until: time }) {
+                did(WorkKind::StretchWalked, 1);
+                if stretch.start + stretch.takes >= from.time {
                     let _done = now.left.cut(&run.swept_by(stretch, time));
                 }
             }

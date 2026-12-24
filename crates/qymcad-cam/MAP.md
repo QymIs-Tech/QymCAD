@@ -816,6 +816,8 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `impl OperationParts`
   - `pub fn of(section: &CamSection, kind: &OperationKind) -> OperationParts` - The parts of the section `section` the operation of `kind` was taken on, each once; one gone from the section is left out, and its path refused for it.
   - `pub fn meshed(self, meshes: Vec<PartMesh>) -> OperationParts` - These parts with the meshes `meshes` of those a cut goes over the surface of.
+  - `pub fn surfaced(self, surface: Option<PartsSurface>) -> OperationParts` - These parts with the surface `surface` their meshes make, laid already: a path over them in its setup lays none.
+  - `pub fn surface(&self) -> Option<&PartsSurface>` - The surface laid already, if it was given.
   - `pub fn mesh(&self, id: PartCopyId) -> Option<&PartMesh>` - The mesh of the part `id`, if it was given.
   - `pub fn part(&self, id: PartCopyId) -> Option<&ImportedPart>` - The part `id`, if the operation cuts it.
   - `pub fn parts(&self) -> impl Iterator<Item = &ImportedPart>` - Every part, in the order the operation took them.
@@ -823,6 +825,7 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `pub enum PathWork` - What a path holds: the moves of a cut, or the cycles of a drilling.
 - `impl PathOf`
   - `pub(crate) fn moves(toolpath: Toolpath, setup: SetupLaid) -> PathOf` - The moves `toolpath` of a cut in `setup` that leaves nothing of its work.
+  - `pub fn runs(&self) -> Vec<CourseRun>` - THE RUNS OF THE PATH as the ways its moves go ([`Toolpath::runs`]), the cycles of a drilling by the moves they stand for, in the frame of the setup.
   - `pub fn drawn(&self, sag: Length) -> Vec<DrawnRun>` - THE PATH DRAWN: its runs as the toolpath's one drawing lays them ([`Toolpath::drawn`]), the cycles of a drilling by the moves they stand for, in the frame of the setup.
 - `pub struct OperationInput` - What the path of any operation is computed from: the operation, its setup as measured, the parts it cuts.
 - `pub fn operation_path(input: OperationInput<'_>, stopped: &dyn Fn() -> bool) -> Result<PathOf, CamRefusal>` - THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program written read a path by, each kind computed by its strategy ([`contour_path`], [`pocket_path`], [`crate::drill_cycles`]).
@@ -1282,6 +1285,47 @@ THE SETUP SHEET OF A SETUP AS DATA: what the operator needs at the machine to wo
 - `fn lengths_of(clocked: &Clocked) -> SheetLengths` - How far `clocked` goes at a feed and through the air.
 - `fn times_of(clocked: &Clocked) -> SheetTimes` - How long `clocked` takes, by what the time is spent on.
 
+## `qymcad_cam::simulate::batch`
+
+THE MOVES OF AN OPERATION RUN IN BATCHES, each cut tile by tile on the threads of the machine
+
+- `const KEPT_IN_BATCH: u16` - How many places the stock is kept whole at one batch lays: each is a part of a tile's own work, and between two batches the run is asked whether it is still wanted.
+- `pub(super) const MOVES_IN_BATCH: usize` - How many moves a batch holds: their sweeps are held at once, and a run of short ones is given up between two batches as soon as a run of long ones.
+- `struct Batch` - A batch of the moves ahead.
+- `struct Turns` - The turns of the moves of a batch over the stock.
+- `struct PastFlutes` - A piece past the flutes weighed on a move.
+- `impl Running<'_>`
+  - `pub(super) fn run(&mut self, run: &SimRun, going: Going<'_>, grounds: &ClashGrounds) -> Result<(), CamRefusal>` - One operation cut, its events noted: one for moves in a row that go wrong alike.
+  - `fn batch(&mut self, run: &SimRun, ahead: &[Stretch]) -> Batch` - THE NEXT BATCH of the moves `ahead` of `run`: the stock is kept after the move the cells tried since it was last kept come to [`Running::between`] with, the cells of a move counted as those its cutter may cover.
+  - `fn cells_under(&self, run: &SimRun, stretch: &Stretch) -> f64` - How many cells of the stock the cutter of `run` may cover on `stretch`, at most.
+  - `fn plan(&self) -> Box2` - The box of the stock from above.
+  - `fn batch_cut(&mut self, run: &SimRun, moves: &[Stretch], kept: &[usize], against: Against<'_>) -> Vec<Option<SimEventKind>>` - THE MOVES `moves` OF A BATCH CUT, the stock kept after each of `kept`: what goes wrong on each of them.
+  - `fn gouges(&mut self, run: &SimRun, moves: &[Stretch], of: Weighing<'_>, wrong: &mut [Option<SimEventKind>])` - The moves of `moves` that go into the parts marked in `wrong`: of those cut at feed that took material off and have struck nothing yet.
+  - `fn turns(&self, run: &SimRun, moves: &[Stretch]) -> Turns` - The turns of `moves` over the stock: on each the pieces past the flutes weighed against it as the moves before left it - the part in it with it -, then the cut.
+  - `fn on_clamps(&self, run: &SimRun, moves: &[Stretch], grounds: &ClashGrounds) -> Vec<Option<SimEventKind>>` - What of the tool goes into a clamp on each of `moves`: it says more than anything in the stock.
+  - `fn noted(&mut self, run: &SimRun, stretch: &Stretch, noted: Noted)` - What went wrong on `stretch` noted: the event of the move before it goes on where it went wrong alike.
+  - `fn keep(&mut self, now: StockAt)` - THE STOCK `now` KEPT; past [`MOST_KEPT`] places every second is let go and the next stand twice as far.
+- `struct Against` - What the moves of an operation are held against: how it goes into the parts, and the clamps.
+- `struct Weighing` - What the moves of a batch are weighed against the parts by: how the operation goes into them, and what each move took off the stock.
+- `fn past_flutes(past: &[PastFlutes], done: &[CutDone], wrong: &mut [Option<SimEventKind>])` - The moves the pieces `past` the flutes went into the stock on marked in `wrong`, those that struck something before left as they are; `done` is what every turn of the batch took off or met.
+- `struct Noted` - What goes wrong on a move, and what went wrong on the one before it.
+- `fn wrong_with(stretch: &Stretch, cutter: CutterShape, done: CutDone) -> Option<SimEventKind>` - What goes wrong on `stretch`, which took `done` off the stock.
+
+## `qymcad_cam::simulate::held`
+
+THE PARTS A RUN IS HELD AGAINST and how far an operation may go into them. The one job owned here: the parts as the
+
+- `pub(super) enum GoesIn` - How an operation goes into the parts.
+- `impl GoesIn`
+  - `pub(super) fn of(asked: &OperationDraft) -> GoesIn` - Of the operation `asked`.
+- `fn under_its_level(bottom: HeightAt) -> bool` - Whether `bottom` stands under the level of the cut it is counted from by more than [`tol::HELD`]: past that the tool of the cut says how deep it goes into the part.
+- `pub(super) struct PartsHeld` - THE PARTS A RUN IS HELD AGAINST, drawn in from their walls but for [`PartsHeld::asked`].
+- `impl PartsHeld`
+  - `pub(super) fn gouged(&mut self, swept: &[Sweep3], into: GoesIn, threads: Option<&ThreadBudget>) -> Vec<bool>` - Whether each of the cuts `swept` of an operation that goes in as `into` goes into the parts further, on `threads`.
+  - `pub(super) fn ask_hollows(&mut self, hollows: &[Hollow], stopped: &dyn Fn() -> bool) -> Result<(), CamRefusal>` - THE HOLLOWS A POCKET WAS DRAWN AS asked of the parts whole: what its cutter left in their corners is material left, not the shape asked for.
+  - `pub(super) fn after(&mut self, before: &PartsHeld, stock: &BlockLeft)` - The parts after an operation, `before` as they stood before it with `stock` over them: what was spoilt then stays spoilt, however deep the operation was meant to go there.
+- `pub(super) fn stands_in(parts: &BlockLeft, at: CellAt, left: &BlockLeft) -> bool` - Whether the cell `at` of the stock `left` stands under the parts `parts`.
+
 ## `qymcad_cam::simulate::hollows`
 
 THE HOLLOWS POCKETS ARE DRAWN AS. The one job owned here: the regions a pocket takes and the height of its floor, at
@@ -1330,7 +1374,8 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
 
 - `const CELLS_ALONG: f64` - How many cells of the longer side of the stock its grid has: a part of 100 mm is cut in cells of 0.1 mm.
 - `const FINEST_CELL: f64` - The finest cell, mm: under it the steps of the walls are finer than the sag the path is drawn with.
-- `const CELLS_BETWEEN: u64` - How many cells are tried between two places the stock is kept whole at: a jump to any time cuts as many again at most, and one move - 0.11 s in a release build.
+- `const CELLS_BETWEEN: f64` - How many cells are tried between two places the stock is kept whole at: a jump to any time cuts as many again at most, and one move - 0.03 s in a release build, a frame of a slider dragged.
+- `const MOST_KEPT: usize` - How many places of a run its stock is kept whole at: past them every second is let go and the cells between are doubled, so a run of any length holds no more.
 - `pub(crate) const GOUGED: f64` - How deep a cut may go into a part and say nothing, mm: a floor is cut at the very height of its face, so all that is left under it is rounding; a hundredth is what a mill is set to.
 - `pub struct SimOperation` - An operation to run: the row it is, what it asks and the parts it cuts.
 - `pub struct SimParts` - THE PARTS OF A SETUP as a cut must leave them.
@@ -1345,17 +1390,13 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
 - `struct RunMark` - What tells a run from any other: every one has a mark of its own.
 - `pub struct CutterAt` - Where the cutter stands at a time.
 - `pub struct Simulation` - A SETUP RUN: its operations against the clock, the stock kept whole at places of the run close enough for a jump to any time to cut little again, and what goes wrong.
-- `struct Running` - A run being made: the stock as it is cut on, the parts as the cuts meant to go into them leave them, and the cells tried since the stock was last kept.
+- `struct Running` - A run being made: the stock as it is cut on, the parts as the cuts meant to go into them leave them, and the cells its cutters may have covered since the stock was last kept.
 - `struct LeftAt` - Where an operation run leaves the machine: the place of its cutter and the number of its tool.
 - `pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal>` - THE SETUP `ask` RUN from its first operation to its last.
-- `fn path_in(setup: SetupLaid, one: &SimOperation, found: StockFound<'_>, stopped: &dyn Fn() -> bool) -> Result<PathOf, CamRefusal>` - THE PATH OF `one` OF THE SETUP `setup` as a run cuts it, finding the stock `found`: the one path of the simulation and of the stock an operation after it finds.
+- `fn clocked_in(setup: SetupLaid, one: &SimOperation, found: StockFound<'_>, rates: AxisFeeds, stopped: &dyn Fn() -> bool) -> Result<Clocked, CamRefusal>` - THE PATH OF `one` OF THE SETUP `setup` against the clock of a machine that flies at `rates`, as a run cuts it finding the stock `found`: the one path of the simulation and of the stock an operation after it finds.
 - `impl SimOperation`
   - `fn input_in(&self, setup: SetupLaid) -> OperationInput<'_>` - What its path is computed from in the setup `setup`, its stock whole.
-- `enum GoesIn` - How an operation goes into the parts.
 - `struct Going` - How an operation goes into the parts, and the hollows it is drawn as.
-- `impl GoesIn`
-  - `fn of(asked: &OperationDraft) -> GoesIn` - Of the operation `asked`.
-- `fn under_its_level(bottom: HeightAt) -> bool` - Whether `bottom` stands under the level of the cut it is counted from by more than [`tol::HELD`]: past that the tool of the cut says how deep it goes into the part.
 - `impl PathOf`
   - `pub fn clocked(&self, rates: AxisFeeds) -> Clocked` - THE PATH AGAINST THE CLOCK of a machine that flies at `rates`: its moves, or its cycles with their pauses.
 - `pub(crate) fn cell_of(span: Span3) -> Length` - The side of a cell of a grid over `span`: fine enough for its longer side, as the stock of a run and the ground of the check of a path are laid alike, so both say the same of one move.
@@ -1363,20 +1404,13 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
 - `impl SimRun`
   - `fn swept(&self, stretch: &Stretch) -> Sweep3` - The sweep of the cutter along the whole of `stretch`.
   - `fn swept_by(&self, stretch: &Stretch, time: f64) -> Sweep3` - The sweep of the cutter along `stretch` as far as it has gone by `time`.
+  - `fn going(&self, span: Between) -> &[Stretch]` - THE STRETCHES GONE OVER in `span`, the one it begins within first: found by halves, so a frame of a run played walks the moves it plays and none of the rest.
+- `struct Between` - A span of the time of a run, seconds from its start.
 - `impl StockAt`
   - `pub fn time(&self) -> f64` - Seconds from the start of the setup.
   - `pub fn left(&self) -> &BlockLeft` - What is left, in the axes of the setup.
 - `impl Running<'_>`
   - `fn wanted(&self) -> Result<(), CamRefusal>` - Whether the run is still wanted.
-  - `fn run(&mut self, run: &SimRun, going: Going<'_>, grounds: &ClashGrounds) -> Result<(), CamRefusal>` - One operation cut, its events noted: one for moves in a row that go wrong alike.
-  - `fn struck(&self, run: &SimRun, stretch: &Stretch, grounds: &ClashGrounds) -> Option<SimEventKind>` - What goes wrong on `stretch` of `run` before it cuts: the tool against the clamps, then its pieces past the flutes against the stock as the operations before left it - the part in it with it.
-- `struct PartsHeld` - THE PARTS A RUN IS HELD AGAINST, drawn in from their walls but for [`PartsHeld::asked`].
-- `impl PartsHeld`
-  - `fn gouged(&mut self, swept: &Sweep3, into: GoesIn) -> bool` - Whether the cut `swept` of an operation that goes in as `into` goes into the parts further.
-  - `fn ask_hollows(&mut self, hollows: &[Hollow], stopped: &dyn Fn() -> bool) -> Result<(), CamRefusal>` - THE HOLLOWS A POCKET WAS DRAWN AS asked of the parts whole: what its cutter left in their corners is material left, not the shape asked for.
-  - `fn after(&mut self, before: &PartsHeld, stock: &BlockLeft)` - The parts after an operation, `before` as they stood before it with `stock` over them: what was spoilt then stays spoilt, however deep the operation was meant to go there.
-- `fn stands_in(parts: &BlockLeft, at: CellAt, left: &BlockLeft) -> bool` - Whether the cell `at` of the stock `left` stands under the parts `parts`.
-- `fn wrong_with(stretch: &Stretch, cutter: CutterShape, done: CutDone) -> Option<SimEventKind>` - What goes wrong on `stretch`, which took `done` off the stock.
 - `impl Simulation`
   - `pub fn total(&self) -> f64` - How long the work takes, seconds.
   - `pub fn runs(&self) -> &[SimRun]` - The operations run, in order.
@@ -1566,6 +1600,9 @@ A CUT OVER THE SURFACE OF PARTS as the document keeps it: roughing by layers, th
 THE PATH OF A CUT OVER A SURFACE: the parts of the record as triangles in the axes of the setup, the heights
 
 - `pub struct PartMesh` - THE MESH OF THE COPY OF A PART, meshed as finely as a cut over it asks ([`SurfaceRecord::facets`]).
+- `pub struct PartsSurface` - THE SURFACE OF THE PARTS OF A CUT LAID ALREADY in the axes of a setup, their meshes in one hierarchy of boxes: laid once for the parts where they stand and read by every path over them there.
+- `impl PartialEq for PartsSurface`
+  - `fn eq(&self, other: &PartsSurface) -> bool`
 - `pub enum SurfaceFault` - Why a cut over a surface has no path, beyond what its values and its curves are refused for.
 - `impl Said for SurfaceFault`
   - `fn phrase(&self) -> Phrase`
@@ -1580,8 +1617,12 @@ THE PATH OF A CUT OVER A SURFACE: the parts of the record as triangles in the ax
 - `pub fn surface_path(input: SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Result<PathOf, CamRefusal>` - THE PATH OF A CUT OVER A SURFACE.
 - `const NEAR_STOCK: f64` - How near the stock a copy of a part stands to be laid, in diameters of the cutter: its axis goes a diameter and an eighth past the stock at most, and what the cutter meets there stands a radius on.
 - `const MOST_TRIANGLES: usize` - The most triangles the parts of one cut are laid as at all its copies: 72 bytes each, 0.6 GB in all, and as much again for the boxes they are found by.
-- `struct PartsLaid` - The parts a cut goes over, laid in the axes of its setup.
-- `fn parts_laid(input: &SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Result<PartsLaid, CamRefusal>` - THE PARTS OF `input` LAID AT EVERY COPY of the operation that comes near the stock: a copy past it is cut through air, and two thousand copies of a mesh do not fit in the memory.
+- `struct PartsRead` - What the parts a cut goes over are read as.
+- `fn parts_read(input: &SurfaceInput<'_>) -> Result<PartsRead, CamRefusal>` - THE PARTS OF `input` READ, their meshes given.
+- `struct StandsMeshed` - A part of a cut and its mesh.
+- `fn stands_meshed<'a>(input: &SurfaceInput<'a>, part: PartCopyId) -> Result<StandsMeshed<'a>, CamRefusal>` - The part `part` of `input` with its mesh.
+- `fn surface_of(input: &SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Result<Arc<Surface>, CamRefusal>` - THE SURFACE `input` IS CUT OVER: the one laid already where it is of these parts in this setup at one copy, else laid here - on the threads of the one laid, where the parts at many copies are wanted.
+- `fn parts_laid(input: &SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Result<Vec<Triangle3>, CamRefusal>` - THE PARTS OF `input` LAID AT EVERY COPY of the operation that comes near the stock: a copy past it is cut through air, and two thousand copies of a mesh do not fit in the memory.
 - `fn curves_above(record: &SurfaceRecord, setup: SetupLaid, parts: &OperationParts) -> Result<Vec<Contour<u32>>, CamRefusal>` - The curves projected, laid in the XY plane of the setup; none for another way.
 
 ## `qymcad_cam::surface_ways`

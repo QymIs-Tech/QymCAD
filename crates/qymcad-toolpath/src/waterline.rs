@@ -97,6 +97,22 @@ pub enum WaterlineRefusal {
     Move(MoveRefusal),
 }
 
+impl From<SurfaceRefusal> for WaterlineRefusal {
+    fn from(refusal: SurfaceRefusal) -> WaterlineRefusal {
+        match refusal {
+            SurfaceRefusal::Stopped => WaterlineRefusal::Stopped,
+            other @ (SurfaceRefusal::NoTriangles
+            | SurfaceRefusal::NotFinite { .. }
+            | SurfaceRefusal::NoCutter
+            | SurfaceRefusal::NoTolerance
+            | SurfaceRefusal::NoBox
+            | SurfaceRefusal::TooFine { .. }
+            | SurfaceRefusal::LoopOpen
+            | SurfaceRefusal::LoopNotLaid { .. }) => WaterlineRefusal::Surface(other),
+        }
+    }
+}
+
 impl WaterlineJob<'_> {
     /// THE TOOLPATH OF THE WATERLINE: wall after wall, each from its top level down; `stopped` is asked at every
     /// level laid and every wall cut.

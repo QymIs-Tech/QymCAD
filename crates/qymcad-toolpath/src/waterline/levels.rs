@@ -88,7 +88,7 @@ impl WaterlineJob<'_> {
         let mut slope = self.slopes.gentlest();
         while let Some(first) = down.under(above, self.step(slope)) {
             let laid_at = |z: f64| {
-                if stopped() { Err(WaterlineRefusal::Stopped) } else { self.laid(over, Layer { above, z }) }
+                if stopped() { Err(WaterlineRefusal::Stopped) } else { self.laid(over, Layer { above, z }, stopped) }
             };
             let mut laid = laid_at(first)?;
             for _ in 0..MOST_TRIES {
@@ -119,11 +119,9 @@ impl WaterlineJob<'_> {
     }
 
     /// What is cut at the level of `layer`.
-    fn laid(&self, over: Over<'_>, layer: Layer) -> Result<Laid, WaterlineRefusal> {
-        let free = self
-            .over
-            .free_at(FreeAsk { z: layer.z, over: self.window, tolerance: self.tolerance })
-            .map_err(WaterlineRefusal::Surface)?;
+    fn laid(&self, over: Over<'_>, layer: Layer, stopped: &dyn Fn() -> bool) -> Result<Laid, WaterlineRefusal> {
+        let ask = FreeAsk { z: layer.z, over: self.window, tolerance: self.tolerance };
+        let free = self.over.free_at(ask, stopped)?;
         let mut stretches = Vec::new();
         let mut gentlest: Option<Angle> = None;
         for region in &free {

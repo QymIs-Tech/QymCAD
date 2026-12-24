@@ -12,11 +12,12 @@
 use qymcad_curve2::{ContourRefusal, arrange::Region};
 use qymcad_math::{Box3, Length, Point2, Point3, Span2, Span3, Unit2, Unit3, Vec2, Vec3, tol, work};
 use qymcad_mesh::{Bvh, HighestAsk, Straightened, Triangle3};
+use qymcad_threads::{ThreadBudget, map_counted};
 
 use crate::sweep::CutterSwept;
 
 mod floors;
-mod form;
+pub(crate) mod form;
 mod free;
 mod lowered;
 
@@ -30,6 +31,8 @@ pub struct Surface {
     triangles: Vec<Triangle3>,
     boxes: Bvh,
     span: Span3,
+    /// The threads it was laid on: what is asked of many places of it is asked on them.
+    threads: Option<ThreadBudget>,
 }
 
 /// A CUTTER OVER A SURFACE: its form with what it leaves.
@@ -87,6 +90,8 @@ pub enum SurfaceRefusal {
     },
     /// The edges of the free places did not close: a fault of the walk, never of the part.
     LoopOpen,
+    /// The asker let the walk go before it was done.
+    Stopped,
     /// A loop of the free places made no contour: a fault of the walk, never of the part.
     LoopNotLaid {
         /// Why.
@@ -123,6 +128,9 @@ struct SideOf {
 const UPRIGHT: f64 = 1e-12;
 /// A way up whose level part is under this points straight up.
 const LEVEL: f64 = 1e-6;
+/// How many items a thread works between two questions of whether the path is still wanted: rows of a relief of a
+/// million triangles take about a millisecond each.
+const ITEMS_A_THREAD: usize = 32;
 
 impl Surface {
     /// THE SURFACE OF `triangles`, in the axes of the setup, in any order and any winding.
@@ -131,6 +139,16 @@ impl Surface {
     ///
     /// [`SurfaceRefusal::NoTriangles`] for none, [`SurfaceRefusal::NotFinite`] for a corner that is no place.
     pub fn of(triangles: &[Triangle3]) -> Result<Surface, SurfaceRefusal> {
+        Surface::of_on(triangles, None)
+    }
+
+    /// [`Surface::of`] ON `threads`: the hierarchy grown on them, and the paths over the surface laid on them - the
+    /// same on any number of them.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Surface::of`].
+    pub fn of_on(triangles: &[Triangle3], threads: Option<&ThreadBudget>) -> Result<Surface, SurfaceRefusal> {
         let held = |at: &Point3| [at.x, at.y, at.z].iter().all(|c| c.abs() <= tol::MAX_COORD.mm);
         if let Some(triangle) = triangles.iter().position(|one| !one.corners.iter().all(held)) {
             return Err(SurfaceRefusal::NotFinite { triangle });
@@ -142,10 +160,39 @@ impl Surface {
                 Box3::Empty => None,
             })
             .collect();
-        let Straightened { tree: boxes, order } = Bvh::build(&spans).straightened();
+        let tree = threads.map_or_else(|| Bvh::build(&spans), |threads| Bvh::build_on(&spans, threads));
+        work::did(work::WorkKind::TriangleBoxed, spans.len());
+        let Straightened { tree: boxes, order } = tree.straightened();
         let span = boxes.bounds().ok_or(SurfaceRefusal::NoTriangles)?;
         let place = |at: &u32| usize::try_from(*at).ok().and_then(|at| triangles.get(at)).copied();
-        Ok(Surface { triangles: order.iter().filter_map(place).collect(), boxes, span })
+        let triangles = order.iter().filter_map(place).collect();
+        Ok(Surface { triangles, boxes, span, threads: threads.cloned() })
+    }
+
+    /// `work` OF EVERY ONE OF `items` ON THE THREADS OF THE SURFACE, in their order; `None` once `stopped`, asked
+    /// between batches on the calling thread, says the answer is wanted no more.
+    pub(crate) fn abreast<In: Sync, Out: Send>(
+        &self,
+        items: &[In],
+        stopped: &dyn Fn() -> bool,
+        work: impl Fn(&In) -> Out + Sync,
+    ) -> Option<Vec<Out>> {
+        let threads = self.threads.as_ref();
+        let batch = threads.map_or(1, |one| one.threads().get()).saturating_mul(ITEMS_A_THREAD);
+        let mut out = Vec::with_capacity(items.len());
+        for items in items.chunks(batch) {
+            if stopped() {
+                return None;
+            }
+            out.extend(map_counted(threads, items, 1, &work));
+        }
+        Some(out)
+    }
+
+    /// The threads it was laid on; `None` for one laid on its caller's own.
+    #[must_use]
+    pub fn threads(&self) -> Option<&ThreadBudget> {
+        self.threads.as_ref()
     }
 
     /// The box of the part.
@@ -368,9 +415,10 @@ impl<'a> Dropped<'a> {
     /// # Errors
     ///
     /// [`SurfaceRefusal::NoTolerance`], [`SurfaceRefusal::NoBox`], [`SurfaceRefusal::TooFine`] for what was asked;
-    /// [`SurfaceRefusal::LoopOpen`], [`SurfaceRefusal::LoopNotLaid`] for a fault of the walk.
-    pub fn free_at(&self, ask: FreeAsk) -> Result<Vec<Region<()>>, SurfaceRefusal> {
-        self.free_drawn(ask, Length::mm(ask.tolerance.mm * free::THINNED_SHARE))
+    /// [`SurfaceRefusal::Stopped`] once `stopped` says so; [`SurfaceRefusal::LoopOpen`],
+    /// [`SurfaceRefusal::LoopNotLaid`] for a fault of the walk.
+    pub fn free_at(&self, ask: FreeAsk, stopped: &dyn Fn() -> bool) -> Result<Vec<Region<()>>, SurfaceRefusal> {
+        self.free_drawn(ask, Length::mm(ask.tolerance.mm * free::THINNED_SHARE), stopped)
     }
 
     /// Those places ([`Dropped::free_at`]) with their edge drawn as coarse as `off`: a point of it no farther than that
@@ -380,8 +428,13 @@ impl<'a> Dropped<'a> {
     /// # Errors
     ///
     /// Those of [`Dropped::free_at`].
-    pub(crate) fn free_drawn(&self, ask: FreeAsk, off: Length) -> Result<Vec<Region<()>>, SurfaceRefusal> {
-        free::free_at(self, ask, off)
+    pub(crate) fn free_drawn(
+        &self,
+        ask: FreeAsk,
+        off: Length,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<Vec<Region<()>>, SurfaceRefusal> {
+        free::free_at(self, ask, off, stopped)
     }
 
     /// THE LINE `line` LOWERED ONTO THE PART, as the runs of it the cutter stands over the part on: between two points

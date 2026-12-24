@@ -95,7 +95,8 @@ pub(super) struct Graph {
     pub(super) nodes: Vec<Point2>,
     /// The pieces.
     pub(super) pieces: Vec<Piece>,
-    /// The greatest touch distance of the curves, mm: two pieces meeting at a node may end that far apart.
+    /// The touch distance the curves were cut with ([`greatest_touch`]), mm: two pieces meeting at a node may end that
+    /// far apart.
     pub(super) touch: f64,
     /// The circles met at fewer than two places, by their place in the list given, left out of the graph as regions by
     /// themselves ([`Pieces::AtMeetings`]).
@@ -500,13 +501,19 @@ pub fn reach_boxes(curves: &[&Curve], tolerance: Length) -> Vec<Box2> {
     curves.iter().map(|c| if c.is_finite() { reach_box(c, margin) } else { Box2::Empty }).collect()
 }
 
-/// The greatest touch distance of the finite ones of `curves`, mm: how far off either curve a touch is reported.
+/// How far off either of the finite ones of `curves` a touch is reported at most, mm: the greatest touch distance of
+/// them taken up to the next of a row of steps, each twice the one before, from the least touch distance there is. It
+/// is a margin of the boxes and of the ends at a node, so more of it finds the same meetings; a step holds while one
+/// curve is stretched. Read to the bit, the longest curve of a drawing dragged by a node laid the boxes and the groups
+/// of all 3 236 curves anew on every frame.
 pub(super) fn greatest_touch(curves: &[&Curve]) -> f64 {
-    curves
-        .iter()
-        .filter(|c| c.is_finite())
-        .map(|c| tol::touch_for_radius(Length::mm(bend_radius(c))).mm)
-        .fold(0.0, f64::max)
+    let radius = curves.iter().filter(|c| c.is_finite()).map(|c| bend_radius(c)).fold(0.0, f64::max);
+    let greatest = tol::touch_for_radius(Length::mm(radius)).mm;
+    let mut step = tol::touch_for_radius(Length::mm(0.0)).mm;
+    while step < greatest {
+        step *= 2.0;
+    }
+    step
 }
 
 /// The box a meeting of the curve may lie in: its box ([`Curve::bounds`]) grown by `margin` (the weld distance

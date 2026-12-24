@@ -52,6 +52,7 @@ Axis-aligned boxes in the plane and in space. An empty box is a state of its own
   - `pub fn of_points(points: impl IntoIterator<Item = Point2>) -> Box2` - The smallest box holding every point; `Empty` for no points.
   - `pub fn with(self, p: Point2) -> Box2` - The box grown to hold `p`.
   - `pub fn union(self, other: Box2) -> Box2` - The box grown to hold another box.
+  - `pub fn common(self, other: Box2) -> Box2` - What the two boxes share; empty where they stand apart.
   - `pub fn size(self) -> Vec2` - The size along each axis; zero for an empty box.
   - `pub fn grown(self, margin: Length) -> Box2` - THE BOX GROWN BY `margin` ON EVERY SIDE; an empty one stays empty.
   - `pub fn corners(self) -> Option<[Point2; 4]>` - The four corners of the box ([`Span2::corners`]); `None` for an empty one.
@@ -467,6 +468,12 @@ Measurement of one item or of a pair: the case table that turns resolved geometr
 - `fn gap(distance: Option<f64>, angle: Option<Angle>) -> Measured` - A distance and an angle as a measurement.
 - `fn finish(m: Measurement) -> Measured` - The one gate every result passes: a measurement with no part, or with a part that is not finite (a non-finite vertex reached the table), is [`Measured::NoValue`], never a number.
 
+## `qymcad_math::once`
+
+Things listed each once. The one job owned here: [`each_once`], in a time that grows with the list and not
+
+- `pub fn each_once<T: Copy + Eq + Hash>(items: impl IntoIterator<Item = T>) -> Vec<T>` - `items`, each once, where it first comes.
+
 ## `qymcad_math::pack`
 
 Directions packed into 32 bits for meshes and the GPU: octahedral encoding, 16 bits per coordinate, worst angular
@@ -586,6 +593,9 @@ A ring of points in the plane: a closed polygon given by its corners, the last j
 - `pub fn ring_holds(ring: &[Point2], p: Point2) -> bool` - Whether `p` lies inside `ring` by the parity of the edges a ray from it along +X crosses.
 - `pub fn odd_crossings(ring: &[Point2], p: Point2, edges: &mut dyn Iterator<Item = usize>) -> bool` - Whether a ray from `p` along +X crosses an odd number of the edges of `ring` named by `edges` (edge `i` runs from corner `i` to the next): [`ring_holds`] over every edge, or over the edges a band around `p.y` keeps, the rest lying wholly above or below the ray.
 - `pub fn hull(points: impl IntoIterator<Item = Point2>) -> Vec<Point2>` - THE CONVEX HULL of `points`: the corners of the smallest convex ring that holds every one of them, counter-clockwise, those on a straight run of it left out.
+- `const MANY: usize` - Past so many points those well inside are left out before the rest is sorted: the outline of a mesh of a million triangles stands on a few of its half a million corners.
+- `struct Side` - A side of a convex ring run counter-clockwise: where it begins and the way it runs, of length one.
+- `fn drop_inner(points: &mut Vec<Point2>)` - `points` WITHOUT THOSE INSIDE the ring of the eight farthest along the axes and their bisectors, each farther from every side of it than two points of one place stand apart: no corner of the hull is among them.
 - `fn half_hull(sorted: impl Iterator<Item = Point2>) -> Vec<Point2>` - One side of the hull of `sorted`, from its first point to its last, every turn of it to the left.
 
 ## `qymcad_math::single`

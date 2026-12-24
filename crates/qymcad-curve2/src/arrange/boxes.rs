@@ -26,10 +26,7 @@ pub struct BoxPair {
 /// coordinate that is not a number meets nothing either.
 #[must_use]
 pub fn meeting_boxes(boxes: &[Box2]) -> Vec<BoxPair> {
-    let mut grid = BoxGrid::new(typical_side(boxes));
-    for (index, b) in boxes.iter().enumerate() {
-        grid.put(index, *b);
-    }
+    let grid = BoxGrid::of_boxes(typical_side(boxes), boxes);
     let mut pairs = Vec::new();
     let mut tried = 0;
     for (index, b) in boxes.iter().enumerate() {
@@ -81,7 +78,7 @@ fn spans_meet(both: Both) -> bool {
 
 /// The side of the smallest cells the boxes `laid` are put on: the middle of their larger sides; a larger box lies on
 /// larger cells ([`BoxGrid`]).
-pub(super) fn typical_side(laid: &[Box2]) -> Length {
+pub(crate) fn typical_side(laid: &[Box2]) -> Length {
     let mut sides: Vec<f64> = laid
         .iter()
         .filter_map(|b| match b {
@@ -161,6 +158,18 @@ pub struct BoxGrid<K> {
     cell: Length,
     levels: Vec<Cells<K>>,
     wide: Vec<K>,
+}
+
+impl BoxGrid<usize> {
+    /// The grid of the smallest cells of side `cell` with every one of `boxes` put on it by its place in the list.
+    #[must_use]
+    pub fn of_boxes(cell: Length, boxes: &[Box2]) -> BoxGrid<usize> {
+        let mut grid = BoxGrid::new(cell);
+        for (index, held) in boxes.iter().enumerate() {
+            grid.put(index, *held);
+        }
+        grid
+    }
 }
 
 impl<K: Copy + Eq + Hash + Ord> BoxGrid<K> {

@@ -11,8 +11,8 @@ use qymcad_math::{Box2, Box3, Length, Placement, Point3, Span2};
 use qymcad_mesh::{Built, Triangle3};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 use qymcad_toolpath::{
-    CutterSwept, EndMill, Heights, ParallelRefusal, PencilRefusal, ProjectRefusal, SpindleTurn, SurfaceRefusal,
-    WaterlineRefusal,
+    CutterSwept, EndMill, Heights, ParallelRefusal, PencilRefusal, ProjectRefusal, SpindleTurn, Surface,
+    SurfaceRefusal, WaterlineRefusal,
 };
 
 use crate::face_path::levels_of;
@@ -34,6 +34,24 @@ pub struct PartMesh {
     pub built: Arc<Built<NameId>>,
     /// How far the mesh may stray from the shape.
     pub strays: Length,
+}
+
+/// THE SURFACE OF THE PARTS OF A CUT LAID ALREADY in the axes of a setup, their meshes in one hierarchy of boxes: laid
+/// once for the parts where they stand and read by every path over them there. Shared, as the meshes are.
+#[derive(Clone, Debug)]
+pub struct PartsSurface {
+    /// The parts, in the order of their record.
+    pub parts: Vec<PartCopyId>,
+    /// The axes of the setup in the world.
+    pub frame: Placement,
+    /// The surface.
+    pub surface: Arc<Surface>,
+}
+
+impl PartialEq for PartsSurface {
+    fn eq(&self, other: &PartsSurface) -> bool {
+        self.parts == other.parts && self.frame == other.frame && Arc::ptr_eq(&self.surface, &other.surface)
+    }
 }
 
 /// Why a cut over a surface has no path, beyond what its values and its curves are refused for.
@@ -149,8 +167,8 @@ pub struct SurfaceInput<'a> {
 /// THE ONE ASKING OF EVERY STRATEGY OVER A SURFACE, all of it in the axes of the setup.
 #[derive(Clone, Debug)]
 pub struct SurfaceCut<'a> {
-    /// The parts.
-    pub triangles: Vec<Triangle3>,
+    /// The parts, as one surface.
+    pub surface: &'a Surface,
     /// The way they are gone over.
     pub way: &'a SurfaceWay,
     /// The curves projected, seen from above; none for another way.
@@ -214,15 +232,16 @@ pub fn surface_path(input: SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Resu
     let SurfaceInput { record, tool, setup, parts, turn, found, .. } = input;
     let value = |value| CamRefusal::Value { value };
     let values = record.job_values(tool).map_err(value)?;
-    let PartsLaid { triangles, top, strays } = parts_laid(&input, stopped)?;
+    let PartsRead { top, strays } = parts_read(&input)?;
     let left = record.tolerance.mm - strays;
     if left <= 0.0 {
         return Err(CamRefusal::Surface {
             fault: SurfaceFault::Coarse { strays: Length::mm(strays), tolerance: record.tolerance },
         });
     }
+    let surface = surface_of(&input, stopped)?;
     let cut = SurfaceCut {
-        triangles,
+        surface: &surface,
         way: &record.way,
         curves: curves_above(record, setup, parts)?,
         form: tool.record.shape.swept(),
@@ -250,27 +269,60 @@ const NEAR_STOCK: f64 = 2.0;
 /// again for the boxes they are found by.
 const MOST_TRIANGLES: usize = 8_000_000;
 
-/// The parts a cut goes over, laid in the axes of its setup.
-struct PartsLaid {
-    triangles: Vec<Triangle3>,
+/// What the parts a cut goes over are read as.
+struct PartsRead {
     /// The highest corner of them.
     top: f64,
     /// How far their meshes stray from them, mm.
     strays: f64,
 }
 
-/// THE PARTS OF `input` LAID AT EVERY COPY of the operation that comes near the stock: a copy past it is cut through air,
-/// and two thousand copies of a mesh do not fit in the memory.
-fn parts_laid(input: &SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Result<PartsLaid, CamRefusal> {
-    let SurfaceInput { record, tool, setup, parts, at, .. } = *input;
-    let mut laid = PartsLaid { triangles: Vec::new(), top: f64::NEG_INFINITY, strays: 0.0 };
+/// THE PARTS OF `input` READ, their meshes given.
+fn parts_read(input: &SurfaceInput<'_>) -> Result<PartsRead, CamRefusal> {
+    let mut read = PartsRead { top: f64::NEG_INFINITY, strays: 0.0 };
+    for part in &input.record.parts {
+        let StandsMeshed { held, mesh } = stands_meshed(input, *part)?;
+        read.top = read.top.max(levels_of(held, input.setup).top);
+        read.strays = read.strays.max(mesh.strays.mm);
+    }
+    Ok(read)
+}
+
+/// A part of a cut and its mesh.
+struct StandsMeshed<'a> {
+    held: &'a crate::ImportedPart,
+    mesh: &'a PartMesh,
+}
+
+/// The part `part` of `input` with its mesh.
+fn stands_meshed<'a>(input: &SurfaceInput<'a>, part: PartCopyId) -> Result<StandsMeshed<'a>, CamRefusal> {
+    let held = input.parts.part(part).ok_or(CamRefusal::NoSuchPart { part })?;
+    let mesh = input.parts.mesh(part).ok_or(CamRefusal::Surface { fault: SurfaceFault::NotMeshed })?;
+    Ok(StandsMeshed { held, mesh })
+}
+
+/// THE SURFACE `input` IS CUT OVER: the one laid already where it is of these parts in this setup at one copy, else
+/// laid here - on the threads of the one laid, where the parts at many copies are wanted.
+fn surface_of(input: &SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Result<Arc<Surface>, CamRefusal> {
+    let laid = input.parts.surface();
+    let ours = |held: &&PartsSurface| held.parts == input.record.parts && held.frame == input.setup.frame;
+    if let (Some(held), 1) = (laid.filter(ours), input.at.len()) {
+        return Ok(Arc::clone(&held.surface));
+    }
+    let threads = laid.and_then(|held| held.surface.threads());
+    let surface = Surface::of_on(&parts_laid(input, stopped)?, threads);
+    surface.map(Arc::new).map_err(|refusal| CamRefusal::Surface { fault: SurfaceFault::Unread { refusal } })
+}
+
+/// THE PARTS OF `input` LAID AT EVERY COPY of the operation that comes near the stock: a copy past it is cut through
+/// air, and two thousand copies of a mesh do not fit in the memory.
+fn parts_laid(input: &SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Result<Vec<Triangle3>, CamRefusal> {
+    let SurfaceInput { record, tool, setup, at, .. } = *input;
+    let mut laid: Vec<Triangle3> = Vec::new();
     let stock = Box2::Spanned(Span2 { min: setup.block.min.flat(), max: setup.block.max.flat() });
     let near = stock.grown(Length::mm(NEAR_STOCK * tool.record.shape.diameter().mm));
     for part in &record.parts {
-        let held = parts.part(*part).ok_or(CamRefusal::NoSuchPart { part: *part })?;
-        laid.top = laid.top.max(levels_of(held, setup).top);
-        let mesh = parts.mesh(*part).ok_or(CamRefusal::Surface { fault: SurfaceFault::NotMeshed })?;
-        laid.strays = laid.strays.max(mesh.strays.mm);
+        let StandsMeshed { held, mesh } = stands_meshed(input, *part)?;
         let stands: Placement = held.placed.then(setup.frame.inverse());
         let one: Vec<Triangle3> = mesh.built.mesh().placed_triangles().map(|one| one.moved(stands)).collect();
         // the box of a turned copy holds that of the part turned: a copy it leaves in is laid for nothing, none is lost
@@ -284,12 +336,12 @@ fn parts_laid(input: &SurfaceInput<'_>, stopped: &dyn Fn() -> bool) -> Result<Pa
             let copy = |one: &Triangle3| Triangle3 { corners: one.corners.map(|corner| map.point_over(corner)) };
             let over = Box2::of_points(corners.iter().map(|corner| map.point(*corner)));
             if at.len() == 1 || over.meets(near) {
-                let triangles = laid.triangles.len() + one.len();
+                let triangles = laid.len() + one.len();
                 if at.len() > 1 && triangles > MOST_TRIANGLES {
                     let fault = SurfaceFault::TooMany { triangles, most: MOST_TRIANGLES };
                     return Err(CamRefusal::Surface { fault });
                 }
-                laid.triangles.extend(one.iter().map(copy));
+                laid.extend(one.iter().map(copy));
             }
         }
     }

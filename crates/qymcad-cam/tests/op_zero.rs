@@ -9,10 +9,11 @@ mod common;
 use common::{brought, chain, places, span};
 use qymcad_cam::{
     Before, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, CopiesAsk, CopiesOrder, CopyCut, FaceRecord, FaceTo,
-    HeightAt, HeightFrom, Margins, MarginsAsked, NcProgram, OpCopies, OpCut, OpHeights, OpTemplate, OpZero,
-    OperationDraft, OperationId, OperationInput, OperationKind, OperationParts, PartCopyId, ProgramNumber, ProgramOps,
-    RecordOp, RoughWay, RowUse, RowsUseAsk, Setup, SetupAsk, SetupId, Stock, SurfaceRecord, SurfaceWay, TemplateStep,
-    TouchDoubt, TouchFace, TouchFault, TouchOff, ZeroHeight, apply, laid_path, read_section, write_section,
+    FixturesLaid, HeightAt, HeightFrom, Margins, MarginsAsked, NcProgram, OpCopies, OpCut, OpHeights, OpTemplate,
+    OpZero, OperationDraft, OperationId, OperationInput, OperationKind, OperationParts, PartCopyId, PathOf,
+    ProgramNumber, ProgramOps, RecordOp, RoughWay, RowUse, RowsUseAsk, Setup, SetupAsk, SetupId, SetupLaid, SimAsk,
+    SimOperation, Stock, StockStart, SurfaceRecord, SurfaceWay, TemplateStep, TouchDoubt, TouchFace, TouchFault,
+    TouchOff, ZeroHeight, apply, laid_path, read_section, simulate, write_section,
 };
 use qymcad_doc::{NameId, PatternNumbers, RowNumbers};
 use qymcad_math::{Length, Plane, Point3, Unit3, Vec2, Vec3, tol};
@@ -104,17 +105,21 @@ impl Bench {
         self.section.touch_doubted(self.section.operation(id).expect("the row").zero_in(id))
     }
 
-    /// The lowest the operation `id` cuts at.
-    fn lowest(&self, id: OperationId) -> Lowest {
+    /// The setup as the program of the operation `id` reads it.
+    fn to_cut(&self, id: OperationId) -> SetupLaid {
+        self.section.measured_to_cut(self.section.operation(id).expect("the row").zero_in(id)).expect("measured")
+    }
+
+    /// The path of the operation `id`, in the axes its tool is touched off in.
+    fn path(&self, id: OperationId) -> PathOf {
         let op = self.section.operation(id).expect("the row");
-        let setup = self.section.measured_to_cut(op.zero_in(id)).expect("measured");
         let tool = self.section.tool(op.tool).expect("its tool");
         let parts = OperationParts::of(&self.section, &op.kind);
-        let path = laid_path(
+        laid_path(
             OperationInput {
                 kind: &op.kind,
                 tool,
-                setup,
+                setup: self.to_cut(id),
                 parts: &parts,
                 turn: op.turn,
                 found: qymcad_cam::StockFound::AsSetup,
@@ -122,7 +127,54 @@ impl Bench {
             &op.copies,
             &|| false,
         )
-        .expect("a path");
+        .expect("a path")
+    }
+
+    /// The operation `id` as a run of the setup takes it, its path `laid` or left to the run.
+    fn in_a_run(&self, id: OperationId, laid: Option<PathOf>) -> SimOperation {
+        let op = self.section.operation(id).expect("the row");
+        SimOperation {
+            id,
+            asked: OperationDraft {
+                setup: op.setup,
+                name: op.name.clone(),
+                tool: self.section.tool(op.tool).expect("its tool").clone(),
+                kind: op.kind.clone(),
+                coolant: op.coolant,
+                turn: op.turn,
+                copies: op.copies.clone(),
+                zero: op.zero,
+            },
+            cut: CopyCut::Every,
+            parts: OperationParts::of(&self.section, &op.kind),
+            left_top: self.to_cut(id).left_top,
+            laid: laid.map(std::sync::Arc::new),
+        }
+    }
+
+    /// The heights of the stock a run of `operations` leaves.
+    fn left_by(&self, operations: &[SimOperation]) -> Vec<f32> {
+        let setup = self.section.measured(self.section.setup(self.setup).expect("the setup")).expect("measured");
+        let run = simulate(SimAsk {
+            stopped: &|| false,
+            threads: None,
+            setup,
+            operations,
+            rates: common::rates(),
+            parts: None,
+            start: StockStart::OfSetup,
+            fixtures: &FixturesLaid::default(),
+            nose: None,
+            change: None,
+        })
+        .expect("a run");
+        let left = run.stock_at(run.total(), None);
+        left.left().tiles().iter().flat_map(|tile| tile.heights().to_vec()).collect()
+    }
+
+    /// The lowest the operation `id` cuts at.
+    fn lowest(&self, id: OperationId) -> Lowest {
+        let path = self.path(id);
         let low = |levels: Vec<f64>| levels.into_iter().fold(f64::INFINITY, f64::min);
         let cuts = path.drawn(tol::SAG_MIN).into_iter().filter(|run| run.kind == RunKind::Cut);
         Lowest {
@@ -174,6 +226,23 @@ fn whatever_an_operation_is_touched_off_on_it_cuts_one_place_and_counts_from_the
                 low.from_zero
             );
         }
+    }
+}
+
+/// A PATH LAID FROM A ZERO OF ITS OWN CUTS IN A RUN WHERE THE RUN'S OWN PATH DOES: a facing, then a contour touched off
+/// on the floor it left or on a step of the part, its path given as the view shows it - the stock left is that of the
+/// run that computes every path itself.
+#[test]
+fn a_run_given_a_path_laid_from_another_zero_leaves_the_stock_of_the_run_that_lays_its_own() {
+    for zero in [OpZero::AsSetup, OpZero::OnFaced, OpZero::OnFace(bench(ZeroHeight::AsSet).step())] {
+        let mut bench = bench(ZeroHeight::AsSet);
+        let rows = [bench.facing(), bench.contour(DOWN_TO, zero)].map(|draft| bench.add(draft));
+        let own = bench.left_by(&rows.map(|id| bench.in_a_run(id, None)));
+        let given = bench.left_by(&rows.map(|id| bench.in_a_run(id, Some(bench.path(id)))));
+        assert_eq!(own.len(), given.len(), "{zero:?}: another grid");
+        let off = own.iter().zip(&given).map(|(one, other)| (one - other).abs()).fold(0.0, f32::max);
+        // the heights are single: 1e-3 mm is far under a step of the zero and far over their rounding
+        assert!(off < 1e-3, "{zero:?}: the stock stands {off} mm off");
     }
 }
 

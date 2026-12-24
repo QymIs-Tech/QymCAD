@@ -3,9 +3,11 @@
 //! are too coarse for the cutter.
 
 use qymcad_math::{Length, Placement};
-use qymcad_toolpath::{AxisFeeds, BlockLeft, RestRefusal, RoughRefusal};
+use qymcad_threads::ThreadBudget;
+use qymcad_toolpath::{AxisFeeds, BlockLeft, RestRefusal, RoughRefusal, SweepTurn};
 
-use super::{RestBefore, SimOperation, SimRun, StockStart, cell_of, path_in, untouched, whole_stock};
+use super::batch::MOVES_IN_BATCH;
+use super::{RestBefore, SimOperation, SimRun, StockStart, cell_of, clocked_in, untouched, whole_stock};
 use crate::{CamRefusal, OperationId, SetupLaid, SurfaceFault};
 
 /// How many cells of a stock nothing was cut of a radius of a cutter is read by at most: 0.25 mm under a cutter of
@@ -42,6 +44,8 @@ pub struct LeaveAsk<'a> {
     pub start: StockStart<'a>,
     /// How fast the machine goes through the air: any rates, the stock left does not depend on them.
     pub rates: AxisFeeds,
+    /// The threads the stock is cut on beside this one; `None`: on this one alone.
+    pub threads: Option<&'a ThreadBudget>,
     /// Whether whoever asked wants it no more.
     pub stopped: &'a dyn Fn() -> bool,
 }
@@ -84,13 +88,13 @@ impl<'a> StockFound<'a> {
 ///
 /// [`CamRefusal::Block`] for a stock that lays no grid; [`CamRefusal::Stopped`] for one wanted no more.
 pub fn left_after(ask: LeaveAsk<'_>) -> Result<StockLeft, CamRefusal> {
-    let LeaveAsk { setup, operations, start, rates, stopped } = ask;
+    let LeaveAsk { setup, operations, start, rates, threads, stopped } = ask;
     let wanted = || if stopped() { Err(CamRefusal::Stopped) } else { Ok(()) };
     let mut stock = StockLeft { left: whole_stock(setup, start)?.left, frame: setup.frame, uncut: None };
     for one in operations {
         wanted()?;
-        let path = match path_in(setup, one, stock.found(), stopped) {
-            Ok(path) => path,
+        let clocked = match clocked_in(setup, one, stock.found(), rates, stopped) {
+            Ok(clocked) => clocked,
             Err(CamRefusal::Stopped) => return Err(CamRefusal::Stopped),
             Err(refusal) => {
                 stock.uncut = stock.uncut.or_else(|| unknown_after(one.id, &refusal));
@@ -102,11 +106,12 @@ pub fn left_after(ask: LeaveAsk<'_>) -> Result<StockLeft, CamRefusal> {
             cutter: one.asked.tool.record.shape,
             reach: one.asked.tool.record.reach(),
             start: 0.0,
-            clocked: path.clocked(rates),
+            clocked,
         };
-        for stretch in run.clocked.stretches() {
+        for moves in run.clocked.stretches().chunks(MOVES_IN_BATCH) {
             wanted()?;
-            let _done = stock.left.cut(&run.swept(stretch));
+            let turns: Vec<SweepTurn> = moves.iter().map(|stretch| SweepTurn::Cuts(run.swept(stretch))).collect();
+            let _taken = stock.left.cut_in_turn(&turns, &[], threads);
         }
     }
     Ok(stock)
@@ -133,8 +138,8 @@ pub(crate) struct StockRead {
 
 impl StockFound<'_> {
     /// THE STOCK FOUND READ FOR A CUTTER of `radius` in the axes of `setup`: what was left in the cells the run of the
-    /// setup is shown in - a wider one would pass over a fin thinner than it, and over a layer left on a wall -, a stock
-    /// whole in cells no finer than a part of the cutter.
+    /// setup is shown in - a wider one would pass over a fin thinner than it, and over a layer left on a wall -, a
+    /// stock whole in cells no finer than a part of the cutter.
     ///
     /// # Errors
     ///

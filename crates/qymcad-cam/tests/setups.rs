@@ -297,8 +297,10 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
     }
     // the part brought in again: the operation kept on its old copy stays readable, a new one there is refused
     let source = held.part(one).expect("the part").source;
-    let other = Bring { recipe: Bits128::of(2), copy: CopyHeld::Taken(Arc::from(vec![2u8])), ..bring_of(source, unit) };
-    let again = apply(&held, &CamOp::Reimport(ReimportAsk { part: one, body: other })).expect("brought in again");
+    let copy = CopyHeld::Taken(qymcad_doc::SideFile::new(Arc::from(vec![2u8])));
+    let other = Bring { recipe: Bits128::of(2), copy, ..bring_of(source, unit) };
+    let again =
+        apply(&held, &CamOp::Reimport(Box::new(ReimportAsk { part: one, body: other }))).expect("brought in again");
     assert!(again.section.whole(), "an operation stale since its part came in again is no section");
     assert_eq!(
         check(&again.section, &CamOp::Record(RecordOp::AddOperation(Box::new(contour(chain(one, 4)))))),

@@ -77,10 +77,12 @@ impl Cut {
             asked,
             parts: self.parts.clone(),
             left_top: self.setup.left_top,
+            laid: None,
             cut: qymcad_cam::CopyCut::Every,
         };
         let run = simulate(SimAsk {
             stopped: &|| false,
+            threads: None,
             setup: self.setup,
             operations: &[row],
             rates: rates(),

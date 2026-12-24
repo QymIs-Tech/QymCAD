@@ -4,18 +4,21 @@
 //! the adaptive walk of the 2D pocket ([`StockRooms`]). The one job owned here: which rooms are cleared and at which
 //! levels ([`levels`]).
 
+mod ahead;
 mod levels;
 
 use qymcad_curve2::arrange::Region;
-use qymcad_math::{Box2, Length, Span2, tol};
+use qymcad_math::{Length, Span2, tol};
 
+use crate::adaptive::Standing;
 use crate::input::positive;
 use crate::link::{TooHigh, under_flight};
-use crate::stock_rooms::{PAST_STOCK, Planned, RoomAsk, RoomAt, RoomsRefusal, StockRooms, clear_at, wanted};
+use crate::stock_rooms::{Looked, Planned, RoomsRefusal, StockRooms, Weighed};
 use crate::{
     Between, BlockLeft, ClearBy, Direction, Dropped, EndMill, Entry, FeedTable, FreeAsk, Heights, InputRefusal, Leave,
     MoveRefusal, PocketRefusal, SpindleTurn, StepDown, Stepover, Surface, SurfaceRefusal, Toolpath, ToolpathWriter,
 };
+use ahead::{Descent, Found, Place, dealt};
 use levels::{LevelAsk, levels};
 
 /// Whether the level floors of the part are given levels of their own. Kept by the record of an operation in the
@@ -214,6 +217,10 @@ impl RoughJob<'_> {
 
     /// EVERY ROOM PLANNED, level after level. The stock is sunk under each room as it is planned, so the next one finds
     /// what is left of it: what no room reached - over the part, in a nook - stands on.
+    ///
+    /// Rooms are looked at ahead, each as if those before it were cut, and planned abreast on the threads of the part;
+    /// after one the cutter does not get into the look ahead is thrown away and taken again from the stock as it
+    /// stands, so the plans are those of one room after another.
     fn planned(&self, rooms: StockRooms, stopped: &dyn Fn() -> bool) -> Result<Planned, RoughRefusal> {
         let ask = LevelAsk {
             heights: self.heights,
@@ -225,32 +232,59 @@ impl RoughJob<'_> {
             },
             least_floor: std::f64::consts::PI * self.tool.flat_radius().mm.powi(2),
         };
-        let mut left = self.stock.clone();
+        let descent = Descent { levels: levels(ask, self.part)?, part: self.over_part(rooms)?, rooms };
         let mut planned = Planned::default();
-        let part = self.over_part(rooms)?;
-        for (level, z) in levels(ask, self.part)?.into_iter().enumerate() {
-            wanted(stopped)?;
-            let Some(over) = left.over_level(clear_at(&left, z)) else { continue };
-            let aside = Length::mm(PAST_STOCK * self.tool.radius().mm);
-            let Box2::Spanned(over) = Box2::of_points([over.min.flat(), over.max.flat()]).grown(aside) else {
-                continue;
-            };
-            for room in self.free_at(&part, FreeAt { z, over })? {
-                wanted(stopped)?;
-                let ask = RoomAsk { room: &room, z, over };
-                rooms.plan_room(&mut left, &mut planned, RoomAt { ask, level, turn: level })?;
+        let mut place = Place::first(self.stock.clone());
+        loop {
+            let found = self.look_ahead(&descent, place.clone(), stopped)?;
+            if found.is_empty() {
+                return Ok(planned);
+            }
+            let plans = self.plans(&found, rooms, stopped)?;
+            for (mut found, standing) in found.into_iter().zip(plans) {
+                let Some(standing) = standing.transpose()? else { continue };
+                let looked = std::mem::replace(&mut found.looked, Looked::Clear);
+                let sinks = looked.sunk().is_some();
+                let Some(at) = found.at() else { continue };
+                let sunk = rooms.settle(&mut planned, at, Weighed { looked, standing });
+                let as_looked = sunk.is_some() == sinks;
+                place = Place::past(&found, sunk.unwrap_or(place.stock));
+                if !as_looked {
+                    break;
+                }
             }
         }
-        Ok(planned)
+    }
+
+    /// The plans of the rooms `found` ahead, each in its place, made hand by hand on the threads of the part; `None`
+    /// for a room of no place.
+    fn plans(
+        &self,
+        found: &[Found],
+        rooms: StockRooms,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<Vec<Option<Result<Standing, RoomsRefusal>>>, RoughRefusal> {
+        let hands = dealt(found);
+        let plan = |place: &usize| found.get(*place).and_then(|one| Some(rooms.plan(one.at()?.ask, &one.looked)));
+        let of_hand = |hand: &Vec<usize>| hand.iter().map(plan).collect::<Vec<_>>();
+        let made = self.part.abreast(&hands, stopped, of_hand).ok_or(RoughRefusal::Stopped)?;
+        let mut plans: Vec<_> = hands.into_iter().flatten().zip(made.into_iter().flatten()).collect();
+        plans.sort_by_key(|(place, _)| *place);
+        Ok(plans.into_iter().map(|(_, plan)| plan).collect())
     }
 
     /// Where the centre of the cutter may stand over `part` with its tip at the level of `at`.
-    fn free_at(&self, part: &Dropped<'_>, at: FreeAt) -> Result<Vec<Region<()>>, RoughRefusal> {
+    fn free_at(
+        &self,
+        part: &Dropped<'_>,
+        at: FreeAt,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<Vec<Region<()>>, RoughRefusal> {
         let FreeAt { z, over } = at;
         // a third of the tolerance goes to a coarser edge
         let off = Length::mm(self.tolerance.mm / 3.0);
         let ask = FreeAsk { z, over, tolerance: Length::mm(self.tolerance.mm - off.mm) };
-        part.free_drawn(ask, off).map_err(RoughRefusal::Surface)
+        part.free_drawn(ask, off, stopped).map_err(RoughRefusal::from)
     }
 }
 
@@ -259,6 +293,22 @@ impl RoughJob<'_> {
 struct FreeAt {
     z: f64,
     over: Span2,
+}
+
+impl From<SurfaceRefusal> for RoughRefusal {
+    fn from(refusal: SurfaceRefusal) -> RoughRefusal {
+        match refusal {
+            SurfaceRefusal::Stopped => RoughRefusal::Stopped,
+            other @ (SurfaceRefusal::NoTriangles
+            | SurfaceRefusal::NotFinite { .. }
+            | SurfaceRefusal::NoCutter
+            | SurfaceRefusal::NoTolerance
+            | SurfaceRefusal::NoBox
+            | SurfaceRefusal::TooFine { .. }
+            | SurfaceRefusal::LoopOpen
+            | SurfaceRefusal::LoopNotLaid { .. }) => RoughRefusal::Surface(other),
+        }
+    }
 }
 
 impl From<RoomsRefusal> for RoughRefusal {

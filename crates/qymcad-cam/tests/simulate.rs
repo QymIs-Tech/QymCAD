@@ -8,6 +8,7 @@
 mod common;
 
 use std::cell::Cell;
+use std::sync::Arc;
 
 use common::bench::{Bench, bench, under_stock};
 use common::{chain, rates};
@@ -16,8 +17,9 @@ use proptest::test_runner::TestRunner;
 use qymcad_cam::{
     CamRefusal, CamTool, ContourRecord, CopyCut, CopyPick, CurveRun, CurvesFrom, CurvesTaken, DrillCycleKind,
     DrillRecord, EngraveRecord, FaceRecord, FixturesLaid, HeightAt, HeightFrom, HoleEndKept, HoleMouthKept, HoleTaken,
-    HolesFrom, HolesTaken, OpCopies, OperationId, OperationKind, PocketRecord, SetupId, SetupSide, SimAsk,
-    SimEventKind, SimOperation, SimStep, Simulation, SketchSource, StockAt, StockStart, simulate,
+    HolesFrom, HolesTaken, OpCopies, OperationId, OperationInput, OperationKind, PathOf, PocketRecord, SetupId,
+    SetupSide, SimAsk, SimEventKind, SimOperation, SimStep, Simulation, SketchSource, StockAt, StockFound, StockStart,
+    laid_path, simulate,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{IdAlloc, PatternNumbers, RowNumbers};
@@ -61,9 +63,26 @@ impl Bench {
     /// The lines `lines` cut 2 mm deep into the top of the stock with the flat mill, its centre on
     /// them, carried from one to the next at `over` from the top of the stock and let down 0.2 mm before they cut.
     fn grooves(&self, lines: &[Segment2], over: f64) -> SimOperation {
+        self.along(lines.iter().map(|line| CurveRun { curves: vec![Curve::Line(*line)] }).collect(), over)
+    }
+
+    /// The path of `one` at all its copies, as the view shows it.
+    fn path(&self, one: &SimOperation) -> Arc<PathOf> {
+        let input = OperationInput {
+            kind: &one.asked.kind,
+            tool: &one.asked.tool,
+            setup: self.setup,
+            parts: &one.parts,
+            turn: one.asked.turn,
+            found: StockFound::AsSetup,
+        };
+        Arc::new(laid_path(input, &one.asked.copies, &|| false).expect("a path"))
+    }
+
+    /// The runs `runs` cut as [`Bench::grooves`] are.
+    fn along(&self, runs: Vec<CurveRun>, over: f64) -> SimOperation {
         let mut ids = IdAlloc::past(1, None);
         let plane = Frame3::WORLD;
-        let runs: Vec<CurveRun> = lines.iter().map(|line| CurveRun { curves: vec![Curve::Line(*line)] }).collect();
         let print = qymcad_cam::runs_print(plane, &runs);
         let curves = CurvesTaken {
             part: self.part,
@@ -84,6 +103,7 @@ impl Bench {
     fn hole_and_wall(&self, fixtures: &FixturesLaid, change: Option<ChangeSeconds>) -> Simulation {
         simulate(SimAsk {
             stopped: &|| false,
+            threads: None,
             setup: self.setup,
             operations: &[self.hole(), self.wall(1)],
             rates: rates(),
@@ -149,11 +169,11 @@ fn the_stock_left_stands_where_the_operations_of_the_setup_leave_it() {
     assert!((run.total() - run.runs().iter().map(|one| one.clocked.total()).sum::<f64>()).abs() < 1e-9);
 }
 
-/// A RUN WANTED NO MORE ENDS AT THE NEXT MOVE, whenever it is let go: the stop asked for at the first question, the
-/// second or the twentieth, the run is refused as stopped, having asked once more at most and swept less of the stock
-/// than the whole run.
+/// A RUN WANTED NO MORE ENDS AT THE NEXT BATCH OF ITS MOVES, whenever it is let go: the stop told at any of the
+/// questions of the whole run, the run is refused as stopped and asks no more; told at the first question of an
+/// operation, it sweeps less of the stock than the whole run.
 #[test]
-fn a_run_wanted_no_more_is_stopped_at_the_next_move_with_the_rest_of_the_stock_unswept() {
+fn a_run_wanted_no_more_is_stopped_at_the_next_batch_of_moves_with_the_rest_of_the_stock_unswept() {
     let bench = bench(SetupSide::Top);
     let operations = [bench.wall(1), bench.pocket(), bench.hole()];
     let clamps = FixturesLaid::default();
@@ -164,6 +184,7 @@ fn a_run_wanted_no_more_is_stopped_at_the_next_move_with_the_rest_of_the_stock_u
             asked.get() > after
         };
         let ask = SimAsk {
+            threads: None,
             setup: bench.setup,
             operations: &operations,
             rates: rates(),
@@ -179,12 +200,14 @@ fn a_run_wanted_no_more_is_stopped_at_the_next_move_with_the_rest_of_the_stock_u
     };
     let whole = run_until(u32::MAX);
     assert_eq!(whole.refused, None, "a run nobody stops");
-    assert!(whole.asked > 21, "GUARD: the whole run asks {} times", whole.asked);
-    for after in [0, 1, 20] {
+    assert!(whole.asked >= 3, "GUARD: three operations ask {} times", whole.asked);
+    for after in 0..whole.asked {
         let cut = run_until(after);
         assert_eq!(cut.refused, Some(CamRefusal::Stopped), "stopped after {after}");
         assert_eq!(cut.asked, after + 1, "stopped after {after}: asked again once it was told to stop");
-        assert!(cut.swept < whole.swept, "stopped after {after}: {} cells of {}", cut.swept, whole.swept);
+        assert!(cut.swept <= whole.swept, "stopped after {after}: {} cells of {}", cut.swept, whole.swept);
+        let halfway = after * 2 <= whole.asked;
+        assert!(!halfway || cut.swept < whole.swept, "stopped after {after}, the whole stock is swept");
     }
 }
 
@@ -526,14 +549,57 @@ fn a_jump_to_any_time_cuts_a_little_of_the_work_again() {
     let whole = counted(|| bench.run(&asked));
     let swept = |done: WorkDone| done.of(WorkKind::CellSwept);
     let all = swept(whole.work);
-    // the stock is kept every million cells, and one move more is cut again
-    let most = 1_250_000;
+    // the stock is kept every 300 000 cells, and one move more is cut again
+    let most = 550_000;
     assert!(all > 2 * most, "a work of {all} cells says nothing of a jump");
     for step in 0..=20_u32 {
         let time = whole.answer.total() * f64::from(step) / 20.0;
         let jump = swept(counted(|| whole.answer.stock_at(time, None)).work);
         assert!(jump <= most, "a jump to {time} tries {jump} cells of {all}");
     }
+}
+
+/// A FRAME OF A RUN PLAYED WALKS THE MOVES IT PLAYS: as many in a run of a thousand moves as in one of ten thousand.
+#[test]
+fn a_frame_of_a_run_played_walks_no_move_it_does_not_play() {
+    let bench = bench(SetupSide::Top);
+    let walked = |moves: u32| {
+        let step = 18.0 / f64::from(moves);
+        let at = |place: u32| Point2 { x: 1.0 + step * f64::from(place), y: 10.0 };
+        let lines: Vec<Segment2> = (0..moves).map(|place| Segment2 { from: at(place), to: at(place + 1) }).collect();
+        let curves = lines.iter().map(|line| Curve::Line(*line)).collect();
+        let run = bench.run(&[bench.along(vec![CurveRun { curves }], 1.0)]);
+        let half = 0.5 * run.total();
+        let held = run.stock_at(half, None);
+        let frame = counted(|| run.stock_at(half + 1e-6 * run.total(), Some(&held)));
+        assert!(run.runs()[0].clocked.stretches().len() > 900, "GUARD: the moves are joined into fewer");
+        frame.work.of(WorkKind::StretchWalked)
+    };
+    let (short, long) = (walked(1_000), walked(10_000));
+    assert!(short <= 2 && long <= 2, "{short} moves walked of a thousand, {long} of ten thousand");
+}
+
+/// A PATH SHOWN ALREADY IS TAKEN AS IT IS: the run of operations with their paths given computes none, and leaves the
+/// stock and names the things the run that computes them does - cut at all the copies, and copy by copy.
+#[test]
+fn a_run_takes_the_paths_given_to_it_and_leaves_the_same_stock() {
+    let bench = bench(SetupSide::Top);
+    let mut grooves = bench.grooves(&[across(2.0)], 1.0);
+    grooves.asked.copies = OpCopies::Laid(PatternNumbers::Linear {
+        first: RowNumbers { count: 2, step: Vec2 { x: 0.0, y: 9.0 } },
+        second: None,
+    });
+    let copies = [0, 1].map(|copy| SimOperation { cut: CopyCut::At(copy), ..grooves.clone() });
+    let asked: Vec<SimOperation> = [bench.wall(1), bench.pocket(), bench.hole()].into_iter().chain(copies).collect();
+    let given: Vec<SimOperation> =
+        asked.iter().map(|one| SimOperation { laid: Some(bench.path(one)), ..one.clone() }).collect();
+    let (own, taken) = (counted(|| bench.run(&asked)), counted(|| bench.run(&given)));
+    assert!(own.work.of(WorkKind::PathComputed) > 0, "GUARD: a run that computes its paths counts none");
+    assert_eq!(taken.work.of(WorkKind::PathComputed), 0, "a path given is computed again");
+    let end = |run: &Simulation| heights(run.stock_at(run.total(), None).left());
+    assert_eq!(end(&own.answer), end(&taken.answer));
+    assert_eq!(own.answer.events(), taken.answer.events());
+    assert!((own.answer.total() - taken.answer.total()).abs() < 1e-9);
 }
 
 #[test]
@@ -554,6 +620,7 @@ fn a_setup_whose_stock_has_no_height_is_refused() {
     bench.setup.block.max.z = bench.setup.block.min.z;
     let refused = simulate(SimAsk {
         stopped: &|| false,
+        threads: None,
         setup: bench.setup,
         operations: &[],
         rates: rates(),
@@ -671,6 +738,7 @@ fn the_way_to_the_next_operation_is_run_unbroken_and_a_change_of_the_tool_takes_
     assert!((run.total() - untold.total() - 12.0).abs() < 1e-9, "a time nobody told is counted");
     let one_tool = simulate(SimAsk {
         stopped: &|| false,
+        threads: None,
         setup: bench.setup,
         operations: &[bench.wall(1), bench.pocket()],
         rates: rates(),

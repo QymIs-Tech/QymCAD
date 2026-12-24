@@ -58,7 +58,7 @@ impl World {
             source,
             name: Name::Given(format!("Part {which}")),
             recipe: Bits128::of(u128::from(recipe)),
-            copy: CopyHeld::Taken(Arc::from(vec![shape; usize::from(shape % 3)])),
+            copy: CopyHeld::Taken(qymcad_doc::SideFile::new(Arc::from(vec![shape; usize::from(shape % 3)]))),
             placed: qymcad_math::Placement::shift(Vec3 { x: f64::from(recipe), y: 0.0, z: 0.0 }),
             extent: extent_of(which, recipe),
             outline: extent_of(which, recipe).corners()[..4].iter().map(|corner| corner.flat()).collect(),
@@ -373,7 +373,9 @@ fn op_of(world: &World, stands: Stands<'_>, draw: &OpDraw) -> CamOp {
         OpDraw::Import(bodies) => {
             CamOp::Import(ImportAsk { bodies: bodies.iter().map(bring).collect(), unseen: Vec::new() })
         }
-        OpDraw::Reimport { id, body } => CamOp::Reimport(ReimportAsk { part: pick(section, *id), body: bring(body) }),
+        OpDraw::Reimport { id, body } => {
+            CamOp::Reimport(Box::new(ReimportAsk { part: pick(section, *id), body: bring(body) }))
+        }
         OpDraw::Remove { id } => CamOp::Remove(RemoveAsk { part: pick(section, *id) }),
         OpDraw::AddSetup(setup) => CamOp::Record(RecordOp::AddSetup(Box::new(ask_of(section, setup)))),
         OpDraw::ChangeSetup { id, setup } => CamOp::Record(RecordOp::ChangeSetup(Box::new(SetupChangeAsk {
@@ -547,12 +549,15 @@ fn bringing_in_again_the_same_shape_and_recipe_is_refused_as_unchanged_and_anoth
     .expect("brought in");
     let Made::Parts(made) = brought.made else { panic!("parts brought in") };
     let part = made[0];
-    let same = CamOp::Reimport(ReimportAsk { part, body: world.bring(BodyDraw { which: 0, shape: 4, recipe: 1 }) });
+    let same =
+        CamOp::Reimport(Box::new(ReimportAsk { part, body: world.bring(BodyDraw { which: 0, shape: 4, recipe: 1 }) }));
     assert_eq!(check(&brought.section, &same), Some(CamRefusal::Unchanged { part }));
     // another recipe, the same shape: rebuilt only, refused as unchanged
-    let rebuilt = CamOp::Reimport(ReimportAsk { part, body: world.bring(BodyDraw { which: 0, shape: 4, recipe: 2 }) });
+    let rebuilt =
+        CamOp::Reimport(Box::new(ReimportAsk { part, body: world.bring(BodyDraw { which: 0, shape: 4, recipe: 2 }) }));
     assert_eq!(check(&brought.section, &rebuilt), Some(CamRefusal::Unchanged { part }));
-    let other = CamOp::Reimport(ReimportAsk { part, body: world.bring(BodyDraw { which: 0, shape: 5, recipe: 2 }) });
+    let other =
+        CamOp::Reimport(Box::new(ReimportAsk { part, body: world.bring(BodyDraw { which: 0, shape: 5, recipe: 2 }) }));
     let again = apply(&brought.section, &other).expect("another shape is brought in again");
     assert_eq!(again.section.part(part).map(|held| held.imports), Some(2));
     assert_eq!(again.change.drop, vec![copy_name(part, 1).expect("a name")], "the old copy goes");
@@ -627,7 +632,7 @@ fn a_copy_not_taken_yet_is_judged_by_its_sources_and_not_applied() {
     let twice = CamOp::Import(ImportAsk { bodies: vec![pending(1), pending(1)], unseen: Vec::new() });
     assert_eq!(check(&brought.section, &twice), Some(CamRefusal::Twice));
     // bringing in again with no copy: whether it changed is told when the copy is taken
-    let again = CamOp::Reimport(ReimportAsk { part, body: pending(0) });
+    let again = CamOp::Reimport(Box::new(ReimportAsk { part, body: pending(0) }));
     assert_eq!(check(&brought.section, &again), None);
     assert_eq!(apply(&brought.section, &again), Err(CamRefusal::NoShape));
 }

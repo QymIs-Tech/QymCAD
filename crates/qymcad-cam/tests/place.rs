@@ -264,18 +264,20 @@ fn a_part_brought_in_again_stays_where_it_was_laid_and_a_place_let_free_is_taken
     assert!((entry.placed.shift - entry.laid_by).length() < NEAR, "its copy does not stand where it is laid");
     // the body has grown and stands lower in the CAD: laid as far aside as before, on the table still
     let grown = span(Point3 { x: 0.0, y: 0.0, z: -4.0 }, Vec3 { x: 30.0, y: 10.0, z: 20.0 });
-    let copy = qymcad_cam::CopyHeld::Taken(std::sync::Arc::from(vec![2u8]));
+    let copy = qymcad_cam::CopyHeld::Taken(qymcad_doc::SideFile::new(std::sync::Arc::from(vec![2u8])));
     let body = qymcad_cam::Bring { recipe: qymcad_math::Bits128::of(2), copy, ..bring_of(entry.source, grown) };
-    let again = apply(&section, &CamOp::Reimport(ReimportAsk { part: parts[1], body })).expect("again").section;
+    let again =
+        apply(&section, &CamOp::Reimport(Box::new(ReimportAsk { part: parts[1], body }))).expect("again").section;
     let part = again.part(parts[1]).expect("the second");
     let now = part.extent;
     assert!((now.min.x - entry.laid_by.x).abs() < NEAR && now.min.z.abs() < NEAR, "laid elsewhere: {now:?}");
     // the first one grown into the second is laid beside it, and one grown down alone keeps its bottom on the table
     let wide = span(Point3 { x: 0.0, y: 0.0, z: -4.0 }, Vec3 { x: 60.0, y: 10.0, z: 20.0 });
     let first = section.part(parts[0]).expect("the first").source;
-    let copy = qymcad_cam::CopyHeld::Taken(std::sync::Arc::from(vec![3u8]));
+    let copy = qymcad_cam::CopyHeld::Taken(qymcad_doc::SideFile::new(std::sync::Arc::from(vec![3u8])));
     let body = qymcad_cam::Bring { recipe: qymcad_math::Bits128::of(3), copy, ..bring_of(first, wide) };
-    let both = apply(&section, &CamOp::Reimport(ReimportAsk { part: parts[0], body })).expect("again").section;
+    let both =
+        apply(&section, &CamOp::Reimport(Box::new(ReimportAsk { part: parts[0], body }))).expect("again").section;
     let reach = |id| both.part(id).expect("a part").extent;
     let (one, two) = (reach(parts[0]), reach(parts[1]));
     assert!(one.min.x > two.max.x || two.min.x > one.max.x, "one stands in the other: {one:?}, {two:?}");

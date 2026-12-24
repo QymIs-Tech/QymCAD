@@ -76,9 +76,11 @@ impl Bench {
             cut: qymcad_cam::CopyCut::Every,
             parts,
             left_top: self.laid.left_top,
+            laid: None,
         }];
         let run = simulate(SimAsk {
             stopped: &|| false,
+            threads: None,
             setup: self.laid,
             operations: &operations,
             rates: rates(),

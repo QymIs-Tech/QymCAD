@@ -19,7 +19,19 @@ fn points() -> impl Strategy<Value = Vec<Point2>> {
     prop::collection::vec(at, 0..40)
 }
 
+/// So many points of a whole grid that those inside are left out first; the grid keeps every turn exact.
+fn many_points() -> impl Strategy<Value = Vec<Point2>> {
+    let at = (-200_i32..200, -200_i32..200).prop_map(|(x, y)| Point2 { x: f64::from(x), y: f64::from(y) });
+    prop::collection::vec(at, 1001..3000)
+}
+
 proptest! {
+    #[test]
+    fn the_hull_of_many_points_is_the_hull_of_the_hulls_of_their_parts(given in many_points()) {
+        let parts = given.chunks(500).flat_map(|part| hull(part.iter().copied()));
+        prop_assert_eq!(hull(given.iter().copied()), hull(parts));
+    }
+
     #[test]
     fn it_holds_every_point_turns_left_at_every_corner_and_is_its_own_hull(given in points()) {
         let round = hull(given.iter().copied());

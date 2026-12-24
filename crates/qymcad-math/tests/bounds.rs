@@ -106,3 +106,27 @@ fn the_union_of_two_plane_boxes_is_the_smallest_box_holding_both() {
     }
     assert_eq!(Box2::Empty.union(Box2::Empty), Box2::Empty);
 }
+
+/// WHAT TWO PLANE BOXES SHARE is what stands in both, in either order; boxes apart, or one empty, share nothing.
+#[test]
+fn what_two_plane_boxes_share_holds_what_stands_in_both() {
+    let mut numbers = Numbers { state: 29 };
+    let holds = |over: Box2, at: Point2| over.with(at) == over;
+    let mut apart = 0;
+    for _ in 0..RUNS {
+        let corners: [Point2; 4] =
+            core::array::from_fn(|_| Point2 { x: numbers.coordinate(), y: numbers.coordinate() });
+        let one = Box2::of_points([corners[0], corners[1]]);
+        let two = Box2::of_points([corners[2], corners[3]]);
+        let both = one.common(two);
+        assert_eq!(both, two.common(one), "the order does not matter");
+        assert_eq!(one.common(one), one);
+        apart += usize::from(both == Box2::Empty);
+        assert_eq!(both == Box2::Empty, !one.meets(two), "{one:?} and {two:?}");
+        for at in one.corners().into_iter().chain(two.corners()).chain(both.corners()).flatten() {
+            assert_eq!(holds(both, at), holds(one, at) && holds(two, at), "{at:?}");
+        }
+        assert_eq!(one.common(Box2::Empty), Box2::Empty);
+    }
+    assert!(apart > 0 && apart < RUNS, "GUARD: boxes that meet and boxes apart: {apart}");
+}

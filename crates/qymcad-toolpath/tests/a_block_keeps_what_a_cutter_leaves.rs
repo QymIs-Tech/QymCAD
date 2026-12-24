@@ -1,13 +1,15 @@
 //! THE BLOCK AS IT IS LEFT: heights only fall and never under the bottom, in any order of the cuts, a cut made twice is
-//! a cut made once, a copy shares every tile a cut did not lower, and a pocket cleared takes off what the cutter covers.
+//! a cut made once, a copy shares every tile a cut did not lower, and a pocket cleared takes off what the cutter
+//! covers.
 
 use proptest::prelude::*;
 use qymcad_curve2::Winding;
 use qymcad_math::{Length, Point2, Point3, Span3, work};
 use qymcad_mesh::Triangle3;
+use qymcad_threads::{ThreadCount, ThreadPool};
 use qymcad_toolpath::{
-    ArcTo, BlockAsk, BlockLeft, BlockRefusal, Bottom, CellAt, Column, Course, CutterSwept, Gap, Helix, Reach, Sweep3,
-    TileMaterial, TilePlace,
+    ArcTo, BlockAsk, BlockLeft, BlockRefusal, Bottom, CellAt, Column, Course, CutDone, CutterSwept, Gap, Helix, Reach,
+    Sweep3, SweepTurn, TileMaterial, TilePlace,
 };
 
 /// The box of the block of the probes: 40 x 30 x 10 with its top at 0.
@@ -371,4 +373,54 @@ fn a_cut_through_a_hollow_tells_the_material_it_took_and_not_the_air() {
     assert!((done.deepest - 2.0).abs() < 1e-6, "the cut tells {} mm", done.deepest);
     let middle = left.grid().cell_under(Point2 { x: 15.0, y: 17.0 }).expect("a cell");
     assert_eq!(left.height(middle), Some(-8.0), "the cell does not fall to the bottom of the gap");
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 48, ..ProptestConfig::default() })]
+
+    /// A RUN CUT TILE BY TILE IS THE RUN CUT MOVE BY MOVE: whatever the moves, on one thread and on four, each of them
+    /// takes off or meets as much, by as many cells tried, and the block stands the same after each place asked for -
+    /// the hollows of its cells with it.
+    #[test]
+    fn sweeps_taken_in_turn_leave_what_each_of_them_called_alone_leaves(
+        hollow in hollow(),
+        ways in proptest::collection::vec((cut(), any::<bool>()), 1..12),
+        places in proptest::collection::btree_set(0_usize..12, 0..4),
+    ) {
+        let turns: Vec<SweepTurn> =
+            ways.iter().map(|(one, cuts)| if *cuts { SweepTurn::Cuts(*one) } else { SweepTurn::Weighed(*one) }).collect();
+        let kept: Vec<usize> = places.into_iter().filter(|place| *place < turns.len()).collect();
+        let mut alone = hollowed(&hollow);
+        let mut stood = Vec::new();
+        let done: Vec<CutDone> = turns
+            .iter()
+            .enumerate()
+            .map(|(place, turn)| {
+                let done = match turn {
+                    SweepTurn::Cuts(one) => alone.cut(one),
+                    SweepTurn::Weighed(one) => alone.met(one),
+                };
+                if kept.contains(&place) {
+                    stood.push(alone.clone());
+                }
+                done
+            })
+            .collect();
+        stood.push(alone);
+        let pool = ThreadPool::start(ThreadCount::new(4)).expect("a pool");
+        let budget = pool.budget();
+        for threads in [None, Some(&budget)] {
+            let mut left = hollowed(&hollow);
+            let taken = left.cut_in_turn(&turns, &kept, threads);
+            prop_assert_eq!(&taken.done, &done);
+            let after: Vec<BlockLeft> = taken.kept.into_iter().chain([left]).collect();
+            prop_assert_eq!(after.len(), stood.len());
+            for (got, wanted) in after.iter().zip(&stood) {
+                prop_assert_eq!(heights(got), heights(wanted));
+                for at in got.grid().cells() {
+                    prop_assert_eq!(got.gaps(at), wanted.gaps(at), "{:?}", at);
+                }
+            }
+        }
+    }
 }

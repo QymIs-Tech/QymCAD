@@ -6,6 +6,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, PoisonError};
 use std::thread::Builder;
 
+use qymcad_math::work::{WorkDone, counted, done_here, took_over};
+
 use crate::ThreadBudget;
 use crate::permits::{Permit, Shared};
 
@@ -88,6 +90,29 @@ where
     let answers = threads.map(items.chunks(long).collect(), worked);
     let answers = answers.into_iter().zip(items.chunks(long));
     answers.flat_map(|(answer, run)| answer.unwrap_or_else(|_| worked(run))).collect()
+}
+
+/// [`map_on`] WITH ITS WORK COUNTED WHERE IT WAS ASKED ([`qymcad_math::work`]): what the helpers counted on threads of
+/// their own is taken over by the calling thread, what it worked itself is counted once - so the count of a work is
+/// the same on any number of threads.
+#[must_use]
+pub fn map_counted<In, Out, F>(threads: Option<&ThreadBudget>, items: &[In], least: usize, work: F) -> Vec<Out>
+where
+    In: Sync,
+    Out: Send,
+    F: Fn(&In) -> Out + Sync,
+{
+    let lanes = threads.map_or(1, |threads| threads.threads().get());
+    let long = items.len().div_ceil(lanes.saturating_mul(LIGHT_RUNS).max(1)).max(least).max(1);
+    if lanes == 1 || items.len() <= long {
+        return items.iter().map(work).collect();
+    }
+    let runs: Vec<&[In]> = items.chunks(long).collect();
+    let before = done_here();
+    let worked = map_on(threads, &runs, 1, |run| counted(|| run.iter().map(&work).collect::<Vec<Out>>()));
+    let all = worked.iter().fold(WorkDone::default(), |sum, run| sum.plus(run.work));
+    took_over(all.since(done_here().since(before)));
+    worked.into_iter().flat_map(|run| run.answer).collect()
 }
 
 impl ThreadBudget {

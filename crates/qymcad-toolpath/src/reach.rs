@@ -80,6 +80,15 @@ pub struct Reached {
     pub depth: f64,
 }
 
+/// The sweep of one piece of the tool along a move ([`ToolReach::sweeps_over`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PieceSweep {
+    /// Which piece.
+    pub piece: ToolPiece,
+    /// Its sweep.
+    pub swept: Sweep3,
+}
+
 /// A BODY THE TOOL MUST NOT GO INTO, read from above on a grid, with the box it stands in seen from above and its
 /// highest top: a move that passes outside the box, or over the top, walks no cell.
 #[derive(Clone, Debug)]
@@ -182,18 +191,21 @@ impl ToolReach {
     /// cell. A rapid's flutes meet a body as a cut's do: whether that is wrong is said by [`wrong_in`].
     #[must_use]
     pub fn met(&self, course: Course, body: Ground<'_>, pieces: Pieces) -> Option<Reached> {
-        self.bands.iter().filter(|band| pieces.holds(band.piece)).find_map(|band| {
-            let lowest = course.from().z.min(course.to().z) + band.lift;
-            if lowest >= body.top {
-                return None;
-            }
-            let swept = Sweep3::new(course.raised(band.lift), band.swept);
-            if !swept.bounds().meets(body.plan) {
-                return None;
-            }
+        self.sweeps_over(course, body, pieces).find_map(|PieceSweep { piece, swept }| {
             let depth = body.left.met(&swept).deepest;
-            (depth > TOUCHED).then_some(Reached { piece: band.piece, depth })
+            (depth > TOUCHED).then_some(Reached { piece, depth })
         })
+    }
+
+    /// THE SWEEPS OF THE PIECES `pieces` NAMES ON THE WAY `course` THAT MAY GO INTO `body`, from the lowest piece up:
+    /// those that pass inside the box of the body and under its top. No cell is walked.
+    pub fn sweeps_over(&self, course: Course, body: Ground<'_>, pieces: Pieces) -> impl Iterator<Item = PieceSweep> {
+        let Ground { plan, top, .. } = body;
+        let low = course.from().z.min(course.to().z);
+        let named = self.bands.iter().filter(move |band| pieces.holds(band.piece) && low + band.lift < top);
+        named
+            .map(move |band| PieceSweep { piece: band.piece, swept: Sweep3::new(course.raised(band.lift), band.swept) })
+            .filter(move |one| one.swept.bounds().meets(plan))
     }
 
     /// THE OUTLINE THE TOOL IS DRAWN BY, turned about its axis: how far from the axis and how high over the tip, from

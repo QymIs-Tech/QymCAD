@@ -8,15 +8,15 @@ use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Frames, Map2, TaggedEdge};
 use qymcad_math::{Angle, Frame3, Handedness, Length, Placement, Plane, Point2, Point3, Unit3, tol};
 use qymcad_toolpath::{
-    DrawnRun, Entry, FlatArea, FlatsJob, Heights, HeightsSpec, InnerCorners, InputRefusal, PocketJob, PocketRefusal,
-    ProfileJob, ProfileRefusal, Side, SidedChain, SpindleTurn, Toolpath,
+    CourseRun, DrawnRun, Entry, FlatArea, FlatsJob, Heights, HeightsSpec, InnerCorners, InputRefusal, PocketJob,
+    PocketRefusal, ProfileJob, ProfileRefusal, Side, SidedChain, SpindleTurn, Toolpath,
 };
 
 use crate::curves::{RunsSorted, contours_of, regions_bound};
 use crate::height_refs::{HeightRefs, fed_from, feed_level, heights_of, specified};
 use crate::pocket_path::{PocketInput, pocket_path};
 use crate::rest_path::{RestAt, rest_pocket_path};
-use crate::surface_path::PartMesh;
+use crate::surface_path::{PartMesh, PartsSurface};
 use crate::uncut::Uncut;
 use crate::{
     CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, CutsWhat, FlatPasses, FlatTaken,
@@ -46,6 +46,8 @@ pub struct OperationParts {
     parts: Vec<PartEntryOwned>,
     /// The meshes of the parts a cut over their surface asks; none for any other operation.
     meshes: Vec<PartMesh>,
+    /// The surface those meshes make in the setup, where it is laid already.
+    surface: Option<PartsSurface>,
 }
 
 /// A part of the section with its id, owned.
@@ -69,13 +71,25 @@ impl OperationParts {
                 parts.push(PartEntryOwned { id: taken.part, part: part.clone() });
             }
         }
-        OperationParts { parts, meshes: Vec::new() }
+        OperationParts { parts, meshes: Vec::new(), surface: None }
     }
 
     /// These parts with the meshes `meshes` of those a cut goes over the surface of.
     #[must_use]
     pub fn meshed(self, meshes: Vec<PartMesh>) -> OperationParts {
         OperationParts { meshes, ..self }
+    }
+
+    /// These parts with the surface `surface` their meshes make, laid already: a path over them in its setup lays none.
+    #[must_use]
+    pub fn surfaced(self, surface: Option<PartsSurface>) -> OperationParts {
+        OperationParts { surface, ..self }
+    }
+
+    /// The surface laid already, if it was given.
+    #[must_use]
+    pub fn surface(&self) -> Option<&PartsSurface> {
+        self.surface.as_ref()
     }
 
     /// The mesh of the part `id`, if it was given.
@@ -121,6 +135,16 @@ impl PathOf {
     /// The moves `toolpath` of a cut in `setup` that leaves nothing of its work.
     pub(crate) fn moves(toolpath: Toolpath, setup: SetupLaid) -> PathOf {
         PathOf { work: PathWork::Moves(toolpath), frame: setup.frame, uncut: None }
+    }
+
+    /// THE RUNS OF THE PATH as the ways its moves go ([`Toolpath::runs`]), the cycles of a drilling by the moves they
+    /// stand for, in the frame of the setup.
+    #[must_use]
+    pub fn runs(&self) -> Vec<CourseRun> {
+        match &self.work {
+            PathWork::Moves(toolpath) => toolpath.runs(),
+            PathWork::Cycles(cycles) => cycles.drawn.iter().flat_map(Toolpath::runs).collect(),
+        }
     }
 
     /// THE PATH DRAWN: its runs as the toolpath's one drawing lays them ([`Toolpath::drawn`]), the cycles of a drilling

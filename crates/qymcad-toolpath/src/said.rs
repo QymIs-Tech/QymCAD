@@ -505,6 +505,7 @@ impl Said for SurfaceRefusal {
             SurfaceRefusal::NoTolerance => Phrase::new(key!("toolpath-surface-no-tolerance")),
             SurfaceRefusal::NoBox => Phrase::new(key!("toolpath-surface-no-box")),
             SurfaceRefusal::TooFine { tolerance } => of(key!("toolpath-surface-too-fine"), "tolerance", tolerance),
+            SurfaceRefusal::Stopped => Phrase::new(key!("toolpath-stopped")),
             SurfaceRefusal::LoopOpen | SurfaceRefusal::LoopNotLaid { .. } => Phrase::new(key!("toolpath-surface-loop")),
         }
     }
@@ -512,6 +513,7 @@ impl Said for SurfaceRefusal {
     fn tone(&self) -> Tone {
         match self {
             SurfaceRefusal::NoTriangles
+            | SurfaceRefusal::Stopped
             | SurfaceRefusal::NoCutter
             | SurfaceRefusal::NoTolerance
             | SurfaceRefusal::NoBox

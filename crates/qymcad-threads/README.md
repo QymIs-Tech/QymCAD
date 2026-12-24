@@ -11,6 +11,7 @@ Every thread the program starts and the one budget they compute under. It makes 
 - `ThreadPool::start`, `ThreadPool::budget`, `ThreadPool::close` - the pool made once, its handle handed down, the end of the program closing it
 - `ThreadBudget::map` - THE scoped parallel map: `work(item)` for every item, the answers in the order of the items, an unwound item answering `ItemFailed::Panicked`
 - `map_on` - the map of a list on the threads there are, the caller's own where none are given: light items cut into runs worth a thread, a run that unwound worked again on the caller
+- `map_counted` - `map_on` with the work its helpers counted taken over by the thread that asked, so a probe counts the same on any number of threads
 - `ThreadBudget::map_lending` - the map of items that call the kernel: the permits its items leave free lent to the kernel's own pool while it runs
 - `ThreadBudget::occt_share`, `ThreadBudget::try_whole`, `ThreadBudget::whole_within`, `Whole`, `WholeLease` - the size of the kernel's own pool and the lease of the whole budget its parallel algorithms run under, taken now or waited for a while (a build waits a frame of the view for it)
 - `ThreadBudget::run` - one task on a worker of the pool, in the order tasks were started, answered by a `Ticket`
@@ -28,6 +29,6 @@ Every thread the program starts and the one budget they compute under. It makes 
 ## Must not
 - be bypassed: `std::thread::spawn`, `thread::Builder` and `thread::scope` appear nowhere else in the program, this crate starts every thread
 - hold a global: the pool is an owned value
-- depend on any crate above the base layer; it reads `qymcad-phrase` only
+- depend on any crate above the base layer; it reads `qymcad-phrase` and the counter of work of `qymcad-math` only
 - depend on egui, eframe, wgpu, `qymcad-words` or the kernel
 - let a nested map wait for a permit: with none free the map runs on its caller

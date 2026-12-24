@@ -213,6 +213,13 @@ impl Clocked {
         Clocked { stretches: self.stretches.into_iter().map(later).collect() }
     }
 
+    /// The same path `by` mm higher in as much time: a path laid from one zero, run in the axes of another.
+    #[must_use]
+    pub fn raised(self, by: f64) -> Clocked {
+        let higher = |one: Stretch| Stretch { course: one.course.raised(by), ..one };
+        Clocked { stretches: self.stretches.into_iter().map(higher).collect() }
+    }
+
     /// HOW LONG THE PATH TAKES, seconds.
     #[must_use]
     pub fn total(&self) -> f64 {

@@ -334,3 +334,10 @@ fn rows_wanted_no_more_are_not_laid() {
     let laid = job(&surface, &ball(2.0), step(0.5)).toolpath(&|| true);
     assert_eq!(laid, Err(ParallelRefusal::Stopped));
 }
+
+#[test]
+fn rows_are_the_same_on_any_number_of_threads() {
+    kit::same_on_threads(&Relief::Waves { high: 2.0, long: 8.0 }.triangles(), |surface, stopped| {
+        job(surface, &ball(2.0), step(0.5)).toolpath(stopped)
+    });
+}

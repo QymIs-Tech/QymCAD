@@ -241,7 +241,7 @@ fn a_rest_of_two_bottoms_cuts_what_is_left_of_either_and_counts_the_rooms_of_bot
 fn a_rest_first_in_a_setup_cuts_what_the_setup_before_left() {
     let bench = bench(SetupSide::Top);
     let left = |operations: &[SimOperation], start: StockStart<'_>| {
-        let ask = LeaveAsk { setup: bench.setup, operations, start, rates: rates(), stopped: &|| false };
+        let ask = LeaveAsk { setup: bench.setup, operations, start, rates: rates(), threads: None, stopped: &|| false };
         left_after(ask).expect("the stock left")
     };
     let (big, small) = (bench.pocket(1, 6.0, CutsWhat::Whole), bench.pocket(2, 3.0, CutsWhat::Rest));
@@ -336,7 +336,14 @@ fn a_stock_wanted_no_more_is_given_up_in_the_middle() {
             asked.get() > most
         };
         let start = StockStart::OfSetup;
-        let ask = LeaveAsk { setup: bench.setup, operations: &operations, start, rates: rates(), stopped: &stopped };
+        let ask = LeaveAsk {
+            setup: bench.setup,
+            operations: &operations,
+            start,
+            rates: rates(),
+            threads: None,
+            stopped: &stopped,
+        };
         let done = left_after(ask).err();
         assert!(asked.get() <= most.saturating_add(1), "asked again after it was told to stop");
         LeftUntil { refused: done, asked: asked.get() }
@@ -409,7 +416,8 @@ fn sketched(pocket: &mut PocketRecord) {
 proptest! {
     #![proptest_config(ProptestConfig { cases: 12, ..ProptestConfig::default() })]
 
-    /// THE STOCK A REST IS WORKED OUT FROM IS THE ONE THE RUN ENDS WITH, for any plan of walls and pockets by any mills.
+    /// THE STOCK A REST IS WORKED OUT FROM IS THE ONE THE RUN ENDS WITH, for any plan of walls and pockets by any
+    /// mills.
     #[test]
     fn the_stock_left_by_a_plan_is_the_stock_its_run_ends_with(
         plan in prop::collection::vec((0..3u8, 3.0..8.0f64), 0..5),
@@ -423,6 +431,7 @@ proptest! {
         let run = bench.run(&operations);
         let end = run.stock_at(run.total(), None);
         let left = left_after(LeaveAsk {
+            threads: None,
             setup: bench.setup,
             operations: &operations,
             start: StockStart::OfSetup,

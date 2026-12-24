@@ -18,6 +18,7 @@ mod kept;
 mod walk;
 mod worked;
 
+pub(crate) use boxes::typical_side;
 pub use boxes::{BoxGrid, BoxPair, meeting_boxes};
 pub use cut::reach_boxes;
 pub use kept::KeptArrangement;
@@ -26,7 +27,7 @@ use qymcad_math::{Box2, Length, Point2, Vec2, tol};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 
 use crate::weld::WeldRefusal;
-use crate::{Contour, ContourRefusal, Curve, Ends2, Map2};
+use crate::{Contour, ContourRefusal, Curve, Ends2, Map2, Span};
 
 /// A curve given to the arrangement, with the tag its pieces carry into the regions.
 #[derive(Clone, Debug, PartialEq)]
@@ -52,6 +53,37 @@ impl<T: Copy> Region<T> {
     #[must_use]
     pub fn contains(&self, p: Point2) -> bool {
         self.outer.contains(p) && !self.holes.iter().any(|hole| hole.contains(p))
+    }
+
+    /// THE RUNS OF THE LINE OF HEIGHT `y` IN THE REGION, from the lowest X on: [`Region::contains`] holds a place of
+    /// the line exactly where `from <= x < to` of one of them ([`Contour::runs_at`]).
+    #[must_use]
+    pub fn runs_at(&self, y: f64) -> Vec<Span> {
+        let mut cuts: Vec<Span> = self.holes.iter().flat_map(|hole| hole.runs_at(y)).collect();
+        cuts.sort_by(|one, other| one.from.total_cmp(&other.from));
+        // the holes of one region may overlap: joined, their runs end in the order they begin
+        let mut joined: Vec<Span> = Vec::with_capacity(cuts.len());
+        for cut in cuts {
+            match joined.last_mut().filter(|last| cut.from <= last.to) {
+                Some(last) => last.to = last.to.max(cut.to),
+                None => joined.push(cut),
+            }
+        }
+        let mut runs = Vec::new();
+        for run in self.outer.runs_at(y) {
+            let mut from = run.from;
+            let first = joined.partition_point(|cut| cut.to <= run.from);
+            for cut in joined.iter().skip(first).take_while(|cut| cut.from < run.to) {
+                if from < cut.from {
+                    runs.push(Span { from, to: cut.from });
+                }
+                from = cut.to;
+            }
+            if from < run.to {
+                runs.push(Span { from, to: run.to });
+            }
+        }
+        runs
     }
 
     /// HOW FAR `p` STANDS FROM THE WALLS of the region: the nearest of its outer loop and its holes
@@ -103,8 +135,8 @@ pub struct Regions<T: Copy> {
 }
 
 impl<T: Copy> Regions<T> {
-    /// The regions of a drawing gone whole by `by`, to the rounding of a sum: a shift changes no way round, no order and
-    /// no region a hole stands in.
+    /// The regions of a drawing gone whole by `by`, to the rounding of a sum: a shift changes no way round, no order
+    /// and no region a hole stands in.
     #[must_use]
     pub(crate) fn carried(&self, by: Vec2) -> Regions<T> {
         let region = |r: &Region<T>| Region {
@@ -185,9 +217,9 @@ pub fn regions_laid<T: Copy>(curves: &[TaggedCurve<T>], tolerance: Length, piece
 }
 
 /// THE REGIONS `curves` ENCLOSE AND EVERY WALK ROUND THE FACES of the graph they were found from, as walked: the walks
-/// that made a region, and those that made none - the outline of a piece of the drawing, the walk out along a chain that
-/// encloses nothing and back. A caller that lays a part of a drawing in a window reads the walks to tell where a region
-/// may run on past the window. `tolerance` and `pieces` as [`regions_laid`] takes them.
+/// that made a region, and those that made none - the outline of a piece of the drawing, the walk out along a chain
+/// that encloses nothing and back. A caller that lays a part of a drawing in a window reads the walks to tell where a
+/// region may run on past the window. `tolerance` and `pieces` as [`regions_laid`] takes them.
 #[must_use]
 pub fn walked<T: Copy>(curves: &[TaggedCurve<T>], tolerance: Length, pieces: Pieces) -> Walked<T> {
     arranged(curves, Arranging { tolerance, pieces, record: walk::Record::Walks })

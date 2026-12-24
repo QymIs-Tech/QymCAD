@@ -66,6 +66,7 @@ fn the_rest_read_from_a_side_keeps_the_material_behind_a_notch_cut_through_at_it
         let second = held.section.measured(&setup).expect("the second setup");
         let run = simulate(SimAsk {
             stopped: &|| false,
+            threads: None,
             setup: second,
             operations: &[],
             rates: rates(),
@@ -138,6 +139,7 @@ fn read_down(down: Unit3) -> Read {
     let second = held.section.measured(&setup).expect("the second setup");
     let run = simulate(SimAsk {
         stopped: &|| false,
+        threads: None,
         setup: second,
         operations: &[],
         rates: rates(),

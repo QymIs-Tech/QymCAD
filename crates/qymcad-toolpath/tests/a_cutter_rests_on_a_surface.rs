@@ -230,7 +230,7 @@ proptest! {
         let surface = Surface::of(&pocketed(rib)).expect("a plate");
         let dropped = Dropped::new(&surface, cutter, Leave::NONE).expect("a cutter");
         let over = Span2 { min: Point2 { x: -9.0, y: -9.0 }, max: Point2 { x: 69.0, y: 49.0 } };
-        let regions = dropped.free_at(FreeAsk { z, over, tolerance: mm(tolerance) }).expect("free places");
+        let regions = dropped.free_at(FreeAsk { z, over, tolerance: mm(tolerance) }, &|| false).expect("free places");
         let height = |at: Point2| dropped.rest(at).map_or(f64::NEG_INFINITY, |rest| rest.z);
         let mut state = seed | 1;
         let mut next = || {
@@ -286,7 +286,7 @@ fn a_flat_cutter_keeps_its_radius_off_every_wall_and_corners_stay_sharp() {
     let cutter = CutterSwept { radius: mm(3.0), bottom: Bottom::Flat };
     let dropped = Dropped::new(&surface, cutter, Leave::NONE).expect("a cutter");
     let over = Span2 { min: Point2 { x: 0.0, y: 0.0 }, max: Point2 { x: 60.0, y: 40.0 } };
-    let regions = dropped.free_at(FreeAsk { z: -5.0, over, tolerance: mm(0.01) }).expect("free places");
+    let regions = dropped.free_at(FreeAsk { z: -5.0, over, tolerance: mm(0.01) }, &|| false).expect("free places");
     // left of the rib 28 - 6 by 24 - 6 round the island grown by 3, right of it 11.98 - 6 by 24 - 6
     let grown = 5.0 * 6.0 + 2.0 * 3.0 * (5.0 + 6.0) + std::f64::consts::PI * 9.0;
     let mut areas: Vec<f64> = regions.iter().map(qymcad_curve2::arrange::Region::area).collect();
@@ -328,7 +328,7 @@ fn a_slot_a_hair_wider_than_the_cutter_is_gone_down_into() {
     let area = |wide: f64| {
         let surface = slot(wide);
         let dropped = Dropped::new(&surface, cutter, Leave::NONE).expect("a cutter");
-        let regions = dropped.free_at(FreeAsk { z: -5.0, over, tolerance: mm(0.01) }).expect("free places");
+        let regions = dropped.free_at(FreeAsk { z: -5.0, over, tolerance: mm(0.01) }, &|| false).expect("free places");
         regions.iter().map(qymcad_curve2::arrange::Region::area).sum::<f64>()
     };
     assert!((area(6.05) - 0.05 * 20.0).abs() < 0.05, "a slot of 6.05: {}", area(6.05));
@@ -402,8 +402,9 @@ fn the_free_places_round_a_finely_meshed_wall_are_found_by_no_more_drops_than_it
     let cutter = CutterSwept { radius: mm(3.0), bottom: Bottom::Rounded { corner: mm(3.0) } };
     let dropped = Dropped::new(&surface, cutter, Leave::NONE).expect("a cutter");
     let over = Span2 { min: Point2 { x: -30.13, y: -30.07 }, max: Point2 { x: 30.11, y: 30.17 } };
-    let done =
-        work::counted(|| dropped.free_at(FreeAsk { z: -10.0, over, tolerance: mm(0.005) }).expect("free places"));
+    let done = work::counted(|| {
+        dropped.free_at(FreeAsk { z: -10.0, over, tolerance: mm(0.005) }, &|| false).expect("free places")
+    });
     let read = done.work.of(work::WorkKind::TriangleTouched);
     assert!(read < MOST_READ, "{read} triangles read");
 }
@@ -423,9 +424,9 @@ fn what_is_no_surface_or_no_cutter_is_refused() {
     let dropped = Dropped::new(&surface, cutter, Leave::NONE).expect("a cutter");
     let over = Span2 { min: Point2::ORIGIN, max: Point2 { x: 1.0, y: 1.0 } };
     let ask = FreeAsk { z: 0.0, over, tolerance: mm(0.0) };
-    assert_eq!(dropped.free_at(ask).err(), Some(SurfaceRefusal::NoTolerance));
+    assert_eq!(dropped.free_at(ask, &|| false).err(), Some(SurfaceRefusal::NoTolerance));
     let ask = FreeAsk { over: Span2 { min: over.max, max: over.min }, tolerance: mm(0.01), ..ask };
-    assert_eq!(dropped.free_at(ask).err(), Some(SurfaceRefusal::NoBox));
+    assert_eq!(dropped.free_at(ask, &|| false).err(), Some(SurfaceRefusal::NoBox));
     let ask = FreeAsk { over: Span2 { max: Point2 { x: 1e7, y: 1e7 }, ..over }, tolerance: mm(1e-6), ..ask };
-    assert!(matches!(dropped.free_at(ask), Err(SurfaceRefusal::TooFine { .. })));
+    assert!(matches!(dropped.free_at(ask, &|| false), Err(SurfaceRefusal::TooFine { .. })));
 }

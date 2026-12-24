@@ -206,8 +206,8 @@ impl Curve {
         shapes_impl::length(self)
     }
 
-    /// THE BOX OF THE CURVE: exact for a segment and an arc of a circle, the box of its laid points for an ellipse and a
-    /// spline.
+    /// THE BOX OF THE CURVE: exact for a segment and an arc of a circle, the box of its laid points for an ellipse and
+    /// a spline.
     #[must_use]
     pub fn bounds(&self) -> Box2 {
         shapes_impl::bounds(self)
@@ -237,6 +237,22 @@ impl Curve {
         shapes_impl::polyline(self, sag)
     }
 
+    /// [`Curve::polyline`] WITH HOW FAR ALONG EACH POINT STANDS, 0 at the start and 1 at the end, by the length laid:
+    /// what a height that runs evenly along the curve is read at.
+    #[must_use]
+    pub fn polyline_along(&self, sag: Length) -> Vec<PointAlong> {
+        let points = self.polyline(sag);
+        let whole: f64 = points.windows(2).map(|pair| pair[0].distance(pair[1])).sum();
+        let mut gone = 0.0;
+        let mut last = points.first().copied();
+        let along = |at: Point2| {
+            gone += last.map_or(0.0, |last| last.distance(at));
+            last = Some(at);
+            PointAlong { at, share: if whole > 0.0 { gone / whole } else { 0.0 } }
+        };
+        points.into_iter().map(along).collect()
+    }
+
     /// The same curve run the other way. A whole circle or ellipse stays as it is.
     #[must_use]
     pub fn reversed(&self) -> Curve {
@@ -260,6 +276,15 @@ impl Curve {
     pub fn is_closed(&self) -> bool {
         self.ends().is_none()
     }
+}
+
+/// A point of a curve laid as lines ([`Curve::polyline_along`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointAlong {
+    /// The point.
+    pub at: Point2,
+    /// How far along the curve it stands, from 0 to 1.
+    pub share: f64,
 }
 
 /// The bodies of the methods above, kept in a private module so this file reads as the types and their signatures.

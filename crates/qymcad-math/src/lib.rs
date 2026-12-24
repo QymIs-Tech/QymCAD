@@ -23,6 +23,7 @@ mod frame;
 mod golden;
 mod groups;
 mod latest;
+mod once;
 mod pack;
 mod placement;
 mod quantity;
@@ -46,6 +47,7 @@ pub use frame::{AxisLine, AxisSpan, Frame3, FrameAxes, Plane, SeatRule};
 pub use golden::{Bracket, Tried, golden_least};
 pub use groups::{Groups, Joined};
 pub use latest::Latest;
+pub use once::each_once;
 pub use pack::{PackedDirection, pack_direction, unpack_direction};
 pub use placement::{
     Affine3, AffineParts, AffineRows, ArcSteps, Handedness, Matrix3, Placement, PlacementRows, Rotation3, XyzTurns,

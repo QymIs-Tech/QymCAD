@@ -56,6 +56,7 @@ impl Bench {
             cut: qymcad_cam::CopyCut::Every,
             parts,
             left_top: self.setup.left_top,
+            laid: None,
         }
     }
 
@@ -80,6 +81,7 @@ impl Bench {
     fn run_of(&self, operations: &[SimOperation], parts: Option<&SimParts>) -> Simulation {
         simulate(SimAsk {
             stopped: &|| false,
+            threads: None,
             setup: self.setup,
             operations,
             rates: super::rates(),

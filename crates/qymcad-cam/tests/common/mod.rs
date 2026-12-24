@@ -85,7 +85,7 @@ pub(crate) fn bring_of(source: PartSource, extent: Span3) -> Bring {
         source,
         name: Name::Given(String::from("Part")),
         recipe: Bits128::of(1),
-        copy: CopyHeld::Taken(Arc::from(vec![1u8])),
+        copy: CopyHeld::Taken(SideFile::new(Arc::from(vec![1u8]))),
         placed: Placement::IDENTITY,
         extent,
         outline: extent.corners()[..4].iter().map(|corner| corner.flat()).collect(),

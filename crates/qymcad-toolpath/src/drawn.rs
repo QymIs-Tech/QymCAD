@@ -42,6 +42,29 @@ pub struct DrawnRun {
     pub points: Vec<Point3>,
 }
 
+/// One run of a toolpath as the ways its moves go: what a picture smooth at any scale is made of.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CourseRun {
+    /// What it is.
+    pub kind: RunKind,
+    /// The ways, each from where the one before ended; at least one.
+    pub courses: Vec<Course>,
+}
+
+impl CourseRun {
+    /// The run laid as points within `sag`, each way by [`Course::laid`].
+    #[must_use]
+    pub fn laid(&self, sag: Length) -> DrawnRun {
+        let mut points: Vec<Point3> = Vec::new();
+        for course in &self.courses {
+            // a way starts where the one before ended: its first point is that end
+            let skip = usize::from(!points.is_empty());
+            points.extend(course.laid(sag).into_iter().skip(skip));
+        }
+        DrawnRun { kind: self.kind, points }
+    }
+}
+
 impl Leg<'_> {
     /// THE MOVE LAID AS POINTS from where it starts, its way laid by [`Course::laid`]. `None` for a move from where
     /// nobody knows: the first of a path.
@@ -54,7 +77,7 @@ impl Leg<'_> {
 impl Course {
     /// THE WAY LAID AS POINTS from where it starts: a straight way by its two ends, a turn by the points of its circle
     /// within `sag`, its Z run from the start to the end with the share of the turn each point stands at
-    /// ([`qymcad_curve2::Arc2::share_of`], as the post spells an arc in lines), its ends the way's own.
+    /// ([`Curve::polyline_along`]), its ends the way's own.
     #[must_use]
     pub fn laid(self, sag: Length) -> Vec<Point3> {
         let helix = match self {
@@ -62,9 +85,9 @@ impl Course {
             Course::Round(helix) => helix,
         };
         let mut points: Vec<Point3> = Curve::Round(helix.round())
-            .polyline(sag)
+            .polyline_along(sag)
             .into_iter()
-            .map(|at| Point3::at(at, helix.height(helix.round().share_of(at))))
+            .map(|one| Point3::at(one.at, helix.height(one.share)))
             .collect();
         // the ends are the move's own, not the circle's points 1e-16 off them: the moves of a path drawn join exactly
         if let Some(first) = points.first_mut() {
@@ -78,20 +101,25 @@ impl Course {
 }
 
 impl Toolpath {
-    /// THE TOOLPATH DRAWN: its moves in runs of one [`RunKind`], each move laid by [`Leg::laid`] within `sag`. The
-    /// first move, from where nobody knows, is not drawn: the path is drawn from where it first stands.
+    /// THE TOOLPATH IN RUNS OF ONE [`RunKind`], as the ways its moves go. The first move, from where nobody knows, is
+    /// in none: the path is drawn from where it first stands.
     #[must_use]
-    pub fn drawn(&self, sag: Length) -> Vec<DrawnRun> {
-        let mut runs: Vec<DrawnRun> = Vec::new();
+    pub fn runs(&self) -> Vec<CourseRun> {
+        let mut runs: Vec<CourseRun> = Vec::new();
         for leg in self.legs() {
-            let Some(points) = leg.laid(sag) else { continue };
+            let Some(course) = leg.course() else { continue };
             let kind = RunKind::of(leg.step.kind());
             match runs.last_mut() {
-                // the run goes on where it ended: the first point of the move is its last
-                Some(run) if run.kind == kind => run.points.extend(points.into_iter().skip(1)),
-                Some(_) | None => runs.push(DrawnRun { kind, points }),
+                Some(run) if run.kind == kind => run.courses.push(course),
+                Some(_) | None => runs.push(CourseRun { kind, courses: vec![course] }),
             }
         }
         runs
+    }
+
+    /// THE TOOLPATH DRAWN within `sag`: its runs ([`Toolpath::runs`]) laid as points.
+    #[must_use]
+    pub fn drawn(&self, sag: Length) -> Vec<DrawnRun> {
+        self.runs().iter().map(|run| run.laid(sag)).collect()
     }
 }

@@ -17,6 +17,7 @@ use std::sync::{Arc, OnceLock};
 use qymcad_math::{Angle, Box2, Length, Point2, Vec2, tol};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
+use crate::nearby::EdgesNear;
 use crate::polygon::{Bands, Loops};
 use crate::{Arc2, Curve, Ends2, Map2, Segment2, Span, Sweep};
 
@@ -48,8 +49,8 @@ pub enum Winding {
 }
 
 impl Winding {
-    /// THE WAY A SIGNED TURN RUNS - a sweep, a signed area, the cross product of two spokes or chords: counter-clockwise
-    /// for zero or more, clockwise below. The one reading of a way round off a sign.
+    /// THE WAY A SIGNED TURN RUNS - a sweep, a signed area, the cross product of two spokes or chords:
+    /// counter-clockwise for zero or more, clockwise below. The one reading of a way round off a sign.
     #[must_use]
     pub fn of_signed(turn: f64) -> Winding {
         if turn < 0.0 { Winding::Clockwise } else { Winding::CounterClockwise }
@@ -130,6 +131,8 @@ struct LaidOnce {
     /// The edges between those points sorted by height, once a containment is asked: a region a grid of cells is
     /// asked of answers hundreds of thousands of points.
     bands: OnceLock<Bands>,
+    /// The edges on a grid, once how far a place stands from them is asked.
+    near: OnceLock<EdgesNear>,
 }
 
 impl PartialEq for LaidOnce {
@@ -243,7 +246,7 @@ impl<T: Copy> Contour<T> {
         Contour {
             edges: self.edges.iter().map(|e| TaggedEdge { curve: gone(&e.curve), tag: e.tag }).collect(),
             closure: self.closure,
-            laid: Arc::new(LaidOnce { points, bands: OnceLock::new() }),
+            laid: Arc::new(LaidOnce { points, bands: OnceLock::new(), near: OnceLock::new() }),
         }
     }
 
@@ -301,6 +304,20 @@ impl<T: Copy> Contour<T> {
     #[must_use]
     pub fn contains(&self, p: Point2) -> bool {
         self.holds_points(&[p])
+    }
+
+    /// THE RUNS OF THE LINE OF HEIGHT `y` INSIDE a closed contour, from the lowest X on, no two of them touching but at
+    /// an end: [`Contour::contains`] holds a place of the line exactly where `from <= x < to` of one of them. A grid of
+    /// cells asks it once a row, not once a cell. None for an open contour.
+    #[must_use]
+    pub fn runs_at(&self, y: f64) -> Vec<Span> {
+        let outer = self.laid();
+        if self.closure == Closure::Open || outer.len() < 3 {
+            return Vec::new();
+        }
+        let crossed = self.laid.bands.get_or_init(|| Bands::of(outer)).crossings(outer, y);
+        let runs = crossed.as_chunks::<2>().0.iter().map(|[from, to]| Span { from: *from, to: *to });
+        runs.filter(|run| run.from < run.to).collect()
     }
 
     /// WHETHER THE WHOLE OF `inner` LIES INSIDE this closed contour: every point it is laid by. A loop that crosses
@@ -422,7 +439,7 @@ impl<T: Copy> Contour<T> {
     /// no edge.
     #[must_use]
     pub fn distance_to(&self, p: Point2) -> Option<f64> {
-        self.edges.iter().map(|tagged| tagged.curve.nearest(p).point.distance(p)).reduce(f64::min)
+        self.laid.near.get_or_init(|| EdgesNear::of(&self.edges)).distance(&self.edges, p)
     }
 
     /// The circle a closed contour is: one whole circle, or arcs of one circle (centres and radii within `tol::WELD`)

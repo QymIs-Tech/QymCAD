@@ -283,3 +283,13 @@ proptest! {
         prop_assert!(deep <= NEAR, "cut {} deep at {:?}", deep, at);
     }
 }
+
+#[test]
+fn a_waterline_is_the_same_on_any_number_of_threads() {
+    let parts = parts::parts();
+    let ring = parts.iter().find(|part| part.name == "ring").expect("the ring");
+    let floors = floors(ring);
+    for how in hows() {
+        kit::same_on_threads(&ring.triangles, |surface, stopped| job(surface, &floors, how).toolpath(stopped));
+    }
+}

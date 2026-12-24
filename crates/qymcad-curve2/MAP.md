@@ -12,7 +12,7 @@ Which boxes may meet, without a look at every pair: a grid that boxes are put on
 - `pub(super) struct Boxes` - Two boxes asked whether they meet.
 - `struct Both` - Two spans.
 - `fn spans_meet(both: Both) -> bool`
-- `pub(super) fn typical_side(laid: &[Box2]) -> Length` - The side of the smallest cells the boxes `laid` are put on: the middle of their larger sides; a larger box lies on larger cells ([`BoxGrid`]).
+- `pub(crate) fn typical_side(laid: &[Box2]) -> Length` - The side of the smallest cells the boxes `laid` are put on: the middle of their larger sides; a larger box lies on larger cells ([`BoxGrid`]).
 - `const LEVEL_STEP: f64` - How many times larger the cells of a level are than those of the level under it: a box lies on at most nine cells of its level, and a drawing of letters inside plates is on three or four levels.
 - `const MOST_LEVELS: usize` - The most levels of a grid: the cells of the last are 4^20 times the first, past any drawing.
 - `struct CellRect` - The cells a box covers: its first and last column and row.
@@ -24,6 +24,8 @@ Which boxes may meet, without a look at every pair: a grid that boxes are put on
 - `struct Lain` - The cells a box lies on and the level they are of.
 - `type Cells` - The cells of one size, those with a box on them.
 - `pub struct BoxGrid` - Boxes on a grid by a key of the caller, to find the boxes that may meet a box without a look at every one.
+- `impl BoxGrid<usize>`
+  - `pub fn of_boxes(cell: Length, boxes: &[Box2]) -> BoxGrid<usize>` - The grid of the smallest cells of side `cell` with every one of `boxes` put on it by its place in the list.
 - `impl<K: Copy + Eq + Hash + Ord> BoxGrid<K>`
   - `pub fn new(cell: Length) -> BoxGrid<K>` - An empty grid whose smallest cells are squares of side `cell`.
   - `pub fn put(&mut self, key: K, b: Box2)` - Puts `key` on the cells of `b`.
@@ -73,7 +75,7 @@ The curves cut at their meetings into exact pieces between welded nodes: the edg
 - `pub(super) fn groups_of(curves: &[&Curve], tolerance: Length) -> qymcad_math::Groups` - THE GROUPS OF `curves` NO OTHER MEETS: two curves whose boxes of reach meet ([`reach_boxes`]) are of one group, closed over that.
 - `pub(super) fn tied<T: Copy>(curves: &[TaggedCurve<T>], seeds: &[usize], tolerance: Length) -> Vec<usize>` - THE PLACES OF THE CURVES TIED TO `seeds` in the arrangement of `curves`, ascending: every curve whose box of reach (as [`cut`] reads it, with the greatest touch distance of all the curves) meets the box of a curve of the group, the group closed over that.
 - `pub fn reach_boxes(curves: &[&Curve], tolerance: Length) -> Vec<Box2>` - THE BOXES OF REACH OF `curves`, in their order, as the arrangement reads them: the box of each ([`Curve::bounds`]) grown by `tolerance` and the greatest touch distance of all of them (a touch is reported up to that far off either curve), so two curves that meet have boxes that meet; a curve that is not finite has none.
-- `pub(super) fn greatest_touch(curves: &[&Curve]) -> f64` - The greatest touch distance of the finite ones of `curves`, mm: how far off either curve a touch is reported.
+- `pub(super) fn greatest_touch(curves: &[&Curve]) -> f64` - How far off either of the finite ones of `curves` a touch is reported at most, mm: the greatest touch distance of them taken up to the next of a row of steps, each twice the one before, from the least touch distance there is.
 - `pub(super) fn reach_box(curve: &Curve, margin: Length) -> Box2` - The box a meeting of the curve may lie in: its box ([`Curve::bounds`]) grown by `margin` (the weld distance and the greatest touch distance: a touch is reported up to that far off either curve).
 - `fn weld_at(grid: &mut Grid, p: Point2) -> Result<usize, LeftReason>` - The node a point is welded to.
 - `const CHORD_CLEAR: f64` - How many times the weld a chord is past which a piece is not measured: twice leaves the error of the measure of a length far behind.
@@ -274,6 +276,7 @@ The regions a set of plane curves encloses: THE regions door of the program ([`r
 - `pub struct Region` - A region of the plane bounded by pieces of the curves.
 - `impl<T: Copy> Region<T>`
   - `pub fn contains(&self, p: Point2) -> bool` - True when `p` lies in the region: inside its outer loop and inside none of its holes ([`Contour::contains`]).
+  - `pub fn runs_at(&self, y: f64) -> Vec<Span>` - THE RUNS OF THE LINE OF HEIGHT `y` IN THE REGION, from the lowest X on: [`Region::contains`] holds a place of the line exactly where `from <= x < to` of one of them ([`Contour::runs_at`]).
   - `pub fn distance_to(&self, p: Point2) -> Option<f64>` - HOW FAR `p` STANDS FROM THE WALLS of the region: the nearest of its outer loop and its holes ([`Contour::distance_to`]); `None` for a region of no edge.
   - `pub fn area(&self) -> f64` - THE AREA OF THE REGION: that of its outer loop less those of its holes ([`Contour::signed_area`]).
   - `pub fn transformed(&self, map: Map2) -> Region<T>` - The region carried by `map`, every wall of it ([`Contour::transformed`]).
@@ -358,6 +361,32 @@ The joints of an offset beside an ellipse or a spline. The backend offsets such 
 - `pub(super) struct Aside` - A curve of a chain and its exact offset.
 - `pub(super) fn closing_arcs(aside: Aside<'_>) -> Vec<Curve>` - THE ARCS THAT CLOSE THE LOOP RUN ON ONE OFFSET CURVE ALONE, from its end round to its start: the side that closed the chain is swallowed, and where the exact offset of the curve `source` stops short of itself the loop runs on about the last corner of the chain and back about the first to where the two meet, as the cutter would.
 
+## `qymcad_curve2::boolean2::merged`
+
+The booleans of many polylines one after another. The one job owned here: a polyline kept with the index of its
+
+- `struct Indexed` - A polyline with the index of its spans and its box.
+- `impl Indexed`
+  - `fn of(pline: Polyline<f64>) -> Indexed`
+  - `fn with(&self, other: &Polyline<f64>, op: BooleanOp) -> BooleanResult<Polyline<f64>>` - The boolean of this one with `other`.
+  - `fn overlaps(&self, other: &Indexed) -> bool` - Whether the two share some area.
+- `pub(super) fn subtract(from: Vec<Polyline<f64>>, cut: &[Polyline<f64>]) -> Loops` - Every piece of `from` with each of `cut` taken out.
+- `pub(super) fn union(all: impl Iterator<Item = Polyline<f64>>) -> Loops` - The union of every polyline, each merged into the first piece of the answer so far it overlaps.
+
+## `qymcad_curve2::boolean2::traced`
+
+What the spans of an answer are traced by: the laid spans of the input on a grid of boxes, each where its spans of
+
+- `const FEW: usize` - The fewest laid spans a grid is built for: under it going through them all costs no more than the grid.
+- `const SLACK: Length` - How much larger than where its answer stands the box of a span is put: the trace itself either side and as much again for the rounding of the offset.
+- `pub(crate) struct Traced` - The laid spans of an input ready to trace an answer at one distance.
+- `impl Traced`
+  - `pub(super) fn trace(&self) -> Trace` - The distance traced.
+  - `pub(super) fn near(&self, mid: Point2) -> Option<Vec<usize>>` - The places among the laid spans of those that may hold `mid`, in order; `None` where any of them may.
+- `impl<T: Copy> Sources<T>`
+  - `pub(crate) fn traced(&self, trace: Trace) -> Traced` - The input laid so far, ready to trace an answer at `trace`: built once for all the loops of the answer.
+- `fn answers_in(curve: &Curve, trace: Trace) -> Box2` - The box of the places at `trace` from `curve`, a laid line or arc: of its offset, which is exact for both; about the curve itself where it has none (an arc offset past its centre) or none is asked.
+
 ## `qymcad_curve2::boolean2`
 
 Plane booleans of closed contours, and the bulge-polyline backend they share with the chain offset. The one job
@@ -372,8 +401,6 @@ Plane booleans of closed contours, and the bulge-polyline backend they share wit
 - `struct Loops` - Loops of an answer: the outer ones and the holes.
 - `struct Pair` - Two polylines a boolean is taken of, in order.
 - `fn combine(pair: Pair<'_>, op: BooleanOp, into: &mut Loops)` - The boolean of two polylines, its outer loops and holes added to `into`.
-- `fn subtract(from: Vec<Polyline<f64>>, cut: &[Polyline<f64>]) -> Loops` - Every piece of `from` with each of `cut` taken out.
-- `fn union(all: impl Iterator<Item = Polyline<f64>>) -> Loops` - The union of every polyline, each merged into the first piece of the answer so far it overlaps.
 - `struct Sides` - The two sides of a boolean, laid.
 - `fn intersect(sides: &Sides) -> Loops` - The common part of every pair.
 - `pub(crate) struct BulgeSpan` - One straight or circular span of a bulge polyline.
@@ -391,14 +418,16 @@ Plane booleans of closed contours, and the bulge-polyline backend they share wit
   - `fn lay_region(&mut self, contour: &Contour<T>) -> Option<Polyline<f64>>` - The polyline of a closed contour, its spans remembered; `None` for an open contour or one of no spans.
   - `pub(crate) fn lay(&mut self, contour: &Contour<T>) -> Option<Polyline<f64>>` - The polyline of a contour, closed or open, its spans remembered; `None` for one of no spans.
   - `pub(crate) fn line_corners(&self) -> Vec<LineCorner>` - The sharp corners of the input: points where a span of an input line ends and a span of another input line starts (the seam of a closed chain included), with the ways of the two.
-  - `fn origin(&self, curve: &Curve, trace: Trace) -> Origin` - The input edge a span of the answer lies on at `trace.distance` to its left; a joint where none holds it.
-  - `pub(crate) fn rebuild_onto(&self, pline: &Polyline<f64>, trace: Trace, target: &dyn Fn(&Curve) -> Vec<Curve>) -> Option<Contour<T>>` - The contour of a polyline of the answer, every span traced back to its input edge: a line or arc span kept as it is, a run of spans on an ellipse or a spline replaced by the piece of `target(edge curve)` between the run's ends (the curve itself for a boolean, its exact offset for an offset), a joint of an offset laid between the exact offsets beside it ([`Sources::settled`]) and tagged as the edge before it.
-  - `fn edges_onto(&self, pline: &Polyline<f64>, trace: Trace, target: &dyn Fn(&Curve) -> Vec<Curve>) -> Vec<TaggedEdge<T>>` - The edges of [`Sources::rebuild_onto`], in order, their ends brought together.
+  - `fn origin(&self, curve: &Curve, traced: &Traced) -> Origin` - The input edge a span of the answer lies on at the distance `traced` to its left; a joint where none holds it.
+  - `fn run_on(&self, curve: &Curve, trace: Trace) -> Option<Candidate>` - The input line a straight span of an offset runs along past its end; `None` for any other span.
+  - `pub(crate) fn rebuild_onto(&self, pline: &Polyline<f64>, traced: &Traced, target: &dyn Fn(&Curve) -> Vec<Curve>) -> Option<Contour<T>>` - The contour of a polyline of the answer, every span traced back to its input edge: a line or arc span kept as it is, a run of spans on an ellipse or a spline replaced by the piece of `target(edge curve)` between the run's ends (the curve itself for a boolean, its exact offset for an offset), a joint of an offset laid between the exact offsets beside it ([`Sources::settled`]) and tagged as the edge before it.
+  - `fn edges_onto(&self, pline: &Polyline<f64>, traced: &Traced, target: &dyn Fn(&Curve) -> Vec<Curve>) -> Vec<TaggedEdge<T>>` - The edges of [`Sources::rebuild_onto`], in order, their ends brought together.
   - `fn exact_of(&self, run: &Run, target: &dyn Fn(&Curve) -> Vec<Curve>) -> Vec<Curve>` - The exact curves a run of spans stands for: `target` of the ellipse or the spline it is traced to; none for a line, an arc and a joint, kept as they were laid.
-  - `fn rebuild(&self, pline: &Polyline<f64>, trace: Trace) -> Option<Contour<T>>` - The contour of a polyline of a boolean's answer: every piece on the input curve itself.
-  - `fn resolved(&self, spans: &[Curve], trace: Trace, closure: Closure) -> Vec<Origin>` - The origin of every span, a joint between two spans of one laid ellipse or spline taken into it: an arc about a corner of its own laying, or any joint with the curve on either side.
+  - `fn rebuild(&self, pline: &Polyline<f64>, traced: &Traced) -> Option<Contour<T>>` - The contour of a polyline of a boolean's answer: every piece on the input curve itself.
+  - `fn resolved(&self, spans: &[Curve], traced: &Traced, closure: Closure) -> Vec<Origin>` - The origin of every span, a joint between two spans of one laid ellipse or spline taken into it: an arc about a corner of its own laying, or any joint with the curve on either side.
   - `fn laid_corner(&self, span: &Curve) -> Option<usize>` - The edge two of whose laid spans meet at the centre of `span`, an arc of the answer.
-  - `fn joint_tag(&self, origins: &[Origin], run: &Run, closure: Closure) -> Option<T>` - The tag of a joint: the edge before it, or after it where it starts an open answer.
+  - `fn corner_tag(&self, arc: &Curve, origins: &[Origin], run: &Run) -> Option<T>` - The tag of a joint that is an arc about a corner of the input: of an edge that comes to the corner, the one before it in the answer first, then the one after it.
+  - `fn joint_tag(&self, origins: &[Origin], run: &Run, closure: Closure) -> Option<T>` - The tag of any other joint: the edge before it, or after it where it starts an open answer.
 - `struct Candidate` - A traced input span: how far off the wanted distance a span of the answer stands from it, and its edge.
 - `enum Step` - Which way to look for a neighbour of a span.
 - `struct Look` - A look from one span to its neighbour.
@@ -410,7 +439,7 @@ Plane booleans of closed contours, and the bulge-polyline backend they share wit
 - `fn close_joints<T: Copy>(edges: &mut [TaggedEdge<T>], closure: Closure)` - The ends of neighbouring edges brought together: of two lines, and of a line and an arc, to the corner of them ([`Corner::closed`]), else where one of them is a line, which can move an end freely, or an arc beside the piece of an ellipse or a spline, run on to the piece's end ([`reswept`]): the piece put in for a run ends within the laying sag of where its neighbours end.
 - `const PIECE_GAP: Length` - How far the end of a piece of an ellipse or a spline may stand off the arc beside it for the arc to be run on to it: the joint arc of a chain offset met the copy of a spline 4e-3 off, the piece laid within the sag of its run.
 - `fn reswept(arc: &Arc2, ends: Ends2) -> Option<Arc2>` - `arc` run between `ends` the way it ran, its centre moved onto the bisector of the two ends at the foot of the old centre, so both ends stand on the new circle to round-off: the start of the copy of a spline stood 2e-5 off the circle of the joint arc beside it, and the copy cannot be moved.
-- `fn best_of(spans: &[SourceSpan], read: impl Fn(&SourceSpan) -> Option<f64>) -> Option<Candidate>` - The input span `read` finds the answer's span nearest to, by the error it reads.
+- `fn best_of<'a>(spans: impl Iterator<Item = &'a SourceSpan>, read: impl Fn(&SourceSpan) -> Option<f64>) -> Option<Candidate>` - The input span of `spans` `read` finds the answer's span nearest to, by the error it reads; the first of them where two are as near.
 - `fn beside(source: &SourceSpan, mid: Point2, trace: Trace) -> Option<f64>` - How far the middle of `curve` stands off `source` against the distance traced, where its foot falls inside the span and on the side traced; `None` elsewhere.
 - `struct Along` - A straight span of the answer and a straight input span it may run along.
 - `fn along_line(along: &Along<'_>, trace: Trace) -> Option<f64>` - How far a straight span of an offset stands off the whole line of a straight input span against the distance traced, where it runs along that line on the side traced; `None` elsewhere.
@@ -648,6 +677,7 @@ A chain of exact plane curves with a tag per edge: the one form a profile, a reg
   - `pub fn canonical(&self, winding: Winding) -> Contour<T>` - The contour running the way `winding` says: a closed contour that runs the other way is reversed (its edges in the opposite order, each run backwards, tags kept).
   - `pub fn signed_area(&self) -> f64` - The signed area, in mm^2: positive for a counter-clockwise contour.
   - `pub fn contains(&self, p: Point2) -> bool` - True when `p` lies inside a closed contour, by the count of crossings of a ray along +X with the laid edges ([`crate::polygon::holds_all`]).
+  - `pub fn runs_at(&self, y: f64) -> Vec<Span>` - THE RUNS OF THE LINE OF HEIGHT `y` INSIDE a closed contour, from the lowest X on, no two of them touching but at an end: [`Contour::contains`] holds a place of the line exactly where `from <= x < to` of one of them.
   - `pub fn holds_whole<U: Copy>(&self, inner: &Contour<U>) -> bool` - WHETHER THE WHOLE OF `inner` LIES INSIDE this closed contour: every point it is laid by.
   - `fn holds_points(&self, inner: &[Point2]) -> bool` - Whether every one of `inner` lies inside this closed contour, by the edges it is laid by.
   - `pub fn smallest_holder<U: Copy>(&self, outers: &[Contour<U>]) -> Option<usize>` - THE PLACE OF THE SMALLEST OF `outers` THAT HOLDS THE WHOLE OF this contour ([`Contour::holds_whole`]), by the size of its area; `None` when none holds it.
@@ -839,6 +869,17 @@ Where two plane curves meet: THE intersection door of the program ([`Curve::meet
 - `fn ends_on(pair: &Both<'_, Curve>) -> Vec<Found>` - The ends of either curve that lie on the other within the touch distance: where a line stops on a circle, where two overlapping lines or two arcs of one circle begin to share their way.
 - `struct EndOf` - An end of a curve: its parameter and its point.
 
+## `qymcad_curve2::nearby`
+
+The edges of a contour on a grid of boxes, for how far a place stands from it. The one job owned here: the nearest
+
+- `const FEW: usize` - The fewest edges a grid is built for: under it going through them all costs no more than the grid.
+- `pub(crate) struct EdgesNear` - The edges of a contour ready to be asked how far a place stands from them.
+- `impl EdgesNear`
+  - `pub(crate) fn of<T: Copy>(edges: &[TaggedEdge<T>]) -> EdgesNear` - The edges of one contour.
+  - `pub(crate) fn distance<T: Copy>(&self, edges: &[TaggedEdge<T>], p: Point2) -> Option<f64>` - How far `p` stands from the nearest of `edges`, those this was built of: the edges about it are measured, then those within the distance found, among which the nearest is.
+- `fn least<'a, T: Copy + 'a>(edges: impl Iterator<Item = &'a TaggedEdge<T>>, p: Point2) -> Option<f64>` - The least distance of `p` from `edges`, those measured counted as [`work::WorkKind::EdgeMeasured`].
+
 ## `qymcad_curve2::nearest`
 
 The place of a curve nearest a point, and the marked places a person snaps to: quadrants and the point half way
@@ -882,6 +923,7 @@ The offset of a chain of curves: every edge offset, neighbours trimmed or run on
 - `impl<T: Copy> Contour<T>`
   - `pub fn offset(&self, by: Offset) -> Result<Vec<Contour<T>>, OffsetRefusal>` - The chain laid `by.distance` to `by.side` of itself, looking along it: every edge offset, neighbours trimmed or run on to meet, the gaps at convex joints rounded by arcs about the input corner, except where two lines meet, which stay a sharp corner.
   - `pub fn offset_joined(&self, by: Offset, joints: LineJoints) -> Result<Vec<Contour<T>>, OffsetRefusal>` - As [`Contour::offset`], the joint of two lines laid as `joints` says: run on to a sharp corner, or rounded by an arc about the input corner as every other convex joint is.
+- `fn alone<T: Copy>(only: &TaggedEdge<T>, by: Offset) -> Result<Vec<Contour<T>>, OffsetRefusal>` - The offset of a contour of the one curve `only`.
 - `fn closed_up(pieces: Vec<Polyline<f64>>) -> Vec<Polyline<f64>>` - THE PIECES OF THE OFFSET OF A CLOSED CHAIN CLOSED UP: the offset of a loop is loops, so the pieces the library left open are run on, the longest first, each to the start nearest its end within [`tol::OFFSET`], till the run comes back to its own start.
 - `fn comes_back(run: &Polyline<f64>) -> bool` - Whether the open `run` comes back to its start within [`tol::OFFSET`], having run farther than that.
 - `fn ends_apart(run: &Polyline<f64>) -> f64` - How far the end of `run` stands from its start.
@@ -999,6 +1041,7 @@ Which loop of points holds which: whether every point of one polygon lies inside
 - `impl Bands`
   - `pub(crate) fn of(poly: &[Point2]) -> Bands` - The bands of `poly`, `sqrt(n)` of them for `n` points.
   - `pub(crate) fn hold(&self, loops: Loops<'_>) -> bool` - [`holds_all`] by these bands, those of `loops.outer`.
+  - `pub(crate) fn crossings(&self, outer: &[Point2], y: f64) -> Vec<f64>` - Where the edges of `outer`, those of these bands, cross the line of height `y`, from the lowest X on: `p` on that line lies inside where an odd number of them stand past it, the very places [`qymcad_math::odd_crossings`] reads one point against.
   - `fn near(&self, y: f64) -> &[usize]` - The edges of the band height `y` falls in; none for a height outside the polygon.
 - `struct BandAsk` - A height asked of the bands: the height, where the first band starts, the height of a band and how many there are.
 - `fn band_of(ask: BandAsk) -> usize` - The band a height falls in, the first below the polygon and the last above it.
@@ -1096,10 +1139,12 @@ The exact plane curves and the methods every other module of the crate builds on
   - `pub fn bounds(&self) -> Box2` - THE BOX OF THE CURVE: exact for a segment and an arc of a circle, the box of its laid points for an ellipse and a spline.
   - `pub fn held_in(&self) -> Box2` - A BOX THE CURVE CANNOT LEAVE, read off its numbers without laying it: the ends of a segment, the square of the whole circle of an arc, the square both half axes of an ellipse reach, the poles of a spline.
   - `pub fn polyline(&self, sag: Length) -> Vec<Point2>` - The points of the curve laid with sag at most `sag` (see `qymcad_math::tol::sag_for_radius`), first and last point exactly at the ends.
+  - `pub fn polyline_along(&self, sag: Length) -> Vec<PointAlong>` - [`Curve::polyline`] WITH HOW FAR ALONG EACH POINT STANDS, 0 at the start and 1 at the end, by the length laid: what a height that runs evenly along the curve is read at.
   - `pub fn reversed(&self) -> Curve` - The same curve run the other way.
   - `pub fn piece(&self, span: Span) -> Curve` - The piece between two parameters; on a closed curve a span with `to < from` runs through the seam.
   - `pub fn is_finite(&self) -> bool` - True when every number of the curve is finite and its sizes are above zero.
   - `pub fn is_closed(&self) -> bool` - True when the curve has no ends (whole circle, whole ellipse, closed spline).
+- `pub struct PointAlong` - A point of a curve laid as lines ([`Curve::polyline_along`]).
 
 ## `qymcad_curve2::stretch`
 

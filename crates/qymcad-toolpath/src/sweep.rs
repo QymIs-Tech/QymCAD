@@ -6,9 +6,10 @@
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 use qymcad_curve2::{Curve, Segment2, Span};
-use qymcad_math::{Box2, Bracket, Length, Point2, Tried, golden_least, tol};
+use qymcad_math::{Box2, Bracket, Length, Point2, Tried, Vec2, golden_least, tol};
 
 use crate::course::{Course, Helix};
+use crate::surface::form::{Climb, TouchForm};
 
 /// Golden sections a least is closed by on a sloping move: the place is found to 6e-7 of the run, and the height there
 /// to about a nanometre, the least standing where the flat of a tip meets its cone.
@@ -61,6 +62,26 @@ pub struct Sweep3 {
     cutter: CutterSwept,
     /// From 0 to 1.
     upto: f64,
+    slant: Slant,
+}
+
+/// How the lowest of a sloping move is found.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Slant {
+    /// By the touch of a line on the form of the cutter, worked out once for the move: a relief finished in rows is
+    /// three million short slopes, each read over a hundred cells, and a bracket closed at every one of them took 78 %
+    /// of the run.
+    Straight {
+        /// The form.
+        form: TouchForm,
+        /// How much the move climbs or falls for every mm of its way seen from above.
+        slope: f64,
+        /// How long that way is, mm.
+        length: f64,
+    },
+    /// By a bracket closed on it: a turn, whose height does not go evenly with its way. A move with no slope to it is
+    /// read at its places alone.
+    Closed,
 }
 
 /// A run of one coordinate, mm.
@@ -154,7 +175,20 @@ impl Sweep3 {
     /// The cutter carried the whole way of `course`.
     #[must_use]
     pub fn new(course: Course, cutter: CutterSwept) -> Sweep3 {
-        Sweep3 { course, cutter, upto: 1.0 }
+        let slant = match course {
+            Course::Straight { from, to } => {
+                let length = from.flat().distance(to.flat());
+                let drop = (to.z - from.z).abs();
+                let slants = cutter.bottom != Bottom::Flat && drop > tol::SAME_POINT.mm && length > tol::SAME_POINT.mm;
+                if slants {
+                    Slant::Straight { form: TouchForm::bare(cutter), slope: drop / length, length }
+                } else {
+                    Slant::Closed
+                }
+            }
+            Course::Round(_) => Slant::Closed,
+        };
+        Sweep3 { course, cutter, upto: 1.0, slant }
     }
 
     /// The same sweep gone only `share` of the way, held from 0 to 1.
@@ -191,60 +225,70 @@ impl Sweep3 {
 
     /// THE RUNS OF X THE CUTTER MAY COVER ON THE LINE OF HEIGHT `y` of the plane: of a long slanted move only a band
     /// about it is tried and of a turn only its ring, not their whole boxes. None where it covers nothing.
-    #[must_use]
-    pub fn reaches_at(&self, y: f64) -> Vec<Reach> {
-        match self.course {
-            Course::Straight { .. } => self.band_at(y).into_iter().collect(),
+    pub fn reaches_at(&self, y: f64) -> impl Iterator<Item = Reach> + use<> {
+        let reaches = match self.course {
+            Course::Straight { .. } => [self.band_at(y), None],
             Course::Round(helix) => self.ring_at(helix, y),
-        }
+        };
+        reaches.into_iter().flatten()
     }
 
-    /// The band about a straight move on the line of height `y`.
+    /// What a straight move covers on the line of height `y`: the outline of its band is two circles about its ends and
+    /// the two sides between them, and the line leaves it on one of those either way. Read a hair wider than the
+    /// cutter, so no rounding loses a cell; of a chord of 0.05 mm it is four fifths of
+    /// its box.
     fn band_at(&self, y: f64) -> Option<Reach> {
-        let radius = self.cutter.radius.mm;
-        let from = self.course.from();
-        let end = self.course.at(self.upto);
-        let rise = end.y - from.y;
-        // the shares at which the line stands within the radius of the axis
-        let run = if rise.abs() <= tol::SAME_POINT.mm {
-            ((y - from.y).abs() <= radius + tol::SAME_POINT.mm).then_some(Span { from: 0.0, to: 1.0 })
-        } else {
-            let first = (y - radius - from.y) / rise;
-            let second = (y + radius - from.y) / rise;
-            met(Span { from: first.min(second), to: first.max(second) }, 1.0)
-        }?;
-        let x = |share: f64| from.x + (end.x - from.x) * share;
-        let low = x(run.from).min(x(run.to));
-        let high = x(run.from).max(x(run.to));
-        Some(Reach { from: low - radius, to: high + radius })
+        let radius = self.cutter.radius.mm + tol::SAME_POINT.mm;
+        let axis = Segment2 { from: self.course.from().flat(), to: self.course.at(self.upto).flat() };
+        let circle = |centre: Point2| {
+            let off = y - centre.y;
+            (off.abs() <= radius).then(|| {
+                let half = (radius * radius - off * off).sqrt();
+                Reach { from: centre.x - half, to: centre.x + half }
+            })
+        };
+        let side = |out: Vec2| {
+            let (low, high) = (axis.from + out * radius, axis.to + out * radius);
+            let rise = high.y - low.y;
+            let share = (y - low.y) / rise;
+            // a side as good as level is met at its ends, within the circles
+            let met = rise.abs() > tol::SAME_POINT.mm && (0.0..=1.0).contains(&share);
+            let x = low.x + (high.x - low.x) * share;
+            met.then_some(Reach { from: x, to: x })
+        };
+        let left = (axis.to - axis.from).unit().map(|way| way.get().left());
+        let sides = left.into_iter().flat_map(|left| [side(left), side(left * -1.0)]);
+        let met = [circle(axis.from), circle(axis.to)].into_iter().chain(sides).flatten();
+        met.reduce(|all, one| Reach { from: all.from.min(one.from), to: all.to.max(one.to) })
     }
 
     /// The ring of a turn on the line of height `y`: its two sides where the line passes through the hole of the ring,
     /// one run elsewhere, each within the box of the turn.
-    fn ring_at(&self, helix: Helix, y: f64) -> Vec<Reach> {
-        let Box2::Spanned(span) = self.bounds() else { return Vec::new() };
+    fn ring_at(&self, helix: Helix, y: f64) -> [Option<Reach>; 2] {
+        let Box2::Spanned(span) = self.bounds() else { return [None; 2] };
         let round = helix.round();
         let radius = self.cutter.radius.mm;
         let off = y - round.centre.y;
         // half the chord of the circle of `about` about the centre on the line; `None` where the line passes it by
         let half = |about: f64| (about > off.abs()).then(|| (about * about - off * off).sqrt());
         let outer = round.radius + radius + tol::SAME_POINT.mm;
-        let Some(outer) = half(outer).filter(|_| (span.min.y..=span.max.y).contains(&y)) else { return Vec::new() };
+        let Some(outer) = half(outer).filter(|_| (span.min.y..=span.max.y).contains(&y)) else { return [None; 2] };
         let sides = match half(round.radius - radius - tol::SAME_POINT.mm) {
-            Some(inner) => vec![Reach { from: -outer, to: -inner }, Reach { from: inner, to: outer }],
-            None => vec![Reach { from: -outer, to: outer }],
+            Some(inner) => [Some(Reach { from: -outer, to: -inner }), Some(Reach { from: inner, to: outer })],
+            None => [Some(Reach { from: -outer, to: outer }), None],
         };
         let held = |side: Reach| Reach {
             from: (round.centre.x + side.from).max(span.min.x),
             to: (round.centre.x + side.to).min(span.max.x),
         };
-        sides.into_iter().map(held).filter(|side| side.from <= side.to).collect()
+        sides.map(|side| side.map(held).filter(|side| side.from <= side.to))
     }
 
     /// The lowest the bottom stands over `at` within `pass`, as far as the move has gone. The bottom rises off the axis
     /// evenly or faster, so on a level move the lowest stands where the axis is nearest; on a sloping one between
-    /// there and the lower end of the run, where the height over the point falls and then rises. On a turn it may fall
-    /// again past that, as the axis goes away from the point ever slower: the ends of the run are read by themselves.
+    /// there and the lower end of the run, where the height over the point falls and then rises: on a straight move at
+    /// the touch of its line on the form of the cutter ([`TouchForm::line_touch`]). On a turn it may fall again past
+    /// that, as the axis goes away from the point ever slower: the ends of the run are read by themselves.
     fn lowest_in(&self, pass: Pass, at: Point2) -> Option<f64> {
         let run = met(pass.run, self.upto)?;
         let height =
@@ -258,6 +302,11 @@ impl Sweep3 {
         let drop = self.course.to().z - self.course.from().z;
         if drop.abs() <= tol::SAME_POINT.mm {
             return Some(lowest);
+        }
+        if let Slant::Straight { form, slope, length } = self.slant {
+            let aside = self.course.at(pass.foot).flat().distance(at);
+            let down = form.line_touch(Climb { aside, slope }) / length * -drop.signum();
+            return Some(lowest.min(height((pass.foot + down).clamp(run.from, run.to))));
         }
         let side = if drop < 0.0 { Bracket { low: foot, high: run.to } } else { Bracket { low: run.from, high: foot } };
         let least = golden_least(side, LEAST_STEPS, |t| Tried { t, value: height(t), with: () });

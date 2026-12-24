@@ -174,17 +174,11 @@ impl Looking<'_> {
         let along = |count: u32| (0..=count).map(move |place| f64::from(place) * apart - shift);
         let size = window.max - window.min;
         let (columns, rows) = (count(size.x) + 1, count(size.y) + 1);
-        let mut out = Vec::new();
-        for y in along(rows) {
-            wanted(stopped)?;
-            let row: Vec<Point2> = along(columns).map(|x| window.min + Vec2 { x, y }).collect();
-            out.extend(self.kinks(&row, self.joint * ASLANT));
-        }
-        for x in along(columns) {
-            wanted(stopped)?;
-            let column: Vec<Point2> = along(rows).map(|y| window.min + Vec2 { x, y }).collect();
-            out.extend(self.kinks(&column, self.joint * ASLANT));
-        }
+        let across = along(rows).map(|y| along(columns).map(|x| window.min + Vec2 { x, y }).collect());
+        let up = along(columns).map(|x| along(rows).map(|y| window.min + Vec2 { x, y }).collect());
+        let lines: Vec<Vec<Point2>> = across.chain(up).collect();
+        let met = self.over.surface().abreast(&lines, stopped, |line| self.kinks(line, self.joint * ASLANT));
+        let mut out: Vec<Kink> = met.ok_or(PencilRefusal::Stopped)?.into_iter().flatten().collect();
         out.sort_by(|one, other| other.turn().total_cmp(&one.turn()));
         Ok(out)
     }

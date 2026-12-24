@@ -390,9 +390,9 @@ fn a_drawing_led_past_the_range_and_back_is_told_as_it_stands() {
     }
 }
 
-/// A SPLINE MET ONLY AT ITS ENDS IS MEASURED ONCE by its arrangement, and once more where a meeting falls a hair off its
-/// end: the piece cut from it, run either way, remembers the length it was measured at; and it is laid once for all its
-/// meetings. Reported behaviour: a drawing of 3 236 splines measured each of them eight times
+/// A SPLINE MET ONLY AT ITS ENDS IS MEASURED ONCE by its arrangement, and once more where a meeting falls a hair off
+/// its end: the piece cut from it, run either way, remembers the length it was measured at; and it is laid once for all
+/// its meetings. Reported behaviour: a drawing of 3 236 splines measured each of them eight times
 /// over.
 #[test]
 fn a_spline_met_only_at_its_ends_is_not_measured_for_every_piece_of_it() {
@@ -455,4 +455,33 @@ fn a_line_led_over_a_group_of_splines_works_out_what_it_meets_alone() {
             }
         }
     }
+}
+
+/// THE LONGEST CURVE STRETCHED LAYS THE GROUPS OF THE OTHERS AGAIN AT A FEW LENGTHS ALONE: a spline drawn out to twice
+/// its length in 24 steps past every other curve of the drawing, whose touch distance it gives, tries the pairs round
+/// itself on every step but one, and what is found is what a layout from nothing finds. Reported behaviour: one node of
+/// a drawing of 3 236 splines dragged took 0.2 s a frame.
+#[test]
+fn the_longest_curve_stretched_lays_the_others_again_at_few_of_its_lengths() {
+    let mut kept = KeptArrangement::default();
+    let shapes = Drawing::new(1.0).curves();
+    let (mut every, mut anew) = (0, 0);
+    for k in 0..=24_u32 {
+        let reach = 30.0 + 1.25 * f64::from(k);
+        let start = Point2 { x: 300.0, y: 0.0 };
+        let on = |x: f64, y: f64| Point2 { x: start.x + x * reach, y: start.y + y };
+        let long = CubicBezier { start, start_pull: on(0.3, 2.0), end_pull: on(0.7, -2.0), end: on(1.0, 0.0) };
+        let mut curves = shapes.clone();
+        curves.push(TaggedCurve { curve: Curve::Spline(BSpline::bezier(long)), tag: 9000 });
+        let done = qymcad_math::work::counted(|| kept.regions_laid(&curves, tol::SKETCH_WELD, Pieces::Joined));
+        let fresh = regions_laid(&curves, tol::SKETCH_WELD, Pieces::Joined);
+        assert_eq!(format!("{:?}", done.answer), format!("{fresh:?}"), "{reach} mm long");
+        let tried = done.work.of(WorkKind::PairTried);
+        if k == 0 {
+            every = tried;
+        } else if 2 * tried > every {
+            anew += 1;
+        }
+    }
+    assert!(anew <= 1, "the groups were laid again at {anew} of 24 lengths");
 }

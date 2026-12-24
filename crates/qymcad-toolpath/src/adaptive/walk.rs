@@ -7,7 +7,7 @@ use std::f64::consts::{FRAC_PI_2, PI};
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{OffsetSide, Segment2};
-use qymcad_math::{Angle, Length, Point2, Point3, Span2, Span3, Vec2, tol};
+use qymcad_math::{Angle, Box2, Length, Point2, Point3, Span2, Span3, Vec2, tol};
 
 use crate::course::Course;
 use crate::cut::fed;
@@ -56,7 +56,7 @@ pub(crate) struct Sheet {
 /// What the layer of a room is read by ([`Sheet::standing`]).
 #[derive(Clone, Copy)]
 pub(crate) struct Reached {
-    /// The box of the plane it is read in.
+    /// The box of the plane its material stands in.
     pub(crate) over: Span2,
     /// The radius of the cutter that clears it.
     pub(crate) radius: Length,
@@ -126,8 +126,7 @@ impl Sheet {
     ///
     /// [`BlockRefusal`] for a box that lays no grid.
     pub(crate) fn over(span: Span2, radius: Length, reached: impl Fn(Point2) -> bool) -> Result<Sheet, BlockRefusal> {
-        let span = Span3 { min: Point3::at(span.min, 0.0), max: Point3::at(span.max, f64::from(STANDING)) };
-        let whole = BlockLeft::whole(BlockAsk { span, cell: Length::mm(radius.mm / CELLS_PER_RADIUS) })?;
+        let whole = Sheet::whole(span, radius)?;
         let grid = whole.grid();
         let left = whole.laid(|cell| if reached(grid.middle_of(cell)) { STANDING } else { 0.0 });
         Ok(Sheet { left, cutter: CutterSwept { radius, bottom: Bottom::Flat }, clearing: None })
@@ -143,9 +142,10 @@ impl Sheet {
         Sheet { left, ..self.clone() }
     }
 
-    /// THE LAYER OF A ROOM WHERE MATERIAL STANDS IN PLACES, over the box of `reached`: every cell whose middle a cutter
-    /// with its centre in `room` reaches and `stands` holds. The reach is painted - the room itself and a cutter run
-    /// round its walls - not measured a cell at a time: a room read off a mesh has thousands of edges.
+    /// THE LAYER OF A ROOM WHERE MATERIAL STANDS IN PLACES, over what the box of `reached` holds of the box the cutter
+    /// reaches from `room`: every cell whose middle a cutter with its centre in `room` reaches and `stands` holds. The
+    /// reach is painted - the room itself and a cutter run round its walls - not measured a cell at a time: a room read
+    /// off a mesh has thousands of edges. `None` where the two boxes share no place.
     ///
     /// # Errors
     ///
@@ -154,11 +154,33 @@ impl Sheet {
         room: &Room<T>,
         reached: Reached,
         stands: impl Fn(Point2) -> bool,
-    ) -> Result<Sheet, BlockRefusal> {
+    ) -> Result<Option<Sheet>, BlockRefusal> {
         let Reached { over, radius, paint } = reached;
-        let mut unreached = Sheet::over(over, paint, |p| !room.region.contains(p))?;
+        let Box2::Spanned(over) = room.region.outer.bounds().grown(radius).common(Box2::Spanned(over)) else {
+            return Ok(None);
+        };
+        let size = over.max - over.min;
+        if size.x <= 0.0 || size.y <= 0.0 {
+            return Ok(None);
+        }
+        let left = Sheet::whole(over, radius)?;
+        let painted = CutterSwept { radius: paint, bottom: Bottom::Flat };
+        let mut unreached = Sheet { left, cutter: painted, clearing: None };
+        let _top = unreached.left.sink(over, 0.0, |y| room.region.runs_at(y));
         unreached.cut_along(room.loops.iter().flatten());
-        Sheet::over(over, radius, |p| !unreached.stands(p) && stands(p))
+        let grid = unreached.left.grid();
+        let holds = |cell| {
+            let missed = unreached.left.height(cell).is_some_and(|height| height < STANDING);
+            if missed && stands(grid.middle_of(cell)) { STANDING } else { 0.0 }
+        };
+        let left = unreached.left.laid(holds);
+        Ok(Some(Sheet { left, cutter: CutterSwept { radius, bottom: Bottom::Flat }, clearing: None }))
+    }
+
+    /// The layer over `span` with material everywhere, in the cells a cutter of `radius` is read by.
+    fn whole(span: Span2, radius: Length) -> Result<BlockLeft, BlockRefusal> {
+        let span = Span3 { min: Point3::at(span.min, 0.0), max: Point3::at(span.max, f64::from(STANDING)) };
+        BlockLeft::whole(BlockAsk { span, cell: Length::mm(radius.mm / CELLS_PER_RADIUS) })
     }
 
     /// The layer cut by a cutter whose floor stands clear within `radius` of its axis alone: past it the round of its
@@ -193,7 +215,7 @@ impl Sheet {
                 piece.divided(parts)
             })
             .collect();
-        let takes: Vec<bool> = cut.iter().map(|piece| self.takes(*piece)).collect();
+        let takes = self.takes(&cut);
         let Some(first) = takes.iter().position(|takes| *takes) else { return Touched::Nowhere };
         let Some(air) = (0..takes.len()).find(|at| !takes.get(*at).copied().unwrap_or(true)) else {
             return Touched::Everywhere;
@@ -263,10 +285,18 @@ impl Sheet {
         !self.stands(at) && round(1.0) && round(2.0 / 3.0) && round(1.0 / 3.0) && self.holds_none(at)
     }
 
-    /// Whether the cutter going along `piece` takes material or clears a ridge.
-    fn takes(&self, piece: Piece) -> bool {
-        let meets = |cutter, z| swept_at(piece, z, cutter).is_some_and(|sweep| self.left.met(&sweep).lowered > 0);
-        meets(self.cutter, self.passed()) || self.clearing.is_some_and(|clearing| meets(clearing, 0.0))
+    /// Whether the cutter going along each of `pieces` takes material or clears a ridge.
+    fn takes(&self, pieces: &[Piece]) -> Vec<bool> {
+        let along = |cutter: CutterSwept, z: f64| -> Vec<Option<Sweep3>> {
+            pieces.iter().map(|piece| swept_at(*piece, z, cutter)).collect()
+        };
+        let mut takes = self.left.taken_by(&along(self.cutter, self.passed()));
+        if let Some(clearing) = self.clearing {
+            for (takes, clears) in takes.iter_mut().zip(self.left.taken_by(&along(clearing, 0.0))) {
+                *takes |= clears;
+            }
+        }
+        takes
     }
 
     /// The height the whole of the cutter leaves of the layer.
@@ -304,11 +334,14 @@ impl Sheet {
 
     /// The material the cutter takes going along `pieces`, each read as the move a pass makes of it.
     pub(crate) fn cut_along<'a>(&mut self, pieces: impl IntoIterator<Item = &'a Piece>) {
-        for piece in pieces {
-            let cleared = self.clearing.and_then(|clearing| swept_at(*piece, 0.0, clearing));
-            for sweep in self.swept(*piece).into_iter().chain(cleared) {
-                self.left.cut(&sweep);
-            }
+        let pieces: Vec<Piece> = pieces.into_iter().copied().collect();
+        let along = |cutter: CutterSwept, z: f64| -> Vec<Sweep3> {
+            pieces.iter().filter_map(|piece| swept_at(*piece, z, cutter)).collect()
+        };
+        // the cutter all the way first, then its middle: heights only fall, so the order leaves the same layer
+        self.left.cut_by_all(&along(self.cutter, self.passed()));
+        if let Some(clearing) = self.clearing {
+            self.left.cut_by_all(&along(clearing, 0.0));
         }
     }
 

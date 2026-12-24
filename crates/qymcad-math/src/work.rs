@@ -113,7 +113,7 @@ pub enum WorkKind {
     PlaceTried,
     /// A curve of a sketch read: built from its stored points, or taken as its projection lays it.
     CurveRead,
-    /// A curve of a sketch laid as a line of the view.
+    /// A curve laid as a line of the view: one of a sketch, an arc of a path.
     CurveDrawn,
     /// A point of a line laid projected on the screen and lifted off the bodies.
     PointProjected,
@@ -123,6 +123,15 @@ pub enum WorkKind {
     CurveLaid,
     /// A place two curves come near settled onto both by steps.
     StartSettled,
+    /// A move of a run looked at for whether the stock at a time is cut by it.
+    StretchWalked,
+    /// A triangle put into the hierarchy a cutter is lowered onto.
+    TriangleBoxed,
+    /// An edge of a loop, or a span laid of one, measured against a place: the trace of an offset back to its input,
+    /// how far a place stands from a contour.
+    EdgeMeasured,
+    /// An edge of a loop tried against the line through a place, for whether the place is inside.
+    EdgeCrossed,
 }
 
 impl WorkKind {
@@ -182,6 +191,10 @@ impl WorkKind {
         WorkKind::CurveBounded,
         WorkKind::CurveLaid,
         WorkKind::StartSettled,
+        WorkKind::StretchWalked,
+        WorkKind::TriangleBoxed,
+        WorkKind::EdgeMeasured,
+        WorkKind::EdgeCrossed,
     ];
 
     fn place(self) -> usize {
@@ -240,12 +253,16 @@ impl WorkKind {
             WorkKind::PlaceTried => 51,
             WorkKind::CurveRead => 52,
             WorkKind::CurveDrawn => 53,
+            WorkKind::StretchWalked => 54,
+            WorkKind::TriangleBoxed => 55,
+            WorkKind::EdgeMeasured => 56,
+            WorkKind::EdgeCrossed => 57,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 54;
+const KINDS: usize = 58;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -41,6 +41,10 @@ impl Relief {
     }
 
     pub(crate) fn surface(self) -> Surface {
+        Surface::of(&self.triangles()).expect("a part of triangles")
+    }
+
+    pub(crate) fn triangles(self) -> Vec<Triangle3> {
         let step = 2.0 * Relief::HALF / f64::from(Relief::GRID);
         let corner = |x: u32, y: u32| {
             let at = Point2 { x: f64::from(x) * step - Relief::HALF, y: f64::from(y) * step - Relief::HALF };
@@ -53,7 +57,7 @@ impl Relief {
                 out.extend([Triangle3 { corners: [a, b, c] }, Triangle3 { corners: [a, c, d] }]);
             }
         }
-        Surface::of(&out).expect("a part of triangles")
+        out
     }
 }
 

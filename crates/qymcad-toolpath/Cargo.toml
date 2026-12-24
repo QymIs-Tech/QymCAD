@@ -16,6 +16,8 @@ qymcad-value.workspace = true
 qymcad-curve2.workspace = true
 # the body a cutter must not go into comes in as the triangles of its surface
 qymcad-mesh.workspace = true
+# a path over a surface is laid on the threads its surface was given
+qymcad-threads.workspace = true
 # the work offset, the sizes of a cutter and the direction of a cut are kept in the document by the CAM section
 # (`qymcad-cam`)
 serde.workspace = true

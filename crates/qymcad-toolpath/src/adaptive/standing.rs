@@ -89,7 +89,7 @@ impl<T: Copy> PocketJob<'_, T> {
         let paint = Length::mm(radius.mm - stands.ignored.mm.min(radius.mm / 2.0));
         let sheet = Sheet::standing(&walls, Reached { over: stands.over, radius, paint }, stands.at)
             .map_err(|_| PocketRefusal::PieceNotLaid)?;
-        let sheet = sheet.cleared_within(stands.clears);
+        let Some(sheet) = sheet.map(|sheet| sheet.cleared_within(stands.clears)) else { return Ok(Standing::TooThin) };
         if sheet.area() <= 0.0 {
             return Ok(Standing::TooThin);
         }

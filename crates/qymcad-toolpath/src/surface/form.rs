@@ -151,7 +151,7 @@ impl TouchForm {
     }
 
     /// The form of a cutter that leaves nothing.
-    fn bare(cutter: CutterSwept) -> TouchForm {
+    pub(crate) fn bare(cutter: CutterSwept) -> TouchForm {
         let radius = cutter.radius.mm;
         let cone = |ring: f64, corner: f64, rise: f64| {
             // a corner that reaches the side before its flank begins has no flank

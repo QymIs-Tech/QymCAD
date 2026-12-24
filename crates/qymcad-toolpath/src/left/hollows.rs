@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use qymcad_math::{Point2, Point3, single};
 
-use super::{BlockAsk, BlockLeft, BlockRefusal, CellAt};
-use crate::sweep::Reach;
+use super::{BlockAsk, BlockGrid, BlockLeft, BlockRefusal, CellAt, TILE, TilePlace};
+use crate::sweep::{Reach, Sweep3};
 
 /// A GAP OF AIR in a column, between two heights.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -68,11 +68,34 @@ impl Hollows {
         self.cells.get(&place).map_or(&[], Vec::as_slice)
     }
 
+    /// The hollows of the tile `number` of `grid` alone.
+    pub(super) fn within(&self, grid: BlockGrid, number: usize) -> Hollows {
+        if self.cells.is_empty() {
+            return Hollows::default();
+        }
+        let of = |place: usize| self.cells.get(&place).map(|gaps| (place, gaps.clone()));
+        Hollows { cells: Arc::new(tile_places(grid, number).filter_map(of).collect()) }
+    }
+
+    /// The hollows of a tile, `change.before` till now, those of `change.after`: gone where it has none, and nothing
+    /// written where no cut reached one.
+    pub(super) fn put(&mut self, change: TileHollows<'_>) {
+        let TileHollows { before, after } = change;
+        if Arc::ptr_eq(&before.cells, &after.cells) {
+            return;
+        }
+        let cells = Arc::make_mut(&mut self.cells);
+        for place in before.cells.keys() {
+            cells.remove(place);
+        }
+        cells.extend(after.cells.iter().map(|(place, gaps)| (*place, gaps.clone())));
+    }
+
     /// THE CELL AT `place` WHEN A CUT FROM ABOVE LOWERS ITS TOP `cut.was` TO `cut.level`: a level inside a gap finds
     /// no material under it down to the bottom of that gap, so the top falls there; every gap at or over the new top
     /// is gone, those under it kept; the air the cut passed through between the two heights is told apart from the
     /// material.
-    pub(crate) fn lowered(&mut self, place: usize, cut: CellCut) -> Lowered {
+    fn lowered(&mut self, place: usize, cut: CellCut) -> Lowered {
         let CellCut { was, level } = cut;
         let Some(gaps) = self.cells.get(&place) else { return Lowered { top: level, air: 0.0 } };
         let air = gaps.iter().map(|gap| (gap.high.min(was) - gap.low.max(level)).max(0.0)).sum();
@@ -94,22 +117,96 @@ impl Hollows {
     }
 }
 
+/// The hollows of a tile before a run of cuts and after it.
+#[derive(Clone, Copy)]
+pub(super) struct TileHollows<'a> {
+    pub(super) before: &'a Hollows,
+    pub(super) after: &'a Hollows,
+}
+
+/// The places in `grid` of the cells of its tile `number`.
+fn tile_places(grid: BlockGrid, number: usize) -> impl Iterator<Item = usize> {
+    let cells = (0..TILE * TILE).map(move |place| grid.tile_cell(TilePlace { number, place }));
+    cells.filter(move |at| grid.kept(*at).is_some()).map(move |at| grid.place(at))
+}
+
 /// A cut of one cell: its top before, and the level the cutter went down to.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct CellCut {
+pub(super) struct CellCut {
     /// The top before, mm.
-    pub(crate) was: f32,
-    /// The level the cutter went down to, under it, mm.
-    pub(crate) level: f32,
+    pub(super) was: f32,
+    /// The level the cutter went down to, mm.
+    pub(super) level: f32,
+}
+
+impl CellCut {
+    /// It, where it goes down from the top; `None` where it takes nothing.
+    pub(super) fn down(self) -> Option<CellCut> {
+        (self.level < self.was).then_some(self)
+    }
+
+    /// THE CUT of the cell at `place` MADE in a block standing on `bottom`, its gaps those of `hollows`: its new top,
+    /// down to the bottom of a hollow the level breaks into, and how far the cutter went through its material - the
+    /// fall through the air of a hollow is no cut.
+    pub(super) fn made(self, hollows: &mut Hollows, cell: CellOn) -> CellFallen {
+        let Lowered { top, air } = hollows.lowered(cell.place, self);
+        CellFallen { top: top.max(cell.bottom), deep: self.depth() - f64::from(air) }
+    }
+
+    /// How far down the cutter goes from the top, air or not, mm.
+    pub(super) fn depth(self) -> f64 {
+        f64::from(self.was) - f64::from(self.level)
+    }
+}
+
+/// Where a cell stands: its place in its grid, and the bottom of its block.
+#[derive(Clone, Copy)]
+pub(super) struct CellOn {
+    pub(super) place: usize,
+    pub(super) bottom: f32,
+}
+
+/// A cell once cut: its new top, and the material the cutter went through, mm.
+#[derive(Clone, Copy)]
+pub(super) struct CellFallen {
+    pub(super) top: f32,
+    pub(super) deep: f64,
+}
+
+/// A sweep over a block, for the cells of the block one by one: how low it may take any of them.
+#[derive(Clone, Copy)]
+pub(super) struct SweptOver<'a> {
+    swept: &'a Sweep3,
+    bottom: f32,
+    /// The lowest it goes anywhere, not under the bottom of the block.
+    floor: f32,
+}
+
+impl<'a> SweptOver<'a> {
+    /// `swept` over a block standing on `bottom`.
+    pub(super) fn new(swept: &'a Sweep3, bottom: f32) -> SweptOver<'a> {
+        SweptOver { swept, bottom, floor: single(swept.lowest()).max(bottom) }
+    }
+
+    /// WHAT IT DOES WITH A CELL standing at `was` whose middle is `middle`; `None` for one it leaves alone. A cell no
+    /// higher than the lowest it goes anywhere is not read against it: of a step of an adaptive pass 0.3 mm long, all
+    /// but the crescent ahead - 3.0 s of 3.5 s of the walk of a pocket 56 x 36 read them.
+    pub(super) fn meets(self, was: f32, middle: impl FnOnce() -> Point2) -> Option<CellCut> {
+        if was <= self.floor {
+            return None;
+        }
+        let level = single(self.swept.lowest_over(middle())?).max(self.bottom);
+        CellCut { was, level }.down()
+    }
 }
 
 /// A cell after a cut: its new top, and how much of what the cutter went through was the air of its gaps.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Lowered {
+struct Lowered {
     /// The new top, mm.
-    pub(crate) top: f32,
+    top: f32,
     /// The air passed through, mm.
-    pub(crate) air: f32,
+    air: f32,
 }
 
 /// ONE LAYER OF THE MATERIAL OF A TILE: over every cell of the tile, row by row as its heights, the floor it stands on
@@ -150,17 +247,18 @@ impl BlockLeft {
     /// by.
     #[must_use]
     pub fn tile_material(&self, number: usize, heights: &[f32]) -> TileMaterial {
-        let gaps: Vec<&[Gap]> = heights
-            .iter()
-            .enumerate()
-            .map(|(place, height)| {
-                if *height > self.bottom {
-                    self.gaps(self.grid.tile_cell(super::TilePlace { number, place }))
-                } else {
-                    &[]
-                }
-            })
-            .collect();
+        let gaps: Vec<&[Gap]> =
+            heights
+                .iter()
+                .enumerate()
+                .map(|(place, height)| {
+                    if *height > self.bottom {
+                        self.gaps(self.grid.tile_cell(TilePlace { number, place }))
+                    } else {
+                        &[]
+                    }
+                })
+                .collect();
         let deepest = gaps.iter().map(|gaps| gaps.len()).max().unwrap_or(0);
         if deepest == 0 {
             return TileMaterial::Whole;

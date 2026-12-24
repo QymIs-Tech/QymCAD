@@ -51,20 +51,19 @@ impl<T: Copy> Contour<T> {
             return Err(OffsetRefusal::NotFinite);
         }
         if let [only] = self.edges() {
-            let tag = only.tag;
-            return Ok(only
-                .curve
-                .offset(by)?
-                .into_iter()
-                .filter_map(|curve| Contour::new(vec![TaggedEdge { curve, tag }]).ok())
-                .collect());
+            return alone(only, by);
         }
         if signed.abs() <= tol::SAME_POINT.mm {
             return Ok(vec![self.clone()]);
         }
         let mut sources = Sources::default();
         let pline = sources.lay(self).ok_or(OffsetRefusal::CollapsesToNothing)?;
-        let corners = sources.line_corners();
+        // read by the sharp joints alone: every line is held against every other
+        let corners = match joints {
+            LineJoints::Sharp => sources.line_corners(),
+            LineJoints::Rounded => Vec::new(),
+        };
+        let traced = sources.traced(Trace { distance: signed });
         let target = |curve: &Curve| curve.offset(by).unwrap_or_default();
         let fine = PlineOffsetOptions { pos_equal_eps: FINE_PLACES, ..PlineOffsetOptions::new() };
         let pieces = pline.parallel_offset_opt(signed, &fine);
@@ -75,11 +74,17 @@ impl<T: Copy> Contour<T> {
                 LineJoints::Sharp => sharpened(laid, &corners, signed),
                 LineJoints::Rounded => laid.clone(),
             })
-            .filter_map(|laid| sources.rebuild_onto(&laid, Trace { distance: signed }, &target))
+            .filter_map(|laid| sources.rebuild_onto(&laid, &traced, &target))
             .filter(|one| one.length() > tol::WELD.mm)
             .collect();
         if out.is_empty() { Err(OffsetRefusal::CollapsesToNothing) } else { Ok(out) }
     }
+}
+
+/// The offset of a contour of the one curve `only`.
+fn alone<T: Copy>(only: &TaggedEdge<T>, by: Offset) -> Result<Vec<Contour<T>>, OffsetRefusal> {
+    let of_curve = |curve| Contour::new(vec![TaggedEdge { curve, tag: only.tag }]).ok();
+    Ok(only.curve.offset(by)?.into_iter().filter_map(of_curve).collect())
 }
 
 /// THE PIECES OF THE OFFSET OF A CLOSED CHAIN CLOSED UP: the offset of a loop is loops, so the pieces the library left

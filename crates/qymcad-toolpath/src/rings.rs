@@ -9,6 +9,7 @@ use qymcad_math::{Length, Point2, tol};
 
 use crate::before::CutBefore;
 use crate::flats::{CoverAsk, covered_from};
+use crate::laid::WayNear;
 use crate::lead::{Leading, LedLoop};
 use crate::piece::{Piece, along_between, begun_at, length_of, nearest, reversed};
 
@@ -280,7 +281,7 @@ impl<T: Copy> Rooms<T> {
     ///
     /// [`NotTurned::NoLead`] where the leads fit nowhere along a wall; [`NotTurned::NotLaid`] never for lines and arcs.
     pub(crate) fn turns(&self, walls: PocketWalls<'_>, leading: Option<Leading>) -> Result<Vec<Visit>, NotTurned> {
-        let mut order = Order { rooms: self, apart: Length::mm(0.0), visits: Vec::new() };
+        let mut order = Order { rooms: self, beside: Length::mm(0.0), visits: Vec::new() };
         for place in &self.outermost {
             order.clear(self.list.get(*place).ok_or(NotTurned::NotLaid)?, WallsRun { walls, leading })?;
         }
@@ -306,8 +307,9 @@ struct LedIn<'a, T: Copy> {
 /// The order being laid.
 struct Order<'a, T: Copy> {
     rooms: &'a Rooms<T>,
-    /// How far the walls of the room being cut stand from those of the rooms inside it.
-    apart: Length,
+    /// How near a loop passes a place it is beside: as far as the walls of the room being cut stand from those of the
+    /// rooms inside it, to within what an offset is laid by.
+    beside: Length,
     visits: Vec<Visit>,
 }
 
@@ -319,15 +321,18 @@ impl<T: Copy> Order<'_, T> {
             let inner = self.rooms.list.get(*place).ok_or(NotTurned::NotLaid)?;
             self.clear(inner, WallsRun { walls: PocketWalls::All, leading: None })?;
         }
-        self.apart = held.apart;
+        self.beside = Length::mm(held.apart.mm + tol::OFFSET.mm);
         let inside: Vec<&Room<T>> =
             held.inside.iter().filter_map(|place| self.rooms.list.get(*place)).map(|one| &one.room).collect();
-        let mut loops: Vec<Vec<Piece>> = held.room.loops.iter().filter(|pieces| walls.cut(pieces)).cloned().collect();
+        let cut = held.room.loops.iter().filter(|pieces| walls.cut(pieces)).cloned();
+        let mut loops: Vec<WayNear> = cut.map(|pieces| WayNear::of(pieces, self.beside)).collect();
         let own = self.visits.len();
         while !loops.is_empty() {
             let visit = match self.next(&loops, &inside, own) {
-                Some(Reached { index, by, to }) => begun_beside(&loops.swap_remove(index), to, Reach::Floor { by }),
-                None => self.off_above(loops.swap_remove(0), &inside),
+                Some(Reached { index, by, to }) => {
+                    begun_beside(loops.swap_remove(index).pieces(), to, Reach::Floor { by })
+                }
+                None => off_above(&loops.swap_remove(0), &inside),
             };
             let visit = visit.ok_or(NotTurned::NotLaid)?;
             let visit = match leading {
@@ -364,7 +369,8 @@ impl<T: Copy> Order<'_, T> {
         }
         let walls = inside.iter().flat_map(|room| room.loops.iter().flatten());
         let places = walls.flat_map(|piece| ALONG_WALL.map(|t| piece.curve().at(t)));
-        let mut places: Vec<Point2> = places.filter(|place| self.beside(&pieces, *place)).collect();
+        let own = WayNear::of(pieces.clone(), self.beside);
+        let mut places: Vec<Point2> = places.filter(|place| own.beside(*place).is_some()).collect();
         places.sort_by(|a, b| floor.distance(*a).total_cmp(&floor.distance(*b)));
         let found = places.into_iter().take(MOST_PLACES).find_map(|from| {
             let lap = from_floor(from)?;
@@ -383,31 +389,16 @@ impl<T: Copy> Order<'_, T> {
         found.ok_or(NotTurned::NoLead)
     }
 
-    /// Whether the loop `pieces` passes as near `p` as the rooms inside stand, to within what an offset is laid by.
-    fn beside(&self, pieces: &[Piece], p: Point2) -> bool {
-        nearest(pieces, p).is_some_and(|place| place.distance <= self.apart.mm + tol::OFFSET.mm)
-    }
-
-    /// The loop `pieces` where the floor the cutter stands on does not lead to it: from above at a place of the rooms
-    /// `inside` beside it, down a ramp where none of them is.
-    fn off_above(&self, pieces: Vec<Piece>, inside: &[&Room<T>]) -> Option<Visit> {
-        let mut places = inside.iter().flat_map(|room| &room.loops).flatten().map(|piece| piece.start());
-        match places.find(|place| self.beside(&pieces, *place)) {
-            Some(from) => begun_beside(&pieces, from, Reach::Above { from }),
-            None => Some(Visit { lap: LedLoop::bare(pieces), reach: Reach::Down, floor: None }),
-        }
-    }
-
     /// WHICH OF `loops` IS CUT NEXT AND THE WAY ONTO IT over the floor of the rooms `inside`, all cut: every place of
     /// their walls stands exactly as far from a wall of the room round them as the rings are apart, as both are
     /// offsets of the same walls, and the way across from there, no longer than that, stays inside that room. From
     /// where the cutter stands, or from the place it came onto the last loop from; where that room lies beside none
     /// of them, by way of another, along a loop of this room cut already - those visited from `own` on. `None` where
     /// no floor leads on.
-    fn next(&self, loops: &[Vec<Piece>], inside: &[&Room<T>], own: usize) -> Option<Reached> {
+    fn next(&self, loops: &[WayNear], inside: &[&Room<T>], own: usize) -> Option<Reached> {
         let mut stood = self.stood_in(inside);
         loop {
-            if let Some(found) = self.led_on(loops, inside, &stood) {
+            if let Some(found) = led_on(loops, inside, &stood) {
                 return Some(found);
             }
             stood.push(self.another_room(inside, &stood, own)?);
@@ -432,28 +423,14 @@ impl<T: Copy> Order<'_, T> {
         held.collect()
     }
 
-    /// The nearest place of the rooms stood in beside one of `loops`, that loop and the way to it.
-    fn led_on(&self, loops: &[Vec<Piece>], inside: &[&Room<T>], stood: &[Stood]) -> Option<Reached> {
-        let found = stood.iter().filter_map(|at| {
-            let room = inside.get(at.room)?;
-            let beside = |to: Point2| loops.iter().position(|pieces| self.beside(pieces, to));
-            let to = room.place(at.way.to, |to| beside(to).is_some())?;
-            Some(Onward { at, room, index: beside(to)?, to })
-        });
-        let Onward { at, room, index, to } = found.min_by(|a, b| a.far().total_cmp(&b.far()))?;
-        let mut by = at.way.by.clone();
-        by.extend(room.way(Segment2 { from: at.way.to, to })?);
-        by.retain(|piece| piece.length() > tol::SAME_POINT.mm);
-        Some(Reached { index, by, to })
-    }
-
     /// Into a room of `inside` not `stood` in yet, along a loop of this room cut already that passes beside it: off the
     /// loop where the cutter stands on it, or across onto it from a room stood in.
     fn another_room(&self, inside: &[&Room<T>], stood: &[Stood], own: usize) -> Option<Stood> {
         let cut = self.visits.get(own..)?;
         cut.iter().rev().enumerate().find_map(|(back, visit)| {
             let pieces = &visit.lap.pieces;
-            let beside = |to: Point2| self.beside(pieces, to);
+            let way = WayNear::of(pieces.clone(), self.beside);
+            let beside = |to: Point2| way.beside(to).is_some();
             // the last of them: the cutter stands on it
             let on = if back == 0 {
                 OverFloor { by: visit.lap.back_on()?, to: visit.lap.start()? }
@@ -514,6 +491,31 @@ struct Reached {
     index: usize,
     by: Vec<Piece>,
     to: Point2,
+}
+
+/// The nearest place of the rooms stood in beside one of `loops`, that loop and the way to it.
+fn led_on<T: Copy>(loops: &[WayNear], inside: &[&Room<T>], stood: &[Stood]) -> Option<Reached> {
+    let found = stood.iter().filter_map(|at| {
+        let room = inside.get(at.room)?;
+        let beside = |to: Point2| loops.iter().position(|way| way.beside(to).is_some());
+        let to = room.place(at.way.to, |to| beside(to).is_some())?;
+        Some(Onward { at, room, index: beside(to)?, to })
+    });
+    let Onward { at, room, index, to } = found.min_by(|a, b| a.far().total_cmp(&b.far()))?;
+    let mut by = at.way.by.clone();
+    by.extend(room.way(Segment2 { from: at.way.to, to })?);
+    by.retain(|piece| piece.length() > tol::SAME_POINT.mm);
+    Some(Reached { index, by, to })
+}
+
+/// The loop `way` where the floor the cutter stands on does not lead to it: from above at a place of the rooms `inside`
+/// beside it, down a ramp where none of them is.
+fn off_above<T: Copy>(way: &WayNear, inside: &[&Room<T>]) -> Option<Visit> {
+    let mut places = inside.iter().flat_map(|room| &room.loops).flatten().map(|piece| piece.start());
+    match places.find(|place| way.beside(*place).is_some()) {
+        Some(from) => begun_beside(way.pieces(), from, Reach::Above { from }),
+        None => Some(Visit { lap: LedLoop::bare(way.pieces().to_vec()), reach: Reach::Down, floor: None }),
+    }
 }
 
 /// The loop `pieces` begun beside `floor`, the place it is reached from by `reach`.

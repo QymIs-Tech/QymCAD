@@ -125,7 +125,8 @@ pub struct SameLayerSight {
     pub sees: &'static [&'static str],
 }
 
-/// The allowed dependencies inside one layer: the math refuses in phrases, curves and meshes read values, the mesh fit
+/// The allowed dependencies inside one layer: the math refuses in phrases, the threads take over the work their helpers
+/// counted, curves and meshes read values, the mesh fit
 /// answers in kernel types, the rebuild translates the operations and runs on the job runner, the bundle reader brings
 /// an older document to the current schema through the compatibility steps, the data of the machining names the
 /// controller of a setup by the id of its resource and keeps its templates of operations as a library of records,
@@ -133,7 +134,7 @@ pub struct SameLayerSight {
 /// is allowed.
 pub const SAME_LAYER_SIGHT: [SameLayerSight; 13] = [
     SameLayerSight { name: "qymcad-math", sees: &["qymcad-phrase"] },
-    SameLayerSight { name: "qymcad-threads", sees: &["qymcad-phrase"] },
+    SameLayerSight { name: "qymcad-threads", sees: &["qymcad-phrase", "qymcad-math"] },
     SameLayerSight { name: "qymcad-curve2", sees: &["qymcad-value"] },
     SameLayerSight { name: "qymcad-mesh", sees: &["qymcad-value"] },
     SameLayerSight { name: "qymcad-meshfit", sees: &["qymcad-kernel-port"] },

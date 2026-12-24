@@ -164,7 +164,7 @@ pub use surface::{
     MOST_PENCIL_PASSES, ParallelWay, PencilWay, ProjectWay, RoughWay, SlopeSpan, SurfaceRecord, SurfaceStep,
     SurfaceWay, WaterlineWay,
 };
-pub use surface_path::{PartMesh, SurfaceCut, SurfaceFault, SurfaceInput, surface_path};
+pub use surface_path::{PartMesh, PartsSurface, SurfaceCut, SurfaceFault, SurfaceInput, surface_path};
 pub use template::{
     GeometryRule, OpTemplate, TemplateDrafts, TemplateLibrary, TemplateOperation, TemplateProblem, TemplateStep,
     built_in_templates,

@@ -14,6 +14,7 @@
 //!   lattice of whole numbers: every loop closes without a weld.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Curve, Segment2, TaggedEdge, Winding};
@@ -52,6 +53,9 @@ const SAG_SHARE: f64 = 0.1;
 const MOST_BENDS: u32 = 6;
 /// Two ways down of a cosine over this go the same way: no passage lies between them, only the bend of one edge.
 const SAME_WAY: f64 = 0.3;
+/// How many cells are cut before each is walked by itself: enough for the threads to share the edge, wherever it runs.
+/// The same on any number of threads, so the places answered are too.
+const WALKS: usize = 256;
 
 /// A place of the lattice, by its column and row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -84,7 +88,7 @@ enum Stand {
 }
 
 /// A side between two places of the lattice, the lower first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 struct Side {
     low: Node,
     high: Node,
@@ -159,37 +163,78 @@ struct Fineness {
     tolerance: f64,
 }
 
-/// The walk over the cells.
-struct Walk<'a> {
+/// What the cells are read by: the same for every walk of one asking.
+#[derive(Clone, Copy)]
+struct Asked<'a> {
     dropped: &'a Dropped<'a>,
     z: f64,
     tolerance: f64,
     lattice: Lattice,
+}
+
+/// The walk over the cells.
+struct Walk<'a> {
+    asked: Asked<'a>,
     stands: HashMap<Node, Stand>,
     crossings: HashMap<Side, Point2>,
     /// The cells left whole, in the order they were settled.
     cells: Vec<Cell>,
+    /// How many cells were read, by every walk of the same places together.
+    read: &'a AtomicUsize,
+}
+
+/// A place in the order of the walk while its first cells are cut: a cell settled, or one to be cut on by a walk of
+/// its own.
+#[derive(Clone, Copy, Debug)]
+enum Front {
+    Settled(Cell),
+    Open(Cell),
+}
+
+/// A cell left whole with the places read round it, counter-clockwise, and whether the tip may stand at each.
+struct Rounded {
+    cell: Cell,
+    round: Vec<Node>,
+    stands: Vec<Stand>,
+}
+
+impl Rounded {
+    /// The place after `place` round the cell.
+    fn next(&self, place: usize) -> usize {
+        (place + 1) % self.round.len()
+    }
+
+    /// The sides of its round the edge crosses, each from its free end to its stopped one.
+    fn crossed(&self) -> impl Iterator<Item = Closing<Node>> + '_ {
+        (0..self.round.len()).filter_map(|place| {
+            let (from, to) = (self.round[place], self.round[self.next(place)]);
+            match (self.stands[place], self.stands[self.next(place)]) {
+                (Stand::Free, Stand::Stopped) => Some(Closing { free: from, stopped: to }),
+                (Stand::Stopped, Stand::Free) => Some(Closing { free: to, stopped: from }),
+                (Stand::Free, Stand::Free) | (Stand::Stopped, Stand::Stopped) => None,
+            }
+        })
+    }
 }
 
 /// THE PLACES THE TIP OF `dropped` MAY STAND as `ask` says ([`Dropped::free_at`]).
-pub(super) fn free_at(dropped: &Dropped<'_>, ask: FreeAsk, off: Length) -> Result<Vec<Region<()>>, SurfaceRefusal> {
+pub(super) fn free_at(
+    dropped: &Dropped<'_>,
+    ask: FreeAsk,
+    off: Length,
+    stopped: &dyn Fn() -> bool,
+) -> Result<Vec<Region<()>>, SurfaceRefusal> {
     let FreeAsk { z, over, tolerance } = ask;
     let tolerance = sound(tolerance)?;
     if !z.is_finite() {
         return Err(SurfaceRefusal::NoBox);
     }
     let lattice = Lattice::over(over, Fineness { room: dropped.form.room(tolerance), tolerance })?;
-    let mut walk = Walk {
-        dropped,
-        z: z + (tolerance * LEVEL_SHARE).max(tol::EXTREME_SAME.mm),
-        tolerance,
-        lattice,
-        stands: HashMap::new(),
-        crossings: HashMap::new(),
-        cells: Vec::new(),
-    };
-    walk.settle()?;
-    let pieces = walk.pieces();
+    let z = z + (tolerance * LEVEL_SHARE).max(tol::EXTREME_SAME.mm);
+    let read = AtomicUsize::new(0);
+    let mut walk = Walk::new(Asked { dropped, z, tolerance, lattice }, &read);
+    walk.settle(stopped)?;
+    let pieces = walk.pieces(stopped)?;
     regions_of(&joined(&pieces)?, Drawn { tolerance, off: off.mm })
 }
 
@@ -287,10 +332,15 @@ impl Side {
     }
 }
 
-impl Walk<'_> {
+impl<'a> Walk<'a> {
+    /// A walk at its beginning, the cells it reads counted with those of `read`.
+    fn new(asked: Asked<'a>, read: &'a AtomicUsize) -> Walk<'a> {
+        Walk { asked, stands: HashMap::new(), crossings: HashMap::new(), cells: Vec::new(), read }
+    }
+
     /// What stops the tip at `at`; `None` where it may stand.
     fn stopped(&self, at: Point2) -> Option<Touch> {
-        self.dropped.stopped_by(&self.dropped.form, at, self.z)
+        self.asked.dropped.stopped_by(&self.asked.dropped.form, at, self.asked.z)
     }
 
     /// What stops the tip at a place of the lattice, whether it may stand there kept; `None` where it may.
@@ -298,25 +348,71 @@ impl Walk<'_> {
         if self.stands.get(&node) == Some(&Stand::Free) {
             return None;
         }
-        let by = self.stopped(self.lattice.at(node));
+        let by = self.stopped(self.asked.lattice.at(node));
         self.stands.entry(node).or_insert(if by.is_some() { Stand::Stopped } else { Stand::Free });
         by
     }
 
-    /// EVERY CELL SETTLED: free whole, stopped whole, or as small as the edge through it asks.
-    fn settle(&mut self) -> Result<(), SurfaceRefusal> {
-        let Lattice { columns, rows, first, .. } = self.lattice;
-        let starts = |count: u32| (0..count / first).map(move |place| place * first);
-        let mut waiting: Vec<Cell> = starts(rows)
-            .flat_map(|row| starts(columns).map(move |column| Cell { corner: Node { column, row }, side: first }))
-            .collect();
-        waiting.reverse();
-        let mut read = 0_usize;
-        while let Some(cell) = waiting.pop() {
-            read += 1;
-            if read > MOST_CELLS {
-                return Err(SurfaceRefusal::TooFine { tolerance: Length::mm(self.tolerance) });
+    /// EVERY CELL SETTLED: free whole, stopped whole, or as small as the edge through it asks. The first cells are cut
+    /// until there are [`WALKS`] of them, each walked by itself on the threads of the surface and put in in the order
+    /// of the walk.
+    fn settle(&mut self, stopped: &dyn Fn() -> bool) -> Result<(), SurfaceRefusal> {
+        let front = self.first_cut()?;
+        let Walk { asked, read, .. } = *self;
+        let under = |place: &Front| {
+            let mut walk = Walk::new(asked, read);
+            match place {
+                Front::Settled(cell) => walk.cells.push(*cell),
+                Front::Open(cell) => walk.settle_under(*cell)?,
             }
+            Ok(walk)
+        };
+        let walked = asked.dropped.surface.abreast(&front, stopped, under).ok_or(SurfaceRefusal::Stopped)?;
+        for walk in walked {
+            let Walk { stands, cells, .. } = walk?;
+            self.cells.extend(cells);
+            for (node, stand) in stands {
+                self.stands.entry(node).or_insert(stand);
+            }
+        }
+        Ok(())
+    }
+
+    /// The cells of the lattice cut level by level until [`WALKS`] of them wait to be cut on, in the order of the walk.
+    fn first_cut(&mut self) -> Result<Vec<Front>, SurfaceRefusal> {
+        let Lattice { columns, rows, first, .. } = self.asked.lattice;
+        let starts = |count: u32| (0..count / first).map(move |place| place * first);
+        let mut front: Vec<Front> = starts(rows)
+            .flat_map(|row| starts(columns).map(move |column| Cell { corner: Node { column, row }, side: first }))
+            .map(Front::Open)
+            .collect();
+        let open = |front: &[Front]| front.iter().filter(|place| matches!(place, Front::Open(_))).count();
+        while (1..WALKS).contains(&open(&front)) {
+            let mut next = Vec::with_capacity(front.len().saturating_mul(4));
+            for place in front {
+                match place {
+                    Front::Settled(cell) => next.push(Front::Settled(cell)),
+                    Front::Open(cell) => {
+                        self.counted()?;
+                        if self.settled(cell) {
+                            next.push(Front::Settled(cell));
+                        } else {
+                            // the last quarter is walked first, as a cell waiting last is taken first
+                            next.extend(cell.quarters().into_iter().rev().map(Front::Open));
+                        }
+                    }
+                }
+            }
+            front = next;
+        }
+        Ok(front)
+    }
+
+    /// Every cell under `cell` settled.
+    fn settle_under(&mut self, cell: Cell) -> Result<(), SurfaceRefusal> {
+        let mut waiting = vec![cell];
+        while let Some(cell) = waiting.pop() {
+            self.counted()?;
             if self.settled(cell) {
                 self.cells.push(cell);
             } else {
@@ -326,9 +422,16 @@ impl Walk<'_> {
         Ok(())
     }
 
+    /// One more cell read; refused past [`MOST_CELLS`] of all the walks, so no tolerance fills the memory.
+    fn counted(&self) -> Result<(), SurfaceRefusal> {
+        let tolerance = Length::mm(self.asked.tolerance);
+        let read = self.read.fetch_add(1, Ordering::Relaxed);
+        if read >= MOST_CELLS { Err(SurfaceRefusal::TooFine { tolerance }) } else { Ok(()) }
+    }
+
     /// Whether `cell` needs no further cut, its corners read.
     fn settled(&mut self, cell: Cell) -> bool {
-        let span = self.lattice.span(cell);
+        let span = self.asked.lattice.span(cell);
         let middle = span.centre();
         let half = middle.distance(span.max);
         let whole = |walk: &mut Self, stand: Stand| {
@@ -337,8 +440,8 @@ impl Walk<'_> {
             }
             true
         };
-        let form = self.dropped.form;
-        let stopped = |form: &TouchForm| self.dropped.stopped_by(form, middle, self.z).is_some();
+        let form = self.asked.dropped.form;
+        let stopped = |form: &TouchForm| self.asked.dropped.stopped_by(form, middle, self.asked.z).is_some();
         if !stopped(&form.wider(half)) {
             return whole(self, Stand::Free);
         }
@@ -346,20 +449,23 @@ impl Walk<'_> {
         if narrower.reach() > 0.0 && stopped(&narrower) {
             return whole(self, Stand::Stopped);
         }
-        if cell.side > self.lattice.room {
-            return false;
-        }
+        cell.side <= self.asked.lattice.room && self.passes_nothing(cell)
+    }
+
+    /// Whether no passage narrower than `cell`, one as small as the room of the form, is hidden in it: read off what
+    /// stops the tip at its corners.
+    fn passes_nothing(&mut self, cell: Cell) -> bool {
         let by = cell.corners().map(|corner| self.stand(corner));
         if cell.side == 1 {
             return true;
         }
         match by.iter().flatten().count() {
             4 => {
-                let at = cell.corners().map(|corner| self.lattice.at(corner));
+                let at = cell.corners().map(|corner| self.asked.lattice.at(corner));
                 let stopped = at
                     .into_iter()
                     .zip(by)
-                    .filter_map(|(at, by)| Some(StoppedAt { at, down: self.dropped.way_down(at, by?)? }));
+                    .filter_map(|(at, by)| Some(StoppedAt { at, down: self.asked.dropped.way_down(at, by?)? }));
                 !passage_between(&stopped.collect::<Vec<_>>())
             }
             // free at two corners across, stopped at the two others
@@ -391,15 +497,16 @@ impl Walk<'_> {
     }
 
     /// Where the edge crosses the side `way` runs along: its last free place, found once for both cells beside it.
-    fn crossing(&mut self, way: Closing<Node>) -> Point2 {
+    fn crossing(&self, way: Closing<Node>) -> Point2 {
         let Closing { free, stopped } = way;
-        let side = Side::of(Run { from: free, to: stopped });
-        if let Some(at) = self.crossings.get(&side) {
-            return *at;
-        }
-        let at = self.last_free(Closing { free: self.lattice.at(free), stopped: self.lattice.at(stopped) });
-        self.crossings.insert(side, at);
-        at
+        let found = self.crossings.get(&Side::of(Run { from: free, to: stopped }));
+        found.copied().unwrap_or_else(|| self.crossed_at(way))
+    }
+
+    /// The last free place of the side `way` runs along.
+    fn crossed_at(&self, way: Closing<Node>) -> Point2 {
+        let at = |node| self.asked.lattice.at(node);
+        self.last_free(Closing { free: at(way.free), stopped: at(way.stopped) })
     }
 
     /// THE LAST FREE PLACE on `way`, gone to from its stopped end. What stops the tip at a place stops it up to where
@@ -410,9 +517,9 @@ impl Walk<'_> {
     /// Asked by the heights at the ends of the way each try looked for the highest touch, 200 triangles of the wall of
     /// a housing of 52 thousand; asked whether anything stops the tip, 10 to 20.
     fn last_free(&self, way: Closing<Point2>) -> Point2 {
-        let close = self.tolerance * CLOSED_SHARE;
+        let close = self.asked.tolerance * CLOSED_SHARE;
         let Closing { mut free, mut stopped } = way;
-        let bottom = self.z - self.dropped.form.lift();
+        let bottom = self.asked.z - self.asked.dropped.form.lift();
         let mut at = stopped;
         loop {
             let went = match self.stopped(at) {
@@ -423,7 +530,7 @@ impl Walk<'_> {
                 Some(touch) => {
                     let Some(out) = (free - at).unit() else { return free };
                     let off = at - touch.at.flat();
-                    let clear = self.dropped.form.wide_at(touch.at.z - bottom);
+                    let clear = self.asked.dropped.form.wide_at(touch.at.z - bottom);
                     let along = off.dot(out.get());
                     let on = ((along * along - off.dot(off) + clear * clear).max(0.0).sqrt() - along).max(0.0);
                     stopped = at + out.get() * on.min(free.distance(at));
@@ -438,54 +545,72 @@ impl Walk<'_> {
         }
     }
 
-    /// THE PIECES OF THE EDGE, cell by cell: across a cell from where the edge leaves a run of free places of its round
+    /// THE PIECES OF THE EDGE, cell by cell. Where the edge crosses the sides is found first, each side once: two cells
+    /// side by side read one crossing.
+    fn pieces(&mut self, stopped: &dyn Fn() -> bool) -> Result<Vec<Piece>, SurfaceRefusal> {
+        let surface = self.asked.dropped.surface;
+        let cells = std::mem::take(&mut self.cells);
+        let round = |cell: &Cell| {
+            let round = self.round(*cell);
+            let stand = |node: &Node| self.stands.get(node).copied().unwrap_or(Stand::Stopped);
+            let stands = round.iter().map(stand).collect();
+            Rounded { cell: *cell, round, stands }
+        };
+        let crossed_by_edge = |of: &Rounded| of.stands.contains(&Stand::Free);
+        let rounded: Vec<Rounded> = cells.iter().map(round).filter(crossed_by_edge).collect();
+        let mut sides: Vec<Closing<Node>> = rounded.iter().flat_map(Rounded::crossed).collect();
+        let side = |way: &Closing<Node>| Side::of(Run { from: way.free, to: way.stopped });
+        sides.sort_unstable_by_key(side);
+        sides.dedup_by_key(|way| side(way));
+        let found = surface.abreast(&sides, stopped, |way| self.crossed_at(*way)).ok_or(SurfaceRefusal::Stopped)?;
+        self.crossings = sides.iter().map(side).zip(found).collect();
+        let pieces = surface.abreast(&rounded, stopped, |of| self.pieces_of(of)).ok_or(SurfaceRefusal::Stopped)?;
+        Ok(pieces.into_iter().flatten().collect())
+    }
+
+    /// The pieces of the edge in the cell `of`: across it from where the edge leaves a run of free places of its round
     /// to where the run began, and along the edge of the box where it is free. Two runs of one cell are kept apart: a
     /// passage of no width joins nothing.
-    fn pieces(&mut self) -> Vec<Piece> {
+    fn pieces_of(&self, of: &Rounded) -> Vec<Piece> {
+        let Rounded { cell, round, stands } = of;
         let mut pieces = Vec::new();
-        for cell in std::mem::take(&mut self.cells) {
-            let round = self.round(cell);
-            let stands: Vec<Stand> =
-                round.iter().map(|node| self.stands.get(node).copied().unwrap_or(Stand::Stopped)).collect();
-            let next = |place: usize| (place + 1) % round.len();
-            let begins: Vec<usize> = (0..round.len())
-                .filter(|place| stands[*place] == Stand::Stopped && stands[next(*place)] == Stand::Free)
-                .collect();
-            for begin in begins {
-                let mut last = next(begin);
-                while stands[next(last)] == Stand::Free {
-                    last = next(last);
-                }
-                let left = Side::of(Run { from: round[last], to: round[next(last)] });
-                let come = Side::of(Run { from: round[begin], to: round[next(begin)] });
-                let from = self.crossing(Closing { free: round[last], stopped: round[next(last)] });
-                let to = self.crossing(Closing { free: round[next(begin)], stopped: round[begin] });
-                let points = self.bent(Across { from, to }, self.lattice.span(cell));
-                pieces.push(Piece { from: End::Crossing(left), to: End::Crossing(come), points });
+        let begins: Vec<usize> = (0..round.len())
+            .filter(|place| stands[*place] == Stand::Stopped && stands[of.next(*place)] == Stand::Free)
+            .collect();
+        for begin in begins {
+            let mut last = of.next(begin);
+            while stands[of.next(last)] == Stand::Free {
+                last = of.next(last);
             }
-            for place in 0..round.len() {
-                let (from, to) = (round[place], round[next(place)]);
-                let side = Side::of(Run { from, to });
-                if !self.lattice.on_edge(side) {
-                    continue;
-                }
-                let crossing = End::Crossing(side);
-                let piece = match (stands[place], stands[next(place)]) {
-                    (Stand::Free, Stand::Free) => {
-                        Piece { from: End::Node(from), to: End::Node(to), points: vec![self.lattice.at(from)] }
-                    }
-                    (Stand::Free, Stand::Stopped) => {
-                        Piece { from: End::Node(from), to: crossing, points: vec![self.lattice.at(from)] }
-                    }
-                    (Stand::Stopped, Stand::Free) => Piece {
-                        from: crossing,
-                        to: End::Node(to),
-                        points: vec![self.crossing(Closing { free: to, stopped: from })],
-                    },
-                    (Stand::Stopped, Stand::Stopped) => continue,
-                };
-                pieces.push(piece);
+            let left = Side::of(Run { from: round[last], to: round[of.next(last)] });
+            let come = Side::of(Run { from: round[begin], to: round[of.next(begin)] });
+            let from = self.crossing(Closing { free: round[last], stopped: round[of.next(last)] });
+            let to = self.crossing(Closing { free: round[of.next(begin)], stopped: round[begin] });
+            let points = self.bent(Across { from, to }, self.asked.lattice.span(*cell));
+            pieces.push(Piece { from: End::Crossing(left), to: End::Crossing(come), points });
+        }
+        for place in 0..round.len() {
+            let (from, to) = (round[place], round[of.next(place)]);
+            let side = Side::of(Run { from, to });
+            if !self.asked.lattice.on_edge(side) {
+                continue;
             }
+            let crossing = End::Crossing(side);
+            let piece = match (stands[place], stands[of.next(place)]) {
+                (Stand::Free, Stand::Free) => {
+                    Piece { from: End::Node(from), to: End::Node(to), points: vec![self.asked.lattice.at(from)] }
+                }
+                (Stand::Free, Stand::Stopped) => {
+                    Piece { from: End::Node(from), to: crossing, points: vec![self.asked.lattice.at(from)] }
+                }
+                (Stand::Stopped, Stand::Free) => Piece {
+                    from: crossing,
+                    to: End::Node(to),
+                    points: vec![self.crossing(Closing { free: to, stopped: from })],
+                },
+                (Stand::Stopped, Stand::Stopped) => continue,
+            };
+            pieces.push(piece);
         }
         pieces
     }
@@ -519,14 +644,13 @@ impl Walk<'_> {
         let Across { from, to } = across;
         let way = to - from;
         let long = way.length();
-        if long <= self.tolerance {
+        if long <= self.asked.tolerance {
             return None;
         }
         let middle = from.lerp(to, 0.5);
         // the free places lie on the left: the edge is sought on the right, or on the left of a middle that is stopped
         let right = way.left() * (-1.0 / long);
-        let holds = |at: Point2| at.x > cell.min.x && at.x < cell.max.x && at.y > cell.min.y && at.y < cell.max.y;
-        let within = self.tolerance;
+        let within = self.asked.tolerance;
         // most ways follow a wall: a try each says so, where the height at the middle asks for the highest touch
         let barred = self.stopped(middle).is_some();
         let near = if barred { right * (-SAG_SHARE * within) } else { right * within };
@@ -535,20 +659,15 @@ impl Walk<'_> {
         }
         // on a gentle slope the edge may stand further aside and the tip still rest within the tolerance of the height
         let off = HEIGHT_SHARE * if barred { within } else { -within };
-        if self.dropped.stopped_by(&self.dropped.form, middle, self.z + off).is_some() != barred {
+        if self.asked.dropped.stopped_by(&self.asked.dropped.form, middle, self.asked.z + off).is_some() != barred {
             return None;
         }
-        let steps = |out: Vec2| {
-            std::iter::successors(Some(within), |step| Some(step * 2.0))
-                .map(move |step| middle + out * step)
-                .take_while(move |at| holds(*at))
-        };
         if barred {
-            let free = steps(right * -1.0).find(|at| self.stopped(*at).is_none())?;
+            let free = steps(middle, right * -within, cell).find(|at| self.stopped(*at).is_none())?;
             return Some(self.last_free(Closing { free, stopped: middle }));
         }
         let mut free = middle;
-        for at in steps(right) {
+        for at in steps(middle, right * within, cell) {
             if self.stopped(at).is_some() {
                 return (free != middle).then(|| self.last_free(Closing { free, stopped: at }));
             }
@@ -556,6 +675,12 @@ impl Walk<'_> {
         }
         (free != middle).then_some(free)
     }
+}
+
+/// The places off `middle` by `out`, by twice as far, by four times and on, while they stand inside `cell`.
+fn steps(middle: Point2, out: Vec2, cell: Span2) -> impl Iterator<Item = Point2> {
+    let holds = move |at: &Point2| at.x > cell.min.x && at.x < cell.max.x && at.y > cell.min.y && at.y < cell.max.y;
+    std::iter::successors(Some(out), |out| Some(*out * 2.0)).map(move |out| middle + out).take_while(holds)
 }
 
 /// Whether a passage may lie between two of the places `stopped`: from each the tip goes down towards the other. Down

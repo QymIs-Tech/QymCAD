@@ -22,8 +22,8 @@ use crate::{
 pub enum CopyHeld {
     /// Not taken yet: the check judges the sources alone.
     Pending,
-    /// The bytes of the shape, as the kernel saved them.
-    Taken(Arc<[u8]>),
+    /// The shape, as the kernel saved it.
+    Taken(SideFile),
 }
 
 /// A body to bring in: where it is, the name of its part now, the recipe key that left it and the copy of its shape.
@@ -59,13 +59,13 @@ impl Bring {
     fn file(&self) -> Option<SideFile> {
         match &self.copy {
             CopyHeld::Pending => None,
-            CopyHeld::Taken(bytes) => Some(SideFile::new(Arc::clone(bytes))),
+            CopyHeld::Taken(file) => Some(file.clone()),
         }
     }
 
     /// Whether its copy was taken and holds no shape.
     fn empty(&self) -> bool {
-        matches!(&self.copy, CopyHeld::Taken(bytes) if bytes.is_empty())
+        matches!(&self.copy, CopyHeld::Taken(file) if file.bytes().is_empty())
     }
 
     /// Its fingerprint, the digest of its shape taken by its side file.
@@ -168,7 +168,7 @@ pub enum CamOp {
     /// Bring parts in.
     Import(ImportAsk),
     /// Bring one in again.
-    Reimport(ReimportAsk),
+    Reimport(Box<ReimportAsk>),
     /// Take one out.
     Remove(RemoveAsk),
     /// Lay one again: moved and turned.

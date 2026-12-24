@@ -97,10 +97,10 @@ struct Groove {
     closure: Closure,
 }
 
-impl<T: Copy> ProjectJob<'_, T> {
+impl<T: Copy + Sync> ProjectJob<'_, T> {
     /// THE TOOLPATH OF THE ENGRAVING: every curve in its turn, the stretches of it over the part, each to its whole
     /// depth pass by pass; from the clearance over the first to the clearance over the last. What stands off the part
-    /// is left out ([`ProjectJob::left_out`]). `stopped` is asked at every curve.
+    /// is left out ([`ProjectJob::left_out`]). `stopped` is asked between batches of curves, 32 for each thread.
     ///
     /// # Errors
     ///
@@ -118,13 +118,9 @@ impl<T: Copy> ProjectJob<'_, T> {
         under_flight(&self.over, self.heights)
             .map_err(|TooHigh { part, feed }| ProjectRefusal::PartOverRetract { part, feed })?;
         let depths = self.depths().map_err(ProjectRefusal::Input)?;
-        let mut grooves = Vec::new();
-        for chain in self.chains {
-            if stopped() {
-                return Err(ProjectRefusal::Stopped);
-            }
-            grooves.extend(self.grooves(chain).map_err(ProjectRefusal::Surface)?);
-        }
+        let laid = self.over.surface().abreast(self.chains, stopped, |chain| self.grooves(chain));
+        let laid: Result<Vec<Vec<Groove>>, SurfaceRefusal> = laid.ok_or(ProjectRefusal::Stopped)?.into_iter().collect();
+        let grooves: Vec<Groove> = laid.map_err(ProjectRefusal::Surface)?.into_iter().flatten().collect();
         if grooves.is_empty() {
             return Err(ProjectRefusal::OffPart);
         }
@@ -139,15 +135,17 @@ impl<T: Copy> ProjectJob<'_, T> {
     ///
     /// The refusal of [`Dropped::lowered`].
     pub fn left_out(&self) -> Result<Length, SurfaceRefusal> {
-        let mut off = 0.0;
-        for chain in self.chains {
+        let off = |chain: &Contour<T>| -> Result<f64, SurfaceRefusal> {
             let line = self.line(chain);
             let runs = self.over.lowered(&line, self.half())?;
-            if !crossed_whole(&line, &runs) {
-                let seen: f64 = runs.iter().map(|run| length(&flat(run))).sum();
-                off += (length(&line) - seen).max(0.0);
+            if crossed_whole(&line, &runs) {
+                return Ok(0.0);
             }
-        }
+            let seen: f64 = runs.iter().map(|run| length(&flat(run))).sum();
+            Ok((length(&line) - seen).max(0.0))
+        };
+        let off = self.over.surface().abreast(self.chains, &|| false, off).unwrap_or_default();
+        let off: f64 = off.into_iter().collect::<Result<Vec<f64>, SurfaceRefusal>>()?.into_iter().sum();
         Ok(Length::mm(off))
     }
 

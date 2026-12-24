@@ -95,9 +95,9 @@ fn a_part_turned_keeps_its_turn_saved_and_read_and_brought_in_again() {
     assert_eq!(read.part(parts[0]), Some(&held), "the laying is lost by the file");
     // brought in again as it stands in the CAD, it is laid as far aside and turned as far
     let source = held.source;
-    let copy = qymcad_cam::CopyHeld::Taken(std::sync::Arc::from(vec![7u8]));
+    let copy = qymcad_cam::CopyHeld::Taken(qymcad_doc::SideFile::new(std::sync::Arc::from(vec![7u8])));
     let body = qymcad_cam::Bring { recipe: qymcad_math::Bits128::of(7), copy, ..bring_of(source, unit) };
-    let again = apply(&laid, &CamOp::Reimport(ReimportAsk { part: parts[0], body })).expect("again").section;
+    let again = apply(&laid, &CamOp::Reimport(Box::new(ReimportAsk { part: parts[0], body }))).expect("again").section;
     let part = again.part(parts[0]).expect("again");
     let now = part.extent;
     let was = held.extent;
@@ -129,7 +129,7 @@ fn a_part_turned_in_the_cad_is_brought_in_again_turned_and_one_not_turned_is_unc
             let held = laid.part(parts[0]).expect("laid").clone();
             let placed = Placement { rotation: turn, shift: Vec3::ZERO };
             let body = qymcad_cam::Bring { placed, ..bring_of(held.source, unit) };
-            let again = apply(&laid, &CamOp::Reimport(ReimportAsk { part: parts[0], body }));
+            let again = apply(&laid, &CamOp::Reimport(Box::new(ReimportAsk { part: parts[0], body })));
             if turn.is_identity() {
                 assert_eq!(again.err(), Some(CamRefusal::Unchanged { part: parts[0] }), "{by_hand} deg by hand");
             } else {

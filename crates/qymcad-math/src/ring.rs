@@ -2,7 +2,7 @@
 //! signed area and whether a point lies inside it, read by the mesh section, the triangulation and the loops of a
 //! region alike; and the ring a cloud of points is held in ([`hull`]).
 
-use crate::Point2;
+use crate::{Point2, Vec2, tol};
 
 /// The signed area of `ring`, positive when it runs counter-clockwise (the shoelace sum of its edges).
 #[must_use]
@@ -40,6 +40,9 @@ pub fn odd_crossings(ring: &[Point2], p: Point2, edges: &mut dyn Iterator<Item =
 #[must_use]
 pub fn hull(points: impl IntoIterator<Item = Point2>) -> Vec<Point2> {
     let mut sorted: Vec<Point2> = points.into_iter().filter(|p| p.is_finite()).collect();
+    if sorted.len() > MANY {
+        drop_inner(&mut sorted);
+    }
     sorted.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
     sorted.dedup();
     if sorted.len() < 3 {
@@ -50,6 +53,45 @@ pub fn hull(points: impl IntoIterator<Item = Point2>) -> Vec<Point2> {
     ring.extend(half_hull(sorted.iter().rev().copied()));
     ring.pop();
     ring
+}
+
+/// Past so many points those well inside are left out before the rest is sorted: the outline of a mesh of a million
+/// triangles stands on a few of its half a million corners.
+const MANY: usize = 1000;
+
+/// A side of a convex ring run counter-clockwise: where it begins and the way it runs, of length one.
+#[derive(Clone, Copy)]
+struct Side {
+    from: Point2,
+    way: Vec2,
+}
+
+/// `points` WITHOUT THOSE INSIDE the ring of the eight farthest along the axes and their bisectors, each farther from
+/// every side of it than two points of one place stand apart: no corner of the hull is among them.
+fn drop_inner(points: &mut Vec<Point2>) {
+    let ways = [
+        Vec2 { x: 1.0, y: 0.0 },
+        Vec2 { x: 1.0, y: 1.0 },
+        Vec2 { x: 0.0, y: 1.0 },
+        Vec2 { x: -1.0, y: 1.0 },
+        Vec2 { x: -1.0, y: 0.0 },
+        Vec2 { x: -1.0, y: -1.0 },
+        Vec2 { x: 0.0, y: -1.0 },
+        Vec2 { x: 1.0, y: -1.0 },
+    ];
+    let farthest = |way: Vec2| {
+        let along = |p: &Point2| p.to_vec().dot(way);
+        points.iter().copied().max_by(|a, b| along(a).total_cmp(&along(b)))
+    };
+    // eight points at most: this hull is sorted as it is
+    let ring = hull(ways.into_iter().filter_map(farthest));
+    if ring.len() < 3 {
+        return;
+    }
+    let ends = ring.iter().zip(ring.iter().cycle().skip(1));
+    let sides: Vec<Side> =
+        ends.filter_map(|(from, to)| Some(Side { from: *from, way: (*to - *from).unit()?.get() })).collect();
+    points.retain(|p| sides.iter().any(|side| side.way.cross(*p - side.from) <= tol::SAME_POINT.mm));
 }
 
 /// One side of the hull of `sorted`, from its first point to its last, every turn of it to the left.

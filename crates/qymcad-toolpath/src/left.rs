@@ -11,11 +11,14 @@ use qymcad_value::{CellSide, CountRange, Stride, count32, grid_cell, real, steps
 
 use crate::sweep::{Reach, Sweep3};
 
+mod above;
 mod hollows;
 mod raised;
+mod turns;
 
-use hollows::{CellCut, Hollows};
+use hollows::{CellCut, CellOn, Hollows, SweptOver, TileHollows};
 pub use hollows::{Column, Gap, TileLayer, TileMaterial};
+pub use turns::{SweepTurn, TurnsTaken};
 
 /// Cells along a side of a tile: 4096 heights, 16 KiB. A cut of a 6 mm cutter at cells of 0.1 mm touches one to four
 /// tiles for every 6.4 mm of its way, and only those and the ones beside them are drawn again.
@@ -110,6 +113,13 @@ struct CellRun {
     past: usize,
 }
 
+/// A run of cells of one row.
+#[derive(Clone, Copy, Debug)]
+struct RowRun {
+    row: usize,
+    columns: CellRun,
+}
+
 impl BlockGrid {
     /// The cells along X.
     #[must_use]
@@ -199,27 +209,43 @@ impl BlockGrid {
     /// tried.
     fn covered(&self, swept: &Sweep3, mut each: impl FnMut(CellAt, Point2)) -> u32 {
         let mut count = 0_u32;
-        let Box2::Spanned(Span2 { min, max }) = swept.bounds() else { return count };
-        let rows = self.run(Reach { from: min.y - self.corner.y, to: max.y - self.corner.y }, self.rows);
-        for row in rows.from..rows.past {
-            let y = self.middle_of(CellAt { column: 0, row }).y;
-            // the two sides of a narrow ring may reach into one cell: it is tried once
-            let mut free = 0;
-            for reach in swept.reaches_at(y) {
-                let reach = Reach { from: reach.from - self.corner.x, to: reach.to - self.corner.x };
-                let columns = self.run(reach, self.columns);
-                let columns = CellRun { from: columns.from.max(free), past: columns.past };
-                free = free.max(columns.past);
-                let tried = columns.past.saturating_sub(columns.from);
-                work::did(work::WorkKind::CellSwept, tried);
-                count = count.saturating_add(count32(tried));
-                for column in columns.from..columns.past {
-                    let at = CellAt { column, row };
-                    each(at, self.middle_of(at));
-                }
+        for RowRun { row, columns } in self.runs(swept) {
+            let tried = columns.past.saturating_sub(columns.from);
+            work::did(work::WorkKind::CellSwept, tried);
+            count = count.saturating_add(count32(tried));
+            for column in columns.from..columns.past {
+                let at = CellAt { column, row };
+                each(at, self.middle_of(at));
             }
         }
         count
+    }
+
+    /// The runs of cells whose middles the band of the cutter `swept` may cover, row by row, no cell in two of them.
+    fn runs(&self, swept: &Sweep3) -> Vec<RowRun> {
+        let Box2::Spanned(Span2 { min, max }) = swept.bounds() else { return Vec::new() };
+        let rows = self.run(Reach { from: min.y - self.corner.y, to: max.y - self.corner.y }, self.rows);
+        let mut runs = Vec::with_capacity(rows.past.saturating_sub(rows.from));
+        for row in rows.from..rows.past {
+            runs.extend(self.row_runs(swept, row));
+        }
+        runs
+    }
+
+    /// The runs of cells of the row `row` whose middles the band of the cutter `swept` may cover, no cell in two of
+    /// them.
+    fn row_runs(&self, swept: &Sweep3, row: usize) -> impl Iterator<Item = RowRun> + use<> {
+        let grid = *self;
+        let y = self.middle_of(CellAt { column: 0, row }).y;
+        // the two sides of a narrow ring may reach into one cell: it is tried once
+        let mut free = 0;
+        swept.reaches_at(y).map(move |reach| {
+            let reach = Reach { from: reach.from - grid.corner.x, to: reach.to - grid.corner.x };
+            let columns = grid.run(reach, grid.columns);
+            let columns = CellRun { from: columns.from.max(free), past: columns.past };
+            free = free.max(columns.past);
+            RowRun { row, columns }
+        })
     }
 
     /// The cells of a side of `count` cells that the run from `from` to `to`, mm from the corner, stands on.
@@ -313,15 +339,10 @@ impl BlockLeft {
     pub fn cut(&mut self, swept: &Sweep3) -> CutDone {
         let mut done = CutDone::default();
         let grid = self.grid;
-        let floor = single(swept.lowest()).max(self.bottom);
-        // a cell no higher than the lowest the cutter goes keeps its height unread against the sweep: of a step of
-        // an adaptive pass 0.3 mm long, all but the crescent ahead - 3.0 s of 3.5 s of the walk of a pocket 56 x 36
-        // read them
+        let over = SweptOver::new(swept, self.bottom);
         done.tried = grid.covered(swept, |at, middle| {
-            if self.height(at).is_some_and(|height| height > floor)
-                && let Some(lowest) = swept.lowest_over(middle)
-            {
-                done.lower(self.lower(at, single(lowest)));
+            if let Some(cut) = self.height(at).and_then(|was| over.meets(was, || middle)) {
+                done.lower(self.take(at, cut));
             }
         });
         done
@@ -331,36 +352,46 @@ impl BlockLeft {
     #[must_use]
     pub fn met(&self, swept: &Sweep3) -> CutDone {
         let mut done = CutDone::default();
-        let floor = single(swept.lowest()).max(self.bottom);
+        let over = SweptOver::new(swept, self.bottom);
         done.tried = self.grid.covered(swept, |at, middle| {
-            let Some(height) = self.height(at).filter(|height| *height > floor) else { return };
-            if let Some(lowest) = swept.lowest_over(middle) {
-                done.lower(f64::from(height) - f64::from(single(lowest).max(self.bottom)));
+            if let Some(cut) = self.height(at).and_then(|was| over.meets(was, || middle)) {
+                done.lower(cut.depth());
             }
         });
         done
     }
 
-    /// The cell `at` lowered to `level`, and on to the bottom of a hollow the level breaks into: how far the cutter
-    /// went down into it from its top, mm - the fall through the air of the hollow is no cut; nothing for a cell no
-    /// higher.
+    /// The cell `at` lowered to `level`, never under the bottom of the block, as a cut lowers it ([`BlockLeft::take`]);
+    /// nothing for a cell no higher.
     fn lower(&mut self, at: CellAt, level: f32) -> f64 {
-        let Some(Kept { tile, place }) = self.grid.kept(at) else { return 0.0 };
         let level = level.max(self.bottom);
-        let Some(was) = self.tiles.get(tile).and_then(|held| held.heights.get(place).copied()) else { return 0.0 };
-        if level >= was {
-            return 0.0;
+        let cut = self.height(at).and_then(|was| CellCut { was, level }.down());
+        cut.map_or(0.0, |cut| self.take(at, cut))
+    }
+
+    /// THE CUT `cut` OF THE CELL `at` made, its hollows with it: how far the cutter went through its material, mm.
+    fn take(&mut self, at: CellAt, cut: CellCut) -> f64 {
+        let Some(Kept { tile, place }) = self.grid.kept(at) else { return 0.0 };
+        let Some(tile) = self.tiles.get_mut(tile) else { return 0.0 };
+        let on = CellOn { place: self.grid.place(at), bottom: self.bottom };
+        let fallen = cut.made(&mut self.hollows, on);
+        if let Some(height) = Arc::make_mut(tile).heights.get_mut(place) {
+            *height = fallen.top;
         }
-        let fallen = self.hollows.lowered(self.grid.place(at), CellCut { was, level });
-        let Some(held) = self.tiles.get_mut(tile) else { return 0.0 };
-        if let Some(height) = Arc::make_mut(held).heights.get_mut(place) {
-            *height = fallen.top.max(self.bottom);
-        }
-        f64::from(was) - f64::from(level) - f64::from(fallen.air)
+        fallen.deep
     }
 }
 
 impl CutDone {
+    /// What this and `other`, taken of other cells, are together.
+    fn and(self, other: CutDone) -> CutDone {
+        CutDone {
+            tried: self.tried.saturating_add(other.tried),
+            lowered: self.lowered.saturating_add(other.lowered),
+            deepest: self.deepest.max(other.deepest),
+        }
+    }
+
     /// A cell lowered by `by`.
     fn lower(&mut self, by: f64) {
         if by > 0.0 {

@@ -81,6 +81,11 @@ impl<'a> Over<'a> {
         self.dropped.rest(at)
     }
 
+    /// The part the cutter stands over.
+    pub(crate) fn surface(&self) -> &'a Surface {
+        self.dropped.surface()
+    }
+
     /// The tolerance.
     pub(crate) fn tolerance(&self) -> Length {
         self.tolerance
