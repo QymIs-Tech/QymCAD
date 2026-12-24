@@ -85,7 +85,7 @@ impl Mirror {
                     key: plane.clone(),
                     ask: key!("tb-mirror-pick-plane"),
                     kinds: vec![WantKind::Plane, WantKind::Face],
-                    rows: Vec::new(),
+                    rows: vec![RowKind::Plane],
                     takes: ONE,
                     need: Need::Required,
                     shown: Shown::Always,

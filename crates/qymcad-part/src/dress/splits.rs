@@ -13,15 +13,17 @@ use qymcad_phrase::key;
 use qymcad_pick::WantKind;
 use qymcad_tool::{
     Aim, BodiesOutcome, ContractPoint, Derived, Drives, FieldCase, FieldKey, HandleKey, HandleKind, HandlePlace,
-    HandleSpec, HitAnswer, IconId, Need, Outcome, Pick, Shown, Skip, SkipWhy, SlotKey, Takes, ToolRead, ToolSpec,
-    ToolState, Wanted, WorkbenchId, usual,
+    HandleSpec, HitAnswer, IconId, Need, Outcome, Pick, Shown, Skip, SkipWhy, SlotKey, SlotSpec, Takes, TakesBefore,
+    ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId, usual,
 };
 
 use super::kit::{
     self, BLOCK, Basis, BlockSize, Dressed, Dressing, FieldDraft, Recipe, Size, SlotDraft, SpecBase, WIDER,
 };
 use super::{SPLIT_BODY, SPLIT_FACE};
-use crate::common::{PartFault, flat_plane_hit, offset_from, plane_seen, plane_value, refused, tool_id};
+use crate::common::{
+    PartFault, builtin, flat_plane_hit, offset_from, plane_seen, plane_slot, plane_value, refused, tool_id,
+};
 use qymcad_tool::FrameHooks;
 
 /// The shift of the plane on a fresh take: on the plane itself.
@@ -82,15 +84,10 @@ impl Splitter {
         };
         let mut spec = kit::spec(base)?;
         spec.slots = vec![
-            kit::slot(SlotDraft {
-                key: plane.clone(),
-                ask,
-                readout: key!("cmd-taken-plane"),
-                kinds: vec![WantKind::Plane, WantKind::Face],
-                takes: Takes::One,
-                need: Need::Required,
-                shown: Shown::Always,
-            }),
+            SlotSpec {
+                readout: builtin(key!("cmd-taken-plane")),
+                ..plane_slot(plane.clone(), ask, TakesBefore::FromSelection)
+            },
             kit::slot(SlotDraft {
                 key: body.clone(),
                 ask: key!("msg-pick-part-first"),

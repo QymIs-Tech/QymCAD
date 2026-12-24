@@ -5,7 +5,8 @@
 use std::collections::BTreeMap;
 
 use qymcad::harness::{CommandSeen, Harness};
-use qymcad_tool::{ArticleRef, IconRef};
+use qymcad_pick::{PlaceKind, WantKind};
+use qymcad_tool::{ArticleRef, IconRef, RowKind};
 use qymcad_words::Catalogue;
 
 use crate::hand::{empty_home, start_on};
@@ -122,4 +123,30 @@ fn every_tool_of_every_workbench_carries_its_contract() {
     harness.quit();
     assert!(tools > 0, "GUARD: the program registered commands");
     assert!(bare.is_empty(), "tools without a contract: {bare:?}");
+}
+
+/// A PLANE ASKED FOR IS TAKEN FROM THE TREE TOO, by every tool: a slot that takes a plane of the view takes its row. A
+/// slot that also takes a point of empty space wants the place under the pointer, which a row has not. Reported
+/// behaviour: the split of a body let a click on the row "XY plane" pass in silence.
+#[test]
+fn every_tool_that_asks_for_a_plane_takes_its_row_of_the_tree() {
+    let Started { harness, _home } = started_in("en");
+    let specs: Vec<_> = harness.contracts().iter().filter_map(|contract| harness.spec(&contract.tool)).collect();
+    harness.quit();
+    let mut asked = 0;
+    let mut deaf = Vec::new();
+    for spec in &specs {
+        for slot in &spec.slots {
+            let place = slot.wants.takes(WantKind::Place(PlaceKind::Space));
+            if place || !slot.wants.kinds.contains(&WantKind::Plane) {
+                continue;
+            }
+            asked += 1;
+            if !slot.rows.contains(&RowKind::Plane) {
+                deaf.push(format!("{:?} of {:?}", slot.key, spec.id));
+            }
+        }
+    }
+    assert!(asked > 0, "GUARD: some tool asks for a plane");
+    assert!(deaf.is_empty(), "a plane clicked in the tree is not taken by {deaf:#?}");
 }
