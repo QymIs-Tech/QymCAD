@@ -524,13 +524,20 @@ The words of a refused spline: its catalogue key, its phrase for the person and 
 A spline taken apart at its corners: a file of drawings writes a whole outline as one spline, its sides and its
 
 - `const CORNER: Angle` - The turn from which two spans meet at a corner.
+- `const EVENED: Length` - How far a curve may be carried to make a joint of it smooth ([`evened`]), and a side run off the way of the first piece of its line: past it the joint is a corner.
+- `const PULL_WEIGHT: f64` - The most a cubic is carried by poles beside its ends carried by 1: `3t(1 - t)`, the sum of their weights, at 1/2.
+- `const STILL: Length` - A pull turned by less than this, mm, leaves the joint as it is: a tenth of what a knot is taken away within.
 - `struct Piece` - A span of the spline as its cubic piece, with the run of the parameter it takes.
 - `struct Run` - A run of spans told to be one curve: the parameter it takes and whether all of it is one straight.
 - `enum Form` - What a span is.
 - `impl BSpline`
-  - `pub fn without_corners(&self) -> Vec<Curve>` - THE CURVES THE SPLINE IS WITHOUT ITS CORNERS, in the order it runs: cut at every joint of two spans that turns by more than [`CORNER`], and where a straight span meets a curved one; straight spans going on one way as one line.
+  - `pub fn without_corners(&self) -> Vec<Curve>` - THE CURVES THE SPLINE IS WITHOUT ITS CORNERS, in the order it runs: cut at every joint of two spans that turns by more than [`CORNER`] or cannot be made smooth within [`EVENED`], and where a straight span meets a curved one; straight spans going on one way as one line.
 - `fn form(piece: &CubicBezier) -> Form` - What a span is: straight when both its pulls stand on the chord between its ends, within one point.
 - `struct Joint` - Two pieces following on.
+- `fn goes_on(joint: &Joint<'_>, form: Form, side: Option<&Piece>) -> bool` - True when the two pieces of `joint`, both of `form`, are one curve: curved, the joint makes one smooth; straight, the next one ends on the way of `side`, the first piece of their line.
+- `struct Even` - A joint made smooth.
+- `fn even(joint: &Joint<'_>) -> Option<Even>` - The pulls of `joint` turned onto the way halfway between them, each as long as it was; `None` where one of them is of no length or the two run against each other: no way is common to them.
+- `fn evened(pieces: &[Piece], span: Span) -> Option<BSpline>` - THE CURVE OF THE PIECES WITHIN `span` WITH EVERY JOINT MADE SMOOTH ([`even`]), open; `None` where every joint is smooth as it stands, or the curve cannot be laid.
 - `fn turns(joint: &Joint<'_>) -> bool` - True when the way the next piece leaves by turns off the way the one before arrives by.
 - `fn leaving(piece: &CubicBezier) -> Option<Unit2>` - The way a piece leaves its start: towards the first of its poles standing off it.
 - `fn arriving(piece: &CubicBezier) -> Option<Unit2>` - The way a piece arrives at its end: from the last of its poles standing off it.

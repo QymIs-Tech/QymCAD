@@ -8,7 +8,7 @@
 
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::ItemRef;
-use qymcad_math::{Best, Point2, Point3, tol};
+use qymcad_math::{Best, Box2, Point2, Point3, tol};
 use qymcad_select::SubRef;
 
 /// A point of a reference edge: where it lands on the sheet, and where it stands in the world.
@@ -28,8 +28,8 @@ pub struct SheetReference {
     pub item: ItemRef,
     /// The edge.
     pub edge: SubRef,
-    /// Its points in order along it; a closed edge repeats its first point last.
-    pub points: Vec<ReferencePoint>,
+    points: Vec<ReferencePoint>,
+    held_in: Box2,
 }
 
 /// The place of a reference edge nearest a point of the sheet.
@@ -42,9 +42,28 @@ pub(crate) struct ReferenceNear {
 }
 
 impl SheetReference {
+    /// The edge `edge` of `item` laid as the run of `points`, in order along it; a closed edge repeats its first point
+    /// last. The box they stand in is taken once here: every step of the pointer asks it.
+    #[must_use]
+    pub fn new(item: ItemRef, edge: SubRef, points: Vec<ReferencePoint>) -> SheetReference {
+        let held_in = Box2::of_points(points.iter().map(|point| point.on_sheet));
+        SheetReference { item, edge, points, held_in }
+    }
+
+    /// Its points in order along it; a closed edge repeats its first point last.
+    #[must_use]
+    pub fn points(&self) -> &[ReferencePoint] {
+        &self.points
+    }
+
     /// The pieces of the edge on the sheet, each as a line with the two world points it runs between.
     pub(crate) fn pieces(&self) -> impl Iterator<Item = ReferencePiece> + '_ {
         self.points.windows(2).map(|pair| ReferencePiece { from: pair[0], to: pair[1] })
+    }
+
+    /// The box its points stand in on the sheet: the edge runs straight between them, never out of it.
+    pub(crate) fn held_in(&self) -> Box2 {
+        self.held_in
     }
 
     /// The place of the edge nearest `here`, a point of the sheet; `None` for an edge with no piece. The sheet is seen

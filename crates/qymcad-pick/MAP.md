@@ -285,7 +285,10 @@ The edges of a reference body as a sheet shows them. The one job owned here: rea
 - `pub struct SheetReference` - An edge of a body the sketch refers to, laid on the sheet as the run of its points.
 - `pub(crate) struct ReferenceNear` - The place of a reference edge nearest a point of the sheet.
 - `impl SheetReference`
+  - `pub fn new(item: ItemRef, edge: SubRef, points: Vec<ReferencePoint>) -> SheetReference` - The edge `edge` of `item` laid as the run of `points`, in order along it; a closed edge repeats its first point last.
+  - `pub fn points(&self) -> &[ReferencePoint]` - Its points in order along it; a closed edge repeats its first point last.
   - `pub(crate) fn pieces(&self) -> impl Iterator<Item = ReferencePiece> + '_` - The pieces of the edge on the sheet, each as a line with the two world points it runs between.
+  - `pub(crate) fn held_in(&self) -> Box2` - The box its points stand in on the sheet: the edge runs straight between them, never out of it.
   - `pub(crate) fn nearest(&self, here: Point2) -> Option<ReferenceNear>` - The place of the edge nearest `here`, a point of the sheet; `None` for an edge with no piece.
 - `pub(crate) struct ReferencePiece` - One piece of a reference edge.
 - `impl ReferencePiece`
@@ -326,6 +329,7 @@ What is under the pointer on the sheet of a sketch. The one job owned here: [`pi
 - `impl SheetSketch`
   - `pub(crate) fn points_about(&self, near: Nearby) -> impl Iterator<Item = &SheetPoint>` - The points standing in the square about `near`, in the order of the list: what a pick measures its distance to.
   - `pub(crate) fn curves_about(&self, near: Nearby) -> impl Iterator<Item = &SheetCurve>` - The curves whose box reaches into the square about `near`, in the order of the list: every curve passing within it is among them, with its middle, its quadrants and its crossings there.
+  - `pub(crate) fn references_about(&self, near: Nearby) -> impl Iterator<Item = &SheetReference>` - The edges of the reference bodies whose box reaches into the square about `near`, in the order of the list.
 - `pub(crate) fn stands_about(p: Point2, near: Nearby) -> bool` - Whether `p` stands in the square about `near`: no point outside it is within reach.
 - `pub(crate) struct NearCurve` - A curve passing near the pointer and its place nearest to it, sought once for a pick or a snap.
 - `impl SheetCurve`

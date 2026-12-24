@@ -2,10 +2,13 @@
 //! a point nearer than it is not looked for.
 
 use qymcad_curve2::{Arc2, BSpline, Closure, Curve, Segment2, SplineThrough, Sweep};
-use qymcad_doc::EntityUse;
+use qymcad_doc::{BodyRef, BodySlot, EntityUse, ItemRef, NameId, Node};
 use qymcad_math::work::{Counted, WorkKind, counted};
-use qymcad_math::{Angle, Point2, Vec2};
-use qymcad_pick::{Hit, SketchHit, SketchKind, pick_sheet, snap_sheet};
+use qymcad_math::{Angle, Frame3, Point2, Vec2};
+use qymcad_pick::{
+    Hit, PickScope, ReferencePoint, SheetReference, SketchHit, SketchKind, WantKind, Wants, pick_sheet, snap_sheet,
+};
+use qymcad_select::SubRef;
 
 use crate::kit::{Board, NORMAL, sheet_wants, snap_ask};
 
@@ -70,6 +73,39 @@ fn a_pick_and_a_snap_measure_what_is_near_the_pointer_alone() {
             |board: &Board| counted(|| snap_sheet(&board.scene(), &snap_ask(board.pointer(at), None), &NORMAL));
         faults.extend(told(what, &Boards { few: picked(&few), many: picked(&many) }, least));
         faults.extend(told(what, &Boards { few: snapped(&few), many: snapped(&many) }, least));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The edge numbered `k` of `body` laid on the sheet from `at`: a run of three pieces.
+fn edge(body: BodyRef, k: u32, at: Point2) -> SheetReference {
+    let along = [p!(at.x, at.y), p!(at.x + 3.0, at.y + 1.0), p!(at.x + 6.0, at.y + 1.0), p!(at.x + 9.0, at.y)];
+    let points = along.map(|on_sheet| ReferencePoint { on_sheet, in_world: Frame3::WORLD.lift(on_sheet) }).to_vec();
+    SheetReference::new(ItemRef::Body(body), SubRef::edge(body, NameId::from_bits(u64::from(k) + 1)), points)
+}
+
+/// THE EDGES OF A BODY FAR FROM THE POINTER ARE NOT MEASURED: a tool that projects edges takes the edge under the
+/// pointer, and nothing on an empty place, for the same work whether the body has ten more edges or four hundred.
+#[test]
+fn a_pick_of_an_edge_measures_the_edges_near_the_pointer_alone() {
+    let with = |far: u32| {
+        let mut board = Board::new();
+        let body = BodyRef { node: board.fresh::<Node>(), slot: BodySlot::OWN };
+        board.sketch.references.push(edge(body, 0, p!(-4.0, 6.0)));
+        let off = |k: u32| p!(100.0 + 12.0 * f64::from(k % 20), 100.0 + 9.0 * f64::from(k / 20));
+        board.sketch.references.extend((1..=far).map(|k| edge(body, k, off(k))));
+        board
+    };
+    let (few, many) = (with(10), with(400));
+    let wants = Wants { kinds: vec![WantKind::Edge], scope: PickScope::InContext };
+    let mut faults = Vec::new();
+    for (what, at, least) in [("an edge", p!(0.5, 7.2), 1), ("nothing", p!(-40.0, -33.4), 0)] {
+        let picked = |board: &Board| counted(|| pick_sheet(&board.scene(), board.pointer(at), &wants, &NORMAL));
+        let asked = Boards { few: picked(&few), many: picked(&many) };
+        if (least > 0) != matches!(asked.few.answer, Some(Hit::Edge { .. })) {
+            faults.push(format!("GUARD: {what}: {:?}", asked.few.answer));
+        }
+        faults.extend(told(what, &asked, least));
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }

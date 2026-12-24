@@ -133,6 +133,16 @@ impl SheetSketch {
             .filter(move |item| item.curve.held_in().meets(window))
             .inspect(|_| did(WorkKind::PlaceTried, 1))
     }
+
+    /// The edges of the reference bodies whose box reaches into the square about `near`, in the order of the list. A
+    /// sketch on a body extruded from a drawing has every edge of it here, each a run of pieces.
+    pub(crate) fn references_about(&self, near: Nearby) -> impl Iterator<Item = &SheetReference> {
+        let window = Box2::of_points([near.at]).grown(near.within);
+        self.references
+            .iter()
+            .filter(move |edge| edge.held_in().meets(window))
+            .inspect(|_| did(WorkKind::PlaceTried, 1))
+    }
 }
 
 /// Whether `p` stands in the square about `near`: no point outside it is within reach.
@@ -400,10 +410,10 @@ impl<'s, 'a> Look<'s, 'a> {
             return None;
         }
         let within = self.reach.px(Reach::Curve).points;
-        let here = self.here();
+        let about = self.nearby(self.reach.px(Reach::Curve));
         let mut best: Best<f64, Hit> = Best::least();
-        for reference in &self.scene.sketch.references {
-            let Some(near) = reference.nearest(here) else { continue };
+        for reference in self.scene.sketch.references_about(about) {
+            let Some(near) = reference.nearest(about.at) else { continue };
             let off = self.off(near.on_sheet);
             if off <= within {
                 best.offer(off, Hit::Edge { item: reference.item, edge: reference.edge, at: near.in_world });

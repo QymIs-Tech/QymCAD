@@ -3393,7 +3393,7 @@ Must not:
 | `qymcad_pick` | What is under the pointer: the one door that answers it for the hover, the click, the drag and the box alike. |  |  |
 | `qymcad_pick::radial` | A radius or a diameter of a circle or an arc as it stands on the screen. The one job owned here: lay out its line | `RadialDimension`, `RadialLayout` | `caption`, `lay`, `leader`, `line`, `shelf` |
 | `qymcad_pick::reach` | How far from a thing the pointer still takes it. The one job owned here: the radius of a pick, by the role of what | `Px`, `Reach`, `ReachTable` | `px` |
-| `qymcad_pick::reference` | The edges of a reference body as a sheet shows them. The one job owned here: read one edge of a body the sketch | `ReferencePoint`, `SheetReference` |  |
+| `qymcad_pick::reference` | The edges of a reference body as a sheet shows them. The one job owned here: read one edge of a body the sketch | `ReferencePoint`, `SheetReference` | `new`, `points` |
 | `qymcad_pick::rims` | The rims of contours a click may take: the one rule the pick on the sheet of an open sketch and the pick in space |  |  |
 | `qymcad_pick::screen` | Distances on the screen. The one job owned here: how far the pointer is from a drawn shape, in logical points. | `ArrowHead`, `ScreenSegment` | `distance_to` |
 | `qymcad_pick::sheet` | What is under the pointer on the sheet of a sketch. The one job owned here: [`pick_sheet`], the hit a hover, a | `PointRole`, `SheetContour`, `SheetCurve`, `SheetPoint`, `SheetScene`, `SheetSketch`, `SheetText` | `pick_over_sheet`, `pick_sheet` |

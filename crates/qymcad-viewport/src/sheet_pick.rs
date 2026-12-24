@@ -90,20 +90,18 @@ fn references(shown: &SceneSketch, items: &[SceneItem]) -> Vec<SheetReference> {
         .filter(|item| item.owner() == shown.owner || item.standing() == qymcad_scene::Standing::Neighbour)
         // what a workbench lays is no body of the CAD a sketch takes a reference of
         .flat_map(|item| {
-            item.body().into_iter().flat_map(move |body| item.edges().map(move |edge| SheetReference {
-                item: item.item(),
-                edge: SubRef::edge(body, edge.key().name),
-                points: edge
-                    .points()
-                    .iter()
-                    .map(|at| ReferencePoint { on_sheet: shown.frame.project(*at), in_world: *at })
-                    .collect(),
-            }))
+            item.body().into_iter().flat_map(move |body| {
+                item.edges().map(move |edge| {
+                    let laid = |at: &qymcad_math::Point3| ReferencePoint { on_sheet: shown.frame.project(*at), in_world: *at };
+                    let points = edge.points().iter().map(laid).collect();
+                    SheetReference::new(item.item(), SubRef::edge(body, edge.key().name), points)
+                })
+            })
         })
         .filter(|reference| {
-            let first = reference.points.first().map(|p| p.on_sheet);
+            let first = reference.points().first().map(|p| p.on_sheet);
             first.is_some_and(|first| {
-                reference.points.iter().any(|p| p.on_sheet.distance(first) > qymcad_math::tol::WELD.mm)
+                reference.points().iter().any(|p| p.on_sheet.distance(first) > qymcad_math::tol::WELD.mm)
             })
         })
         .collect()
