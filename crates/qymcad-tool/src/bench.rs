@@ -7,7 +7,9 @@
 
 use std::sync::Arc;
 
-use qymcad_doc::{AnyId, DocKey, DocView, Evaluation, Id, Refusal, Section, SectionChange, SketchRec, Visibility};
+use qymcad_doc::{
+    AnyId, BodyRef, DocKey, DocView, Evaluation, Id, Refusal, Section, SectionChange, SketchRec, Visibility,
+};
 use qymcad_help::SectionId;
 use qymcad_notice::Notice;
 use qymcad_ops::{ContextPath, DerivedFacts, OpRequest, ShapeCopy, ShapeOf, SketchFreedom, TrialProbe};
@@ -295,6 +297,9 @@ pub struct ViewOver<'a> {
     /// The record the item of a list under the pointer stands for, lit in the view as the pointer over it lights it
     /// (the released row of a constraint lit its badge, its points and its lines).
     pub listed: Option<AnyId>,
+    /// What a drag carries of the open sketch with nothing written yet: what is laid over the curves carried stands
+    /// on them where they are drawn.
+    pub carried: Option<&'a qymcad_ops::CarriedSketch>,
 }
 
 /// Whether a workbench is part of the CAD or an add-on.
@@ -704,6 +709,12 @@ pub trait SectionOp: Send + Sync {
     /// The shapes whose copies `request` needs when it is applied, as the kernel saves them: none for an operation
     /// that keeps no copy of a shape.
     fn copies_of(&self, _request: &SectionRequest, _ctx: &SectionCtx<'_>) -> Vec<ShapeOf> {
+        Vec::new()
+    }
+
+    /// The bodies whose copies `request` reads drawn when it is applied ([`DerivedFacts::body_drawn`]): the program
+    /// draws them before it runs. None for an operation that reads no copy it is about to take.
+    fn drawn_of(&self, _request: &SectionRequest, _ctx: &SectionCtx<'_>) -> Vec<BodyRef> {
         Vec::new()
     }
 

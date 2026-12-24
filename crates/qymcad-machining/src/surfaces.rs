@@ -3,21 +3,30 @@
 //! operation it asks ([`surface_asked`]) - the one reading of the section and of the preview - and the meshes of its
 //! parts its path is computed over and the fineness its parts are held against ([`meshes_of`], [`FinestCuts`]).
 
+use std::any::Any;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use qymcad_cam::{CamSection, OpHeights, OperationKind, PartCopyId, PartMesh, SetupId, SurfaceRecord, SurfaceWay};
+use qymcad_cam::{
+    CamRefusal, CamSection, OpHeights, OperationKind, OperationParts, PartCopyId, PartMesh, PartsSurface, SetupId,
+    SurfaceRecord, SurfaceWay,
+};
 use qymcad_doc::Refusal;
-use qymcad_kernel_port::Fineness;
-use qymcad_math::Length;
-use qymcad_ops::DerivedFacts;
+use qymcad_kernel_port::{Fineness, Stop};
+use qymcad_math::{Fnv128, Length, Placement};
+use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, LastOf};
+use qymcad_phrase::{Phrase, Said, key};
+use qymcad_threads::ThreadBudget;
 use qymcad_tool::SectionRequest;
+use qymcad_toolpath::Surface;
 
 use crate::chain::ChainRead;
 use crate::clear_fields::CLEARING;
 use crate::cuts::{DEPTH, DIAMETER, OperationAsked, given_by, length_typed};
+use crate::derived::{KnownAsk, Seen, seen, seen_before};
 use crate::op_cuts::CUTS;
 use crate::section::told;
-use crate::setup_bodies::{BodiesOf, PartsRead, drawn_of};
+use crate::setup_bodies::{BodiesOf, PartDrawn, PartsRead, drawn_of, parts_of};
 use crate::surface_fields::{FLATS, LOW_BETWEEN, ORDER, ROWS};
 use crate::surface_sorts::{SurfaceOn, SurfaceSort};
 use crate::taken::{CURVES, CurvesAsk, curves_asked, one_taken};
@@ -136,22 +145,113 @@ pub(crate) fn depth_of(record: &SurfaceRecord, setup: SetupId, section: &CamSect
 /// The meshes of the parts of an operation, as a frame finds them.
 pub(crate) enum MeshesRead {
     /// Every one its path asks: none for an operation cut over no surface.
-    Read(Vec<PartMesh>),
-    /// One is being meshed.
+    Read(Meshes),
+    /// One is being meshed, or the surface they make is being laid.
     Waiting,
     /// One has no shape to be meshed.
     Unread,
 }
 
-/// THE MESHES OF THE PARTS THE PATH OF `kind` IS COMPUTED OVER, each drawn within what its tolerance leaves to the
-/// facets ([`SurfaceRecord::facets`]). The one door of them: the path at rest, the preview and the run of the setup
-/// read the same triangles, so the path played is the path shown.
-pub(crate) fn meshes_of(kind: &OperationKind, of: BodiesOf<'_>, facts: &dyn DerivedFacts) -> MeshesRead {
-    let OperationKind::Surface(record) = kind else { return MeshesRead::Read(Vec::new()) };
-    match drawn_of(of, facts, &record.parts, &|_| Fineness::Within(record.facets())) {
-        PartsRead::Drawn(parts) => MeshesRead::Read(parts.iter().map(crate::setup_bodies::PartDrawn::mesh).collect()),
-        PartsRead::Waiting => MeshesRead::Waiting,
-        PartsRead::Unread => MeshesRead::Unread,
+/// The meshes of the parts of an operation and the surface they make in its setup.
+#[derive(Clone, Default)]
+pub(crate) struct Meshes {
+    meshes: Vec<PartMesh>,
+    surface: Option<PartsSurface>,
+}
+
+impl Meshes {
+    /// Given to `parts`, the parts of the operation.
+    pub(crate) fn onto(self, parts: OperationParts) -> OperationParts {
+        parts.meshed(self.meshes).surfaced(self.surface)
+    }
+}
+
+/// The meshes asked for.
+#[derive(Clone, Copy)]
+pub(crate) struct MeshesAsk<'a> {
+    /// The operation.
+    pub(crate) kind: &'a OperationKind,
+    /// The section and the copies of its parts.
+    pub(crate) of: BodiesOf<'a>,
+    /// The axes of its setup in the world.
+    pub(crate) frame: Placement,
+    /// Who asks: the surface is kept until this one asks another.
+    pub(crate) subject: u128,
+}
+
+/// What tells the surface of the parts of a cut apart from another value the Machining derives, and the name it is kept
+/// under, one of each that asks.
+const SURFACE_TAG: &str = "machining-surface";
+
+/// THE MESHES OF THE PARTS THE PATH OF AN OPERATION IS COMPUTED OVER, each drawn within what its tolerance leaves to
+/// the facets ([`SurfaceRecord::facets`]), and the surface they make, laid once by a job. The one door of them: the
+/// path at rest, the preview and the run of the setup read the same triangles, so the path played is the path shown.
+pub(crate) fn meshes_of(ask: MeshesAsk<'_>, facts: &dyn DerivedFacts) -> MeshesRead {
+    let OperationKind::Surface(record) = ask.kind else { return MeshesRead::Read(Meshes::default()) };
+    let parts = match drawn_of(ask.of, facts, &record.parts, &|_| Fineness::Within(record.facets())) {
+        PartsRead::Drawn(parts) => parts,
+        PartsRead::Waiting => return MeshesRead::Waiting,
+        PartsRead::Unread => return MeshesRead::Unread,
+    };
+    let surface = match surface_seen(&record.parts, &parts, ask, facts) {
+        Seen::Ready(surface) => Some(surface),
+        Seen::Waiting => return MeshesRead::Waiting,
+        // the path lays it itself and is refused in the words of its fault
+        Seen::Refused(_) => None,
+    };
+    MeshesRead::Read(Meshes { meshes: parts.iter().map(PartDrawn::mesh).collect(), surface })
+}
+
+/// THE SURFACE OF THE PARTS `parts`, drawn as `drawn`, in the axes of their setup: one kept for each that asks, so two
+/// cuts of one setup share it, a value of a cut typed again lays no triangle again, and a part moved or a tolerance
+/// typed lets the one before go.
+fn surface_seen(
+    parts: &[PartCopyId],
+    drawn: &[PartDrawn],
+    ask: MeshesAsk<'_>,
+    facts: &dyn DerivedFacts,
+) -> Seen<PartsSurface> {
+    let MeshesAsk { frame, subject, .. } = ask;
+    let mut hash = Fnv128::new();
+    hash.bytes(SURFACE_TAG.as_bytes());
+    for part in parts {
+        hash.bytes(&part.raw().to_le_bytes());
+    }
+    for one in drawn {
+        one.key_in(&mut hash);
+    }
+    for value in frame.rows().values {
+        hash.bytes(&value.to_le_bytes());
+    }
+    let key = hash.value();
+    let (keeps, unfinished) = (Keeps::LastOf(LastOf { name: SURFACE_TAG, of: subject }), key!("cam-path-unfinished"));
+    if let Some(held) = seen_before(facts, KnownAsk { key, keeps, unfinished }) {
+        return held;
+    }
+    let make = || -> Arc<dyn Derive> {
+        let threads = facts.threads().cloned();
+        Arc::new(SurfaceMade { parts: parts.to_vec(), drawn: drawn.to_vec(), frame, threads })
+    };
+    seen(facts, &DeriveAsk { key, make: &make, keeps }, unfinished)
+}
+
+/// The surface of the parts of a cut, laid off the window's thread.
+struct SurfaceMade {
+    parts: Vec<PartCopyId>,
+    drawn: Vec<PartDrawn>,
+    frame: Placement,
+    threads: Option<ThreadBudget>,
+}
+
+impl Derive for SurfaceMade {
+    fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        let triangles = parts_of(&self.drawn, self.frame).triangles;
+        // given up between its two halves: the parts read, their hierarchy not grown yet
+        if stop.asked() {
+            return Err(CamRefusal::Stopped.phrase());
+        }
+        let surface = Surface::of_on(&triangles, self.threads.as_ref()).map_err(|refusal| refusal.phrase())?;
+        Ok(Arc::new(PartsSurface { parts: self.parts.clone(), frame: self.frame, surface: Arc::new(surface) }))
     }
 }
 

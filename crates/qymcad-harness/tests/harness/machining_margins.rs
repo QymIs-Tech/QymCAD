@@ -122,7 +122,7 @@ fn the_top_cleared_under_a_margin_made_thinner_is_not_cut_into_the_part() {
 }
 
 /// The part changed in the CAD by `change`, the Machining worked in again after.
-fn changed_in_the_cad(driver: &mut Driver, change: impl FnOnce(&mut Driver)) {
+pub(crate) fn changed_in_the_cad(driver: &mut Driver, change: impl FnOnce(&mut Driver)) {
     qymcad_harness::press_machining(driver).expect("the CAD worked in");
     change(driver);
     driver.put_down().expect("nothing in hand");
@@ -184,8 +184,8 @@ struct AgainCut {
 
 /// THE DEPTH TYPED OUTLIVES THE EDGES IT WAS TYPED ON: a corner of the part rounded in the CAD, the four edges of the
 /// pocket close no chain any more, and bringing the part in again carries the pocket onto the whole loop of the top
-/// they lie in - the rounded corner with them, five edges; reopened, it shows the depth it was made with, and its bottom
-/// stands where it did.
+/// they lie in - the rounded corner with them, five edges; reopened, it shows the depth it was made with, and its
+/// bottom stands where it did.
 #[test]
 fn a_cut_whose_corner_is_rounded_is_carried_onto_its_whole_loop_with_the_depth_it_was_made_with() {
     let mut driver = crate::start("machining-margins-edges-gone");

@@ -4,7 +4,7 @@
 //! with.
 
 use qymcad_math::work::{WorkKind, counted};
-use qymcad_meshfit::{MOST_REGIONS, RecogniseRefusal, RecogniseSettings, recognise};
+use qymcad_meshfit::{MOST_REGIONS, RecogniseRefusal, RecogniseSettings, recognise, surfaces_of};
 
 use crate::shapes::sheet;
 use crate::specimens::{Counting, Exact, cuboid};
@@ -33,6 +33,18 @@ fn a_relief_is_refused_as_a_free_form_with_the_work_of_a_few_hundred_seeds() {
             .push(format!("four times the triangles took {large} fits against {small}: the relief was taken apart"));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_relief_has_no_surfaces_to_give() {
+    let relief = sheet(50.0, 160, &|p| 3.0 * (p.x * 0.31).sin() * (p.y * 0.17).cos()).noisy(ROUGH);
+    let mesh = relief.mesh().expect("a generated mesh");
+    let told = surfaces_of(&mesh, &RecogniseSettings::default(), None, &Counting::never());
+    let regions = match told {
+        Err(RecogniseRefusal::FreeForm { regions }) => regions,
+        other => panic!("a relief came back with {:?}", other.map(|found| found.len())),
+    };
+    assert!(regions > MOST_REGIONS, "{regions} regions are told as too many");
 }
 
 #[test]

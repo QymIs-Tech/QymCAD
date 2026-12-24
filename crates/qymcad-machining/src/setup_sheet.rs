@@ -21,7 +21,7 @@ use qymcad_phrase::{
     Arg, DisplayName, Key, LengthArg, Measure, Phrase, Precision, Said, ShownWords, Tone, UnitWritten, key,
 };
 use qymcad_post::Controller;
-use qymcad_raster::{Framing, OverlayList, PixelSize};
+use qymcad_raster::{Framing, Overlay, OverlayList, PixelSize};
 use qymcad_tool::{BenchFile, BenchView, LaidPictureAsk, LaidPictureSeen};
 use qymcad_view::StandardView;
 
@@ -32,6 +32,7 @@ use crate::marks::{MachineRates, ShapeRead, StockShape, offset_said, stock_shape
 use crate::named::{name_of_setup, operation_name, operation_names, worked_named};
 use crate::output::file_stem;
 use crate::path_view::{PathFound, Paths};
+use crate::picked::PathLook;
 use crate::row_state::LostRead;
 use crate::section::told;
 use crate::simulate_tool::clock;
@@ -373,7 +374,7 @@ fn scene_of(drawn: &Drawn<'_>) -> Result<Option<Scene>, SheetNot> {
     let laid = crate::laid::setup_laid(view, own, section, sheet.setup);
     let frame = laid.stand.map_or(Placement::IDENTITY, |stand| stand.frame);
     let mut marks = stock_veil(measured, &shape);
-    marks.extend(found.iter().flat_map(|one| one.found.runs.iter().cloned()));
+    marks.extend(found.iter().map(|one| Overlay::Kept(one.found.runs.looking(PathLook::Bright))));
     let offset = offset_said(section, KitAt { setup: sheet.setup, from: KitFrom::of_view(view, own) });
     Ok(Some(Scene { laid, frame, measured, offset, overlays: OverlayList { items: marks } }))
 }

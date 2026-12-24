@@ -6,12 +6,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Presence, Stoppable};
+use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Stoppable};
 use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, Keeps};
 use qymcad_phrase::{Phrase, key};
 
 use crate::output::JobOut;
-use crate::seat::{Asked, JobOf, JobSeat};
+use crate::seat::{Asked, JobOf, JobSeat, quiet_spec};
 
 /// The values asked, by their key.
 #[derive(Default)]
@@ -123,12 +123,7 @@ impl DerivedSeat {
 /// The spec of a derivation: quiet, and stopped once its value is let go: what it computes knows no document, so an
 /// edit made meanwhile asks another key and waits for nothing of this one, and nobody reads what this one gives.
 pub(crate) fn derive_spec() -> JobSpec {
-    JobSpec {
-        kind: JobKind::Question,
-        presence: Presence::Quiet,
-        label: Phrase::new(key!("session-derive-running")),
-        stoppable: Stoppable::Yes,
-    }
+    quiet_spec(JobKind::Question, Phrase::new(key!("session-derive-running")), Stoppable::Yes)
 }
 
 /// The job computing `make`, counted as [`qymcad_math::work::WorkKind::Derived`] on the thread that computes it; one

@@ -5,7 +5,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use qymcad_jobs::{Job, JobId};
+use qymcad_jobs::{Job, JobId, JobKind, JobSpec, Presence, Stoppable};
+use qymcad_phrase::Phrase;
 
 use crate::output::JobOut;
 
@@ -16,6 +17,12 @@ pub(crate) enum JobOf {
     Seat,
     /// No answer of the seat runs as it.
     Other,
+}
+
+/// THE SPEC OF A QUIET JOB, `label` its words: a job of a seat, stopped once nobody waits for its answer, or a write or
+/// a removal on the disk, which may not be stopped.
+pub(crate) fn quiet_spec(kind: JobKind, label: Phrase, stoppable: Stoppable) -> JobSpec {
+    JobSpec { kind, presence: Presence::Quiet, label, stoppable }
 }
 
 /// Where one answer stands.

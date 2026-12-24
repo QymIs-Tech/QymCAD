@@ -3,8 +3,6 @@
 //! the operation of the data of the CAM ([`qymcad_cam::CamOp`]) against the document and the facts of its rebuild, and
 //! its answer into the change of the section. The data, its invariants and its bytes are `qymcad-cam`'s.
 
-use std::sync::Arc;
-
 use crate::cam_step::CamStep;
 use crate::chain::{ChainRead, SectionHeld};
 use crate::cuts::operation_asked;
@@ -140,9 +138,12 @@ fn bring(ctx: &SectionCtx<'_>, shown: &[ShownBody], source: ShapeSource) -> Resu
     };
     let of = shape_of(source);
     if let Some(copy) = ctx.copies.iter().find(|copy| copy.of == of) {
-        bring.copy = CopyHeld::Taken(Arc::clone(&copy.bytes));
+        bring.copy = CopyHeld::Taken(copy.file.clone());
         // read as the step is made, not by every check of a draft: each outline walks every point of the shape
         let placed = bring.placed;
+        if let ShapeSource::Body(body) = source {
+            bring.outline = ctx.facts.body_outline(body, Frame3::WORLD);
+        }
         bring.sides = match source {
             ShapeSource::Body(body) => OwnOutlines::of(|plane| ctx.facts.body_outline(body, plane.moved(placed))),
             ShapeSource::Sheet(sheet) => crate::sheet::sides(sketches_of(ctx), sheet)?,
@@ -191,7 +192,8 @@ fn bring_body(ctx: &SectionCtx<'_>, shown: &[ShownBody], body: BodyRef) -> Resul
         Some(Box3::Empty) | None => return Err(told(&MachiningSaid::BodyUnbuilt)),
     };
     let source = PartSource { component, shape: ShapeSource::Body(body) };
-    let outline = ctx.facts.body_outline(body, Frame3::WORLD);
+    // no outline yet: it walks every point of the body, and a check of a draft reads none
+    let outline = Vec::new();
     Ok(Bring { source, name, recipe, copy: CopyHeld::Pending, placed, extent, outline, sides: OwnOutlines::default() })
 }
 
@@ -201,7 +203,7 @@ fn reimport_asked(request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<
     let sheet = held.part(picked.part).is_some_and(|part| part.source.shape.sheet().is_some());
     let gone = || if sheet { told(&SheetSaid::Gone) } else { told(&MachiningSaid::BodyUnbuilt) };
     let now = picked.now.ok_or_else(gone)?;
-    Ok(CamOp::Reimport(ReimportAsk { part: picked.part, body: bring(ctx, &ctx.facts.shown_bodies(), now)? }))
+    Ok(CamOp::Reimport(Box::new(ReimportAsk { part: picked.part, body: bring(ctx, &ctx.facts.shown_bodies(), now)? })))
 }
 
 /// The part of the section copied from the first source picked, and what stands for it in the CAD now - a sheet as
@@ -427,6 +429,14 @@ fn operation_changed(
     Ok(OperationChangeAsk { id, op: OperationDraft { name, ..asked.operation() } })
 }
 
+impl CamSectionOp {
+    /// What stands in the CAD now for the part `request` brings in again; `None` for a request the check refuses.
+    fn brought_again(&self, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Option<ShapeSource> {
+        let held = self.section.held_in(ctx.doc).ok()?;
+        picked_part(request, &held, ctx).ok()?.now
+    }
+}
+
 /// The field of the thickness of the sheets a request brings in.
 pub(crate) const THICKNESS: &str = "thickness";
 
@@ -440,15 +450,7 @@ impl SectionOp for CamSectionOp {
     fn copies_of(&self, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Vec<ShapeOf> {
         match self.step {
             CamStep::Import => brought(request).unwrap_or_default().into_iter().map(shape_of).collect(),
-            CamStep::Reimport => self
-                .section
-                .held_in(ctx.doc)
-                .ok()
-                .and_then(|held| picked_part(request, &held, ctx).ok())
-                .and_then(|picked| picked.now)
-                .map(shape_of)
-                .into_iter()
-                .collect(),
+            CamStep::Reimport => self.brought_again(request, ctx).map(shape_of).into_iter().collect(),
             CamStep::Remove
             | CamStep::LayPart
             | CamStep::ChooseKit
@@ -486,6 +488,15 @@ impl SectionOp for CamSectionOp {
             | CamStep::ChangeProgram
             | CamStep::RemoveProgram
             | CamStep::ChooseFolder => Vec::new(),
+        }
+    }
+
+    /// The body whose copy is brought in again: its operations are carried onto the copy as it is drawn.
+    fn drawn_of(&self, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Vec<BodyRef> {
+        let now = if self.step == CamStep::Reimport { self.brought_again(request, ctx) } else { None };
+        match now {
+            Some(ShapeSource::Body(body)) => vec![body],
+            Some(ShapeSource::Sheet(_)) | None => Vec::new(),
         }
     }
 

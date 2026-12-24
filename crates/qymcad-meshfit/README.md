@@ -28,6 +28,8 @@ Recognising:
   scan, foreseen from a sample of its triangles before it is split
 - `classify`, `Classification`, `TriangleKind`, `regions_of`, `SurfaceKind` - the same split without the edges,
   triangle by triangle, the split its contract reads; the count of a kind in a `KindCounts` of `qymcad-kernel-port`
+- `surfaces_of`, `MeshSurface` - the same split as pieces of the mesh as given, in the numbers of its triangles, each
+  with its kind and its axis: the faces of a mesh no body is built of; a free form is refused
 - `Recognition::kinds` - the faces of each kind after the rounds and the triangles left as mesh
 - `prepare_report`, `PreparedReport`, `BorderLoop`, `Closure` - the preparation alone: borders, triangles dropped, sides
   three triangles share, windings turned, the chord deflection the mesh was made with

@@ -76,6 +76,10 @@ What a build gives back: the landed body with its display mesh, its naming facts
 
 - `pub struct Landed` - A body built and landed in the session.
 - `pub struct Drawn` - AN EXACT SHAPE DRAWN WITH NOTHING LANDED: what [`Landed`] carries of a body for the view - its display mesh with faces and edges under the names the shape's bytes carry, its edges laid as curves and its vertices - for a shape no document holds as a body (the copy of a part a machining keeps).
+- `impl Drawn`
+  - `pub fn surface_strays(&self) -> Length` - HOW FAR THE TRIANGLES MAY STRAY FROM THE SURFACE they are: the triangles of a bare mesh are the surface itself, whatever circles its round edges are read as.
+  - `pub fn strays_about(&self, face: NameId) -> Length` - How far a contour of the edges of `face` may stand off the triangles: a bare mesh by the rounding of those edges alone, not by that of the widest circle of the part.
+- `pub fn chords_inside(built: &Built<NameId>, lines: &[EdgeLine], counts: &dyn Fn(&EdgeLine) -> bool) -> Length` - HOW FAR THE CHORDS OF THE ROUND EDGES of `built`, drawn as `lines` in their order, stand inside their circles: the farthest of those `counts` takes.
 - `pub struct EdgeLine` - An edge of a body as it is drawn: its name, its curve laid as points in the frame of the body (24 on an analytic curve, 8 per span of a B-spline, the kernel's own sampling) and how the faces beside it meet, so a seam is not drawn and a smooth junction is drawn as the tangent line it is.
 - `pub struct BodyVertex` - A vertex of a body as the kernel lists it: its name, where it stands in the frame of the body, and the named edges that end there.
 - `pub struct MeetingEdge` - A named edge that ends at a vertex and how many of its ends stand there.
@@ -375,7 +379,7 @@ Every question the kernel answers about held bodies, and the answer of each, nam
 - `pub struct RecognisedKinds` - What a recognition of a mesh comes to as the kernel builds it ([`crate::KernelSession::recognised_kinds`]): the faces of each kind after the rounds that hand a face the kernel cannot build back to the mesh, and how many triangles the regions left as mesh hold.
 - `pub struct FaceInfo` - One face of a body.
 - `pub struct FaceKinds` - The kind of surface and the axis of every face of a body, as the kernel reads them with its faces in one answer ([`Question::Faces`]): what a reader of a body - drawn or derived - takes a cylinder, a plane, an axis from.
-- `pub struct KindsKept` - The surfaces and the axes of a body as a file keeps them.
+- `pub struct KindsKept` - The surfaces and the axes of a body as a file keeps them, or as they were found in a bare mesh.
 - `impl FaceKinds`
   - `pub fn of(faces: &[FaceInfo]) -> FaceKinds` - THE KINDS OF `faces`: the surface of each, the axis of each round one (a face the kernel finds no axis of is left out).
   - `pub fn kept(kept: KindsKept) -> FaceKinds` - THE KINDS KEPT with a body in a file, read back as they were.

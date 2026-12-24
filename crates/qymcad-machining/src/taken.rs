@@ -474,7 +474,7 @@ fn by_sketch(doc: DocView<'_>, picks: impl Iterator<Item = AnyId>) -> Vec<Vec<An
 /// The refusal of [`copy_loops`].
 fn on_copy(copy: PickedCopy<'_>, ask: LoopsAsk) -> Result<TakenOn, Refusal> {
     let laid = copy_loops(&copy, ask)?;
-    let PickedCopy { picked, imported, drawn } = copy;
+    let PickedCopy { picked, imported, drawn, index } = copy;
     let edges = || laid.loops.iter().flat_map(qymcad_curve2::Contour::edges).map(|edge| edge.tag).collect();
     // a face cut down to itself is kept by its name, and the outline of the part by the wall it was asked by; other
     // walls and edges by the edges of the loops they stand for
@@ -488,7 +488,7 @@ fn on_copy(copy: PickedCopy<'_>, ask: LoopsAsk) -> Result<TakenOn, Refusal> {
     let runs = runs.map(|run| CurveRun { curves: run.edges().iter().map(|edge| edge.curve.clone()).collect() });
     let from = CurvesFrom::Copy(CopyTaken { imports: imported.imports, picked: of });
     let curves = CurvesTaken { part: picked.part, plane: laid.plane, runs: runs.collect(), from };
-    let part = PartUnder { drawn, plane: laid.plane, placed: imported.placed };
+    let part = PartUnder { drawn, index, plane: laid.plane, placed: imported.placed };
     Ok(TakenOn { curves, part: Some(part), walls_down: laid.walls_down })
 }
 

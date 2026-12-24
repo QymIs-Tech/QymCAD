@@ -13,7 +13,7 @@ use qymcad_math::{Angle, tol};
 use qymcad_notice::Notice;
 use qymcad_ops::DerivedFacts;
 use qymcad_phrase::Phrase;
-use qymcad_raster::OverlayList;
+use qymcad_raster::{Overlay, OverlayList};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     Aim, BoxRow, Budget, Condition, Derived, Draft, DraftRefusal, FieldAnchor, FieldDefault, FieldEntry, FieldKey,
@@ -31,6 +31,7 @@ use crate::named::{OperationSort, named, put_of, reopened};
 use crate::op_bar::{Going, OpBar};
 use crate::op_rates::Rates;
 use crate::path_view::{PathFound, PathKeys, PathSaid, Paths, draft_seen};
+use crate::picked::PathLook;
 use crate::section::told;
 use crate::setup_bodies::BodiesOf;
 
@@ -409,11 +410,8 @@ struct DraftAt<'a> {
 fn drawn_into(mut derived: Derived, path: &crate::derived::Seen<Arc<PathFound>>) -> Derived {
     match path {
         crate::derived::Seen::Ready(found) => {
-            let mut inputs = std::mem::take(&mut derived.inputs);
-            for run in &found.runs {
-                inputs = inputs.with(run.clone());
-            }
-            derived.inputs = inputs;
+            derived.inputs =
+                std::mem::take(&mut derived.inputs).with(Overlay::Kept(found.runs.looking(PathLook::Bright)));
             derived.says.extend(found.path.uncut.as_ref().map(|uncut| Notice::of(uncut)));
         }
         crate::derived::Seen::Waiting => {}

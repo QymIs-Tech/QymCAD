@@ -299,7 +299,7 @@ Mesh recognition: a triangle mesh in, the exact surfaces it was made from out.
 - `impl Said for Stopped`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-- `pub enum RecogniseRefusal` - Why [`recognise`] gave no recognition.
+- `pub enum RecogniseRefusal` - Why [`recognise`] gave no recognition, or [`surfaces_of`] no surfaces.
 - `impl From<Stopped> for RecogniseRefusal`
   - `fn from(_: Stopped) -> RecogniseRefusal`
 - `impl Said for RecogniseRefusal`
@@ -316,7 +316,7 @@ Mesh recognition: a triangle mesh in, the exact surfaces it was made from out.
 - `impl Default for RecogniseSettings`
   - `fn default() -> RecogniseSettings`
 - `impl RecogniseSettings`
-  - `pub fn tolerance(&self, mesh: &Mesh) -> Tolerance` - The tolerance a recognition of `mesh` runs with: THE one setup of it, read by [`recognise`] and [`classify`] alike, so a preview shows what the build will find.
+  - `pub fn tolerance(&self, mesh: &Mesh) -> Tolerance` - The tolerance a recognition of `mesh` runs with: THE one setup of it, read by [`recognise`], [`classify`] and [`surfaces_of`] alike, so a preview shows what the build will find.
 - `pub struct Tolerance` - How strictly a region is grown.
 - `impl Tolerance`
   - `pub fn distance(&self) -> Length` - How far a corner may lie from the surface of its region.
@@ -324,6 +324,8 @@ Mesh recognition: a triangle mesh in, the exact surfaces it was made from out.
   - `pub fn sharp(&self) -> Angle` - An edge sharper than this is never crossed.
 - `pub fn classify(mesh: &Mesh, settings: &RecogniseSettings, stop: &dyn Stop) -> Result<Classification, Stopped>` - What `mesh` is found to be, triangle by triangle: the kind of surface the region of each triangle lies on, and how many regions of each kind there are.
 - `pub fn recognise(mesh: &Mesh, settings: &RecogniseSettings, trial: &dyn FaceTrial, threads: Option<&ThreadBudget>, stop: &dyn Stop) -> Result<Recognition, RecogniseRefusal>` - The exact surfaces `mesh` was made from: faces, the edges they meet along with their curves, and the corners - built in rounds that ask `trial` what the faces came to (see [`FaceTrial`]).
+- `pub fn surfaces_of(mesh: &Mesh, settings: &RecogniseSettings, threads: Option<&ThreadBudget>, stop: &dyn Stop) -> Result<Vec<MeshSurface>, RecogniseRefusal>` - THE SURFACES `mesh` IS MADE OF, each as the triangles of `mesh` lying on it, the largest first: the split of [`recognise`] with no edges and no body, for a mesh given faces as it is.
+- `fn parted(grower: &Grower<'_>, stop: &dyn Stop) -> Result<Partition, RecogniseRefusal>` - The prepared mesh split into its regions, a free form refused: from a few hundred seeds before the rest is looked for, or by the regions it came to.
 - `pub fn prepare_report(mesh: &Mesh) -> PreparedReport` - What preparing `mesh` finds - its borders, the triangles dropped, the sides three triangles share, the windings turned, the chord deflection it was made with - without splitting it: the renderer's door to the open borders of a mesh.
 - `pub(crate) fn heard(stop: &dyn Stop) -> Result<(), Stopped>` - `Err(Stopped)` once `stop` says so: the one way a phase asks.
 
@@ -361,6 +363,7 @@ Preparing a mesh for recognition. Meshes come from scanners, print programs and 
 - `const SAME_PLANE_COSINE: f64` - Two neighbours whose normals agree to this cosine lie on one plane and say nothing of a curve.
 - `pub(crate) enum Shape` - Whether a triangle's normal means anything.
 - `pub(crate) struct Prepared` - A mesh ready for recognition.
+- `pub(crate) struct Mended` - A flat triangle that closed a seam, and the triangle across its long side cut in two in its place: both by their index in the mesh as given.
 - `pub(crate) struct Across` - Two triangles that meet across a side: the one looked from and the one across.
 - `impl Prepared`
   - `pub(crate) fn corners(&self, t: usize) -> [Point3; 3]` - The three corners of triangle `t`, in its winding.
@@ -411,6 +414,8 @@ Preparing a mesh for recognition. Meshes come from scanners, print programs and 
 What a recognition hands out: plain records the kernel turns into faces and the preview colours triangles by. No
 
 - `pub enum SurfaceKind` - The kind of surface a region lies on, as the person is told it.
+- `impl From<SurfaceKind> for qymcad_kernel_port::SurfaceKind`
+  - `fn from(kind: SurfaceKind) -> qymcad_kernel_port::SurfaceKind`
 - `pub enum TriangleKind` - What one triangle of the mesh as given was found to be.
 - `pub fn regions_of(counts: &KindCounts, kind: SurfaceKind) -> u32` - The count of regions of `kind` in `counts`.
 - `pub(crate) fn count_one(counts: &mut KindCounts, kind: Option<SurfaceKind>)` - One more region of `kind`, or of none, in `counts`.
@@ -577,6 +582,17 @@ The surfaces a region is fitted to, and THE one measure of how far a point lies 
   - `pub(crate) fn bend(&self) -> Option<Bend>` - How the surface bends: a cylinder and a sphere by their radius, a torus by its tube, a cone by its slope.
   - `pub(crate) fn is_straight_about(&self) -> bool` - Whether the surface is what a straight line turned about an axis gives: a cone, a cylinder or a plane.
   - `pub(crate) fn screw_place(&self, v: Point3) -> Option<ScrewPlace>` - Where `v` stands along a screw surface; `None` on any other surface and on the axis.
+
+## `qymcad_meshfit::surfaces`
+
+THE SURFACES OF A MESH AS PIECES OF THE MESH AS GIVEN. The one job owned here: the regions of a split
+
+- `pub struct MeshSurface` - A piece of a mesh lying on one surface.
+- `struct Piece` - A region on its way to a [`MeshSurface`]: its triangles in the numbers of the prepared mesh, and its area.
+- `impl Piece`
+  - `fn of(g: &Grower<'_>, tris: Vec<usize>, surface: Option<&Surface>) -> Piece`
+- `pub(crate) fn of(g: &Grower<'_>, partition: &Partition, count: usize) -> Vec<MeshSurface>` - The surfaces of `partition` over the `count` triangles of the mesh as given, the largest first.
+- `fn pieces_of(g: &Grower<'_>, partition: &Partition) -> Vec<Piece>` - A piece to every region lying on a surface; the triangles of the others joined across the sides that are not sharp.
 
 ## `qymcad_meshfit::tiles`
 

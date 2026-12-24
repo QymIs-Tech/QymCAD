@@ -151,7 +151,7 @@ pub(crate) fn asked(request: &SectionRequest, read: ChainRead<'_>, setup: SetupI
 /// The face `picks` name, touched in `setup`.
 fn touch_face(picks: &[SlotValue], read: ChainRead<'_>, setup: SetupId) -> Result<TouchFace, Refusal> {
     let not_level = || told(&CamRefusal::TouchFace { fault: TouchFault::NotUp });
-    let PickedCopy { picked, imported, drawn } = picked_copy(picks, read)?;
+    let PickedCopy { picked, imported, drawn, .. } = picked_copy(picks, read)?;
     let face = *picked.faces.first().ok_or_else(not_level)?;
     let up = up_in_copy(imported.placed, read.section.side_of(setup));
     let shape = FaceDrawn { built: &drawn.built, lines: &drawn.lines, face };

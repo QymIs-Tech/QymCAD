@@ -84,8 +84,8 @@ impl Run<'_> {
         if !untaken.bar.is_empty() && taken.bar == untaken.bar {
             faults.push(PointFault::PickNotNamed);
         }
-        // a joint this click took (by the relation) is lit by its row in the list of the rules, as the released row of a
-        // joint held stood lit, not in the view this light is read from
+        // a joint this click took (by the relation) is lit by its row in the list of the rules, as the released row of
+        // a joint held stood lit, not in the view this light is read from
         if taken.lit == untaken.lit && taken.painted == untaken.painted && taken.joints == untaken.joints {
             faults.push(PointFault::PickNotLit);
         }
@@ -111,7 +111,7 @@ impl Run<'_> {
         let scene = shown.scene;
         let sag = qymcad_math::tol::sag_on_screen(shown.camera.scale.px_per_mm);
         let seen = self.driver.harness().held(|tool| {
-            let mut lit = qymcad_viewport::held_picks_overlays(&scene, tool, sag);
+            let mut lit = qymcad_viewport::HeldLit::of(tool).overlays(&scene, sag);
             lit.items.extend(tool.derived.inputs.items.iter().cloned());
             let painted = qymcad_viewport::held_painted(tool);
             let joints = tool

@@ -271,3 +271,28 @@ fn a_part_not_changed_is_said_unchanged_and_compare_brings_nothing_in() {
     assert_eq!(cam_section(&driver), before, "Esc changed the section");
     driver.quit();
 }
+
+/// A HOLE WIDENED IN THE CAD BY A FEW HUNDREDTHS IS SEEN, from 20 to 20.08: its wall has the middle it had and faces no one way, and so have the top and the
+/// bottom round it; compared with the copy the three are said changed by their size, none new or gone.
+#[test]
+fn a_hole_widened_in_the_cad_about_its_axis_is_said_by_the_comparison() {
+    let mut driver = crate::start("machining-compare-hole");
+    Fixture::BlockWithHole.build(&mut driver).expect("the block with its hole");
+    let on = Aim::Face(Point3 { x: 3.0, y: 3.0, z: qymcad_tool::kit::BLOCK.height });
+    qymcad_harness::part_set_up(&mut driver, &on).expect("the block brought in and set up");
+    crate::machining_margins::changed_in_the_cad(&mut driver, |driver| {
+        let hole = driver.last_node(Some(qymcad_doc::FeatureCode::Hole)).expect("the hole");
+        driver.open_row(hole).expect("the hole reopened");
+        driver.type_field(&FieldKey::of(code!("diameter")), "20.08").expect("the diameter typed");
+        driver.enter().expect("Enter");
+    });
+    compare_taken(&mut driver, &on);
+    let said = Phrase::new(key!("cam-compare-faces"))
+        .with("added", Arg::count(0_u32))
+        .with("removed", Arg::count(0_u32))
+        .with("moved", Arg::count(3_u32));
+    let seen = shows(&driver, &said);
+    let words = crate::sketch::words_drawn(&driver);
+    driver.quit();
+    assert!(seen, "the wall, the top and the bottom are not said changed: {words:?}");
+}

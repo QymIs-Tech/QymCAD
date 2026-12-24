@@ -15,7 +15,7 @@ use qymcad_phrase::{Notice, Phrase, Said, Tone, key};
 use qymcad_tool::{Lit, SectionRequest};
 use qymcad_toolpath::{Coolant, CutterSwept, CutterUse, Direction, FaceRows};
 
-use crate::chain::{ChainRead, copy_drawn};
+use crate::chain::{ChainRead, CopyIndexed, copy_indexed};
 use crate::flats::FlatsSaid;
 use crate::kept::OwnSection;
 use crate::named::OperationSort;
@@ -77,8 +77,9 @@ pub(crate) struct OperationAsked {
     /// ([`crate::past_part::into_part_on_ways`]) and flat areas along all of their path
     /// ([`crate::past_part::in_the_way`]); none for any other operation.
     pub(crate) beside: Vec<PartUnder>,
-    /// The other parts of the setup held along all of the path ([`crate::past_part::in_the_way`]) against flat areas, at
-    /// the level of the lowest, and against a contour that clears the stock to its edge; none for any other operation.
+    /// The other parts of the setup held along all of the path ([`crate::past_part::in_the_way`]) against flat areas,
+    /// at the level of the lowest, and against a contour that clears the stock to its edge; none for any other
+    /// operation.
     pub(crate) neighbours: Vec<PartUnder>,
     /// The bottom offered to a cut where none is typed ([`bottom_offered`]); `None` for a hole drilled and letters cut.
     pub(crate) bottom: Option<HeightAt>,
@@ -462,8 +463,8 @@ fn others_at(read: ChainRead<'_>, at: LevelIn<'_>) -> Vec<PartUnder> {
     let others = parts.into_iter().filter(|id| !taken.contains(id));
     let under = others.filter_map(|id| {
         let part = read.section.part(id)?;
-        let drawn = copy_drawn(PartEntry { id, part }, read).ok()?;
-        Some(PartUnder { drawn, plane: level.moved(part.placed.inverse()), placed: part.placed })
+        let CopyIndexed { drawn, index } = copy_indexed(PartEntry { id, part }, read).ok()?;
+        Some(PartUnder { drawn, index, plane: level.moved(part.placed.inverse()), placed: part.placed })
     });
     under.collect()
 }

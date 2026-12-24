@@ -54,8 +54,8 @@ impl<'s> SessionView<'s> {
         self.session.host.history.shown()
     }
 
-    /// HOW MANY TIMES THE DOCUMENT WAS REPLACED by another since the session started, opened or made new: a reader keeps
-    /// it and tells by it that the document it worked in is gone.
+    /// HOW MANY TIMES THE DOCUMENT WAS REPLACED by another since the session started, opened or made new: a reader
+    /// keeps it and tells by it that the document it worked in is gone.
     #[must_use]
     pub fn replaced(&self) -> u64 {
         self.session.replaced
@@ -71,6 +71,13 @@ impl<'s> SessionView<'s> {
             return RowsKey { doc: kept.before.key, derived: kept.began.rev() };
         }
         RowsKey { doc: self.state().key, derived: self.session.host.derived.rev() }
+    }
+
+    /// WHAT A DRAG CARRIES OF A SKETCH and how far from where the document shown holds it
+    /// ([`qymcad_ops::DragHold::carried`]): what the view draws moved, none while no drag carries anything.
+    #[must_use]
+    pub fn carried_sketch(&self) -> Option<qymcad_ops::CarriedSketch> {
+        self.session.host.gesture.as_ref()?.hold.as_ref()?.carried()
     }
 
     /// The committed head: what a save writes and dirty is measured on.
@@ -186,8 +193,8 @@ impl<'s> SessionView<'s> {
         self.session.jobs.running()
     }
 
-    /// WHETHER A FILE ASKED FOR IS STILL TO BE WRITTEN: what the end of the program waits for to its end, the rest being
-    /// given up.
+    /// WHETHER A FILE ASKED FOR IS STILL TO BE WRITTEN: what the end of the program waits for to its end, the rest
+    /// being given up.
     #[must_use]
     pub fn unwritten(&self) -> Unwritten {
         self.session.unwritten()
@@ -336,7 +343,7 @@ impl Session {
 impl ClipDoor for SessionView<'_> {
     fn geometry(&self) -> Option<&GeomClip> {
         match self.clipboard()? {
-            Clip::Geometry { clip, how: _ } => Some(clip),
+            Clip::Geometry { clip, .. } => Some(clip),
             Clip::Components { .. } | Clip::Sketch { .. } | Clip::Feature { .. } => None,
         }
     }

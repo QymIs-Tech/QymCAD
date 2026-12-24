@@ -18,6 +18,7 @@ mod command;
 mod compare;
 mod compare_tool;
 mod controller_card;
+mod copy_index;
 mod cut_side;
 mod cut_tool;
 mod cuts;

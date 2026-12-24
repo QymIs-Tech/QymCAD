@@ -27,7 +27,7 @@ fn round_copy(bench: &mut Bench) -> SideFile {
     }));
     bench.settle();
     let copies = bench.session.read().copy_shapes(&[ShapeOf::Body(BodyKey::own(node).into())]).expect("copied");
-    SideFile::new(Arc::clone(&copies[0].bytes))
+    copies[0].file.clone()
 }
 
 /// What the facts answer of `side` now.

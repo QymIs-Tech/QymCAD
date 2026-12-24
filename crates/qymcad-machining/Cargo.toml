@@ -20,6 +20,8 @@ qymcad-kernel-port.workspace = true
 qymcad-math.workspace = true
 # the stock as it is cut and the cutter over it, made meshes for the view
 qymcad-mesh.workspace = true
+# the surface of a cut laid and the tiles of the stock made side by side
+qymcad-threads.workspace = true
 qymcad-rebuild.workspace = true
 qymcad-scene.workspace = true
 qymcad-scheme.workspace = true

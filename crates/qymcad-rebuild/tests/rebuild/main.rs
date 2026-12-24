@@ -21,9 +21,13 @@ mod incremental;
 mod interference;
 mod loft_holes;
 mod lost_reference;
+mod mesh_faces;
 mod open_contour;
 mod own_sets;
 mod part_bars;
+#[expect(dead_code, reason = "the block is shared whole with the probes of the recognition and of the session")]
+#[path = "../../../qymcad-meshfit/tests/meshfit/pocketed.rs"]
+mod pocketed;
 mod quality;
 mod renamed_face;
 mod same_result;

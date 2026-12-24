@@ -336,6 +336,33 @@ impl Driver {
         self.window(&title).ok_or(DriverError::NoSuchWords { words: title })
     }
 
+    /// The search field of the settings window standing open: the topmost field of text inside it, over its pages.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when the settings window is not open or shows no field.
+    pub fn settings_search(&self) -> Result<Rect, DriverError> {
+        let window = self.settings_window()?;
+        self.top_field_in(window).ok_or_else(|| DriverError::NoSuchWords { words: self.say(key!("menu-settings")) })
+    }
+
+    /// The topmost field of text standing inside `window`: its search, or the first field of a form.
+    pub(crate) fn top_field_in(&self, window: Rect) -> Option<Rect> {
+        self.text_fields_in(window).filter_map(|node| node.bounds).min_by(|a, b| a.top().total_cmp(&b.top()))
+    }
+
+    /// THE WIDGET SHOWING `words` INSIDE `window` PRESSED, a bare label passed by: the same words may stand on a menu
+    /// or a bar outside it.
+    pub(crate) fn press_inside(&mut self, window: Rect, words: &str) -> Result<(), DriverError> {
+        let inside = self
+            .widgets(words)
+            .into_iter()
+            .filter(|node| node.role != LABEL)
+            .filter_map(|node| node.bounds)
+            .find(|rect| window.contains(rect.center()))
+            .ok_or_else(|| DriverError::NoSuchWords { words: words.to_owned() })?;
+        self.click(inside.center())
+    }
+
     /// Where the window titled with the words `title` stands on screen; `None` when it is not open.
     #[must_use]
     pub fn window(&self, title: &str) -> Option<Rect> {
@@ -355,14 +382,7 @@ impl Driver {
         }
         let window = self.settings_window()?;
         let words = self.say(page);
-        let row = self
-            .widgets(&words)
-            .into_iter()
-            .filter(|node| node.role != LABEL)
-            .filter_map(|node| node.bounds)
-            .find(|rect| window.contains(rect.center()))
-            .ok_or(DriverError::NoSuchWords { words })?;
-        self.click(row.center())?;
+        self.press_inside(window, &words)?;
         self.settle()
     }
 

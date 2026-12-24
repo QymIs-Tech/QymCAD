@@ -1,7 +1,8 @@
 //! The context a session works in: the scope of the sketch open, the face sheet of a sketch on a face, the way into
-//! and out of a component, and what stays selected as the context changes.
+//! and out of a component, what stays selected as the context changes, and what is dragged and driven in it.
 
-use qymcad_doc::UndoOutcome;
+use qymcad_doc::{ComponentRec, JointRec, UndoOutcome};
+use qymcad_ops::{DragLead, Grab, drag_lead};
 
 use super::{
     AnyId, Committed, ContextChange, ContextPath, Id, ItemRef, KeepReason, NavRefused, Navigated, NoRows, OpName,
@@ -10,6 +11,22 @@ use super::{
 };
 
 impl Session {
+    /// What a drag of a body of `owner` leads in the active context.
+    #[must_use]
+    pub fn drag_lead(&self, owner: Id<ComponentRec>) -> DragLead {
+        let view = self.host.history.shown().view();
+        let at = qymcad_ops::component_worked_in(view, &self.host.context);
+        drag_lead(view, Grab { owner, at })
+    }
+
+    /// Whether `joint` is shown and driven in the active context.
+    #[must_use]
+    pub fn joint_acts_here(&self, joint: &JointRec) -> bool {
+        let view = self.host.history.shown().view();
+        let at = qymcad_ops::component_worked_in(view, &self.host.context);
+        qymcad_doc::joint_acts_in(view, joint, at)
+    }
+
     /// Enters or leaves the sketch scope.
     pub fn sketch_scope(&mut self, change: SketchScopeChange) -> SketchScoped {
         self.drop_landing_preview();

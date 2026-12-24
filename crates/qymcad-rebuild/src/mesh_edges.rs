@@ -9,6 +9,9 @@
 //! (or with one face only: the rim of an open mesh) are chained end to end into one edge per run, each named by the
 //! pair of its faces and its place among the runs of that pair, so the names stay while the mesh does.
 //!
+//! An edge is a circle where it runs round the axis of a face beside it, a line where its corners stand in one, and a
+//! line of points else ([`shape_of`]).
+//!
 //! The vertices are the welded corners where a run starts or ends, each named by the kernel's rule for a vertex
 //! ([`VertexName::of_meetings`] of the runs ending there: the end of a run alone): a run is chained over welded
 //! corners, so its ends are corners of the weld and two runs ending together end at the same corner, with no distance
@@ -16,16 +19,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use core::f64::consts::FRAC_PI_2;
 use std::sync::Arc;
 
 use qymcad_kernel_port::{
-    BodyVertex, Drawn, EdgeEnds, EdgeLine, EdgeName, EndFaces, FaceName, FacePair, FaceRole, Junction, MeetingEdge,
-    NameId, NameSource, NewName, NodeKey, VertexName,
+    BodyVertex, Drawn, EdgeEnds, EdgeLine, EdgeName, EndFaces, FaceKinds, FaceName, FacePair, FaceRole, Junction,
+    KindsKept, MeetingEdge, NameId, NameSource, NewName, NodeKey, SurfaceKind, VertexName, chords_inside,
 };
-use qymcad_math::Angle;
 use qymcad_math::measure::Segment3;
-use qymcad_math::{Point3, Unit3};
-use qymcad_mesh::{Built, EdgeShape, FaceTriangles, Mesh, MeshEdge, MeshRefusal, Weld, weld_distance};
+use qymcad_math::{Angle, AxisLine, Length, Point3, Unit3, tol};
+use qymcad_mesh::{
+    Built, EdgeCircle, EdgeShape, FaceTriangles, Mesh, MeshEdge, MeshRefusal, TriangleIndex, Weld, weld_distance,
+};
 
 /// The edges of a mesh body: as the display mesh carries them, as they are drawn, and the names they take.
 pub(crate) struct MeshEdges {
@@ -77,15 +82,31 @@ impl Pair {
     }
 }
 
+/// How far a corner of a round or a straight edge of a mesh may stand off the circle or the line it is read as: a file
+/// writes its corners in three decimals or in single precision, and the axis fitted to the triangles beside is as exact
+/// as they are.
+const ON_THE_EDGE: Length = Length::mm(0.01);
+
 /// The most faces a mesh is cut into. A mesh that turns between its triangles everywhere - a relief, a scan, a figure -
 /// has no faces to pick: a relief of 1 101 709 triangles fell into 95 000 faces of a dozen triangles and 176 000 edges,
 /// each named, drawn and searched on every pick. Past this many the mesh is one face, its edges only where it ends.
 const MOST_FACES: usize = 10_000;
 
-/// A BARE MESH LAID OUT AS A BODY: its faces where the mesh turns by more than [`crate::land::MESH_FACE_ANGLE`], each
-/// named by its place under `names` (one face past [`MOST_FACES`] of them), its feature edges, their lines and their
-/// vertices, and every name it gives - the one laying out of a mesh body, landed by the rebuild ([`crate::land`]) or
-/// drawn alone ([`drawn_mesh`]).
+/// A face a mesh is given: its triangles, and the surface they are known to lie on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GivenFace {
+    /// Its triangles.
+    pub triangles: Vec<TriangleIndex>,
+    /// The kind of its surface; `None` where it is not known.
+    pub kind: Option<SurfaceKind>,
+    /// The axis of a round face.
+    pub axis: Option<AxisLine>,
+}
+
+/// A BARE MESH LAID OUT AS A BODY: its faces - where the mesh turns by more than [`crate::land::MESH_FACE_ANGLE`] (one
+/// face past [`MOST_FACES`] of them), or as given ([`drawn_faces`]) -, each named by its place under a key, its feature
+/// edges, their lines and their vertices, and every name it gives - the one laying out of a mesh body, landed by the
+/// rebuild ([`crate::land`]) or drawn alone ([`drawn_mesh`]).
 pub(crate) struct LaidMesh {
     /// The mesh with its faces and edges.
     pub(crate) built: Built<NameId>,
@@ -95,32 +116,52 @@ pub(crate) struct LaidMesh {
     pub(crate) vertices: Vec<BodyVertex>,
     /// Every name it gives: its faces' first, then its edges' and vertices'.
     pub(crate) names: Vec<NewName>,
+    /// The kinds and the axes of the faces given with them; empty for faces cut by angle.
+    pub(crate) kinds: FaceKinds,
 }
 
-/// THE MESH `mesh` LAID OUT AS A BODY whose faces are named under `names` ([`LaidMesh`]).
+/// THE MESH `mesh` LAID OUT AS A BODY cut by angle, its faces named under `names` ([`LaidMesh`]).
 ///
 /// # Errors
 ///
 /// The [`MeshRefusal`] of a face whose triangles the mesh does not hold.
 pub(crate) fn laid_mesh(mesh: Mesh, names: NodeKey) -> Result<LaidMesh, MeshRefusal> {
-    let angle = Angle::degrees(crate::land::MESH_FACE_ANGLE);
-    let mut given: Vec<NewName> = Vec::new();
-    let mut faces: Vec<FaceTriangles<NameId>> = Vec::new();
-    let mut cut = mesh.faces_by_angle(angle);
+    let mut cut = mesh.faces_by_angle(Angle::degrees(crate::land::MESH_FACE_ANGLE));
     if cut.len() > MOST_FACES {
         cut = vec![mesh.face_of(mesh.triangle_indices().collect())?];
     }
-    for (index, face) in cut.into_iter().enumerate() {
+    let faces = cut.iter().map(|face| GivenFace { triangles: face.triangles().to_vec(), kind: None, axis: None });
+    let faces = faces.collect();
+    laid_faces(mesh, names, faces)
+}
+
+/// The mesh `mesh` laid out as a body of the faces `cut`, each named by its place among them under `names`.
+///
+/// # Errors
+///
+/// The [`MeshRefusal`] of a face whose triangles the mesh does not hold.
+fn laid_faces(mesh: Mesh, names: NodeKey, cut: Vec<GivenFace>) -> Result<LaidMesh, MeshRefusal> {
+    let mut given: Vec<NewName> = Vec::new();
+    let mut faces: Vec<FaceTriangles<NameId>> = Vec::new();
+    let mut kept = KindsKept::default();
+    for (index, GivenFace { triangles, kind, axis }) in cut.into_iter().enumerate() {
         let source = NameSource::Index { index: qymcad_value::count32(index) };
         let name = FaceName::whole(names, FaceRole::Placed, source);
         let id = NameId::of_face(&name);
         given.push(NewName::Face { id, name });
-        faces.push(FaceTriangles { name: id, triangles: face.triangles().to_vec() });
+        faces.push(FaceTriangles { name: id, triangles });
+        if let Some(kind) = kind {
+            kept.surfaces.insert(id, kind);
+        }
+        if let Some(axis) = axis {
+            kept.axes.insert(id, axis);
+        }
     }
-    let edges = feature_edges(&mesh, &faces);
+    let edges = feature_edges(&mesh, &faces, &kept.axes);
     given.extend(edges.names);
     let built = Built::new(mesh, faces, edges.edges)?;
-    Ok(LaidMesh { built, lines: edges.lines, vertices: edges.vertices, names: given })
+    let kinds = FaceKinds::kept(kept);
+    Ok(LaidMesh { built, lines: edges.lines, vertices: edges.vertices, names: given, kinds })
 }
 
 /// A BARE MESH DRAWN AS A BODY IS, no document holding it: [`laid_mesh`], its names kept by no table - what a view lays
@@ -130,25 +171,47 @@ pub(crate) fn laid_mesh(mesh: Mesh, names: NodeKey) -> Result<LaidMesh, MeshRefu
 ///
 /// The [`MeshRefusal`] of a face whose triangles the mesh does not hold.
 pub fn drawn_mesh(mesh: Mesh, names: NodeKey) -> Result<Drawn, MeshRefusal> {
-    let laid = laid_mesh(mesh, names)?;
-    Ok(Drawn {
+    laid_mesh(mesh, names).map(drawn)
+}
+
+/// A BARE MESH DRAWN AS A BODY OF THE FACES `faces` IS, no document holding it: as [`drawn_mesh`] with the faces and
+/// their kinds given, not cut by angle, so its holes and its flat faces are read as those of an exact shape. A
+/// triangle in no face is drawn in the mesh and lies in none.
+///
+/// # Errors
+///
+/// The [`MeshRefusal`] of a face whose triangles the mesh does not hold.
+pub fn drawn_faces(mesh: Mesh, names: NodeKey, faces: Vec<GivenFace>) -> Result<Drawn, MeshRefusal> {
+    laid_faces(mesh, names, faces).map(drawn)
+}
+
+/// The mesh laid out as it is drawn, its names kept by no table.
+fn drawn(laid: LaidMesh) -> Drawn {
+    let rounded = chords_inside(&laid.built, &laid.lines, &|_| true);
+    Drawn {
         built: Arc::new(laid.built),
         lines: laid.lines.into(),
         vertices: laid.vertices.into(),
-        faces: qymcad_kernel_port::FaceKinds::default(),
-        strays: qymcad_math::Length::mm(0.0),
-    })
+        faces: laid.kinds,
+        strays: rounded,
+        rounded,
+    }
 }
 
 /// THE FEATURE EDGES of `mesh` cut into `faces`: every run of sides where two faces meet, or where the mesh ends.
-pub(crate) fn feature_edges(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> MeshEdges {
+/// `axes` are those of the round faces known, the circles of the edges are read about.
+pub(crate) fn feature_edges(
+    mesh: &Mesh,
+    faces: &[FaceTriangles<NameId>],
+    axes: &BTreeMap<NameId, AxisLine>,
+) -> MeshEdges {
     let mut weld = Weld::new(weld_distance(mesh.bounds()));
     let nodes: Vec<usize> = mesh.vertices().iter().map(|p| weld.node(*p)).collect();
     let points = weld.into_points();
     let face_of = face_of_triangles(mesh, faces);
     let sides = sides_of(mesh, &face_of, &nodes);
     let mut out = MeshEdges { edges: Vec::new(), lines: Vec::new(), vertices: Vec::new(), names: Vec::new() };
-    let meetings = lay_runs(by_pairs(&sides), &points, &mut out);
+    let meetings = lay_runs(by_pairs(&sides), RunsOn { points: &points, axes }, &mut out);
     lay_vertices(meetings, &points, &mut out);
     out
 }
@@ -212,15 +275,24 @@ fn by_pairs(sides: &[OnFace]) -> BTreeMap<Pair, BTreeSet<Side>> {
     by_pair
 }
 
+/// What the runs are laid on: the welded corners, and the axes of the round faces.
+#[derive(Clone, Copy)]
+struct RunsOn<'a> {
+    points: &'a [Point3],
+    axes: &'a BTreeMap<NameId, AxisLine>,
+}
+
 /// The edges of the runs of every pair laid into `out`, each named by its pair and its place among the runs of that
 /// pair; the edges that end at each welded corner.
 fn lay_runs(
     by_pair: BTreeMap<Pair, BTreeSet<Side>>,
-    points: &[Point3],
+    on: RunsOn<'_>,
     out: &mut MeshEdges,
 ) -> BTreeMap<usize, Vec<MeetingEdge>> {
+    let RunsOn { points, axes } = on;
     let mut meetings: BTreeMap<usize, Vec<MeetingEdge>> = BTreeMap::new();
     for (pair, sides) in by_pair {
+        let beside: Vec<AxisLine> = [pair.low, pair.high].iter().filter_map(|face| axes.get(face)).copied().collect();
         for (index, chain) in runs(sides).into_iter().enumerate() {
             let run: Vec<Point3> = chain.iter().filter_map(|n| points.get(*n)).copied().collect();
             let name = EdgeName {
@@ -229,7 +301,7 @@ fn lay_runs(
                 index: u16::try_from(index).unwrap_or(u16::MAX),
             };
             let id = NameId::of_edge(&name);
-            let Some(edge) = edge_of(id, &run) else { continue };
+            let Some(edge) = edge_of(id, &run, &beside) else { continue };
             out.names.push(NewName::Edge { id, name });
             out.edges.push(edge);
             // the two faces of the mesh the run lies between, or the one face a border of the mesh ends
@@ -310,15 +382,52 @@ fn walk(left: &mut BTreeSet<Side>, at_node: &BTreeMap<usize, Vec<Side>>, start: 
     run
 }
 
-/// The edge of the display mesh of a run of points: its ends, its middle by length and the way it runs there.
-fn edge_of(name: NameId, run: &[Point3]) -> Option<MeshEdge<NameId>> {
+/// The edge of the display mesh of a run of points: its ends, its middle by length, the way it runs there and its
+/// shape beside faces of the axes `beside`.
+fn edge_of(name: NameId, run: &[Point3], beside: &[AxisLine]) -> Option<MeshEdge<NameId>> {
     let start = *run.first()?;
     let end = *run.last()?;
     let ChordAt { at: middle, chord } = at_share(run, 0.5)?;
     let tangent: Unit3 = (*run.get(chord + 1)? - *run.get(chord)?).unit()?;
-    // a run of two points is a line: the display mesh draws a line through its ends alone
-    let shape = if run.len() == 2 { EdgeShape::Straight } else { EdgeShape::Other };
-    Some(MeshEdge { name, start, end, middle, tangent, shape, face_normal: None })
+    Some(MeshEdge { name, start, end, middle, tangent, shape: shape_of(run, beside), face_normal: None })
+}
+
+/// The shape of the run `run` of corners: a circle about an axis of `beside`, a line, or neither. The line is looked at
+/// second: a run of two corners is a line, and no circle is read off one chord.
+fn shape_of(run: &[Point3], beside: &[AxisLine]) -> EdgeShape {
+    if let Some(circle) = beside.iter().find_map(|axis| circle_of(run, *axis)) {
+        return EdgeShape::Circular(circle);
+    }
+    if in_line(run) { EdgeShape::Straight } else { EdgeShape::Other }
+}
+
+/// Whether every corner of `run` stands within [`ON_THE_EDGE`] of the line between its ends.
+fn in_line(run: &[Point3]) -> bool {
+    let (Some(start), Some(end)) = (run.first(), run.last()) else { return false };
+    let Some(line) = Segment3::new(*start, *end - *start) else { return false };
+    run.iter().all(|p| line.nearest(*p).distance(*p) <= ON_THE_EDGE.mm)
+}
+
+/// THE CIRCLE ABOUT `axis` THE CORNERS `run` STAND ON: each within [`ON_THE_EDGE`] of one height along the axis and of
+/// one distance from it. `None` for a run of one chord, for one that stands elsewhere, and for one a chord of which
+/// spans a quarter turn or more: the four corners of a square stand on a circle too, and are none.
+fn circle_of(run: &[Point3], axis: AxisLine) -> Option<EdgeCircle> {
+    if run.len() < 3 {
+        return None;
+    }
+    let way = axis.direction.get();
+    let count = qymcad_value::real(run.len());
+    let height = |p: &Point3| (*p - axis.origin).dot(way);
+    let mean_height = run.iter().map(height).sum::<f64>() / count;
+    let radius = run.iter().map(|p| axis.distance(*p)).sum::<f64>() / count;
+    let held = |p: &Point3| {
+        (height(p) - mean_height).abs() <= ON_THE_EDGE.mm && (axis.distance(*p) - radius).abs() <= ON_THE_EDGE.mm
+    };
+    let centre = axis.origin + way * mean_height;
+    let turn = |chord: &[Point3]| (chord[0] - centre).angle_to(chord[1] - centre).to_radians();
+    let short = |chord: &[Point3]| turn(chord) < FRAC_PI_2 - tol::SAME_WAY;
+    let round = radius > ON_THE_EDGE.mm && run.iter().all(held) && run.windows(2).all(short);
+    round.then_some(EdgeCircle { centre, axis: axis.direction, radius: Length::mm(radius) })
 }
 
 /// The point of a line of points at a share of its length from its first point, and the chord it lies on.

@@ -1,11 +1,14 @@
 //! The copy of a part held against the body it is copied from as the CAD holds it now: the faces the body gained, the
-//! faces it lost and the faces that stand elsewhere, by name - a copy keeps the names of the document - and the volume
-//! and the box of each. The one job owned here: that comparison and its words, for the tool "Compare with the CAD"
-//! ([`crate::compare_tool`]).
+//! faces it lost and the faces that stand elsewhere, by name - a copy keeps the names of the document, and the copy of
+//! a bare mesh cut otherwise names its faces anew, those that stand where they stood told by their place - and the
+//! volume and the box of each. The one job owned here: that comparison and its words, for the tool "Compare with the
+//! CAD" ([`crate::compare_tool`]).
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::NameId;
-use qymcad_math::{Box3, Volume, tol};
-use qymcad_mesh::Built;
+use qymcad_math::{Box3, Point3, Unit3, Volume, tol};
+use qymcad_mesh::{Built, NamedFace};
 use qymcad_phrase::{Arg, Measure, Phrase, Precision, Said, Tone, key};
 
 /// How a face stands in the body now against the copy.
@@ -15,14 +18,14 @@ pub(crate) enum FaceChange {
     Added,
     /// The copy has it, the body has not.
     Removed,
-    /// Both have it; it stands elsewhere or faces another way.
+    /// Both have it; it stands elsewhere, faces another way or is another size.
     Moved,
 }
 
 /// One face changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct FaceChanged {
-    /// Its name.
+    /// Its name: in the copy, or in the body for one added.
     pub(crate) face: NameId,
     /// How.
     pub(crate) change: FaceChange,
@@ -35,6 +38,11 @@ pub(crate) struct ShapeMeasure {
     pub(crate) volume: Volume,
     /// The box of its mesh, in the frame of the body the copy and the body share.
     pub(crate) extent: Box3,
+}
+
+/// The place of each of `faces` by its name.
+fn by_name(faces: &[Stands]) -> BTreeMap<NameId, usize> {
+    faces.iter().enumerate().map(|(at, face)| (face.name, at)).collect()
 }
 
 impl ShapeMeasure {
@@ -64,31 +72,92 @@ pub(crate) struct Compared<'a> {
     pub(crate) now: &'a Built<NameId>,
 }
 
-/// THE CHANGE FROM `shapes.was` TO `shapes.now`: a face of one name in both that stands where it stood - its centre
-/// within [`tol::SAME_POINT`], facing the way it faced within [`tol::SAME_WAY`] - is the same; one of a name in one
-/// alone is added or removed; one of a name in both standing elsewhere is moved (a pocket made deeper: its floor and
-/// its walls moved).
+/// How far apart the areas of one face of two shapes may come and the face still be as large. Both are read off meshes
+/// laid by one rule, so a face nothing touched comes to the same number; a hole of 10 mm widened by 0.04 moves the area
+/// of its wall by 4e-3.
+const SAME_AREA: qymcad_math::Relative = qymcad_math::Relative::of(1e-4);
+
+/// Where a face stands: its middle, the way it faces and how large it is.
+struct Stands {
+    name: NameId,
+    at: Point3,
+    way: Option<Unit3>,
+    /// Its area, mm^2.
+    area: f64,
+}
+
+impl Stands {
+    /// Every face of `built`.
+    fn all(built: &Built<NameId>) -> Vec<Stands> {
+        let of = |face: &NamedFace<NameId>| Stands {
+            name: face.name,
+            at: face.face.centroid(),
+            way: face.face.normal(),
+            area: face.face.area(),
+        };
+        built.faces().iter().map(of).collect()
+    }
+
+    /// Whether `other` stands where it stands: its middle within [`tol::SAME_POINT`], facing the same way within
+    /// [`tol::SAME_WAY`], as large within [`SAME_AREA`]: the wall of a hole widened has the middle it had and faces no one
+    /// way.
+    fn as_stands(&self, other: &Stands) -> bool {
+        self.at.distance(other.at) <= tol::SAME_POINT.mm
+            && (self.area - other.area).abs() <= SAME_AREA.share * self.area.max(other.area)
+            && match (self.way, other.way) {
+                (Some(one), Some(other)) => one.get().dot(other.get()) >= 1.0 - tol::SAME_WAY,
+                (None, None) => true,
+                (Some(_), None) | (None, Some(_)) => false,
+            }
+    }
+}
+
+/// Faces with no fellow by name, in the order of the X of their middles: the one standing in a place is found without a
+/// look at them all, where a mesh cut otherwise names every face anew.
+struct Unmatched<'a> {
+    faces: Vec<&'a Stands>,
+    /// Those a face was found to stand as.
+    met: BTreeSet<NameId>,
+}
+
+impl<'a> Unmatched<'a> {
+    /// `faces`, none of them met.
+    fn of(mut faces: Vec<&'a Stands>) -> Unmatched<'a> {
+        faces.sort_by(|one, other| one.at.x.total_cmp(&other.at.x));
+        Unmatched { faces, met: BTreeSet::new() }
+    }
+
+    /// The name of one not met yet that stands where `face` stands, met from now on.
+    fn meet(&mut self, face: &Stands) -> Option<NameId> {
+        let within = tol::SAME_POINT.mm;
+        let first = self.faces.partition_point(|one| one.at.x < face.at.x - within);
+        let near = self.faces.iter().skip(first).take_while(|one| one.at.x <= face.at.x + within);
+        let found = near.filter(|one| !self.met.contains(&one.name)).find(|one| face.as_stands(one))?.name;
+        self.met.insert(found);
+        Some(found)
+    }
+}
+
+/// THE CHANGE FROM `shapes.was` TO `shapes.now`: a face of one name in both that stands where it stood
+/// ([`Stands::as_stands`]) is the same; one of a name in both standing elsewhere is moved (a pocket made deeper: its
+/// floor and its walls moved); one of a name in one alone is added or removed - but for one standing where a face of
+/// the other stood, its name alone gone too, which is the same: the faces of a bare mesh cut otherwise are named anew.
 pub(crate) fn shape_change(shapes: Compared<'_>) -> ShapeChange {
     let Compared { was, now } = shapes;
-    let in_now = |name: NameId| now.faces().iter().find(|face| face.name == name);
-    let in_was = |name: NameId| was.faces().iter().any(|face| face.name == name);
+    let (old, new) = (Stands::all(was), Stands::all(now));
+    let in_old = by_name(&old);
+    let in_new = by_name(&new);
+    let gained = || new.iter().filter(|face| !in_old.contains_key(&face.name));
+    let mut unmatched = Unmatched::of(gained().collect());
     let mut faces = Vec::new();
-    for old in was.faces() {
-        let change = match in_now(old.name) {
-            None => Some(FaceChange::Removed),
-            Some(new) => {
-                let off = old.face.centroid().distance(new.face.centroid()) > tol::SAME_POINT.mm;
-                let turned = match (old.face.normal(), new.face.normal()) {
-                    (Some(one), Some(other)) => one.get().dot(other.get()) < 1.0 - tol::SAME_WAY,
-                    (None, None) => false,
-                    (Some(_), None) | (None, Some(_)) => true,
-                };
-                (off || turned).then_some(FaceChange::Moved)
-            }
+    for face in &old {
+        let change = match in_new.get(&face.name).and_then(|at| new.get(*at)) {
+            Some(held) => (!face.as_stands(held)).then_some(FaceChange::Moved),
+            None => unmatched.meet(face).is_none().then_some(FaceChange::Removed),
         };
-        faces.extend(change.map(|change| FaceChanged { face: old.name, change }));
+        faces.extend(change.map(|change| FaceChanged { face: face.name, change }));
     }
-    let added = now.faces().iter().filter(|face| !in_was(face.name));
+    let added = gained().filter(|face| !unmatched.met.contains(&face.name));
     faces.extend(added.map(|face| FaceChanged { face: face.name, change: FaceChange::Added }));
     ShapeChange { faces, was: ShapeMeasure::of(was), now: ShapeMeasure::of(now) }
 }
@@ -96,7 +165,7 @@ pub(crate) fn shape_change(shapes: Compared<'_>) -> ShapeChange {
 impl ShapeChange {
     /// How many faces changed so.
     pub(crate) fn count(&self, change: FaceChange) -> usize {
-        self.faces.iter().filter(|face| face.change == change).count()
+        self.named(change).count()
     }
 
     /// The faces changed so, by name.

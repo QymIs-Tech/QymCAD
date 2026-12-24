@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use qymcad_harness::{Driver, Fixture, plan_row_words};
-use qymcad_math::Point3;
 use qymcad_math::work::{WorkKind, done_here};
+use qymcad_math::{Point3, tol};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_raster::{Overlay, OverlayRole};
 use qymcad_scheme::Role;
@@ -15,7 +15,7 @@ use qymcad_tool::code;
 use crate::machining::cut_pixels;
 
 /// The block on its setup with a contour and a pocket on its top, nothing in hand and nothing selected.
-fn two_operations(name: &str) -> Driver {
+pub(crate) fn two_operations(name: &str) -> Driver {
     let mut driver = crate::start(name);
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     for command in [code!("contour"), code!("pocket")] {
@@ -99,17 +99,35 @@ pub(crate) fn path_points(driver: &Driver) -> Vec<Arc<[Point3]>> {
 }
 
 /// The points of every run of a path among `marks`, in the order they are laid: those at rest ([`path_points`]) and
-/// those a tool in hand draws alike.
+/// those a tool in hand draws alike, the arcs laid within one sag.
 pub(crate) fn points_of_paths(marks: Vec<Overlay>) -> Vec<Arc<[Point3]>> {
-    let of_a_path = |mark| {
-        let Overlay::Lines { points, role, .. } = mark else { return None };
-        let cut = matches!(
-            role,
-            OverlayRole::PathCut | OverlayRole::PathRapid | OverlayRole::PathLead | OverlayRole::PathPlunge
-        );
-        cut.then_some(points)
+    runs_of_paths(marks).iter().filter_map(|run| run.line_points(tol::SAG_MAX)).map(Arc::from).collect()
+}
+
+/// The runs of a path among `marks`, in the order they are laid: a polyline each, or a line with exact arcs in it.
+pub(crate) fn runs_of_paths(marks: Vec<Overlay>) -> Vec<Overlay> {
+    let of_a_path = |mark: &Overlay| {
+        let (Overlay::Lines { role, .. } | Overlay::Curves { role, .. }) = mark else { return false };
+        matches!(role, OverlayRole::PathCut | OverlayRole::PathRapid | OverlayRole::PathLead | OverlayRole::PathPlunge)
     };
-    marks.into_iter().filter_map(of_a_path).collect()
+    marks.into_iter().filter(of_a_path).collect()
+}
+
+/// Two runs drawn, one of a frame and one of a later.
+struct Frames<'a> {
+    before: &'a Overlay,
+    after: &'a Overlay,
+}
+
+impl Frames<'_> {
+    /// Whether the two are drawn from the very same points and arcs, none copied.
+    fn shared(&self) -> bool {
+        match (self.before, self.after) {
+            (Overlay::Lines { points, .. }, Overlay::Lines { points: later, .. }) => Arc::ptr_eq(points, later),
+            (Overlay::Curves { line, .. }, Overlay::Curves { line: later, .. }) => Arc::ptr_eq(line, later),
+            _ => false,
+        }
+    }
 }
 
 /// THE PATHS SHOWN ARE COPIED AND KEYED FOR NO FRAME: at rest, over ten frames, no key of a path is worked out, the
@@ -118,25 +136,26 @@ pub(crate) fn points_of_paths(marks: Vec<Overlay>) -> Vec<Arc<[Point3]>> {
 #[test]
 fn the_plan_at_rest_copies_no_point_of_a_path_and_works_out_no_key() {
     let mut driver = two_operations("machining-tree-rest-copies");
-    let shown = path_points(&driver);
-    let count: usize = shown.iter().map(|points| points.len()).sum();
+    let count: usize = path_points(&driver).iter().map(|points| points.len()).sum();
+    let shown = runs_of_paths(driver.harness().marks_laid_over());
     let rest = done_here();
     driver.frames_seen(10, |_| {});
     let work = done_here().since(rest);
-    let again = path_points(&driver);
+    let again = runs_of_paths(driver.harness().marks_laid_over());
     driver.quit();
     assert!(count > 0, "GUARD: no path is shown");
     assert_eq!(work.of(WorkKind::PathKeyed), 0, "keys of paths worked out at rest");
     assert_eq!(shown.len(), again.len(), "GUARD: other runs are shown at rest");
-    let shared = shown.iter().zip(&again).filter(|(one, other)| Arc::ptr_eq(one, other)).count();
+    let shared = shown.iter().zip(&again).filter(|pair| Frames { before: pair.0, after: pair.1 }.shared()).count();
     assert_eq!(shared, shown.len(), "the points of a path are copied for a frame");
+    assert_eq!(work.of(WorkKind::CurveDrawn), 0, "arcs of the paths laid again at rest");
     let carried = work.of(WorkKind::PointCarried);
     assert!(carried < u64::try_from(count).expect("a count"), "{carried} points carried in ten frames of {count}");
 }
 
-/// A STEP KEYS EACH PATH OF THE PLAN IT LEAVES ONCE AT MOST: the last operation undone and done again, one operation and
-/// then two stand - three keys at most, twice as many let through for a step the window answers in two revisions, and
-/// none for a plan read before.
+/// A STEP KEYS EACH PATH OF THE PLAN IT LEAVES ONCE AT MOST: the last operation undone and done again, one operation
+/// and then two stand - three keys at most, twice as many let through for a step the window answers in two revisions,
+/// and none for a plan read before.
 #[test]
 fn a_step_works_out_the_key_of_each_path_of_the_plan_no_more_than_twice() {
     let start = done_here();

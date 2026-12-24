@@ -38,6 +38,7 @@ use crate::host::{CacheStands, DocFile, Made, OpenedCache, QueuedSave, SavedMark
 use crate::import::ImportRequest;
 use crate::library::{InsertPartAsk, SavePartAsk};
 use crate::output::{FileFailed, FileWhat};
+use crate::seat::quiet_spec;
 use crate::session::{NewKind, Session, new_document, start_with, undo_cap};
 use crate::trouble::named_file;
 
@@ -240,13 +241,13 @@ impl Session {
                 Err(trouble) => self.refuse_file(&trouble),
             },
             FileRequest::LookForRecovery => {
-                let spec = quiet_spec(JobKind::Upkeep, Phrase::new(key!("session-recovery-looking")));
+                let spec = quiet_spec(JobKind::Upkeep, Phrase::new(key!("session-recovery-looking")), Stoppable::No);
                 let job = scan_job(self.home.clone(), self.run.clone(), std::sync::Arc::clone(&self.runs));
                 FileOutcome::Started(self.jobs.spawn(spec, job))
             }
             FileRequest::DiscardRecovery(offer) => {
                 self.dialogs.retain(|d| *d != Dialog::Recovery(offer.clone()));
-                let spec = quiet_spec(JobKind::Upkeep, Phrase::new(key!("session-recovery-discarding")));
+                let spec = quiet_spec(JobKind::Upkeep, Phrase::new(key!("session-recovery-discarding")), Stoppable::No);
                 FileOutcome::Started(self.jobs.spawn(spec, forget_job(vec![offer.folder])))
             }
             FileRequest::Import(ask) => self.import(ask),
@@ -515,7 +516,7 @@ impl Session {
     /// Removes the run's autosave and the autosaves the document was taken back from: the work is saved, or given up.
     pub(crate) fn forget_autosave(&mut self) {
         let folders = self.autosaves_forgotten();
-        let spec = quiet_spec(JobKind::Upkeep, Phrase::new(key!("session-autosave-removing")));
+        let spec = quiet_spec(JobKind::Upkeep, Phrase::new(key!("session-autosave-removing")), Stoppable::No);
         let _id = self.jobs.spawn(spec, forget_job(folders));
     }
 
@@ -730,9 +731,4 @@ enum Framed {
     Alone,
     /// The job is not one this session waits for.
     NotOurs,
-}
-
-/// A quiet job that may not be stopped: a write or a removal on the disk.
-fn quiet_spec(kind: JobKind, label: Phrase) -> JobSpec {
-    JobSpec { kind, presence: Presence::Quiet, label, stoppable: Stoppable::No }
 }

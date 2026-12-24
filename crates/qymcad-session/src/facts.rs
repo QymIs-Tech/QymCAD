@@ -39,6 +39,7 @@ use qymcad_rebuild::{
 use qymcad_threads::ThreadBudget;
 
 use crate::kinds::{KindsKey, KindsSeat};
+use crate::mesh_copy::{MeshCopied, MeshKept, mesh_file_kept};
 
 /// The share of a component's width along X kept free between it and its copy: a fifth, so the copy is seen and
 /// taken apart from the original.
@@ -210,6 +211,10 @@ fn shifted(b: Box3, by: f64) -> Box3 {
 impl DerivedFacts for Facts {
     fn revision(&self) -> Option<&DocState> {
         Some(&self.state)
+    }
+
+    fn threads(&self) -> Option<&ThreadBudget> {
+        self.seat.as_ref().map(|seat| &seat.threads)
     }
 
     fn solved_placement(&self, component: Id<ComponentRec>) -> Option<Placement> {
@@ -573,6 +578,14 @@ impl DerivedFacts for Facts {
     fn body_drawn(&self, body: BodyRef) -> qymcad_ops::ShapeDrawn {
         let Some(seat) = &self.seat else { return qymcad_ops::ShapeDrawn::Unfinished };
         let Some(derived) = self.derived.body(BodyKey::from(body)) else { return qymcad_ops::ShapeDrawn::Unfinished };
+        if derived.sheet == Sheetness::Mesh {
+            // a mesh is drawn from its copy, with the surfaces found in it, not with the faces of its body
+            return match mesh_file_kept(MeshCopied { body, built: &derived.built }, self) {
+                MeshKept::Written(side) => self.drawn_shape(&side, Fineness::View),
+                MeshKept::Waiting => qymcad_ops::ShapeDrawn::Waiting,
+                MeshKept::NoFile | MeshKept::Lost => qymcad_ops::ShapeDrawn::Unfinished,
+            };
+        }
         // the triangles of a flat face lie on it, those of a bare mesh are the body; a curved one strays by the
         // deflection of the step the kernel meshes a body of this size at - the rule a copy drawn by the kernel is
         // given by, read here off the box of its mesh, which lies within the loose box the kernel measures, so the step
@@ -586,6 +599,7 @@ impl DerivedFacts for Facts {
             vertices: Arc::from(derived.vertices.as_slice()),
             faces: derived.kinds.clone(),
             strays,
+            rounded: Length::mm(0.0),
         }))
     }
 

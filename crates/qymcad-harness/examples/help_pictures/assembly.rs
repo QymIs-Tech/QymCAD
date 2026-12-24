@@ -193,11 +193,7 @@ pub(super) fn arms_geared(driver: &mut Driver, frames: &Path) -> Result<usize, S
             .max_by(|a, b| a.min.x.total_cmp(&b.min.x));
         let caption = caption.ok_or("the card shows no angle")?;
         let field = driver
-            .harness()
-            .seen()
-            .nodes
-            .iter()
-            .filter(|node| node.role == "TextInput")
+            .text_fields()
             .filter_map(|node| node.bounds)
             .find(|at| at.min.x > caption.max.x && at.y_range().contains(caption.center().y))
             .ok_or("the card shows no field of the angle")?;

@@ -80,6 +80,7 @@ before its first rebuild lands.
 - `KeptShape`, `shown_body`, `Derived::shown_until_rebuilt` - the meshes a file of an earlier schema kept, shown as
   derived data until the first rebuild replaces them
 - `drawn_mesh` - a bare mesh drawn as a body is, no document holding it: faces by angle named under a key, its feature edges and their lines (the table under the parts of a machining)
+- `drawn_faces`, `GivenFace` - the same with the faces given, each with the kind and the axis of its surface, so an edge round an axis is a circle (the copy of a mesh a machining cuts)
 - `body_operation` - THE translator: a node of a revision -> the kernel's `BodyOperation`
 - `plate_operation` - the plate a sketch bounds -> a `BodyOperation` for a kernel session that holds no body of the document
 - `values_read` - the keys of the values a node asks while it is translated: what a check holds against the numbers the node stores

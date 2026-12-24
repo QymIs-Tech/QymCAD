@@ -8,7 +8,7 @@ use std::io::Write as _;
 
 use std::path::{Path, PathBuf};
 
-use qymcad_harness::{Button, CheckHome, DragPath, Driver, Fixture, Machine};
+use qymcad_harness::{Button, CheckHome, DragPath, Driver, Fixture, Machine, ParamTyped};
 use qymcad_math::{Point2, Point3};
 use qymcad_phrase::{Key, key};
 use qymcad_pick::{ElementRole, HitShape};
@@ -525,50 +525,14 @@ fn caption(driver: &mut Driver) -> Result<egui::Pos2, String> {
         .ok_or_else(|| "no caption of a dimension laid".to_owned())
 }
 
-/// A row of the parameters window: a name and its formula.
-struct Row {
-    name: &'static str,
-    formula: &'static str,
-}
-
-/// The parameters window over a new part: `w` = 60 and `h` = w/2, each added, named and given its formula in its row.
+/// The parameters window over a new part: `w` = 60 and `h` = w/2, each added by its row.
 fn params_with_error(driver: &mut Driver) -> Result<(), String> {
     driver.new_document(qymcad_harness::NewDoc::Part).map_err(said)?;
     driver.press(key!("wb-params")).map_err(said)?;
-    for row in [Row { name: "w", formula: "60" }, Row { name: "h", formula: "w/2" }] {
-        driver.press(key!("win-add-param")).map_err(said)?;
-        let fresh = driver
-            .harness()
-            .read(|read| read.doc().params().iter().last().map(|param| param.name.as_str().to_owned()))
-            .flatten()
-            .ok_or("no parameter added")?;
-        retype(driver, &Typing { shown: &fresh, typed: row.name })?;
-        retype(driver, &Typing { shown: "0", typed: row.formula })?;
+    for param in [ParamTyped { name: "w", formula: "60" }, ParamTyped { name: "h", formula: "w/2" }] {
+        driver.add_param(&param).map_err(said)?;
     }
     driver.settle().map_err(said)
-}
-
-/// What a field shows and what is typed over it.
-struct Typing<'t> {
-    shown: &'t str,
-    typed: &'t str,
-}
-
-/// The field of text showing what it shows, typed over and committed by Enter.
-fn retype(driver: &mut Driver, typing: &Typing<'_>) -> Result<(), String> {
-    let Typing { shown, typed } = *typing;
-    let at = driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .filter(|node| node.role == "TextInput" && node.value.as_deref() == Some(shown))
-        .filter_map(|node| node.bounds)
-        .max_by(|a, b| a.top().total_cmp(&b.top()))
-        .ok_or(format!("no field shows {shown:?}"))?;
-    driver.click(at.center()).map_err(said)?;
-    driver.replace_text(typed).map_err(said)?;
-    driver.enter().map_err(said)
 }
 
 /// The pointer brought over a point of the sheet of the open sketch and left there.

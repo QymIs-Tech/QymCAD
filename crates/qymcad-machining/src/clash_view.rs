@@ -8,15 +8,15 @@ use std::sync::Arc;
 
 use qymcad_cam::{ClashAsk, ClashGrounds, ClashKind, GroundsAsk, PathClash, SetupLaid, path_clashes, with_nose};
 use qymcad_kernel_port::Stop;
-use qymcad_math::{Fnv128, tol};
+use qymcad_math::Fnv128;
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps};
 use qymcad_phrase::{Arg, Phrase, Said, key};
-use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke};
+use qymcad_raster::{Dash, OverDepth, Overlay, OverlayList, OverlayRole, Stroke};
 use qymcad_toolpath::{AxisFeeds, ToolReach};
 
 use crate::derived::{Seen, seen};
 use crate::kit::Flying;
-use crate::path_view::{PathAt, PathFound};
+use crate::path_view::{PathAt, PathFound, RunLook, ways_laid};
 use crate::setup_bodies::{
     BodiesOf, ClampsOf, FixturesHeld, HandClamp, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of,
 };
@@ -32,8 +32,9 @@ const CLASH_TAG: &str = "machining-clash";
 pub(crate) struct Clashes {
     /// The runs of moves gone wrong alike, in the order of the path.
     pub(crate) found: Vec<PathClash>,
-    /// Those moves laid in the world, over the path.
-    pub(crate) runs: Vec<Overlay>,
+    /// Those moves laid in the world, over the path: a list the view keeps from frame to frame. A cutter shorter than
+    /// the depth it goes to strikes along the whole path, a million moves of it on a relief.
+    pub(crate) runs: Arc<OverlayList>,
 }
 
 /// What the check of a path reads beside the path: the bodies of its setup, the derived values and the rates of its
@@ -110,30 +111,22 @@ impl Derive for ClashMade {
         let grounds = ClashGrounds::of(ask).map_err(|refusal| refusal.phrase())?;
         let path = &self.found.path;
         let found = path_clashes(ClashAsk { path, reach: &self.reach, grounds: &grounds, rates: self.rates });
-        let runs = clashes_laid(path, &found, self.rates);
+        let runs = Arc::new(OverlayList { items: clashes_laid(path, &found, self.rates) });
         Ok(Arc::new(Arc::new(Clashes { found, runs })))
     }
 }
 
 /// THE MOVES OF `path` NAMED BY `found` laid in the world over it, every run of them whole: each stretch of the path
-/// against the clock at `rates` laid as the path itself is drawn ([`qymcad_toolpath::Course::laid`]).
+/// against the clock at `rates` laid as the path itself is drawn ([`ways_laid`]).
 fn clashes_laid(path: &qymcad_cam::PathOf, found: &[PathClash], rates: AxisFeeds) -> Vec<Overlay> {
     let clocked = path.clocked(rates);
     let stretches = clocked.stretches();
     let stroke = Stroke { width: CLASH_LINE, dash: Dash::Solid, depth: OverDepth::OnTop };
+    let look = RunLook { role: OverlayRole::PathClash, stroke };
     found
         .iter()
         .filter_map(|clash| stretches.get(clash.stretch..=clash.until))
-        .map(|run| {
-            let mut points: Vec<qymcad_math::Point3> = Vec::new();
-            for stretch in run {
-                let laid = stretch.course.laid(tol::SAG_MAX);
-                // a stretch starts where the one before ended: its first point is that end
-                let skip = usize::from(!points.is_empty());
-                points.extend(laid.into_iter().skip(skip).map(|at| path.frame.point(at)));
-            }
-            Overlay::Lines { space: Space::World, points: points.into(), role: OverlayRole::PathClash, stroke }
-        })
+        .map(|run| ways_laid(path.frame, run.iter().map(|stretch| stretch.course), look))
         .collect()
 }
 

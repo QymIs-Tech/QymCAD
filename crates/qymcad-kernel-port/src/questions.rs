@@ -460,7 +460,7 @@ pub struct FaceKinds {
     axes: Arc<BTreeMap<NameId, AxisLine>>,
 }
 
-/// The surfaces and the axes of a body as a file keeps them.
+/// The surfaces and the axes of a body as a file keeps them, or as they were found in a bare mesh.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct KindsKept {
     /// The surface of each face.

@@ -3,29 +3,31 @@
 //! one job owned here: lay them once a frame as a value the painters draw; the pick hits none of it, so a click passes
 //! through the stock to the part inside.
 
+use std::any::Any;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use qymcad_cam::{BarAxis, CamSection, Fixture, Setup, SetupId, SetupLaid, Stock, StockForm};
 use qymcad_doc::Axis3;
-use qymcad_math::{Angle, Placement, Point2, Point3, Rotation3, Unit3, Vec3};
+use qymcad_kernel_port::Stop;
+use qymcad_math::{Angle, Fnv128, Placement, Point2, Point3, Rotation3, Unit3, Vec3};
 use qymcad_mesh::Mesh;
+use qymcad_ops::{Derive, DeriveAsk, Keeps, LastOf};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_pick::{HitLayout, LayoutElement, LayoutId};
 use qymcad_raster::{
-    Anchor, Cover, DrawLayout, GlyphPiece, GlyphShape, Lettered, Overlay, OverlayRole, VeilLook, box_veil, free_words,
-    mesh_veil,
+    Anchor, Cover, DrawLayout, GlyphPiece, GlyphShape, KeptList, Lettered, Overlay, OverlayList, OverlayRole, VeilLook,
+    box_veil, free_words, mesh_veil,
 };
 use qymcad_tool::{BenchView, LaidBy, ViewOver};
 use qymcad_toolpath::WorkOffset;
 use qymcad_view::{ArrowAt, Camera, ScreenVec};
 
 use crate::clash_view::{ClashRead, clashes_seen};
-use crate::derived::Seen;
+use crate::derived::{Seen, seen};
 use crate::eyes::Hidden;
 use crate::kept::OwnSection;
 use crate::kit::{Flying, KitAt, KitFrom, controller_of, flying_of, machine_of};
-use crate::path_view::aside;
 use crate::picked::{PathLook, PlanPicked};
 use crate::setup_bodies::{BodiesOf, PartDrawn, PartsRead, drawn_of, viewed};
 use crate::sim_view::{RestShown, RunAsked, rest_seen};
@@ -61,6 +63,9 @@ const LETTERS: f64 = 13.0;
 /// The setups of the section as they are laid: the stock and the zero of each, on the camera of the frame.
 #[derive(Debug)]
 pub(crate) struct SetupMarks {
+    /// The stocks, the paths over them and the moves gone wrong over all.
+    kept: Vec<KeptList>,
+    /// The zeros.
     marks: Vec<Overlay>,
 }
 
@@ -75,9 +80,14 @@ impl SetupMarks {
         let hidden = Hidden::of(view.eyes, own, &section).playing(played);
         let read = MarksRead { view, own, section: &section, hidden, camera };
         let mut rates = MachineRates::default();
-        let mut marks = stock_marks(&read, &mut rates);
-        marks.extend(path_marks(&read, &mut rates));
-        (!marks.is_empty()).then_some(SetupMarks { marks })
+        let StocksLaid { mut stocks, measured, zeros } = stocks_laid(&read, &mut rates);
+        // a path runs along the edges of its stock: a list of the stocks before those of the paths leaves it over them,
+        // drawn by the card and by the processor alike
+        if !measured.is_empty() {
+            stocks.push(KeptList::standing(&Arc::new(OverlayList { items: measured })));
+        }
+        stocks.extend(path_lists(&read, &mut rates));
+        (!stocks.is_empty() || !zeros.is_empty()).then_some(SetupMarks { kept: stocks, marks: zeros })
     }
 }
 
@@ -90,11 +100,22 @@ struct MarksRead<'a> {
     camera: &'a Camera,
 }
 
+/// The stocks and the zeros of the setups shown.
+#[derive(Default)]
+struct StocksLaid {
+    /// The stocks that are bodies, each a list kept from frame to frame.
+    stocks: Vec<KeptList>,
+    /// The veils of the other stocks.
+    measured: Vec<Overlay>,
+    /// The zeros.
+    zeros: Vec<Overlay>,
+}
+
 /// THE STOCK AND THE ZERO OF EVERY SETUP SHOWN, standing up in the view; the setup the tool in hand changes is shown by
 /// its preview, as it will stand.
-fn stock_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay> {
+fn stocks_laid(read: &MarksRead<'_>, rates: &mut MachineRates) -> StocksLaid {
     let MarksRead { view, own, section, hidden, camera } = *read;
-    let mut marks = Vec::new();
+    let mut stocks = StocksLaid::default();
     let changed = view.reopened.and_then(crate::named::record_of::<SetupId>).map(|named| named.id);
     for entry in section.setups().filter(|entry| Some(entry.id) != changed && !hidden.setup_hidden(entry.id)) {
         let Ok(laid) = section.measured(entry.setup) else { continue };
@@ -106,18 +127,20 @@ fn stock_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay> {
         // a stock being cut stands in place of its box
         if view.laid_by == LaidBy::Workbench {
             let shape = ShapeRead { held: section, from: KitFrom::of_view(view, own), facts: view.facts };
-            marks.extend(stock_veil(laid, &stock_shape(entry.setup, shape, rates)));
+            for mark in stock_veil(laid, &stock_shape(entry.setup, shape, rates)) {
+                if let Overlay::Kept(list) = mark { stocks.stocks.push(list) } else { stocks.measured.push(mark) }
+            }
         }
         let at = KitAt { setup: entry.id, from: KitFrom::of_view(view, own) };
-        marks.extend(zero_marks(camera, laid, offset_said(section, at)));
+        stocks.zeros.extend(zero_marks(camera, laid, offset_said(section, at)));
     }
-    marks
+    stocks
 }
 
 /// THE PATH OF EVERY OPERATION SHOWN, as the preview of its tool drew it, and the moves of it gone wrong over all; a
 /// path refused is said on its row of the plan, one left out is not cut. With a setup or an operation selected its
 /// paths stand bright and the others aside. The operation the tool in hand changes is shown by its preview.
-fn path_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay> {
+fn path_lists(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<KeptList> {
     let MarksRead { view, own, section, hidden, camera } = *read;
     let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::OperationId>).map(|named| named.id);
     let picked = PlanPicked::of(view.selection.items(), own);
@@ -135,8 +158,8 @@ fn path_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay> {
         }
         let Seen::Ready(found) = path.seen(view.facts) else { continue };
         match picked.looks(entry) {
-            PathLook::Bright => bright.extend(found.runs.iter().cloned()),
-            PathLook::Aside => marks.extend(found.runs.iter().cloned().map(aside)),
+            look @ PathLook::Bright => bright.push(found.runs.looking(look)),
+            look @ PathLook::Aside => marks.push(found.runs.looking(look)),
         }
         let at = KitAt { setup: entry.op.setup, from: KitFrom::of_view(view, own) };
         let Some(flying) = rates.flying(section, at) else { continue };
@@ -144,8 +167,9 @@ fn path_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay> {
             &path,
             &found,
             ClashRead { of, finest: &finest, facts: view.facts, flying: &flying, hand: None },
-        ) {
-            struck.extend(clashes.runs.iter().cloned());
+        ) && !clashes.runs.items.is_empty()
+        {
+            struck.push(KeptList::standing(&clashes.runs));
         }
     }
     // over those set aside, the moves gone wrong over all
@@ -196,9 +220,46 @@ pub(crate) enum StockShape {
     /// stands in for it meanwhile.
     Waiting,
     /// The copy of the body it is, as the view draws it.
-    Body(PartDrawn),
+    Body(KeptList),
     /// What the setup before leaves, at the end of its run.
     Rest(Arc<RestShown>),
+}
+
+/// What tells the veil of a body taken as stock apart from another value the Machining derives under its digest.
+const VEIL_TAG: &str = "machining-stock-veil";
+
+/// A copy to be laid as the veil of a stock.
+struct VeilMade {
+    part: PartDrawn,
+}
+
+impl VeilMade {
+    /// The marks of the veil.
+    fn marks(&self) -> Arc<OverlayList> {
+        Arc::new(OverlayList { items: self.part.veil(STOCK_LOOK) })
+    }
+}
+
+impl Derive for VeilMade {
+    fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        Ok(Arc::new(self.marks()))
+    }
+}
+
+/// THE VEIL OF THE STOCK THAT IS THE COPY `part`, laid once by a job and shared by every frame after; `None` while it
+/// is being laid.
+fn body_veil(part: &PartDrawn, facts: &dyn qymcad_ops::DerivedFacts) -> Option<Arc<OverlayList>> {
+    let mut hash = Fnv128::new();
+    hash.bytes(VEIL_TAG.as_bytes());
+    part.key_in(&mut hash);
+    let make = || -> Arc<dyn Derive> { Arc::new(VeilMade { part: part.clone() }) };
+    let keeps = Keeps::LastOf(LastOf { name: VEIL_TAG, of: u128::from(part.part().raw()) });
+    let ask = DeriveAsk { key: hash.value(), make: &make, keeps };
+    match seen::<Arc<OverlayList>>(facts, &ask, key!("cam-path-unfinished")) {
+        Seen::Ready(marks) => Some(marks),
+        Seen::Waiting => None,
+        Seen::Refused(_) => Some(VeilMade { part: part.clone() }.marks()),
+    }
 }
 
 /// Where the shape of a stock is read from.
@@ -222,7 +283,8 @@ pub(crate) fn stock_shape(setup: &Setup, read: ShapeRead<'_>, rates: &mut Machin
             let Ok(by) = held.body_stands_by(setup) else { return StockShape::Waiting };
             match drawn_of(BodiesOf { held, sides: from.sides }, facts, &[body.copy], &viewed) {
                 PartsRead::Drawn(drawn) => {
-                    drawn.first().map_or(StockShape::Waiting, |one| StockShape::Body(one.moved(by)))
+                    let marks = drawn.first().and_then(|one| body_veil(one, facts));
+                    marks.map_or(StockShape::Waiting, |marks| StockShape::Body(KeptList::new(marks, by)))
                 }
                 PartsRead::Waiting | PartsRead::Unread => StockShape::Waiting,
             }
@@ -247,7 +309,7 @@ pub(crate) fn stock_shape(setup: &Setup, read: ShapeRead<'_>, rates: &mut Machin
 pub(crate) fn stock_veil(laid: SetupLaid, shape: &StockShape) -> Vec<Overlay> {
     let look = STOCK_LOOK;
     match shape {
-        StockShape::Body(body) => return body.veil(look),
+        StockShape::Body(body) => return vec![Overlay::Kept(body.clone())],
         StockShape::Rest(rest) => return rest.veils(),
         StockShape::Measured | StockShape::Waiting => {}
     }
@@ -347,5 +409,9 @@ impl HitLayout for SetupMarks {
 impl DrawLayout for SetupMarks {
     fn marks(&self) -> Vec<Overlay> {
         self.marks.clone()
+    }
+
+    fn kept(&self) -> Vec<KeptList> {
+        self.kept.clone()
     }
 }

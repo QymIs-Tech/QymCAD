@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Presence, Stoppable};
+use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Stoppable};
 use qymcad_kernel_port::{KindCounts, RecogniseAsk, RefusalReason};
 use qymcad_mesh::Simplifying;
 use qymcad_meshfit::RecogniseSettings;
@@ -19,6 +19,7 @@ use qymcad_phrase::{Phrase, key};
 use qymcad_rebuild::{BodyKey, Derived, DerivedRev};
 
 use crate::output::JobOut;
+use crate::seat::quiet_spec;
 use crate::side_kernel::SideKernel;
 
 /// What a count is asked for: the body, the derived revision it was built at, and the settings, by the bits of their
@@ -164,12 +165,7 @@ impl KindsSeat {
 
 /// The spec of a count: quiet, stopped when nobody waits for it.
 pub(crate) fn count_spec() -> JobSpec {
-    JobSpec {
-        kind: JobKind::Recognise,
-        presence: Presence::Quiet,
-        label: Phrase::new(key!("session-classify-running")),
-        stoppable: Stoppable::Yes,
-    }
+    quiet_spec(JobKind::Recognise, Phrase::new(key!("session-classify-running")), Stoppable::Yes)
 }
 
 /// The job counting the faces of each kind a recognition of `body` in `derived` builds: the recognition the node makes

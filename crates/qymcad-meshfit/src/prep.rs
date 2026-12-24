@@ -50,7 +50,17 @@ pub(crate) struct Prepared {
     pub(crate) shapes: Vec<Shape>,
     /// For every triangle kept, its index in the mesh as given.
     pub(crate) origin: Vec<usize>,
+    /// The flat triangles mended into a neighbour: they are not among [`Prepared::triangles`].
+    pub(crate) mended: Vec<Mended>,
     pub(crate) report: PreparedReport,
+}
+
+/// A flat triangle that closed a seam, and the triangle across its long side cut in two in its place: both by their
+/// index in the mesh as given.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Mended {
+    pub(crate) flat: usize,
+    pub(crate) into: usize,
 }
 
 /// Two triangles that meet across a side: the one looked from and the one across.
@@ -145,6 +155,7 @@ struct Soup {
     triangles: Vec<[usize; 3]>,
     origin: Vec<usize>,
     shapes: Vec<Shape>,
+    mended: Vec<Mended>,
     dropped: usize,
 }
 
@@ -203,9 +214,11 @@ pub(crate) fn prepare(mesh: &Mesh, stop: &dyn Stop) -> Result<Prepared, Stopped>
         normals,
         shapes: soup.shapes,
         origin: soup.origin,
+        mended: soup.mended,
         report,
     };
-    // the deflection the mesh was made with, read once, so the preparation alone and a whole recognition report it alike
+    // the deflection the mesh was made with, read once, so the preparation alone and a whole recognition report it
+    // alike
     prepared.report.deflection = Length::mm(chord_deflection(&prepared, crate::SHARP_DEFAULT));
     Ok(prepared)
 }
@@ -232,7 +245,8 @@ fn weld_corners(corners: &[Point3], distance: f64) -> Welded {
 /// under the weld distance is marked flat.
 fn distinct(mesh: &Mesh, welded: &Welded, weld: f64) -> Soup {
     let mut seen = HashSet::new();
-    let mut soup = Soup { triangles: Vec::new(), origin: Vec::new(), shapes: Vec::new(), dropped: 0 };
+    let mut soup =
+        Soup { triangles: Vec::new(), origin: Vec::new(), shapes: Vec::new(), mended: Vec::new(), dropped: 0 };
     for (index, triangle) in mesh.triangles().iter().enumerate() {
         let corners = triangle.corners.map(|c| {
             usize::try_from(c.get()).ok().and_then(|slot| welded.remap.get(slot).copied()).unwrap_or(usize::MAX)
@@ -331,6 +345,7 @@ fn mend(soup: &mut Soup, points: &[Point3]) {
         soup.shapes.push(Shape::Sound);
         sides.add(soup.triangles.len() - 1, [tip, middle, last]);
         gone.push(false);
+        soup.mended.push(Mended { flat: soup.origin[sliver], into: soup.origin[partner] });
         gone[sliver] = true;
     }
     let keep: Vec<bool> = gone.iter().map(|g| !*g).collect();

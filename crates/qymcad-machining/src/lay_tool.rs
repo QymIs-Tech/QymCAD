@@ -262,7 +262,8 @@ fn drawn_to_rest(entry: PartEntry<'_>, read: ChainRead<'_>) -> Result<Option<Arc
             | ChainSaid::NotOfCopy
             | ChainSaid::TwoCopies
             | ChainSaid::OneFace
-            | ChainSaid::FaceNotFlat,
+            | ChainSaid::FaceNotFlat
+            | ChainSaid::FreeForm,
         ) => Ok(None),
     }
 }

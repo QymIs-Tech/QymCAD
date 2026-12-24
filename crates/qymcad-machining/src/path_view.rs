@@ -1,7 +1,7 @@
 //! The path of an operation as the Machining shows and writes it: computed by the one door of the CAM's data
 //! ([`qymcad_cam::laid_path`], at every copy of the operation) against the section's setup and part, and drawn in the
-//! world in the four looks of a path. The one job owned here: the path of any operation for the preview of its tool, the
-//! view at rest and the program written.
+//! world in the four looks of a path. The one job owned here: the path of any operation for the preview of its tool,
+//! the view at rest and the program written.
 
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -12,20 +12,25 @@ use qymcad_cam::{
     OperationInput, OperationKind, OperationParts, PartCopyId, PathOf, SetupFound, SetupId, SetupLaid, StockForm,
     StockFound, StockLeft,
 };
+use qymcad_curve2::Curve;
 use qymcad_doc::Refusal;
 use qymcad_kernel_port::Stop;
 use qymcad_math::work::{WorkKind, did};
-use qymcad_math::{Fnv128, tol};
+use qymcad_math::{Fnv128, Frame3, Placement, Point3, Unit3};
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, LastOf};
 use qymcad_phrase::{Phrase, Said, key};
-use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke};
-use qymcad_toolpath::RunKind;
+use qymcad_raster::{
+    Dash, KeptList, OverDepth, Overlay, OverlayList, OverlayRole, Rise, RisenCurve, SmoothLine, SmoothPiece, Space,
+    Stroke,
+};
+use qymcad_toolpath::{Course, RunKind};
 
 use crate::derived::{KnownAsk, Seen, seen, seen_before};
+use crate::picked::PathLook;
 use crate::section::told;
 use crate::setup_bodies::BodiesOf;
 use crate::setup_work::{FoundAsked, found_seen};
-use crate::surfaces::{MeshesRead, meshes_of};
+use crate::surfaces::{MeshesAsk, MeshesRead, meshes_of};
 
 /// The width of the lines of the path drawn, points: a line of a sketch at rest, so the path reads beside the edges.
 const PATH_LINE: f64 = 1.5;
@@ -83,22 +88,49 @@ pub(crate) fn thin_walls(op: &OperationDraft, held: &CamSection) -> Result<Optio
     asked_of(op, held, qymcad_cam::thin_walls_left)
 }
 
-/// THE RUNS OF `path` LAID IN THE WORLD: every run drawn by the toolpath's one drawing, its points carried from the
-/// frame of the setup to the world by the setup's zero - the preview of a tool and the path at rest drawn alike.
-pub(crate) fn laid(path: &PathOf) -> Vec<Overlay> {
-    path.drawn(tol::SAG_MAX)
-        .into_iter()
-        .map(|run| {
-            let look = run_look(run.kind);
-            let points = run.points.into_iter().map(|p| path.frame.point(p)).collect();
-            Overlay::Lines { space: Space::World, points, role: look.role, stroke: look.stroke }
-        })
-        .collect()
+/// THE RUNS OF `path` LAID IN THE WORLD, each by [`ways_laid`]: the preview of a tool and the path at rest drawn alike.
+fn laid(path: &PathOf) -> Vec<Overlay> {
+    path.runs().into_iter().map(|run| ways_laid(path.frame, run.courses, run_look(run.kind))).collect()
+}
+
+/// THE WAYS `ways` FOLLOWING ON AS ONE LINE OF THE WORLD, carried there by `frame`, the setup's zero: straight ways in
+/// a row one polyline, each turn an exact arc the view lays for its scale. A line with no turn is a plain polyline.
+pub(crate) fn ways_laid(frame: Placement, ways: impl IntoIterator<Item = Course>, look: RunLook) -> Overlay {
+    let RunLook { role, stroke } = look;
+    let turn = frame.rotation;
+    let sheet =
+        Frame3 { origin: frame.point(Point3::ORIGIN), x: turn.apply_unit(Unit3::X), y: turn.apply_unit(Unit3::Y) };
+    let mut pieces: Vec<SmoothPiece> = Vec::new();
+    let mut straight: Vec<Point3> = Vec::new();
+    for way in ways {
+        match way {
+            Course::Straight { from, to } => {
+                if straight.is_empty() {
+                    straight.push(frame.point(from));
+                }
+                straight.push(frame.point(to));
+            }
+            Course::Round(helix) => {
+                if !straight.is_empty() {
+                    pieces.push(SmoothPiece::Through(std::mem::take(&mut straight).into()));
+                }
+                let rise = Rise::Between { from: frame.point(helix.from()), to: frame.point(helix.to()) };
+                pieces.push(SmoothPiece::Along(RisenCurve { sheet, curve: Curve::Round(helix.round()), rise }));
+            }
+        }
+    }
+    if pieces.is_empty() {
+        return Overlay::Lines { space: Space::World, points: straight.into(), role, stroke };
+    }
+    if !straight.is_empty() {
+        pieces.push(SmoothPiece::Through(straight.into()));
+    }
+    Overlay::Curves { space: Space::World, line: Arc::new(SmoothLine::new(pieces)), role, stroke }
 }
 
 /// `run` of a path as it stands aside: while another path is the one looked at.
-pub(crate) fn aside(mut run: Overlay) -> Overlay {
-    if let Overlay::Lines { role, .. } = &mut run {
+fn aside(mut run: Overlay) -> Overlay {
+    if let Overlay::Lines { role, .. } | Overlay::Curves { role, .. } = &mut run {
         *role = OverlayRole::PathAside;
     }
     run
@@ -108,9 +140,33 @@ pub(crate) fn aside(mut run: Overlay) -> Overlay {
 #[derive(Debug)]
 pub(crate) struct PathFound {
     /// The path, in the frame of its setup: what a program is made of.
-    pub(crate) path: PathOf,
+    pub(crate) path: Arc<PathOf>,
     /// Its runs laid in the world: what the view draws.
-    pub(crate) runs: Vec<Overlay>,
+    pub(crate) runs: PathRuns,
+}
+
+/// The runs of a path laid in the world, each look a list the view keeps from frame to frame.
+#[derive(Debug)]
+pub(crate) struct PathRuns {
+    bright: Arc<OverlayList>,
+    aside: Arc<OverlayList>,
+}
+
+impl PathRuns {
+    /// The runs of `path` laid.
+    fn of(path: &PathOf) -> PathRuns {
+        let bright = laid(path);
+        let aside = bright.iter().cloned().map(aside).collect();
+        PathRuns { bright: Arc::new(OverlayList { items: bright }), aside: Arc::new(OverlayList { items: aside }) }
+    }
+
+    /// The runs in the look `look`, as a list kept.
+    pub(crate) fn looking(&self, look: PathLook) -> KeptList {
+        KeptList::standing(match look {
+            PathLook::Bright => &self.bright,
+            PathLook::Aside => &self.aside,
+        })
+    }
 }
 
 /// What the path of one operation is held under, and the setup it is computed in, or why it has no zero to be cut from.
@@ -257,6 +313,18 @@ impl<'a> Paths<'a> {
         Paths { of, keys }
     }
 
+    /// The section and the copies of its parts the paths are of.
+    pub(crate) fn of(&self) -> BodiesOf<'a> {
+        self.of
+    }
+
+    /// THE PATH AT REST OF `operation` IF IT WAS ASKED BEFORE, landed or on its way; `None` for one never asked: what a
+    /// run of the setup takes in place of computing it again.
+    pub(crate) fn ready(&self, operation: OperationId, facts: &dyn DerivedFacts) -> Option<Seen<Arc<PathFound>>> {
+        let key = self.key_of(operation).ok()?;
+        seen_before(facts, KnownAsk { key, keeps: Keeps::Document, unfinished: key!("cam-path-unfinished") })
+    }
+
     /// The keys, to ask with another reading of the same section.
     pub(crate) fn keys(self) -> Arc<PathKeys> {
         self.keys
@@ -271,7 +339,7 @@ impl<'a> Paths<'a> {
         let PathKeyed { setup, key, found } = self.keyed(entry.id)?;
         let op = entry.op;
         let tool = self.of.held.tool(op.tool).ok_or(CamRefusal::NoSuchTool { tool: op.tool })?;
-        Ok(PathAt { id: entry.id, asked: PathAsked { op, tool }, of: self.of, setup: setup?, key, found })
+        Ok(PathAt { id: entry.id, asked: PathAsked { op, tool }, paths: self.clone(), setup: setup?, key, found })
     }
 
     /// The path at rest of the operation `entry` ([`PathAt::seen`]), or why there is none to ask for.
@@ -329,7 +397,8 @@ impl<'a> Paths<'a> {
 pub(crate) struct PathAt<'a> {
     id: OperationId,
     asked: PathAsked<'a>,
-    of: BodiesOf<'a>,
+    /// The paths it is one of: the stock it finds is made by those before it.
+    paths: Paths<'a>,
     setup: SetupLaid,
     key: u128,
     /// What the stock it finds is held under.
@@ -362,26 +431,24 @@ impl<'a> PathAt<'a> {
             return held;
         }
         // the meshes are shared, not copied, and drawn once for a fineness; the parts are copied only for a job made
-        let meshes = match meshes_of(&self.asked.op.kind, self.of, facts) {
+        let of = self.paths.of;
+        let subject = u128::from(self.id.raw());
+        let ask = MeshesAsk { kind: &self.asked.op.kind, of, frame: self.setup.frame, subject };
+        let meshes = match meshes_of(ask, facts) {
             MeshesRead::Read(meshes) => meshes,
             MeshesRead::Waiting => return Seen::Waiting,
             MeshesRead::Unread => return Seen::Refused(NOT_MESHED.phrase()),
         };
         let PathAsked { op, tool } = self.asked;
-        let asked = StockAsked {
-            of: self.of,
-            setup: op.setup,
-            before: Before::Op(self.id),
-            key: self.found,
-            subject: u128::from(self.id.raw()),
-        };
+        let asked =
+            StockAsked { paths: &self.paths, setup: op.setup, before: Before::Op(self.id), key: self.found, subject };
         let stock = match stock_found(&op.kind, asked, facts) {
             Seen::Ready(stock) => stock,
             Seen::Waiting => return Seen::Waiting,
             Seen::Refused(why) => return Seen::Refused(why),
         };
         let make = || -> Arc<dyn Derive> {
-            let parts = OperationParts::of(self.of.held, &op.kind).meshed(meshes.clone());
+            let parts = meshes.clone().onto(OperationParts::of(of.held, &op.kind));
             let op = op.asked_with(tool.clone());
             Arc::new(PathLaid { op, setup: self.setup, parts, stock: stock.clone() })
         };
@@ -416,14 +483,15 @@ struct PathInputs<'a> {
     turn: qymcad_toolpath::SpindleTurn,
 }
 
-/// `inputs` put into the key `hash`: the digest of the kind with its values, of the copies, of the tool, of the turn of
-/// the spindle and of every part of `held` it cuts ([`qymcad_doc::record_digest`]) - equal keys, equal paths; a tool
-/// changed in the table changes the key, a name given to the operation does not. A draft of a tool in hand asks it
-/// every frame, so nothing is cloned for it.
+/// `inputs` put into the key `hash`: the digest of the kind with its values, of the copies, of the cutter, of the turn
+/// of the spindle and of every part of `held` it cuts ([`qymcad_doc::record_digest`]) - equal keys, equal paths; a
+/// cutter changed in the table changes the key, a name given to the operation does not. Nor does the number of the
+/// tool: a new cutter gets its number once the operation is made, and the path of its draft is the one shown then. A
+/// draft of a tool in hand asks it every frame, so nothing is cloned for it.
 fn inputs_in(hash: &mut Fnv128, inputs: PathInputs<'_>, held: &CamSection) {
     hash.bytes(&qymcad_doc::record_digest(inputs.kind).to_le_bytes());
     hash.bytes(&qymcad_doc::record_digest(inputs.copies).to_le_bytes());
-    hash.bytes(&qymcad_doc::record_digest(inputs.tool).to_le_bytes());
+    hash.bytes(&qymcad_doc::record_digest(&inputs.tool.record).to_le_bytes());
     hash.bytes(&qymcad_doc::record_digest(&inputs.turn).to_le_bytes());
     for part in inputs.parts.iter().filter_map(|part| held.part(*part)) {
         hash.bytes(&qymcad_doc::record_digest(part).to_le_bytes());
@@ -468,19 +536,19 @@ pub(crate) fn draft_seen(
     if let Some(held) = seen_before(facts, KnownAsk { key, keeps, unfinished }) {
         return held;
     }
-    let meshes = match meshes_of(&op.kind, of, facts) {
+    let subject = DRAFT_SUBJECTS + u128::from(place);
+    let meshes = match meshes_of(MeshesAsk { kind: &op.kind, of, frame: setup.frame, subject }, facts) {
         MeshesRead::Read(meshes) => meshes,
         MeshesRead::Waiting => return Seen::Waiting,
         MeshesRead::Unread => return Seen::Refused(NOT_MESHED.phrase()),
     };
-    let subject = DRAFT_SUBJECTS + u128::from(place);
-    let stock = match stock_found(&op.kind, StockAsked { of, setup: op.setup, before, key: found, subject }, facts) {
+    let stock = match stock_found(&op.kind, StockAsked { paths, setup: op.setup, before, key: found, subject }, facts) {
         Seen::Ready(stock) => stock,
         Seen::Waiting => return Seen::Waiting,
         Seen::Refused(why) => return Seen::Refused(why),
     };
     let make = || -> Arc<dyn Derive> {
-        let parts = OperationParts::of(held, &op.kind).meshed(meshes.clone());
+        let parts = meshes.clone().onto(OperationParts::of(held, &op.kind));
         Arc::new(PathLaid { op: op.clone(), setup, parts, stock: stock.clone() })
     };
     seen(facts, &DeriveAsk { key, make: &make, keeps }, unfinished)
@@ -489,7 +557,7 @@ pub(crate) fn draft_seen(
 /// The stock an operation is to find, as its keys were worked out.
 #[derive(Clone, Copy)]
 struct StockAsked<'a> {
-    of: BodiesOf<'a>,
+    paths: &'a Paths<'a>,
     setup: SetupId,
     before: Before,
     key: Result<u128, CamRefusal>,
@@ -503,12 +571,12 @@ fn stock_found(kind: &OperationKind, asked: StockAsked<'_>, facts: &dyn DerivedF
         CutsWhat::Whole => return Seen::Ready(None),
         CutsWhat::Rest => {}
     }
-    let StockAsked { of, setup, before, key, subject } = asked;
+    let StockAsked { paths, setup, before, key, subject } = asked;
     let key = match key {
         Ok(key) => key,
         Err(refusal) => return Seen::Refused(refusal.phrase()),
     };
-    match found_seen(FoundAsked { of, setup, before, key, subject }, facts) {
+    match found_seen(FoundAsked { paths, setup, before, key, subject }, facts) {
         Seen::Ready(stock) => Seen::Ready(Some(stock)),
         Seen::Waiting => Seen::Waiting,
         Seen::Refused(why) => Seen::Refused(why),
@@ -587,18 +655,18 @@ impl Derive for PathLaid {
         let OperationDraft { kind, tool, turn, copies, .. } = op;
         let input = OperationInput { kind, tool, setup: self.setup, parts: &self.parts, turn: *turn, found };
         let path = qymcad_cam::laid_path(input, copies, &|| stop.asked()).map_err(|refusal| refusal.phrase())?;
-        let runs = laid(&path);
-        Ok(Arc::new(Arc::new(PathFound { path, runs })))
+        let runs = PathRuns::of(&path);
+        Ok(Arc::new(Arc::new(PathFound { path: Arc::new(path), runs })))
     }
 }
 
 /// How a run of a path is drawn.
 #[derive(Clone, Copy, Debug)]
-struct RunLook {
+pub(crate) struct RunLook {
     /// Its colour by role.
-    role: OverlayRole,
+    pub(crate) role: OverlayRole,
     /// Its line.
-    stroke: Stroke,
+    pub(crate) stroke: Stroke,
 }
 
 /// The look of a run of a path: its role by its kind, the rapids dashed, hidden where the part stands in front.

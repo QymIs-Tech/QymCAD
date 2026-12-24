@@ -148,6 +148,15 @@ pub enum DriverError {
         /// The point it is laid by now; `None` where there is no copy.
         now: Option<qymcad_math::Point3>,
     },
+    /// A part whose height reads a variable does not stand as high as the variable was given.
+    PartHeight {
+        /// The height the variable was given, mm.
+        asked: f64,
+        /// What the variable comes to; `None` where the document has none of its name.
+        variable: Option<f64>,
+        /// How high the body stands; `None` where no body is shown.
+        body: Option<f64>,
+    },
     /// The holes of two parts were not made as an operation of each.
     HolesOfParts {
         /// The parts of the operations of the plan, by their ids, in its order.
@@ -352,6 +361,9 @@ impl fmt::Display for DriverError {
             DriverError::NoSuchNode { kind } => write!(f, "no row of the tree shows a node {kind:?}"),
             DriverError::NodeNotMade { kind } => write!(f, "the step left no new node {kind:?} last in the history"),
             DriverError::PartNotLaid { now } => write!(f, "the copy laid stands at {now:?}"),
+            DriverError::PartHeight { asked, variable, body } => {
+                write!(f, "the part is to stand {asked} high: its variable comes to {variable:?}, its body to {body:?}")
+            }
             DriverError::HolesOfParts { parts } => {
                 write!(f, "the holes of two parts are operations of the parts {parts:?}, not one of each")
             }

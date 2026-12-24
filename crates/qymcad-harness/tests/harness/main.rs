@@ -30,6 +30,7 @@ mod hand;
 mod help_language;
 mod helpers;
 mod icon_found;
+mod library_window;
 mod lit_rounding;
 mod machining;
 mod machining_active;
@@ -46,6 +47,7 @@ mod machining_entry;
 mod machining_face;
 mod machining_flats;
 mod machining_gearbox;
+mod machining_heavy_mesh;
 mod machining_heights;
 mod machining_import;
 mod machining_into_part;
@@ -59,6 +61,7 @@ mod machining_machine;
 mod machining_manual;
 mod machining_margins;
 mod machining_menu;
+mod machining_mesh_cuts;
 mod machining_op_setup;
 mod machining_op_zero;
 mod machining_outline;
@@ -121,6 +124,9 @@ mod part_words;
 mod pick_in_space;
 mod pictures;
 mod pieces;
+#[expect(dead_code, reason = "the block is shared whole with the probes of the recognition and of the rebuild")]
+#[path = "../../../qymcad-meshfit/tests/meshfit/pocketed.rs"]
+mod pocketed;
 #[expect(dead_code, reason = "the samples are shared whole with the probes of the session, compat and ops")]
 #[path = "../../../qymcad-session/tests/common/samples.rs"]
 mod private_samples;
@@ -135,6 +141,7 @@ mod sketch;
 mod sketch_anywhere;
 mod sketch_runs;
 mod sketch_spots;
+mod smooth_arcs;
 mod speed;
 mod start_with;
 mod switch_hints;
@@ -216,7 +223,18 @@ pub(crate) fn held_overlays(driver: &mut Driver) -> Vec<qymcad_raster::Overlay> 
     let Some(handles) = driver.harness().tool_handles(&seen.camera).map(std::sync::Arc::new) else { return Vec::new() };
     driver
         .harness()
-        .held(|tool| qymcad_viewport::tool_overlays(&seen.scene, tool, &handles, qymcad_math::tol::SAG_MAX).items)
+        .held(|tool| {
+            let lit = qymcad_viewport::HeldLit::of(tool).overlays(&seen.scene, qymcad_math::tol::SAG_MAX);
+            let laid = qymcad_viewport::tool_overlays(tool, &handles, lit).items;
+            let unrolled = |mark: &qymcad_raster::Overlay| {
+                if let qymcad_raster::Overlay::Kept(list) = mark {
+                    list.marks().items.clone()
+                } else {
+                    vec![mark.clone()]
+                }
+            };
+            laid.iter().flat_map(unrolled).collect()
+        })
         .unwrap_or_default()
 }
 
@@ -327,8 +345,8 @@ pub(crate) struct ArrowBox<'a> {
     pub(crate) caption: &'a str,
 }
 
-/// THE BOX OF THE TOOL IN HAND STANDS BY THE TIP OF ITS ARROW, clear of the arrow: the field after the caption stands
-/// within `BY_TIP` points of the tip and off the line from the foot to the tip. A fault in words otherwise.
+/// THE BOX OF THE TOOL IN HAND STANDS BY THE TIP OF ITS ARROW, clear of the arrow: the box of the field after the
+/// caption stands within `BY_TIP` points of the tip and off the line from the foot to it. A fault in words otherwise.
 pub(crate) fn box_by_arrow(driver: &mut Driver, at: &ArrowBox<'_>) -> Result<(), String> {
     let ArrowBox { handle, caption } = *at;
     let handles = laid_handles(driver).ok_or("no tool in hand")?;
@@ -343,19 +361,27 @@ pub(crate) fn box_by_arrow(driver: &mut Driver, at: &ArrowBox<'_>) -> Result<(),
         .filter_map(|node| node.bounds)
         .min_by(|a, b| a.distance_to_pos(tip).total_cmp(&b.distance_to_pos(tip)));
     let field = field.ok_or_else(|| format!("no field after {caption:?} at the geometry"))?;
-    let from_tip = field.distance_to_pos(tip);
+    // the box runs from its first field down to its button, which stands under the fields at the geometry
+    let apply = driver.say(qymcad_phrase::key!("cmd-apply-enter"));
+    let button = driver
+        .widgets(&apply)
+        .into_iter()
+        .filter_map(|node| node.bounds)
+        .filter(|rect| rect.top() > field.bottom())
+        .min_by(|a, b| a.distance_to_pos(field.center()).total_cmp(&b.distance_to_pos(field.center())));
+    let from_tip = button.map_or(field, |button| field.union(button)).distance_to_pos(tip);
     let over = (0_u8..=10).any(|step| field.contains(foot.lerp(tip, f32::from(step) / 10.0)));
     if from_tip > BY_TIP || over {
         return Err(format!(
-            "the field {field:?} stands {from_tip} points from the tip {tip:?} of the arrow from {foot:?}"
+            "the box of the field {field:?} stands {from_tip} points from the tip {tip:?} of the arrow from {foot:?}"
         ));
     }
     Ok(())
 }
 
-/// The farthest the field of a box by an arrow stands from the arrow's tip, points: the box stands beside the tip and
-/// the field is the first row of it.
-const BY_TIP: f32 = 120.0;
+/// The farthest a box by an arrow stands from the arrow's tip, points: the rings and the arrow it stands clear of reach
+/// some 60 about it.
+const BY_TIP: f32 = 80.0;
 
 /// A press on the arrow `arrow` two thirds of the way to its tip, carried `points` further along it.
 pub(crate) fn along_arrow(arrow: qymcad_pick::ScreenSegment, points: f32) -> qymcad_harness::DragPath {
@@ -375,7 +401,7 @@ pub(crate) fn tree_shows(driver: &Driver, words: &str) -> bool {
     driver
         .widgets(words)
         .iter()
-        .filter(|node| node.role != "TextInput")
+        .filter(|node| node.role != qymcad_harness::TEXT_INPUT)
         .any(|node| node.bounds.is_some_and(|rect| rect.left() < TREE_RIGHT))
 }
 
@@ -559,7 +585,7 @@ pub(crate) fn name_row_lacks(driver: &mut Driver, name: &str) -> Option<String> 
     // the value stands in the same row, left of the name
     let value = inputs
         .iter()
-        .filter(|node| node.role == "TextInput" && node.value.as_deref() != Some(name))
+        .filter(|node| node.role == qymcad_harness::TEXT_INPUT && node.value.as_deref() != Some(name))
         .filter_map(|node| node.bounds)
         .find(|rect| (rect.center().y - row.center().y).abs() < 4.0 && rect.right() < row.left())
         .expect("the value stands in the row of the name");

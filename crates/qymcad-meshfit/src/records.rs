@@ -32,6 +32,20 @@ pub enum SurfaceKind {
     Coil,
 }
 
+/// The kind as the kernel tells the face of a body: a screw surface and a coil are free surfaces to it.
+impl From<SurfaceKind> for qymcad_kernel_port::SurfaceKind {
+    fn from(kind: SurfaceKind) -> qymcad_kernel_port::SurfaceKind {
+        match kind {
+            SurfaceKind::Plane => qymcad_kernel_port::SurfaceKind::Plane,
+            SurfaceKind::Cylinder => qymcad_kernel_port::SurfaceKind::Cylinder,
+            SurfaceKind::Cone => qymcad_kernel_port::SurfaceKind::Cone,
+            SurfaceKind::Sphere => qymcad_kernel_port::SurfaceKind::Sphere,
+            SurfaceKind::Torus => qymcad_kernel_port::SurfaceKind::Torus,
+            SurfaceKind::Free | SurfaceKind::Helix | SurfaceKind::Coil => qymcad_kernel_port::SurfaceKind::Free,
+        }
+    }
+}
+
 /// What one triangle of the mesh as given was found to be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TriangleKind {

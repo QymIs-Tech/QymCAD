@@ -12,13 +12,15 @@ use qymcad_cam::{
 };
 use qymcad_doc::{LaidRef, Section};
 use qymcad_kernel_port::{Fineness, Junction, NodeKey, Stop};
-use qymcad_math::{Box3, Fnv128, Length, Placement, Point3, Vec3};
+use qymcad_math::work::{WorkKind, did};
+use qymcad_math::{Fnv128, Length, Placement, Point3, Vec3};
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, ShapeDrawn};
 use qymcad_phrase::{Phrase, key};
 use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke, VeilLook, mesh_veil};
 use qymcad_rebuild::drawn_mesh;
 use qymcad_scene::{LaidBody, LaidLook};
 
+use crate::copy_index::{CopyIndex, IndexAsk, index_seen};
 use crate::derived::{Seen, seen};
 use crate::laid::copy_side;
 use crate::named::{FixtureSort, Named, item_of};
@@ -100,9 +102,15 @@ pub(crate) fn drawn_of(
 }
 
 impl PartDrawn {
-    /// Its mesh as the path of a cut over it reads it, shared.
+    /// Its mesh as the path of a cut over it reads it, shared: the triangles of a bare mesh are the surface itself,
+    /// whatever its round edges are read as.
     pub(crate) fn mesh(&self) -> PartMesh {
-        PartMesh { part: self.part, built: Arc::clone(&self.drawn.built), strays: self.drawn.strays }
+        PartMesh { part: self.part, built: Arc::clone(&self.drawn.built), strays: self.drawn.surface_strays() }
+    }
+
+    /// The part it is the copy of.
+    pub(crate) fn part(&self) -> PartCopyId {
+        self.part
     }
 
     /// What a value derived from the part depends on, put into its key: its shape, how finely it is drawn and where it
@@ -118,6 +126,7 @@ impl PartDrawn {
     /// ITS MESH AND ITS EDGES AS A VEIL `look` of the world, the seams of its round faces left out: what the stock that
     /// is the copy of a body is drawn as.
     pub(crate) fn veil(&self, look: VeilLook) -> Vec<Overlay> {
+        did(WorkKind::TriangleSought, self.drawn.built.mesh().triangles().len());
         let lines = self.drawn.lines.iter().filter(|line| line.junction != Junction::Seam);
         let outline: Vec<Vec<Point3>> = lines.map(|line| line.points.clone()).collect();
         mesh_veil(self.drawn.built.mesh(), self.placed, &outline, look)
@@ -135,7 +144,9 @@ impl PartDrawn {
     }
 }
 
-/// THE TRIANGLES OF THE PARTS `drawn`, carried to the axes `frame` of their setup.
+/// THE TRIANGLES OF THE PARTS `drawn`, carried to the axes `frame` of their setup, with how far the contours taken of
+/// them may stand off them: of the farthest part, as one height is held for every part of a setup - a bare mesh by the
+/// widest of its circles, so a cut into another edge of it by as little is not told.
 pub(crate) fn parts_of(drawn: &[PartDrawn], frame: Placement) -> SimParts {
     let to_setup = frame.inverse();
     let mut parts = SimParts { triangles: Vec::new(), strays: Length::mm(0.0) };
@@ -233,7 +244,7 @@ impl FixturesHeld {
     pub(crate) fn laid(&self, laid: SetupLaid) -> FixturesLaid {
         let copy = |part: PartCopyId| -> Option<CopyLaid> {
             let copy = self.copies.iter().find(|copy| copy.part == part)?;
-            let home = copy_home(copy, laid)?;
+            let home = copy_home(&CopyIndex::walked(&copy.drawn), copy.placed, laid)?;
             let triangles =
                 copy.drawn.built.mesh().placed_triangles().map(|triangle| triangle.moved(home.home)).collect();
             Some(CopyLaid { triangles, drawn: home.drawn })
@@ -269,7 +280,7 @@ impl FixturesHeld {
         match shape {
             FixtureShape::Copy(part) => {
                 let copy = self.copies.iter().find(|copy| copy.part == part)?;
-                let home = copy_home(copy, laid)?;
+                let home = copy_home(&CopyIndex::walked(&copy.drawn), copy.placed, laid)?;
                 Some(FixtureDrawn { drawn: Arc::clone(&copy.drawn), home: home.home, at: Some(home.drawn) })
             }
             FixtureShape::Strap(_) | FixtureShape::ViseJaw(_) | FixtureShape::Block(_) | FixtureShape::Bolt(_) => {
@@ -341,7 +352,8 @@ pub(crate) fn copy_drawn_at(of: BodiesOf<'_>, facts: &dyn DerivedFacts, at: &Cop
     let FixtureShape::Copy(part) = at.fixture.shape else { return None };
     let PartsRead::Drawn(drawn) = drawn_of(of, facts, &[part], &viewed) else { return None };
     let copy = as_drawn(of, at.fixture.setup, drawn.first()?);
-    copy_home(&copy, at.laid).map(|home| home.drawn)
+    let index = index_seen(IndexAsk { part, digest: copy.digest, drawn: &copy.drawn }, facts)?;
+    copy_home(&index, copy.placed, at.laid).map(|home| home.drawn)
 }
 
 /// A clamp drawn: its drawing, where the drawing stands in the frame of its clamp, and where a copy stands as drawn.
@@ -357,13 +369,12 @@ struct CopyHome {
     drawn: Point3,
 }
 
-/// WHERE THE COPY `copy` STANDS AS A CLAMP in its own frame: carried from where it lies in the world into the axes of
-/// the setup `laid`, the middle of its box over the origin and its bottom at zero - with the middle of the bottom of
-/// its box where it is carried, as drawn; `None` for a copy of no triangle.
-fn copy_home(copy: &PartDrawn, laid: SetupLaid) -> Option<CopyHome> {
-    let to_setup = copy.placed.then(laid.frame.inverse());
-    let corners = copy.drawn.built.mesh().placed_triangles().flat_map(|triangle| triangle.moved(to_setup).corners);
-    let Box3::Spanned(span) = Box3::of_points(corners) else { return None };
+/// WHERE A COPY of the triangles `copy`, lying at `placed`, STANDS AS A CLAMP in its own frame: carried from there into
+/// the axes of the setup `laid`, the middle of its box over the origin and its bottom at zero - with the middle of the
+/// bottom of its box where it is carried, as drawn; `None` for a copy of no triangle.
+fn copy_home(copy: &CopyIndex, placed: Placement, laid: SetupLaid) -> Option<CopyHome> {
+    let to_setup = placed.then(laid.frame.inverse());
+    let span = copy.box_in(to_setup)?;
     let middle = span.centre();
     let home = to_setup.then(Placement::shift(Vec3 { x: -middle.x, y: -middle.y, z: -span.min.z }));
     Some(CopyHome { home, drawn: Point3 { z: span.min.z, ..middle } })

@@ -54,7 +54,7 @@ fn squares_ply() -> String {
 }
 
 /// A file brought into a new document of `kind` through File, Import, the whole model framed by View, Fit.
-fn brought_in(driver: &mut Driver, kind: qymcad_harness::NewDoc, name: &str, bytes: &[u8]) {
+pub(crate) fn brought_in(driver: &mut Driver, kind: qymcad_harness::NewDoc, name: &str, bytes: &[u8]) {
     driver.new_document(kind).expect("a new document");
     let path = driver.home().file(name);
     std::fs::create_dir_all(path.parent().expect("a folder")).expect("the folder of the file");
@@ -363,12 +363,24 @@ struct SheetOf {
     sheet: Sheet,
 }
 
+/// A triangle by its corners, as the numbers of a mesh file.
+pub(crate) type Corners = [[f32; 3]; 3];
+
+/// The triangles `triangles` as a binary STL file.
+pub(crate) fn binary_stl(triangles: &[Corners]) -> Vec<u8> {
+    let mut bytes = vec![0u8; 80];
+    bytes.extend(u32::try_from(triangles.len()).expect("a count of triangles").to_le_bytes());
+    for corners in triangles {
+        bytes.extend([0u8; 12]);
+        bytes.extend(corners.iter().flatten().flat_map(|value| value.to_le_bytes()));
+        bytes.extend([0u8, 0]);
+    }
+    bytes
+}
+
 /// The binary STL file of `of`.
 fn sheet_stl(of: &SheetOf) -> Vec<u8> {
     let SheetOf { side, sheet } = *of;
-    let count = 2 * u32::from(side).pow(2);
-    let mut bytes = vec![0u8; 80];
-    bytes.extend(count.to_le_bytes());
     let corner = |i: u16, j: u16| {
         let inside = i > 0 && j > 0 && i < side && j < side;
         let z = match sheet {
@@ -378,19 +390,12 @@ fn sheet_stl(of: &SheetOf) -> Vec<u8> {
         };
         [f32::from(i), f32::from(j), z]
     };
-    for j in 0..side {
-        for i in 0..side {
-            let [a, b, c, d] = [corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1)];
-            for triangle in [[a, b, c], [a, c, d]] {
-                bytes.extend([0.0f32, 0.0, 1.0].iter().flat_map(|n| n.to_le_bytes()));
-                for vertex in triangle {
-                    bytes.extend(vertex.iter().flat_map(|v| v.to_le_bytes()));
-                }
-                bytes.extend([0u8, 0]);
-            }
-        }
-    }
-    bytes
+    let square = |i: u16, j: u16| {
+        let [a, b, c, d] = [corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1)];
+        [[a, b, c], [a, c, d]]
+    };
+    let triangles: Vec<Corners> = (0..side).flat_map(|j| (0..side).flat_map(move |i| square(i, j))).collect();
+    binary_stl(&triangles)
 }
 
 /// A HEAVY MESH SAYS HOW MANY TRIANGLES IT HAS, as the released recognition warned of a mesh of 50 000 triangles and
@@ -483,10 +488,10 @@ struct AsItIs {
     bytes: Vec<u8>,
 }
 
-/// A MESH TAKEN "AS IT IS" BECOMES A BODY OF ITS TRIANGLES, by the reporter's path: the file brought in, the recognition
-/// taken, "As it is" chosen from its list, the mesh clicked, Enter - with no refusal on the way, no surface looked for
-/// and one node of the triangles made. A closed cube, an open rippled sheet and the reporter's grip of 178 032
-/// triangles. Reported behaviour: "The tool gave a result of a kind it does not declare" on every mesh.
+/// A MESH TAKEN "AS IT IS" BECOMES A BODY OF ITS TRIANGLES, by the reporter's path: the file brought in, the
+/// recognition taken, "As it is" chosen from its list, the mesh clicked, Enter - with no refusal on the way, no surface
+/// looked for and one node of the triangles made. A closed cube, an open rippled sheet and the reporter's grip of 178
+/// 032 triangles. Reported behaviour: "The tool gave a result of a kind it does not declare" on every mesh.
 #[test]
 fn a_mesh_taken_as_it_is_becomes_a_body() {
     let mut files = vec![

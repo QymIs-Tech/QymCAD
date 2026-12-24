@@ -11,6 +11,7 @@ use qymcad_kernel_port::{FaceKinds, FaceName, FaceRole, NameSource, NodeKey};
 use qymcad_math::{Placement, Point2};
 use qymcad_mesh::{Built, FaceTriangles, Floors, HeightField, HeightsAbout, Mesh, MeshRefusal};
 use qymcad_scene::{LaidBody, LaidLook};
+use qymcad_threads::{ThreadBudget, map_counted};
 use qymcad_toolpath::{BlockLeft, CellAt, HeightTile, TILE, TileLayer, TileMaterial, TilePlace};
 
 /// What the surface of the stock is coloured by.
@@ -110,19 +111,23 @@ pub(crate) struct TilesOf<'a> {
 
 impl StockDrawn {
     /// The tiles of `of` drawn: those whose heights, and those of the tiles beside them, are the very ones
-    /// drawn last, sorted by the same, are kept.
-    pub(crate) fn retile(&mut self, of: TilesOf<'_>) {
+    /// drawn last, sorted by the same, are kept, the others made on `threads`.
+    pub(crate) fn retile(&mut self, of: TilesOf<'_>, threads: Option<&ThreadBudget>) {
         if !self.by.sorts_as(of.coloured) {
             self.tiles.clear();
             self.by = of.coloured.clone();
         }
         let tiles = of.left.tiles();
         self.tiles.truncate(tiles.len());
-        for (number, heights) in tiles.iter().enumerate() {
+        let stands = |number: &usize| self.tiles.get(*number).is_some_and(|held| held.stands_in(of.left, *number));
+        let stale: Vec<usize> = (0..tiles.len()).filter(|number| !stands(number)).collect();
+        let made =
+            map_counted(threads, &stale, 1, |number| tiles.get(*number).map(|heights| of.drawn(*number, heights)));
+        for (number, drawn) in stale.into_iter().zip(made.into_iter().flatten()) {
             match self.tiles.get_mut(number) {
-                Some(held) if held.stands_in(of.left, number) => {}
-                Some(held) => *held = of.drawn(number, heights),
-                None => self.tiles.push(of.drawn(number, heights)),
+                Some(held) => *held = drawn,
+                // the numbers rise: one past the last held is the next
+                None => self.tiles.push(drawn),
             }
         }
     }

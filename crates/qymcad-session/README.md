@@ -60,8 +60,8 @@ read.
 - `FilesExportAsk`, `NamedBytes` (`FileRequest::ExportFiles`) - several files a workbench made written into one folder by one such job, each over a file of its name
 - `SketchExportAsk`, `SessionView::drawing_curves` - an export of a sketch's curves to a drawing file; the curves it writes
 - `SavePartAsk`, `InsertPartAsk` - a component saved into the person's library as a part; a library part put into an assembly
-- `Session::clip`, `ClipOutcome`, `SessionView::clipboard` - copy or cut into the clipboard, which survives the document; what it holds
-- `SessionView::copy_shapes`, `CopyRefused` - the exact shapes asked as the kernel saves them: of bodies of the latest derived data installed, a body that is a mesh as its mesh, without waiting on the kernel, or from the shapes the bundle saved; of the plate a sketch bounds, built by a kernel session of its own: what an add-on keeps of a shape it works on
+- `Session::clip`, `ClipOutcome`, `SessionView::clipboard` - copy or cut into the clipboard; what it holds. Past its document a cut is a copy, a sketch and its curves come with numbers for formulas, an operation or a formula with no number is let go in words
+- `SessionView::copy_shapes`, `SessionView::copies_drawn`, `CopyRefused` - the exact shapes asked as the kernel saves them: of bodies of the latest derived data installed, a body that is a mesh as its mesh, without waiting on the kernel, or from the shapes the bundle saved, a heavy mesh written by a job the request waits for; of the plate a sketch bounds, built by a kernel session of its own: what an add-on keeps of a shape it works on
 - `Clip::paste_components`, `Clip::paste_geometry`, `Clip::paste_sketch` - the paste request of what the clipboard holds, for the edit door (a sketch where a `SketchLanding` says)
 - `Clip::node` - the node the clipboard holds, its command opened with its values as a new operation by the paste
 - `beside`, `SessionView::autosave_file` - where the autosave of a document is written
@@ -74,11 +74,12 @@ read.
 - `Session::read`, `SessionView` - a read of the open document
 - `SessionView::state`, `SessionView::head`, `SessionView::doc`, `SessionView::derived` - the revision shown, the committed head, the document shown, the derived data installed
 - `SessionView::context`, `SessionView::sketch_scope`, `SessionView::sketch_as_made`, `SessionView::selection`, `SessionView::view` - the active context, the open sketch, whether a sketch stands as it was made (taken back on leaving), the selection, the view state
+- `SessionView::carried_sketch` - which part of its sketch the drag under way carries as one body, and how far, with nothing written yet: the view draws that part moved by it
 - `SessionView::board`, `SessionView::running`, `SessionView::names`, `SessionView::dialogs`, `SessionView::pending` - the notice board, the jobs running, the step names undo and redo reach, the questions waiting, the file waiting to land
 - `SessionView::run`, `SessionView::general`, `SessionView::home` - this run, the general settings the session works by, the home of the person's files
 - `SessionView::facts`, `Facts` - the facts of the derived data a check and a tool's hooks read (placements, faces, edges, clashes, the free place beside a component)
 - `SessionView::facts`, `Facts` (its `DerivedFacts::drawn_shape`) - the drawing of an exact shape an add-on keeps in a side file, from the seat of drawings by its digest and how finely it is asked (`Fineness`: as the view draws it, or within a length of its surface), the same for the view and a tool's hooks: drawn once by a job of the tick on a kernel session of its own, the frame never waiting
-- `SessionView::facts`, `Facts` (its `DerivedFacts::body_drawn`) - a body of the CAD drawn as a copy taken of it now would be: its mesh, its edges and the kinds of its faces under the names a copy carries, at the quality the kernel meshes at, read off the last rebuild with no kernel and no wait; nothing for a body not built or a bare mesh
+- `SessionView::facts`, `Facts` (its `DerivedFacts::body_drawn`) - a body of the CAD drawn as a copy taken of it now would be: its mesh, its edges and the kinds of its faces under the names a copy carries, at the quality the kernel meshes at, read off the last rebuild with no kernel and no wait; a bare mesh by its copy, with the faces found in it, `Waiting` while a job writes or draws it; nothing for a body not built
 - `SessionView::trials`, `Trials`, `DEBOUNCE` - the kernel trials and sketch solves a tool reads before Apply (a trial names the faces the node adds; a command that lays no node is refused in words); the pause an ask following another waits, an ask after a quiet starting at the next tick
 - `SessionView::trial_starts_next` - whether a trial waits for the next tick, so the window asks for that frame
 - `OpDoor` impl for `Session` - the check of a request against the head and its preview by the kernel's trial, for tools

@@ -767,7 +767,7 @@ One event of the tool in hand: the transition of the stage machine. Every row of
 - `fn left_field(held: &mut HeldTool, field: FieldKey) -> Vec<HostEffect>` - A field gives the keyboard up, where it held it.
 - `fn handle_clicked(host: &mut ToolHost, click: &HandleClick, view: &HostView<'_>) -> Vec<HostEffect>` - A handle clicked: the state the tool answers it with, the stage worked out again; nothing where it answers none.
 - `fn handle_released(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect>` - A handle let go: the drag ends; a drag tool applies, any other works its stage out again.
-- `fn applying(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -> Vec<HostEffect>` - An event while the request is with the session: only its answer and the pointer count; anything else is said to wait.
+- `fn applying(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -> Vec<HostEffect>` - An event while the request is with the session: only its answer, the pointer and a cancel count; anything else is said to wait.
 - `fn marked(pick: Pick, gesture: Gesture) -> Pick` - The pick of an event, marked with the gesture the event is: the host marks it, so the gesture a tool reads always agrees with the event that carried the pick.
 - `pub(super) fn unknown(held: &mut HeldTool, key: &str) -> Vec<HostEffect>` - Says that an event named a key the tool does not declare.
 - `fn applies_on_click(held: &HeldTool) -> bool` - Whether a click that completes the draft of the tool in hand applies it, as its flow says: a drawing laid shape by shape (a segment of a chain), or laid on the last click or the placing click of its shape; a drawing laid once at its finish by a double click or Enter (a spline) waits for it, and a tool that does not draw waits for Enter.
@@ -1269,8 +1269,8 @@ The door of a request on an add-on's own section: the section the document holds
 - `fn found<'r>(registry: &'r Registry, request: &SectionRequest) -> Result<Found<'r>, Refusal>` - The section of the add-on `request.bench` and its operation `request.op`.
 - `fn checked(found: &Found<'_>, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Result<(), Refusal>` - The add-on operation's check of `request` on the section the document holds (an empty one for a document that holds none yet): the one check of a draft and of an Apply.
 - `pub fn section_request(registry: &Registry, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Result<OpRequest, Refusal>` - The request of the document that writes what `request` makes of the add-on's section: the section the document holds (an empty one for a document that holds none yet), the add-on's check, its change.
-- `pub trait ShapeDoor` - The door the program gives to copy exact shapes as the kernel saves them, for an operation that needs the copies ([`crate::SectionOp::copies_of`]).
-- `pub fn section_applied(sections: &Sections<'_>, request: &SectionRequest, shapes: &dyn ShapeDoor) -> Result<OpRequest, Refusal>` - THE REQUEST OF THE DOCUMENT an applied request on an add-on's section makes ([`section_request`]): the copies of the shapes its operation names ([`crate::SectionOp::copies_of`]) taken through `shapes` first.
+- `pub trait ShapeDoor` - The door the program gives to copy exact shapes as the kernel saves them, for an operation that needs the copies ([`crate::SectionOp::copies_of`]) or reads them drawn ([`crate::SectionOp::drawn_of`]).
+- `pub fn section_applied(sections: &Sections<'_>, request: &SectionRequest, shapes: &dyn ShapeDoor) -> Result<OpRequest, Refusal>` - THE REQUEST OF THE DOCUMENT an applied request on an add-on's section makes ([`section_request`]): the copies of the shapes its operation names ([`crate::SectionOp::copies_of`]) taken through `shapes` first, those it reads drawn ([`crate::SectionOp::drawn_of`]) drawn.
 
 ## `qymcad_tool::spec::options`
 

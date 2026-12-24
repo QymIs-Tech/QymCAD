@@ -8,14 +8,16 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use qymcad_doc::{BodyRef, BodySlot, Id, SideFile, SketchRec};
+use qymcad_doc::{BodyRef, BodySlot, Id, SketchRec};
 use qymcad_kernel_port::{
-    Answer, BodyBlob, BodyBlobs, BodyKey, DiagnosticSink, Fineness, GeomQuality, KernelFactory, KernelSettings,
-    Question, ShapeBytes, SolidInfo,
+    Answer, BodyBlob, BodyBlobs, BodyKey, DiagnosticSink, Drawn, Fineness, GeomQuality, KernelFactory, KernelSettings,
+    Question, ShapeBytes, SolidInfo, SurfaceKind,
 };
-use qymcad_math::{Length, Point2, Vec2, Vec3};
+use qymcad_math::work::{WorkKind, counted};
+use qymcad_math::{Length, Point2, Point3, Unit3, Vec2, Vec3};
+use qymcad_mesh::Triangle3;
 use qymcad_occt::OcctFactory;
-use qymcad_ops::{DerivedFacts, PlateAsk, ShapeDrawn, ShapeOf};
+use qymcad_ops::{BodyDrawn, DerivedFacts, HoleEnd, HolesAsk, PlateAsk, ShapeCopy, ShapeDrawn, ShapeOf, holes_along};
 use qymcad_rebuild::Sheetness;
 use qymcad_session::{CopyRefused, FileOutcome, FileRequest, ImportFrom, NewKind};
 use qymcad_threads::{ThreadCount, ThreadPool};
@@ -48,7 +50,7 @@ fn an_exact_body_is_copied_the_same_bytes_before_and_after_its_file_is_opened_ag
     let exact = bodies(&bench, Sheetness::Solid);
     assert!(!exact.is_empty(), "GUARD: the block brought in is an exact body");
     let first = bench.session.read().copy_shapes(&of_bodies(&exact)).expect("the exact bodies are copied");
-    assert!(first.iter().all(|copy| !copy.bytes.is_empty()), "a copy holds no bytes");
+    assert!(first.iter().all(|copy| !copy.file.bytes().is_empty()), "a copy holds no bytes");
     assert_eq!(
         first.iter().map(|copy| copy.of).collect::<Vec<_>>(),
         of_bodies(&exact),
@@ -74,13 +76,14 @@ fn a_mesh_is_copied_by_its_triangles_and_drawn_again_from_the_copy_to_the_bit() 
     let stl = crate::import::block_stl(&bench.folder());
     crate::import_sources::land(&mut bench, ImportFrom::File(stl));
     let mesh = *bodies(&bench, Sheetness::Mesh).first().expect("GUARD: the STL block is a mesh body");
-    let copies = bench.session.read().copy_shapes(&[ShapeOf::Body(mesh)]).expect("a mesh is copied");
-    let side = SideFile::new(Arc::clone(&copies[0].bytes));
+    let side = copied(&mut bench, ShapeOf::Body(mesh)).file;
     for fineness in [Fineness::View, Fineness::Within(Length::mm(0.01))] {
         let ask = |bench: &Bench| bench.session.read().facts().drawn_shape(&side, fineness);
         let _asked = ask(&bench);
         bench.settle();
         let ShapeDrawn::Drawn(drawn) = ask(&bench) else { panic!("the copy of a mesh is not drawn") };
+        let _asked = bench.session.read().facts().body_drawn(mesh);
+        bench.settle();
         let ShapeDrawn::Drawn(stands) = bench.session.read().facts().body_drawn(mesh) else {
             panic!("the mesh of the CAD is not drawn")
         };
@@ -93,6 +96,114 @@ fn a_mesh_is_copied_by_its_triangles_and_drawn_again_from_the_copy_to_the_bit() 
         assert_eq!(drawn.built.faces().len(), stands.built.faces().len(), "the copy is cut into other faces");
         assert!(drawn.strays.mm.abs() < f64::EPSILON, "a mesh strays from itself");
     }
+}
+
+/// The copy of the shape `of`, asked again while a job writes it.
+fn copied(bench: &mut Bench, of: ShapeOf) -> ShapeCopy {
+    for _ in 0..3 {
+        if let Ok(mut copies) = bench.session.read().copy_shapes(&[of]) {
+            return copies.remove(0);
+        }
+        bench.settle();
+    }
+    let answer = bench.session.read().copy_shapes(&[of]);
+    panic!("the shape is not copied: {answer:?}")
+}
+
+/// The copy of the mesh of `triangles`, brought in as an STL file, as the view draws it.
+fn mesh_copy_drawn(folder: &str, triangles: &[Triangle3]) -> Arc<Drawn> {
+    let mut bench = Bench::new(folder);
+    let stl = crate::import::stl_of(&bench.folder(), "mesh.stl", triangles);
+    crate::import_sources::land(&mut bench, ImportFrom::File(stl));
+    let mesh = *bodies(&bench, Sheetness::Mesh).first().expect("GUARD: the STL file is a mesh body");
+    let side = copied(&mut bench, ShapeOf::Body(mesh)).file;
+    let ask = |bench: &Bench| bench.session.read().facts().drawn_shape(&side, Fineness::View);
+    let _asked = ask(&bench);
+    bench.settle();
+    let ShapeDrawn::Drawn(drawn) = ask(&bench) else { panic!("the copy of the mesh is not drawn") };
+    drawn
+}
+
+#[test]
+fn the_copy_of_a_mesh_of_a_part_has_the_faces_and_the_hole_of_the_part() {
+    let triangles: Vec<Triangle3> = crate::pocketed::block().into_iter().flat_map(|face| face.triangles).collect();
+    let drawn = mesh_copy_drawn("copies-mesh-part", &triangles);
+    let of_kind = |kind: SurfaceKind| drawn.faces.surfaces().values().filter(|one| **one == kind).count();
+    assert_eq!(drawn.built.faces().len(), 12, "the faces of the block");
+    assert_eq!(of_kind(SurfaceKind::Plane), 11);
+    assert_eq!(of_kind(SurfaceKind::Cylinder), 1);
+    // the wall of the hole is laid in 48 chords: a chord stands off its circle by R (1 - cos(pi / 48))
+    let chord = crate::pocketed::RADIUS * (1.0 - (std::f64::consts::PI / 48.0).cos());
+    assert!((drawn.rounded.mm - chord).abs() < 1e-5, "{} against {chord}", drawn.rounded.mm);
+    let body = BodyDrawn { built: &drawn.built, lines: &drawn.lines };
+    for down in [Unit3::Z.reversed(), Unit3::Z] {
+        let found = holes_along(HolesAsk { body, kinds: &drawn.faces, down });
+        let [hole] = &found.holes[..] else { panic!("one hole along {down:?}, found {found:?}") };
+        assert!((hole.diameter.mm - 2.0 * crate::pocketed::RADIUS).abs() < 1e-4, "{hole:?}");
+        assert!((hole.depth.mm - crate::pocketed::HEIGHT).abs() < 1e-4, "{hole:?}");
+        assert_eq!(hole.end, HoleEnd::Through);
+    }
+}
+
+/// A rough relief of 160 x 160 cells of 0.625 mm: every corner is moved up by a number of its own, up to 0.4 mm.
+fn relief() -> Vec<Triangle3> {
+    let height = |i: u32, j: u32| {
+        let mut seed = u64::from(i * 1000 + j + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        seed = (seed ^ (seed >> 31)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        f64::from(u32::try_from(seed >> 54).expect("ten bits")) / 1024.0 * 0.4
+    };
+    let at = |i: u32, j: u32| {
+        let (x, y) = (f64::from(i) * 0.625, f64::from(j) * 0.625);
+        Point3 { x, y, z: 3.0 * (x * 0.31).sin() * (y * 0.17).cos() + height(i, j) }
+    };
+    let cells = (0..160).flat_map(|i| (0..160).map(move |j| (i, j)));
+    cells
+        .flat_map(|(i, j)| {
+            let near = at(i, j);
+            let far = at(i + 1, j + 1);
+            [Triangle3 { corners: [near, at(i + 1, j), far] }, Triangle3 { corners: [near, far, at(i, j + 1)] }]
+        })
+        .collect()
+}
+
+#[test]
+fn the_copy_of_a_relief_is_one_face_of_no_kind() {
+    let triangles = relief();
+    let drawn = mesh_copy_drawn("copies-mesh-relief", &triangles);
+    assert_eq!(drawn.built.mesh().triangles().len(), triangles.len(), "a triangle of the relief is lost");
+    assert_eq!(drawn.built.faces().len(), 1, "a relief has no faces to pick");
+    assert!(drawn.faces.surfaces().is_empty(), "{:?}", drawn.faces);
+}
+
+/// A flat sheet of `side` x `side` squares of 1 mm, two triangles a square.
+fn sheet_of(side: u32) -> Vec<Triangle3> {
+    let at = |i: u32, j: u32| Point3 { x: f64::from(i), y: f64::from(j), z: 0.0 };
+    let square = |i: u32, j: u32| {
+        let [a, b, c, d] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+        [Triangle3 { corners: [a, b, c] }, Triangle3 { corners: [a, c, d] }]
+    };
+    (0..side).flat_map(|j| (0..side).flat_map(move |i| square(i, j))).collect()
+}
+
+/// A HEAVY MESH IS WRITTEN BY A JOB: the first asking writes nothing and says it waits, and once the job landed the
+/// copy is given, the same at every asking. Reported behaviour: bringing in a relief of a million triangles held the
+/// window.
+#[test]
+fn a_heavy_mesh_is_copied_by_a_job_and_the_asking_writes_nothing() {
+    let mut bench = Bench::new("copies-heavy-mesh");
+    let stl = crate::import::stl_of(&bench.folder(), "sheet.stl", &sheet_of(102));
+    crate::import_sources::land(&mut bench, ImportFrom::File(stl));
+    let mesh = *bodies(&bench, Sheetness::Mesh).first().expect("GUARD: the sheet is a mesh body");
+    let asked = [ShapeOf::Body(mesh)];
+    let first = counted(|| bench.session.read().copy_shapes(&asked));
+    assert_eq!(first.answer, Err(CopyRefused::Waiting), "the copy is not left to a job");
+    assert_eq!(first.work.of(WorkKind::ShapeSaved), 0, "the asking wrote the mesh");
+    bench.settle();
+    let landed = counted(|| bench.session.read().copy_shapes(&asked));
+    assert_eq!(landed.work.of(WorkKind::ShapeSaved), 0, "the copy landed was written again");
+    let landed = landed.answer.expect("the copy landed");
+    assert!(landed[0].file.bytes().starts_with(b"ply\n"), "the copy is no mesh file");
+    assert_eq!(bench.session.read().copy_shapes(&asked).as_ref(), Ok(&landed), "asked again it is another copy");
 }
 
 #[test]
@@ -147,7 +258,7 @@ fn the_plate_of_a_sketch_is_copied_with_its_openings_cut_and_no_body_made() {
     let pi = std::f64::consts::PI;
     for thickness in [0.5, 3.0, 18.0] {
         let copies = bench.session.read().copy_shapes(&[plate_of(sketch, thickness)]).expect("the plate copied");
-        let held = solids(&copies[0].bytes);
+        let held = solids(copies[0].file.bytes());
         assert_eq!(held.len(), 2, "{thickness} mm: the plate and the island in its opening");
         let volume: f64 = held.iter().map(|solid| solid.volume.mm3).sum();
         let area = 100.0 * 60.0 - pi * 100.0 + pi * 25.0;

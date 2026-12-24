@@ -1,9 +1,10 @@
 //! WHAT THE SETTLE KEEPS FROM RUN TO RUN ANSWERS AS THE SETTLE FROM NOTHING: one chain of steps a person makes on a
 //! sketch of rectangles, lines, circles and arcs - constraints and dimensions laid, a curve moved and one deleted, a
-//! circle resized about its centre, a rectangle, a circle and an arc drawn, a rectangle, circles and an arc deleted, a point dragged
-//! frame by frame, every step undone and done again - run on a session whose settle keeps the solved parts, the problems and the regions of its sketches, and
-//! on one that settles every edit from nothing ([`qymcad_session::Session::settle_from_nothing`]): after every step
-//! the sketches of the two documents are alike in every record, every number by its value.
+//! circle resized about its centre, a rectangle, a circle and an arc drawn, a rectangle, circles and an arc deleted, a
+//! point dragged frame by frame, every step undone and done again - run on a session whose settle keeps the solved
+//! parts, the problems and the regions of its sketches, and on one that settles every edit from nothing
+//! ([`qymcad_session::Session::settle_from_nothing`]): after every step the sketches of the two documents are alike in
+//! every record, every number by its value.
 
 use qymcad_doc::{
     ConstraintKind, DimLabel, DimMode, DistanceAxis, EntityRec, EntityUse, Id, LabelAlong, LabelStand, SketchPointRec,
@@ -21,13 +22,13 @@ use qymcad_math::work::WorkKind;
 use crate::bench::{Bench, Rect, work_of};
 
 /// A bench with its sketch of separate shapes.
-struct Drawn {
-    bench: Bench,
-    sketch: Id<SketchRec>,
+pub(crate) struct Drawn {
+    pub(crate) bench: Bench,
+    pub(crate) sketch: Id<SketchRec>,
 }
 
 /// The sketch of the chain on a bench of its own: 16 rectangles, 8 lines, 4 circles and 4 arcs.
-fn drawn(name: &str) -> Drawn {
+pub(crate) fn drawn(name: &str) -> Drawn {
     let mut bench = Bench::new(name);
     let sketch = bench.sketch();
     for k in 0..16_u32 {
@@ -71,7 +72,7 @@ fn differs(twins: Twins<'_>, step: &str) -> Option<String> {
 }
 
 /// The points of the sketch that stand on its curves, in their order.
-fn own_points(drawn: &Drawn) -> Vec<Id<SketchPointRec>> {
+pub(crate) fn own_points(drawn: &Drawn) -> Vec<Id<SketchPointRec>> {
     let held = drawn.bench.sketch_held(drawn.sketch);
     held.points.ids().filter(|p| !held.frame.holds(*p)).collect()
 }

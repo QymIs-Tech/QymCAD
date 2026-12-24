@@ -7,13 +7,13 @@
 
 use std::sync::Arc;
 
-use qymcad_doc::{AnyId, BodyRef, Refusal, RefusalCode, RefusalPlace};
+use qymcad_doc::{AnyId, BodyRef, Refusal, RefusalCode, RefusalPlace, SideFile};
 use qymcad_kernel_port::{BodyBlobs, BodyKey as KernelKey, KernelRefusal, NeverStop};
-use qymcad_ops::{PlateAsk, ShapeCopy, ShapeOf};
+use qymcad_ops::{DerivedFacts, PlateAsk, ShapeCopy, ShapeDrawn, ShapeOf};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_rebuild::{BodyKey, Derived, KernelHost, SaveTry, ShapeHeld, Sheetness, plate_operation};
 
-use crate::mesh_copy::mesh_bytes;
+use crate::mesh_copy::{MeshCopied, mesh_file};
 use crate::view::SessionView;
 
 /// Where the exact shapes are read from: the derived data that says where each shape is, the document's kernel, and
@@ -80,6 +80,8 @@ pub enum CopyRefused {
         /// The body.
         body: BodyRef,
     },
+    /// The copy of a mesh is being written or drawn by a job: asked again, it is given once ready.
+    Waiting,
     /// The kernel is busy with a job: the copy is taken again in a moment.
     Busy,
     /// The kernel did not save the shapes.
@@ -92,6 +94,7 @@ impl Said for CopyRefused {
     fn phrase(&self) -> Phrase {
         match self {
             CopyRefused::NoShape { .. } => Phrase::new(key!("session-copy-no-shape")),
+            CopyRefused::Waiting => Phrase::new(key!("session-copy-waiting")),
             CopyRefused::Busy => Phrase::new(key!("session-copy-busy")),
             CopyRefused::KernelRefused => Phrase::new(key!("session-copy-kernel-refused")),
             CopyRefused::NoPlate(refusal) => refusal.phrase(),
@@ -101,6 +104,7 @@ impl Said for CopyRefused {
     fn tone(&self) -> Tone {
         match self {
             CopyRefused::NoShape { .. } | CopyRefused::KernelRefused => Tone::Refusal,
+            CopyRefused::Waiting => Tone::Info,
             CopyRefused::Busy => Tone::Warning,
             CopyRefused::NoPlate(refusal) => refusal.tone(),
         }
@@ -115,10 +119,12 @@ impl SessionView<'_> {
     ///
     /// # Errors
     ///
+    /// [`CopyRefused::Waiting`] while a heavy mesh is written, the kernel not asked meanwhile;
     /// [`CopyRefused::Busy`] when the kernel is held; [`CopyRefused::KernelRefused`] when it did not save;
     /// [`CopyRefused::NoShape`] for the first body with no shape (not built, its shape lost);
     /// [`CopyRefused::NoPlate`] for a plate the sketch does not give.
     pub fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, CopyRefused> {
+        let meshes = self.mesh_files(asked)?;
         let host = &self.session().host;
         let from = ShapesFrom { derived: self.derived(), kernel: &host.kernel, opened: &host.blobs };
         let bodies = asked.iter().filter_map(|of| match of {
@@ -131,22 +137,52 @@ impl SessionView<'_> {
             KernelSaved::Busy => return Err(CopyRefused::Busy),
             KernelSaved::Refused => return Err(CopyRefused::KernelRefused),
         }
-        let mesh = |body: BodyRef| {
-            let held = self.derived().body(BodyKey::from(body)).filter(|held| held.sheet == Sheetness::Mesh);
-            held.map(|held| held.built.mesh())
-        };
         let bytes = |of: &ShapeOf| match of {
             ShapeOf::Body(body) => {
-                if let Some(mesh) = mesh(*body) {
-                    return mesh_bytes(mesh).ok_or(CopyRefused::NoShape { body: *body });
-                }
                 let kernel = BodyKey::from(*body).kernel().ok();
                 let blob = shapes.blobs.blobs.iter().find(|blob| Some(blob.body) == kernel);
                 blob.map(|blob| Arc::from(blob.shape.bytes())).ok_or(CopyRefused::NoShape { body: *body })
             }
             ShapeOf::Plate(plate) => self.plate_bytes(*plate),
         };
-        asked.iter().map(|of| Ok(ShapeCopy { of: *of, bytes: bytes(of)? })).collect()
+        let copy = |of: &ShapeOf, mesh: Option<SideFile>| {
+            let file = mesh.map_or_else(|| bytes(of).map(SideFile::new), Ok)?;
+            Ok(ShapeCopy { of: *of, file })
+        };
+        asked.iter().zip(meshes).map(|(of, mesh)| copy(of, mesh)).collect()
+    }
+
+    /// The files of the bare meshes among `asked`, each in the place of its shape; `None` for any other.
+    ///
+    /// # Errors
+    ///
+    /// [`CopyRefused::Waiting`] while one is written; [`CopyRefused::NoShape`] for the first of no file.
+    fn mesh_files(self, asked: &[ShapeOf]) -> Result<Vec<Option<SideFile>>, CopyRefused> {
+        let facts = self.facts();
+        let mesh = |of: &ShapeOf| {
+            let ShapeOf::Body(body) = of else { return None };
+            let held = self.derived().body(BodyKey::from(*body)).filter(|held| held.sheet == Sheetness::Mesh)?;
+            Some(mesh_file(MeshCopied { body: *body, built: &held.built }, &facts))
+        };
+        // every one asked before the answer, so the heavy ones are written side by side
+        let files: Vec<Option<Result<SideFile, CopyRefused>>> = asked.iter().map(mesh).collect();
+        if files.iter().flatten().any(|file| matches!(file, Err(CopyRefused::Waiting))) {
+            return Err(CopyRefused::Waiting);
+        }
+        files.into_iter().map(Option::transpose).collect()
+    }
+
+    /// WHETHER THE COPIES OF `bodies` ARE DRAWN, each as [`DerivedFacts::body_drawn`] gives it: a step that carries
+    /// what was picked onto a copy about to be reads it so. One that is not drawn at all waits for nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`CopyRefused::Waiting`] while one is being written or drawn.
+    pub fn copies_drawn(&self, bodies: &[BodyRef]) -> Result<(), CopyRefused> {
+        let facts = self.facts();
+        // every one asked before the answer, so they are drawn side by side
+        let waits = bodies.iter().filter(|body| facts.body_drawn(**body) == ShapeDrawn::Waiting).count();
+        if waits == 0 { Ok(()) } else { Err(CopyRefused::Waiting) }
     }
 
     /// The bytes of the plate `asked` ([`plate_operation`]).

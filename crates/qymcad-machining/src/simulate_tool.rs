@@ -450,7 +450,7 @@ impl SimulateTool {
         let run = shown.run();
         let time = self.time(state, At { run, read });
         let Colouring { by, legend, says: greatest } = colouring(state, read, shown);
-        let laid = shown.laid(time, &by);
+        let laid = shown.laid(time, &by, read.facts.threads());
         let named = |id: OperationId| name_of_operation(&showing.section, id);
         let mut bar_says =
             vec![Phrase::new(key!("cam-sim-time-of")).with("now", clock(time)).with("total", clock(run.total()))];
@@ -478,7 +478,7 @@ impl SimulateTool {
         Derived {
             says,
             bar_says,
-            inputs: shown.outline().iter().cloned().fold(OverlayList::default(), OverlayList::with),
+            inputs: OverlayList::default().with(shown.outline()),
             lays: Some(ToolLaid {
                 bodies: laid.bodies,
                 stands: LaidStands::InPlace,

@@ -3,14 +3,18 @@
 //! the walls go down from a loop. The one job owned here: from an edge or a wall of a copy to the edges of its loop and
 //! the depth of its walls, with the bosses that stand in it.
 
+use std::collections::BTreeMap;
+
 use qymcad_cam::WindowsIn;
 use qymcad_curve2::Contour;
 use qymcad_doc::NameId;
 use qymcad_kernel_port::EdgeLine;
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Angle, Frame3, Length, Placement, Plane, Point2, Point3, Unit3, tol};
 use qymcad_ops::{BodyDrawn, FaceDrawn, FaceLaidOn, RegionRuns, face_outline, line_named, lines_on};
 
 use crate::chain::{FaceHole, LaidLoops, LoopsAsk, level, stands_up};
+use crate::copy_index::CopyIndex;
 use crate::laid::up_in_copy;
 
 /// A copy whose loops are sought.
@@ -18,6 +22,8 @@ use crate::laid::up_in_copy;
 pub(crate) struct RimOn<'a> {
     /// The copy, as the view draws it.
     pub(crate) body: BodyDrawn<'a>,
+    /// Its triangles, found by where they stand.
+    pub(crate) index: &'a CopyIndex,
     /// Where it stands on the table.
     pub(crate) placed: Placement,
     /// What its loops are asked for.
@@ -84,12 +90,21 @@ enum LoopAt {
     Window,
 }
 
+/// Whether every one of `corners`, those of a face, lies on `plane`, the plane of its middle.
+fn lies_on(plane: Plane, mut corners: impl Iterator<Item = Point3>) -> bool {
+    corners.all(|corner| plane.depth(corner).abs() <= tol::HELD.mm)
+}
+
+/// Whether the normal of a face looks up, `up` the way to the spindle.
+fn looks(up: Unit3) -> impl Fn(&Unit3) -> bool {
+    move |normal| normal.get().dot(up.get()) >= 1.0 - tol::SAME_WAY
+}
+
 /// THE PLANE OF THE FACE `face` WHERE IT IS FLAT: every corner of it on the plane of its middle - the middle of a cone
 /// or a dome has a normal too.
 pub(crate) fn flat_plane(body: BodyDrawn<'_>, face: NameId) -> Option<Plane> {
     let plane = body.built.face_plane(&face)?;
-    let off = |corner: Point3| (corner - plane.origin).dot(plane.normal.get()).abs();
-    body.built.face_corners(&face).all(|corner| off(corner) <= tol::HELD.mm).then_some(plane)
+    lies_on(plane, body.built.face_corners(&face)).then_some(plane)
 }
 
 /// THE FRAME OF THE FACE `drawn` OF A COPY STANDING AT `placed` WHERE IT LIES LEVEL on the table, looking up or down.
@@ -102,15 +117,41 @@ pub(crate) fn level_frame(drawn: FaceDrawn<'_>, placed: Placement) -> Option<Fra
 /// THE PLANE OF THE FACE `drawn` WHERE IT IS FLAT AND LOOKS UP, `up` the way to the spindle.
 pub(crate) fn plane_up(drawn: FaceDrawn<'_>, up: Unit3) -> Option<Plane> {
     let plane = flat_plane(BodyDrawn { built: drawn.built, lines: drawn.lines }, drawn.face)?;
-    (plane.normal.get().dot(up.get()) >= 1.0 - tol::SAME_WAY).then_some(plane)
+    looks(up)(&plane.normal).then_some(plane)
+}
+
+/// A level face looking up, and its plane.
+#[derive(Clone, Copy)]
+pub(crate) struct LevelUp {
+    /// The face.
+    pub(crate) face: NameId,
+    /// Its plane, through its middle.
+    pub(crate) plane: Plane,
 }
 
 /// THE LEVEL FACES OF `body` LOOKING UP, `up` the way to the spindle: flat and square to it - the floor of a recess, a
-/// step, the top - in the order the body holds them.
-pub(crate) fn levels_up(body: BodyDrawn<'_>, up: Unit3) -> Vec<NameId> {
-    let looks_up =
-        |face: &NameId| plane_up(FaceDrawn { built: body.built, lines: body.lines, face: *face }, up).is_some();
-    body.built.faces().iter().map(|face| face.name).filter(looks_up).collect()
+/// step, the top - in the order the body holds them. The faces are read once in their order, a name found among them
+/// by a map: asked one by one by name, a body of 20 000 faces took 4e8 comparisons.
+pub(crate) fn levels_up(body: BodyDrawn<'_>, up: Unit3) -> Vec<LevelUp> {
+    let faces = body.built.faces();
+    let mut planes: BTreeMap<NameId, Option<Plane>> = BTreeMap::new();
+    for named in faces {
+        let normal = named.face.normal().filter(looks(up));
+        let plane = normal.map(|normal| Plane { origin: named.face.centroid(), normal });
+        let _first = planes.entry(named.name).or_insert(plane);
+    }
+    let mut sought: usize = 0;
+    for named in faces {
+        let Some(held) = planes.get_mut(&named.name) else { continue };
+        let Some(plane) = *held else { continue };
+        let placed = named.face.triangles().iter().filter_map(|at| body.built.mesh().placed(*at));
+        if !lies_on(plane, placed.inspect(|_| sought += 1).flat_map(|triangle| triangle.corners)) {
+            *held = None;
+        }
+    }
+    did(WorkKind::TriangleSought, sought);
+    let level = |face: NameId| planes.get(&face).copied().flatten().map(|plane| LevelUp { face, plane });
+    faces.iter().filter_map(|named| level(named.name)).collect()
 }
 
 impl RimOn<'_> {
@@ -209,8 +250,8 @@ impl RimOn<'_> {
             bosses.iter().any(|boss| boss.floor != floor.face && on.iter().any(|p| boss.foot.contains(*p)))
         };
         let shallowest = floors.iter().filter(|floor| !is_top(floor)).map(|floor| floor.down).reduce(f64::min);
-        let corners = || self.body.built.mesh().placed_triangles().flat_map(|triangle| triangle.corners);
-        shallowest.or_else(|| corners().map(|corner| self.down_from(plane, corner)).reduce(f64::max))
+        let down = up_in_copy(self.placed, self.ask.from).reversed();
+        shallowest.or_else(|| self.index.corner_along(down.get()).map(|corner| self.down_from(plane, corner)))
     }
 
     /// How far `corner` stands under the plane `plane`, as the spindle sees it.
@@ -230,9 +271,9 @@ impl RimOn<'_> {
     fn floors(&self, run: &Contour<NameId>, beside: Beside) -> Vec<Floor> {
         let Beside { plane, side } = beside;
         let up = up_in_copy(self.placed, self.ask.from);
-        let floor = |face: NameId| {
-            let down = self.down_from(plane, self.body.built.face_plane(&face)?.origin);
-            (down > tol::HELD.mm).then_some(Floor { face, down })
+        let floor = |level: LevelUp| {
+            let down = self.down_from(plane, level.plane.origin);
+            (down > tol::HELD.mm).then_some(Floor { face: level.face, down })
         };
         let looking_up = levels_up(self.body, up).into_iter().filter_map(floor);
         looking_up
@@ -260,7 +301,7 @@ impl RimOn<'_> {
         let LevelAt { plane, down } = level;
         let up = up_in_copy(self.placed, self.ask.from);
         let over = Plane { origin: plane.origin + up.get() * -down, normal: up };
-        stands_up(self.body, FaceHole { face: hole.floor, frame: plane, over, hole: &hole.foot })
+        stands_up(self.body, self.index, FaceHole { face: hole.floor, frame: plane, over, hole: &hole.foot })
     }
 
     /// The bosses standing on `floors`, each where it stands up over its own floor.

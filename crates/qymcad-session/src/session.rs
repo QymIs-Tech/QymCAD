@@ -17,8 +17,7 @@ use std::time::Instant;
 use qymcad_diag::{JournalEvent, OperationName};
 use qymcad_doc::{
     AnyId, AutoName, Committed, ComponentKind, ComponentRec, DocState, Document, Grounding, HeldFrame, History, Id,
-    IdAlloc, ItemRef, JointRec, Name, NameKind, OpName, Producer, Refusal, SketchEntered, SketchRec, UndoCap,
-    Visibility,
+    IdAlloc, ItemRef, Name, NameKind, OpName, Producer, Refusal, SketchEntered, SketchRec, UndoCap, Visibility,
 };
 use qymcad_home::{Folder, Home, RunId};
 use qymcad_jobs::{JobId, JobRunner, RunMode};
@@ -26,8 +25,8 @@ use qymcad_kernel_port::{DiagnosticSink, KernelFactory};
 use qymcad_math::Placement;
 use qymcad_notice::{FaultCache, FaultRow, Notice, NoticeBoard, Source, faults};
 use qymcad_ops::{
-    Applied, ApplyCtx, AssemblyOp, ContextPath, DocOp, DragHold, DragLead, FrameCtx, Grab, NewComponent,
-    NothingDerived, OpEffect, OpRequest, Operation, OpsSettle, SketchOp, SolveOf, after_frames, drag_lead, run,
+    Applied, ApplyCtx, AssemblyOp, ContextPath, DocOp, DragHold, FrameCtx, NewComponent, NothingDerived, OpEffect,
+    OpRequest, Operation, OpsSettle, SketchOp, SolveOf, after_frames, run,
 };
 use qymcad_phrase::{Arg, MessageKey, Phrase, Tone, key};
 use qymcad_rebuild::{AskAnswer, BodyAsk, Derived, FrameOf, StopOutcome};
@@ -393,6 +392,13 @@ impl Session {
     /// landings will be dropped, and nothing of it is kept.
     pub(crate) fn replace(&mut self, made: Made) {
         let _stopped = self.host.rebuilder.stop(&mut self.jobs);
+        self.clipboard = match self.clipboard.take().map(Clip::left_behind).transpose() {
+            Ok(kept) => kept,
+            Err(gone) => {
+                self.board.say(Notice::of(&gone), Source::Document);
+                None
+            }
+        };
         let host = DocHost::new(made, &self.env());
         self.host = host;
         // the question about sketches without support was about the document gone
@@ -475,9 +481,9 @@ impl Session {
         self.revalidate_saying(Saying::Every, Some(was));
     }
 
-    /// The same, saying what `saying` names: after a step the person made, what the step took out of the document leaves
-    /// the selection unsaid - the released program said what the step did ("Deleted"), never that the things it deleted
-    /// left the selection.
+    /// The same, saying what `saying` names: after a step the person made, what the step took out of the document
+    /// leaves the selection unsaid - the released program said what the step did ("Deleted"), never that the things it
+    /// deleted left the selection.
     fn revalidate_saying(&mut self, saying: Saying, was: Option<&DocState>) {
         let host = &mut self.host;
         let state = host.history.shown().clone();
@@ -512,6 +518,7 @@ impl Session {
                     return OpOutcome::Busy;
                 }
                 self.drop_landing_preview();
+                self.finish_following();
                 let name = request.name(&self.host.history.head().view());
                 self.journal.note(&JournalEvent::Operation { name: operation_name(&name) });
                 let id = self.host.history.gesture_begin(name);
@@ -566,6 +573,11 @@ impl Session {
         match open.frames {
             Frames::FromStart => host.history.gesture_finish(open.id),
             Frames::Following => {
+                if let Some(hold) = &open.hold
+                    && let Err(refusal) = host.history.gesture_hold(open.id, &mut |edit| hold.landed(edit))
+                {
+                    self.board.say(Notice::of(&refusal), Source::Document);
+                }
                 let Some(began) = host.history.gesture().map(|g| g.before.clone()) else {
                     return host.history.gesture_finish(open.id);
                 };
@@ -617,7 +629,8 @@ impl Session {
             // A DRAG OF SKETCH POINTS IS HELD BY ITS GESTURE, its frames following the frame before: its
             // frames keep the split of their solves and their values, and no frame is settled whole or keyed
             // (`qymcad_ops::DragHold`); they write what the request run on the frame before and settled whole wrote
-            // (`tests/doors/held.rs`), but for a first point that lags behind the pointer (`qymcad_ops::DragHold`). Reported behaviour: a frame of a drag of a sketch of 95 curves took 0.6 ms.
+            // (`tests/doors/held.rs`), but for a first point that lags behind the pointer (`qymcad_ops::DragHold`).
+            // Reported behaviour: a frame of a drag of a sketch of 95 curves took 0.6 ms.
             let hold = open.hold.get_or_insert_with(|| DragHold::begin(drag));
             let frame = FrameCtx { apply: &ctx, settle: &self.settle };
             host.history.gesture_hold(id, &mut |edit| hold.frame(edit, drag, frame))
@@ -713,10 +726,10 @@ impl Session {
         outcome
     }
 
-    /// THE TRIALS OF A TOOL PUT DOWN, OR OF A STEP LEFT BY AN UNDO, LET GO: the asks waiting and current leave the desk and every trial running is
-    /// asked to stop, so the kernel it holds is free for the next tool's preview. Reported behaviour: a long rounding
-    /// left with Esc kept trying and held the kernel; every preview after it, of any tool, found the kernel busy and
-    /// stood "working out" until that rounding ended on its own.
+    /// THE TRIALS OF A TOOL PUT DOWN, OR OF A STEP LEFT BY AN UNDO, LET GO: the asks waiting and current leave the desk
+    /// and every trial running is asked to stop, so the kernel it holds is free for the next tool's preview. Reported
+    /// behaviour: a long rounding left with Esc kept trying and held the kernel; every preview after it, of any tool,
+    /// found the kernel busy and stood "working out" until that rounding ended on its own.
     pub fn let_trials_go(&mut self) {
         let running = self.host.trials.let_go();
         self.stop_trials(running);
@@ -776,21 +789,5 @@ impl Session {
     /// [`qymcad_rebuild::AskAnswer::Busy`].
     pub fn ask_kernel(&mut self, ask: &BodyAsk) -> AskAnswer {
         self.host.rebuilder.ask(&self.host.kernel, ask)
-    }
-
-    /// What a drag of a body of `owner` leads in the active context.
-    #[must_use]
-    pub fn drag_lead(&self, owner: Id<ComponentRec>) -> DragLead {
-        let view = self.host.history.shown().view();
-        let at = qymcad_ops::component_worked_in(view, &self.host.context);
-        drag_lead(view, Grab { owner, at })
-    }
-
-    /// Whether `joint` is shown and driven in the active context.
-    #[must_use]
-    pub fn joint_acts_here(&self, joint: &JointRec) -> bool {
-        let view = self.host.history.shown().view();
-        let at = qymcad_ops::component_worked_in(view, &self.host.context);
-        qymcad_doc::joint_acts_in(view, joint, at)
     }
 }

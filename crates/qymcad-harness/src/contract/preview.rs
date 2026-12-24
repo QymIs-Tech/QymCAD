@@ -235,7 +235,8 @@ fn datum_lines(inputs: &OverlayList) -> Vec<Vec<Point3>> {
             | Overlay::Region { .. }
             | Overlay::Glyph { .. }
             | Overlay::Text { .. }
-            | Overlay::Layout { .. } => None,
+            | Overlay::Layout { .. }
+            | Overlay::Kept(_) => None,
         })
         .collect()
 }

@@ -13,7 +13,7 @@ use crate::error::DriverError;
 use crate::machine::SCREEN;
 
 /// The role the accessibility tree gives a field of text.
-const TEXT_INPUT: &str = "TextInput";
+pub const TEXT_INPUT: &str = "TextInput";
 
 /// The role the accessibility tree gives a label. The toolkit writes the words of a label into its value and leaves
 /// its label empty (egui 0.35, `Response::fill_accesskit_node_from_widget_info`); every other widget carries its words
@@ -415,14 +415,8 @@ impl Driver {
         let nearest = |nodes: Vec<&SeenNode>| {
             nodes.into_iter().min_by(|a, b| distance(a, from).total_cmp(&distance(b, from))).cloned()
         };
-        let fields: Vec<&SeenNode> = self
-            .harness
-            .seen()
-            .nodes
-            .iter()
-            .filter(|node| node.role == TEXT_INPUT)
-            .filter(|node| node.bounds.is_some_and(|rect| takes(rect) && beside(rect)))
-            .collect();
+        let fields: Vec<&SeenNode> =
+            self.text_fields().filter(|node| node.bounds.is_some_and(|rect| takes(rect) && beside(rect))).collect();
         nearest(fields.iter().copied().filter(|node| on_line(node)).collect())
             .or_else(|| nearest(fields.iter().copied().filter(|node| !on_line(node)).collect()))
     }
@@ -436,8 +430,26 @@ impl Driver {
             .field_after(entry.caption)
             .and_then(|node| node.bounds)
             .ok_or_else(|| DriverError::NoSuchWords { words: entry.caption.to_owned() })?;
+        self.type_over(field, entry.text)
+    }
+
+    /// Every field of text on screen.
+    pub fn text_fields(&self) -> impl Iterator<Item = &SeenNode> + '_ {
+        self.harness.seen().nodes.iter().filter(|node| node.role == TEXT_INPUT)
+    }
+
+    /// The fields of text whose middle stands inside `window`.
+    pub fn text_fields_in(&self, window: egui::Rect) -> impl Iterator<Item = &SeenNode> + '_ {
+        self.text_fields().filter(move |node| node.bounds.is_some_and(|rect| window.contains(rect.center())))
+    }
+
+    /// THE FIELD OF TEXT AT `field` CLICKED AND `text` TYPED OVER WHAT IT SHOWS, the keyboard left in it.
+    ///
+    /// # Errors
+    /// The refusal of the click or of the keys.
+    pub fn type_over(&mut self, field: egui::Rect, text: &str) -> Result<(), DriverError> {
         self.click(field.center())?;
-        self.replace_text(entry.text)
+        self.replace_text(text)
     }
 
     /// RUN A COMMAND of the registry as a person does: its button when one stands on screen, else through the search

@@ -9,15 +9,15 @@ use qymcad_cam::{
 };
 use qymcad_curve2::{Contour, Curve, Segment2};
 use qymcad_doc::{NameId, Refusal};
-use qymcad_math::{Length, Placement, Plane, Point2, Unit3, tol};
+use qymcad_math::{Angle, Frame3, Length, Placement, Plane, Point2, Unit3, tol};
 use qymcad_ops::{BodyDrawn, FaceDrawn, FaceLaidOn, face_outline};
 use qymcad_phrase::{Arg, Notice, Phrase, Said, Tone, key};
 use qymcad_tool::{Lit, SectionRequest, SlotValue, ToolState};
 
-use crate::chain::{ChainRead, CopyPicked, PickedCopy, copies_picked, drawn_copy};
+use crate::chain::{ChainRead, CopyPicked, PickedCopy, copies_picked, drawn_copy, level, of_free_form};
 use crate::cuts::switched;
 use crate::laid::up_in_copy;
-use crate::rim::{level_frame, levels_up};
+use crate::rim::{LevelUp, levels_up};
 use crate::section::told;
 use crate::swept::{CutOver, OffWalls, PartUnder, Swept};
 use crate::taken::{CURVES, TakenOn};
@@ -41,6 +41,8 @@ pub(crate) enum FlatsSaid {
     Covered,
     /// The parts picked have no area to clear.
     NoneFound,
+    /// The parts picked are free forms ([`of_free_form`]): there is no flat area in them.
+    FreeForm,
     /// A part is picked where its faces alone are taken.
     NoFace,
     /// The mesh of the part is open at the level of an area: what stands over it is not known.
@@ -72,6 +74,7 @@ impl Said for FlatsSaid {
             FlatsSaid::NotUp => Phrase::new(key!("cam-flats-not-up")),
             FlatsSaid::Covered => Phrase::new(key!("cam-flats-covered")),
             FlatsSaid::NoneFound => Phrase::new(key!("cam-flats-none")),
+            FlatsSaid::FreeForm => Phrase::new(key!("cam-flats-free-form")),
             FlatsSaid::NoFace => Phrase::new(key!("cam-flats-no-face")),
             FlatsSaid::Hangs => Phrase::new(key!("cam-flats-hangs")),
             FlatsSaid::Neighbour => Phrase::new(key!("cam-flats-neighbour")),
@@ -88,9 +91,12 @@ impl Said for FlatsSaid {
         match self {
             FlatsSaid::Found { .. } | FlatsSaid::LeftCovered { .. } => Tone::Info,
             FlatsSaid::Unreached { .. } | FlatsSaid::Hangs | FlatsSaid::Neighbour => Tone::Warning,
-            FlatsSaid::NotUp | FlatsSaid::Covered | FlatsSaid::NoneFound | FlatsSaid::NoFace | FlatsSaid::Open => {
-                Tone::Refusal
-            }
+            FlatsSaid::NotUp
+            | FlatsSaid::Covered
+            | FlatsSaid::NoneFound
+            | FlatsSaid::FreeForm
+            | FlatsSaid::NoFace
+            | FlatsSaid::Open => Tone::Refusal,
         }
     }
 }
@@ -174,31 +180,24 @@ pub(crate) struct FlatsAgain<'a> {
 fn taken_on(copies: Vec<CopyPicked>, ask: FlatsAsk, read: ChainRead<'_>) -> Result<FlatsTaken, Refusal> {
     let mut taken: Vec<TakenOn> = Vec::new();
     let mut covered = 0;
+    let mut all_free = true;
     for picked in copies {
         let copy = drawn_copy(picked, read)?;
+        all_free &= of_free_form(&copy.drawn);
         let body = BodyDrawn { built: &copy.drawn.built, lines: &copy.drawn.lines };
         let up = levels_up(body, up_in_copy(copy.imported.placed, ask.from));
         match ask.of {
             FlatsOf::Every => {
-                for one in up.into_iter().filter_map(|face| area(&copy, face)) {
+                for one in up.into_iter().filter_map(|up| area(&copy, up)) {
                     if is_covered(&one, ask.from)? { covered += 1 } else { taken.push(one) }
                 }
             }
-            FlatsOf::Picked if copy.picked.faces.is_empty() => return Err(told(&FlatsSaid::NoFace)),
-            FlatsOf::Picked => {
-                for face in &copy.picked.faces {
-                    let one = Some(*face).filter(|face| up.contains(face)).and_then(|face| area(&copy, face));
-                    let one = one.ok_or_else(|| told(&FlatsSaid::NotUp))?;
-                    if is_covered(&one, ask.from)? {
-                        return Err(told(&FlatsSaid::Covered));
-                    }
-                    taken.push(one);
-                }
-            }
+            FlatsOf::Picked => taken.extend(picked_areas(&copy, &up, ask.from)?),
         }
     }
     if taken.is_empty() {
-        return Err(told(&FlatsSaid::NoneFound));
+        // a level face hung over by the part is told as found by angle, whatever the form of the part
+        return Err(told(if all_free && covered == 0 { &FlatsSaid::FreeForm } else { &FlatsSaid::NoneFound }));
     }
     // the way up in the world, the parts standing as the setup turns them
     let up = ask.from.turn().apply_unit(Unit3::Z).get();
@@ -208,6 +207,24 @@ fn taken_on(copies: Vec<CopyPicked>, ask: FlatsAsk, read: ChainRead<'_>) -> Resu
     };
     taken.sort_by(|one, other| height(other).total_cmp(&height(one)));
     Ok(FlatsTaken { areas: taken, covered })
+}
+
+/// The areas of the faces picked on `copy`, its level faces looking up being `up`.
+///
+/// # Errors
+///
+/// No face picked; one that is none of `up`, or that the part stands over.
+fn picked_areas(copy: &PickedCopy<'_>, up: &[LevelUp], from: SetupSide) -> Result<Vec<TakenOn>, Refusal> {
+    if copy.picked.faces.is_empty() {
+        return Err(told(&FlatsSaid::NoFace));
+    }
+    let one = |face: &NameId| {
+        let found = up.iter().find(|up| up.face == *face).and_then(|up| area(copy, *up));
+        let missed = || if of_free_form(&copy.drawn) { FlatsSaid::FreeForm } else { FlatsSaid::NotUp };
+        let found = found.ok_or_else(|| told(&missed()))?;
+        if is_covered(&found, from)? { Err(told(&FlatsSaid::Covered)) } else { Ok(found) }
+    };
+    copy.picked.faces.iter().map(one).collect()
 }
 
 /// The parts of the areas `taken`, the highest first, each once and in the plane of the lowest of its areas.
@@ -223,17 +240,19 @@ pub(crate) fn lowest_of_each_part(taken: &[TakenOn]) -> Vec<PartUnder> {
     parts
 }
 
-/// The face `face` of `copy` as it is taken: its outline and its holes in its own plane; `None` for one of no outline.
-fn area(copy: &PickedCopy<'_>, face: NameId) -> Option<TakenOn> {
-    let PickedCopy { picked, imported, drawn } = copy;
+/// The face `up` of `copy` as it is taken: its outline and its holes in its own plane; `None` for one of no outline, or
+/// not level on the table.
+fn area(copy: &PickedCopy<'_>, up: LevelUp) -> Option<TakenOn> {
+    let PickedCopy { picked, imported, drawn, index } = copy;
+    let LevelUp { face, plane } = up;
+    let frame = level(imported.placed, plane.normal).then(|| Frame3::from_normal(plane, Angle::ZERO))?;
     let face_drawn = FaceDrawn { built: &drawn.built, lines: &drawn.lines, face };
-    let frame = level_frame(face_drawn, imported.placed)?;
     let outline = face_outline(&face_drawn, FaceLaidOn { frame, carry: Placement::IDENTITY })?;
     let run = |run: &Contour<NameId>| CurveRun { curves: run.edges().iter().map(|edge| edge.curve.clone()).collect() };
     let runs = std::iter::once(&outline.outer).chain(&outline.holes).map(run).collect();
     let from = CurvesFrom::Copy(CopyTaken { imports: imported.imports, picked: CopyPick::Face(face) });
     let curves = CurvesTaken { part: picked.part, plane: frame, runs, from };
-    let part = PartUnder { drawn: drawn.clone(), plane: frame, placed: imported.placed };
+    let part = PartUnder { drawn: drawn.clone(), index: index.clone(), plane: frame, placed: imported.placed };
     Some(TakenOn { curves, part: Some(part), walls_down: None })
 }
 
@@ -270,10 +289,17 @@ pub(crate) fn areas(taken: &[TakenOn], from: SetupSide) -> Result<Vec<FlatTaken>
     taken.iter().map(of).collect()
 }
 
-/// How far the facets of the parts of `taken` may stray from their surfaces: the farthest of them.
+/// How far the facets of the parts of `taken` may stray from the outlines of the areas: the farthest of them
+/// ([`qymcad_kernel_port::Drawn::strays_about`]).
 pub(crate) fn strays(taken: &[TakenOn]) -> Length {
-    let strays = taken.iter().filter_map(|one| one.part.as_ref()).map(|part| part.drawn.strays.mm);
-    Length::mm(strays.fold(0.0, f64::max))
+    let of = |one: &TakenOn| {
+        let part = one.part.as_ref()?;
+        Some(match &one.curves.from {
+            CurvesFrom::Copy(CopyTaken { picked: CopyPick::Face(face), .. }) => part.drawn.strays_about(*face).mm,
+            CurvesFrom::Copy(_) | CurvesFrom::Sketch(_) => part.drawn.strays.mm,
+        })
+    };
+    Length::mm(taken.iter().filter_map(of).fold(0.0, f64::max))
 }
 
 /// The loops of the slice of the part of `taken` just over its area, in the plane of the area.

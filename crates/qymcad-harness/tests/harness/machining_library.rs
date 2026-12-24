@@ -279,11 +279,9 @@ pub(crate) fn typed_in(driver: &mut Driver, caption: Key, text: &str) {
     };
     let caption = driver.wheeled_into_sight(&sight).expect("the caption brought into the window");
     // the field right of the caption on its line: the bar of a tool in hand behind the window has fields of its own
-    let nodes = driver.harness().seen().nodes.clone();
-    let beside =
-        nodes.into_iter().filter(|node| node.role == "TextInput").filter_map(|node| node.bounds).filter(|field| {
-            field.min.x >= caption.max.x && (field.center().y - caption.center().y).abs() < caption.height()
-        });
+    let beside = driver.text_fields().filter_map(|node| node.bounds).filter(|field| {
+        field.min.x >= caption.max.x && (field.center().y - caption.center().y).abs() < caption.height()
+    });
     let field = beside
         .min_by(|one, other| one.min.x.total_cmp(&other.min.x))
         .unwrap_or_else(|| panic!("no field after {words}"));

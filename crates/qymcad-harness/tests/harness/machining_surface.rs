@@ -6,6 +6,7 @@
 use qymcad_cam::{OperationKind, SurfaceRecord, SurfaceStep, SurfaceWay};
 use qymcad_harness::{Driver, Fixture, RunEnds, RunOn};
 use qymcad_math::Point3;
+use qymcad_math::work::{WorkKind, done_here};
 use qymcad_phrase::{Key, key};
 use qymcad_tool::{Aim, Code, FieldKey, code};
 
@@ -244,5 +245,51 @@ fn fresh_rows_are_laid_by_the_ridge_between_them() {
     driver.settle().expect("the program comes to rest");
     let made = the_one(surfaces(&driver));
     assert_eq!(made.way.step(), Some(SurfaceStep::RIDGE), "{made:?}");
+    driver.quit();
+}
+
+#[test]
+fn a_value_typed_lays_no_triangle_again_and_the_simulation_computes_no_path_again() {
+    let mut driver = crate::start("machining-surface-held");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let before = done_here();
+    in_hand(&mut driver, code!("rough-3d"));
+    driver.settle().expect("the path is computed");
+    let first = done_here().since(before);
+    assert!(first.of(WorkKind::TriangleBoxed) > 0, "GUARD: the part laid for its first path counts nothing");
+    let before = done_here();
+    put(&mut driver, &code!("stock-to-leave"), "0.4");
+    driver.settle().expect("the path is computed");
+    let typed = done_here().since(before);
+    assert!(typed.of(WorkKind::PathComputed) > 0, "GUARD: a value typed computes no path");
+    assert_eq!(typed.of(WorkKind::TriangleBoxed), 0, "the part is laid again for a value of the cut");
+    crate::entered(&mut driver);
+    let before = done_here();
+    driver.run_named(qymcad::harness::MACHINING, code!("simulate")).expect("the command pressed");
+    driver.settle().expect("the run is made");
+    let run = done_here().since(before);
+    assert!(run.of(WorkKind::CellSwept) > 0, "GUARD: nothing is cut in the run");
+    assert_eq!(run.of(WorkKind::PathComputed), 0, "the run computes the path the view shows again");
+    driver.quit();
+}
+
+/// A PATH DRAWN BEFORE ENTER IS THE ONE MADE: the tool in hand is a new one, whose number is given at Enter, and the
+/// path does not depend on it. Reported behaviour: the path over a relief was computed twice, before Enter and after.
+#[test]
+fn a_path_drawn_with_a_new_tool_is_not_computed_again_at_enter() {
+    let mut driver = crate::start("machining-surface-entered");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    in_hand(&mut driver, code!("rough-3d"));
+    crate::entered(&mut driver);
+    // the finishing takes a ball, the second tool of the table
+    let before = done_here();
+    in_hand(&mut driver, code!("parallel"));
+    driver.settle().expect("the path is computed");
+    assert!(done_here().since(before).of(WorkKind::PathComputed) > 0, "GUARD: the preview computes no path");
+    let before = done_here();
+    crate::entered(&mut driver);
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(surfaces(&driver).len(), 2, "GUARD: two operations");
+    assert_eq!(done_here().since(before).of(WorkKind::PathComputed), 0, "Enter computes the path drawn again");
     driver.quit();
 }

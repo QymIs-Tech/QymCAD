@@ -29,6 +29,8 @@ qymcad-pick.workspace = true
 qymcad-select.workspace = true
 qymcad-view.workspace = true
 qymcad-raster.workspace = true
+# the card a check draws the view of the window by
+qymcad-gpu.workspace = true
 qymcad-settings.workspace = true
 qymcad-home.workspace = true
 qymcad-mesh.workspace = true
@@ -48,12 +50,13 @@ zip.workspace = true
 workspace = true
 
 [dev-dependencies]
+# the toolkit's own renderer, painting the picture of the card as a window does
+eframe.workspace = true
 egui-phosphor.workspace = true
 qymcad-icons.workspace = true
 qymcad-scheme.workspace = true
 qymcad-diag.workspace = true
 qymcad-io.workspace = true
-qymcad-gpu.workspace = true
 qymcad-curve2.workspace = true
 qymcad-shell.workspace = true
 qymcad-update.workspace = true

@@ -21,6 +21,7 @@ mod booleans;
 mod born;
 mod cache;
 mod cards;
+mod carried_whole;
 mod chooser;
 mod clipboard;
 mod close;
@@ -61,6 +62,9 @@ mod open_cost;
 mod open_is_no_edit;
 mod opened;
 mod pieces;
+#[expect(dead_code, reason = "the block is shared whole with the probes of the recognition and of the rebuild")]
+#[path = "../../../qymcad-meshfit/tests/meshfit/pocketed.rs"]
+mod pocketed;
 mod pool;
 mod prism_matrix;
 mod real_edits;

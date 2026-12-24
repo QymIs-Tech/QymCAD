@@ -29,6 +29,7 @@ Sessions:
   ask
 - `KernelSession::recognised_kinds`, `RecognisedKinds`, `KindCounts` - a recognition of a mesh counted by kind as the
   kernel builds it, nothing landed, with a stop: what the count before Enter reads
+- `Drawn::rounded`, `Drawn::surface_strays`, `Drawn::strays_about`, `chords_inside` - how far the triangles of a body drawn stray from its surface, and how far the chords of a bare mesh stand inside the circles its round edges are read as, of the whole and about one face
 - `KernelSession::drawn`, `Drawn` - an exact shape no document holds (the copy of a part an add-on keeps) read from its bytes and drawn at the session's quality or within a length of its surface (`Fineness`), the kind and the axis of every face read with it (`FaceKinds`), mesh and edge lines, its vertices named as those of a landed body with no document (the same bytes drawn again give the same names), how far the mesh strays from the faces (`Drawn::strays`), on a session holding no body
 - `KernelSession::hold_again`, `HeldAgain` - a held body standing under a second key too: one shape and two bodies, nothing copied, checked or tessellated
 - `KernelSession::drop_body` - forget a body

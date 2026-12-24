@@ -16,14 +16,16 @@ use qymcad_math::{Fnv128, Length, Placement, Point2, Rotation3};
 use qymcad_mesh::{Mesh, MeshRefusal};
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, LastOf};
 use qymcad_phrase::{Phrase, Said, key};
-use qymcad_raster::Overlay;
+use qymcad_raster::{Overlay, OverlayList};
 use qymcad_rebuild::drawn_mesh;
 use qymcad_scene::{LaidBody, LaidLook};
+use qymcad_threads::ThreadBudget;
 use qymcad_toolpath::CutterShape;
 
 use crate::derived::{KnownAsk, Seen, seen, seen_before};
 use crate::kit::{Flying, KitFrom};
 use crate::marks::STOCK_LOOK;
+use crate::path_view::Paths;
 use crate::setup_bodies::{BodiesOf, ClampsOf, FixturesHeld, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of};
 use crate::setup_work::{WorkAsked, WorkMade, WorkPlanned, work_planned};
 use crate::sim_tiles::{Coloured, StockDrawn, TilesOf, tile_solid};
@@ -66,13 +68,20 @@ pub(crate) struct RunAsked<'a> {
 ///
 /// The setup is gone or does not measure, the tool of one of its operations is gone.
 pub(crate) fn run_seen(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Seen<Arc<RunShown>>, CamRefusal> {
-    let Some(planned) = run_planned(asked, facts)? else { return Ok(Seen::Waiting) };
-    let key = planned.key;
-    // the operations are drafted only when the run is not held already
-    let make = || -> Arc<dyn Derive> { Arc::new(planned.clone().made(asked.held)) };
+    let of = BodiesOf { held: asked.held, sides: asked.from.sides };
+    let paths = asked.from.own.paths_of(of);
+    let Some(keyed) = run_keyed(asked, &paths, facts)? else { return Ok(Seen::Waiting) };
     // one setup is shown at once, and a run holds its stock at many times and its meshes: the one before is let go
-    let ask = DeriveAsk { key, make: &make, keeps: Keeps::Last(RUN_TAG) };
-    Ok(seen(facts, &ask, key!("cam-sim-unfinished")))
+    let (key, keeps, unfinished) = (keyed.key, Keeps::Last(RUN_TAG), key!("cam-sim-unfinished"));
+    // the work is planned only for a run never asked: the view asks at every frame of a run played
+    if let Some(held) = seen_before(facts, KnownAsk { key, keeps, unfinished }) {
+        return Ok(held);
+    }
+    let rates = asked.flying.rapids.rates;
+    let work = WorkAsked { paths: &paths, setup: asked.setup, until: Before::End, rates };
+    let Some(work) = work_planned(work, facts)? else { return Ok(Seen::Waiting) };
+    let make = || -> Arc<dyn Derive> { Arc::new(keyed.clone().made(work.clone(), asked)) };
+    Ok(seen(facts, &DeriveAsk { key, make: &make, keeps }, unfinished))
 }
 
 /// THE REST THE SETUP `asked` LEAVES: its run made to its end, the block left as the veils of its tiles - what the
@@ -85,7 +94,8 @@ pub(crate) fn run_seen(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<
 pub(crate) fn rest_seen(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Seen<Arc<RestShown>>, CamRefusal> {
     let of = BodiesOf { held: asked.held, sides: asked.from.sides };
     let (setup, rates) = (asked.setup, asked.flying.rapids.rates);
-    let key = asked.from.own.paths_of(of).stock_before(setup, Before::End)?;
+    let paths = asked.from.own.paths_of(of);
+    let key = paths.stock_before(setup, Before::End)?;
     let mut hash = Fnv128::new();
     hash.bytes(REST_TAG.as_bytes());
     hash.bytes(&key.to_le_bytes());
@@ -95,7 +105,7 @@ pub(crate) fn rest_seen(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result
     if let Some(held) = seen_before(facts, KnownAsk { key, keeps, unfinished }) {
         return Ok(held);
     }
-    let Some(planned) = work_planned(WorkAsked { of, setup, until: Before::End, rates }, facts)? else {
+    let Some(planned) = work_planned(WorkAsked { paths: &paths, setup, until: Before::End, rates }, facts)? else {
         return Ok(Seen::Waiting);
     };
     let make = || -> Arc<dyn Derive> { Arc::new(RestMade { work: planned.clone().made(asked.held) }) };
@@ -136,24 +146,22 @@ impl Derive for RestMade {
     }
 }
 
-/// A run ready to be made: the key of what it is made from, and all of it but its operations.
+/// A run told by its key: what it is keyed by beside its operations, read already.
 #[derive(Clone)]
-struct Planned {
+struct RunKeyed {
     key: u128,
-    work: WorkPlanned,
-    flying: Flying,
     parts: Option<Vec<PartDrawn>>,
     fixtures: FixturesHeld,
 }
 
-impl Planned {
-    /// The run, its operations drafted off `held`.
-    fn made(self, held: &CamSection) -> RunMade {
-        let fixtures = self.fixtures.laid(self.work.laid());
+impl RunKeyed {
+    /// The run `asked` of the work `work`, its operations drafted.
+    fn made(self, work: WorkPlanned, asked: RunAsked<'_>) -> RunMade {
+        let fixtures = self.fixtures.laid(work.laid());
         RunMade {
             key: self.key,
-            work: self.work.made(held),
-            flying: self.flying,
+            work: work.made(asked.held),
+            flying: asked.flying.clone(),
             parts: self.parts,
             fixtures,
             held_fixtures: self.fixtures,
@@ -161,30 +169,30 @@ impl Planned {
     }
 }
 
-/// THE RUN OF THE SETUP `asked` AS IT IS TO BE MADE: what it is run from and its key. `None` while a copy is being
-/// drawn.
+/// THE KEY OF THE RUN OF THE SETUP `asked`: the numbers of the setup, all its stock starts from, the keys of its
+/// `paths` in the order they are cut with the numbers of their tools - a change is between two of them -, its machine,
+/// its clamps and its parts. `None` while a copy is being drawn.
 ///
 /// # Errors
 ///
 /// The setup is gone or does not measure, the tool of one of its operations is gone.
-fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<Planned>, CamRefusal> {
+fn run_keyed(asked: RunAsked<'_>, paths: &Paths<'_>, facts: &dyn DerivedFacts) -> Result<Option<RunKeyed>, CamRefusal> {
     let RunAsked { setup, held, flying, .. } = asked;
-    let of = BodiesOf { held, sides: asked.from.sides };
+    let of = paths.of();
     let mut hash = Fnv128::new();
     hash.bytes(RUN_TAG.as_bytes());
-    let paths = asked.from.own.paths_of(of);
-    // the numbers of the setup and all its stock starts from
     hash.bytes(&paths.stock_start(setup)?.to_le_bytes());
     for one in held.cuts_in(setup) {
         hash.bytes(&one.operation.raw().to_le_bytes());
+        // the key of a path holds the meshes it is computed from
         hash.bytes(&paths.key_of(one.operation)?.to_le_bytes());
+        let tool = held.operation(one.operation).and_then(|op| held.tool(op.tool));
+        hash.bytes(&tool.map_or(0, |tool| tool.number).to_le_bytes());
         match one.cut {
             CopyCut::Every => hash.bytes(b"every"),
             CopyCut::At(copy) => hash.bytes(&copy.to_le_bytes()),
         }
     }
-    // each path is computed again from the meshes it is shown from; the key of the path holds what makes them
-    let work = work_planned(WorkAsked { of, setup, until: Before::End, rates: flying.rapids.rates }, facts)?;
     flying.key_in(&mut hash);
     let on = held.setup(setup).map(|kept| kept.parts.clone()).unwrap_or_default();
     let Some(fixtures) = fixtures_held(of, facts, ClampsOf::Kept(setup)) else { return Ok(None) };
@@ -198,7 +206,7 @@ fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<P
     for part in parts.iter().flatten() {
         part.key_in(&mut hash);
     }
-    Ok(work.map(|work| Planned { key: hash.value(), work, flying: flying.clone(), parts, fixtures }))
+    Ok(Some(RunKeyed { key: hash.value(), parts, fixtures }))
 }
 
 /// Whether the cuts of a run are held against its parts.
@@ -241,6 +249,7 @@ impl RunMade {
                 fixtures: &self.fixtures,
                 nose: self.flying.nose.as_ref(),
                 change: self.flying.change,
+                threads: self.work.threads(),
                 stopped: &|| stop.asked(),
             })
         })
@@ -255,6 +264,7 @@ impl Derive for RunMade {
         let seen = if parts.is_some() { PartsSeen::Held } else { PartsSeen::Unread };
         let run = self.simulated(parts.as_ref(), stop).map_err(|refusal| refusal.phrase())?;
         let outline = self.parts.iter().flatten().flat_map(PartDrawn::outline).collect();
+        let outline = Arc::new(OverlayList { items: outline });
         let height = block.max.z - block.min.z;
         let item = |id: FixtureId| LaidRef::new(FIXTURE, id.raw());
         let fixtures = self.held_fixtures.bodies(setup, &item);
@@ -272,7 +282,7 @@ pub(crate) struct RunShown {
     run: Simulation,
     parts: PartsSeen,
     /// The edges of the parts, in the world.
-    outline: Vec<Overlay>,
+    outline: Arc<OverlayList>,
     /// Where the axes of the setup stand in the world.
     frame: Placement,
     /// How tall the box of the stock is, mm.
@@ -329,17 +339,18 @@ impl RunShown {
     /// THE EDGES OF THE PARTS OVER THE STOCK, in the world: the part stands inside the stock, and seen through it tells
     /// where the cutter may go. Reported behaviour: a cut into the part was told of while only the block and the cutter
     /// were seen, and nothing showed what it was cut into.
-    pub(crate) fn outline(&self) -> &[Overlay] {
-        &self.outline
+    pub(crate) fn outline(&self) -> Overlay {
+        Overlay::standing(&self.outline)
     }
 
     /// THE STOCK AS IT IS LEFT AND THE CUTTER OVER IT `time` seconds from the start, laid in the world, the surface of
     /// the stock coloured by `coloured`.
-    pub(crate) fn laid(&self, time: f64, coloured: &Coloured) -> RunLaid {
+    /// Its tiles are made on `threads`.
+    pub(crate) fn laid(&self, time: f64, coloured: &Coloured, threads: Option<&ThreadBudget>) -> RunLaid {
         let mut drawn = self.drawn.lock().unwrap_or_else(PoisonError::into_inner);
         let Kept { stock, tiles, cutter } = &mut *drawn;
         let now = self.run.stock_at(time, stock.as_ref());
-        tiles.retile(TilesOf { run: &self.run, left: now.left(), coloured });
+        tiles.retile(TilesOf { run: &self.run, left: now.left(), coloured }, threads);
         let mut laid = RunLaid { bodies: self.fixtures.clone(), refused: None };
         for body in tiles.bodies(self.frame) {
             laid.put(body);

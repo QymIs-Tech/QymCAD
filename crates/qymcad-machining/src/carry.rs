@@ -201,8 +201,9 @@ pub(crate) struct CarryIn<'a> {
 /// THE PART BROUGHT IN AGAIN WITH ITS OPERATIONS CARRIED, as one step: every operation that lay on its old copy taken
 /// again on the new one ([`crate::taken::taken_again`]), the new copy drawn from the body it is the bytes of
 /// ([`DerivedFacts::body_drawn`]); one whose picks are not all found, or that is not taken again, stays on the old copy
-/// and its row says why ([`lost_of`]): never dropped, never cut on a guess. A sheet is drawn of its sketch by a kernel
-/// of its own: its operations are taken again by their rows once its copy is drawn.
+/// and its row says why ([`lost_of`]): never dropped, never cut on a guess. The step waits until the copy of a bare
+/// mesh is drawn ([`qymcad_tool::SectionOp::drawn_of`]). A sheet is drawn of its sketch by a kernel of its own: its
+/// operations are taken again by their rows once the copy is drawn.
 ///
 /// # Errors
 ///

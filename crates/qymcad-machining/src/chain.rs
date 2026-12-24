@@ -10,7 +10,7 @@ use qymcad_cam::{CamRefusal, CamSection, ImportedPart, PartCopyId, PartEntry, Se
 use qymcad_curve2::weld::chains;
 use qymcad_curve2::{Closure, Contour, TaggedEdge};
 use qymcad_doc::{DocView, ItemRef, NameId, Refusal, TopoKind};
-use qymcad_kernel_port::{Drawn, Fineness};
+use qymcad_kernel_port::{Drawn, Fineness, SurfaceKind};
 use qymcad_math::{Angle, Box2, Frame3, Length, Placement, Plane, Point3, Unit3, tol};
 use qymcad_ops::{
     BodyDrawn, DerivedFacts, FaceDrawn, FaceLaidOn, RegionRuns, ShapeDrawn, face_outline, flat_edge_named, line_named,
@@ -19,11 +19,15 @@ use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_select::Picked;
 use qymcad_tool::{BenchView, SectionCtx, SlotValue, ToolRead};
 
+use crate::copy_index::{CopyIndex, IndexAsk, index_seen};
 use crate::kept::OwnSection;
 use crate::laid::{copy_of, copy_side, up_in_copy};
 use crate::rim::{RimOn, Under, flat_plane};
 use crate::section::told;
 use crate::taken::{CurvesAsk, OpenRuns, RimlessWalls};
+
+#[cfg(test)]
+mod tests;
 
 /// Why picks on copies make no loops, beyond what the CAM's data says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +44,8 @@ pub(crate) enum ChainSaid {
     CopyUndrawn,
     /// The face picked is no flat face, or gives no outline.
     FaceNotFlat,
+    /// The face picked is one of a free form ([`of_free_form`]) and bounds no flat face.
+    FreeForm,
 }
 
 impl Said for ChainSaid {
@@ -51,6 +57,7 @@ impl Said for ChainSaid {
             ChainSaid::CopyDrawing => Phrase::new(key!("cam-copy-drawing")),
             ChainSaid::CopyUndrawn => Phrase::new(key!("cam-copy-undrawn")),
             ChainSaid::FaceNotFlat => Phrase::new(key!("cam-chain-face-not-flat")),
+            ChainSaid::FreeForm => Phrase::new(key!("cam-chain-free-form")),
         }
     }
 
@@ -61,9 +68,17 @@ impl Said for ChainSaid {
             | ChainSaid::TwoCopies
             | ChainSaid::OneFace
             | ChainSaid::CopyUndrawn
-            | ChainSaid::FaceNotFlat => Tone::Refusal,
+            | ChainSaid::FaceNotFlat
+            | ChainSaid::FreeForm => Tone::Refusal,
         }
     }
+}
+
+/// WHETHER THE COPY `drawn` IS A FREE FORM: no face of it is known to lie on a plane or on a round surface - a relief
+/// or a scan, whose mesh splits into no surfaces, or a body of free surfaces alone. Such a copy has no holes and no
+/// flat areas to find, and a refusal says so rather than asks for another pick.
+pub(crate) fn of_free_form(drawn: &Drawn) -> bool {
+    drawn.faces.surfaces().values().all(|kind| *kind == SurfaceKind::Free)
 }
 
 /// What picks are read against: the document, its facts and the section's data.
@@ -193,20 +208,23 @@ pub(crate) struct LoopsAsk {
 ///
 /// # Errors
 ///
-/// Nothing picked on the copy but the copy, more than one face, a face not flat, edges standing off one level.
+/// Nothing picked on the copy but the copy, more than one face, a face not flat, edges standing off one level; a face
+/// of a free form that bounds nothing flat ([`ChainSaid::FreeForm`]).
 pub(crate) fn copy_loops(copy: &PickedCopy<'_>, ask: LoopsAsk) -> Result<LaidLoops, Refusal> {
-    let PickedCopy { picked, imported, drawn } = copy;
+    let PickedCopy { picked, imported, drawn, index } = copy;
     // a copy picked whole is no chain
     if picked.faces.is_empty() && picked.edges.is_empty() {
         return Err(told(&ChainSaid::NotOfCopy));
     }
     let body = BodyDrawn { built: &drawn.built, lines: &drawn.lines };
     let placed = imported.placed;
-    let on = RimOn { body, placed, ask };
+    let on = RimOn { body, index, placed, ask };
     let alone = if picked.edges.is_empty() { picked.faces.as_slice() } else { &[] };
+    let curved = of_free_form(drawn) && picked.faces.iter().any(|face| flat_plane(body, *face).is_none());
+    let of_form = |refused: Refusal| if curved { told(&ChainSaid::FreeForm) } else { refused };
     match alone {
         [face] if ask.curves.open == OpenRuns::Taken || !on.is_wall(*face) => {
-            return face_loops(&on, FacePicked { face: *face, placed });
+            return face_loops(&on, FacePicked { face: *face, placed }).map_err(of_form);
         }
         [] | [_, ..] => {}
     }
@@ -214,24 +232,48 @@ pub(crate) fn copy_loops(copy: &PickedCopy<'_>, ask: LoopsAsk) -> Result<LaidLoo
         let edges = EdgesPicked { names: &picked.edges, placed };
         return if picked.faces.is_empty() { edge_loops(body, edges) } else { Err(told(&ChainSaid::OneFace)) };
     }
-    // an edge and a wall stand for the loop they lie in
+    wall_loops(&on, picked).map_err(|refused| match refused {
+        WallsRefused::NoRim => of_form(told(&CamRefusal::ChainNotLevel)),
+        WallsRefused::Said(said) => *said,
+    })
+}
+
+/// Why walls and edges picked are no closed loops.
+enum WallsRefused {
+    /// A wall rises from no level face: it has no loop to cut.
+    NoRim,
+    /// The refusal of what was picked.
+    Said(Box<Refusal>),
+}
+
+impl From<Refusal> for WallsRefused {
+    fn from(said: Refusal) -> WallsRefused {
+        WallsRefused::Said(Box::new(said))
+    }
+}
+
+/// THE CLOSED LOOPS THE WALLS AND THE EDGES `picked` LIE IN, each standing for the whole of its loop.
+///
+/// # Errors
+///
+/// A face picked that is no wall, a wall with no rim, the refusal of the edges.
+fn wall_loops(on: &RimOn<'_>, picked: &CopyPicked) -> Result<LaidLoops, WallsRefused> {
     if !picked.faces.iter().all(|face| on.is_wall(*face)) {
-        return Err(told(&ChainSaid::OneFace));
+        return Err(told(&ChainSaid::OneFace).into());
     }
     // walls, with edges beside them or alone
     let rims: Vec<Option<NameId>> = picked.faces.iter().map(|wall| on.rim_of_wall(*wall)).collect();
-    if let [wall, ..] = alone
-        && ask.curves.rimless == RimlessWalls::OutlineOfPart
+    if let ([wall, ..], []) = (picked.faces.as_slice(), picked.edges.as_slice())
+        && on.ask.curves.rimless == RimlessWalls::OutlineOfPart
         && rims.iter().all(Option::is_none)
     {
-        return outline_loops(&on, *wall);
+        return Ok(outline_loops(on, *wall)?);
     }
     let mut edges = picked.edges.clone();
     for rim in rims {
-        // a wall that rises from no level face has no loop to cut
-        edges.push(rim.ok_or_else(|| told(&CamRefusal::ChainNotLevel))?);
+        edges.push(rim.ok_or(WallsRefused::NoRim)?);
     }
-    loops_whole(&on, &edges, edge_loops(body, EdgesPicked { names: &edges, placed }))
+    Ok(loops_whole(on, &edges, edge_loops(on.body, EdgesPicked { names: &edges, placed: on.placed }))?)
 }
 
 /// THE CLOSED LOOPS `edges` STAND FOR: the runs `laid` of them where every one closes of itself, else the whole loops
@@ -258,6 +300,8 @@ pub(crate) struct PickedCopy<'a> {
     pub(crate) imported: &'a ImportedPart,
     /// The copy, drawn.
     pub(crate) drawn: Arc<Drawn>,
+    /// Its triangles, found by where they stand.
+    pub(crate) index: CopyIndex,
 }
 
 /// THE COPY `picks` LIE ON, as the view draws it: the one reading of picks on a copy, for a cut and a drilling alike.
@@ -274,7 +318,7 @@ pub(crate) fn picked_copy<'a>(picks: &[SlotValue], read: ChainRead<'a>) -> Resul
 /// anything else - an edge, a level face, picks on no copy or on several, a copy not drawn yet: those are read as a
 /// facing down to the face picked, and refused there in its words.
 pub(crate) fn top_faced(picks: &[SlotValue], read: ChainRead<'_>) -> Option<PartCopyId> {
-    let PickedCopy { picked, imported, drawn } = picked_copy(picks, read).ok()?;
+    let PickedCopy { picked, imported, drawn, .. } = picked_copy(picks, read).ok()?;
     let level = |face: &NameId| {
         let face = FaceDrawn { built: &drawn.built, lines: &drawn.lines, face: *face };
         crate::rim::level_frame(face, imported.placed).is_some()
@@ -289,24 +333,48 @@ pub(crate) fn top_faced(picks: &[SlotValue], read: ChainRead<'_>) -> Option<Part
 /// The part is gone, its copy not drawn yet or not drawn at all.
 pub(crate) fn drawn_copy(picked: CopyPicked, read: ChainRead<'_>) -> Result<PickedCopy<'_>, Refusal> {
     let imported = read.section.part(picked.part).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
-    let drawn = copy_drawn(PartEntry { id: picked.part, part: imported }, read).map_err(|said| told(&said))?;
-    Ok(PickedCopy { picked, imported, drawn })
+    let entry = PartEntry { id: picked.part, part: imported };
+    let CopyIndexed { drawn, index } = copy_indexed(entry, read).map_err(|said| told(&said))?;
+    Ok(PickedCopy { picked, imported, drawn, index })
 }
 
-/// The copy of the part `entry` as the view draws it.
+/// A copy as the view draws it, with its triangles found by where they stand.
+pub(crate) struct CopyIndexed {
+    /// The copy, drawn.
+    pub(crate) drawn: Arc<Drawn>,
+    /// Its triangles.
+    pub(crate) index: CopyIndex,
+}
+
+/// The copy of the part `entry` as the view draws it ([`copy_indexed`]).
 ///
 /// # Errors
 ///
-/// [`ChainSaid::CopyDrawing`] while it is being drawn, [`ChainSaid::CopyUndrawn`] where it could not be.
+/// Those of [`copy_indexed`].
 pub(crate) fn copy_drawn(entry: PartEntry<'_>, read: ChainRead<'_>) -> Result<Arc<Drawn>, ChainSaid> {
+    copy_indexed(entry, read).map(|copy| copy.drawn)
+}
+
+/// The copy of the part `entry` as the view draws it, and its triangles to be asked by where they stand.
+///
+/// # Errors
+///
+/// [`ChainSaid::CopyDrawing`] while it is being drawn or indexed, [`ChainSaid::CopyUndrawn`] where it could not be
+/// drawn.
+pub(crate) fn copy_indexed(entry: PartEntry<'_>, read: ChainRead<'_>) -> Result<CopyIndexed, ChainSaid> {
     if let Some(fresh) = read.fresh.filter(|fresh| fresh.part == entry.id) {
-        return Ok(Arc::clone(fresh.drawn));
+        return Ok(CopyIndexed { drawn: Arc::clone(fresh.drawn), index: CopyIndex::walked(fresh.drawn) });
     }
     let side = read.doc.section(read.own.code()).and_then(|held| copy_side(held, entry));
-    match side.map(|side| read.facts.drawn_shape(side, Fineness::View)) {
-        Some(ShapeDrawn::Drawn(drawn)) => Ok(drawn),
-        Some(ShapeDrawn::Waiting) => Err(ChainSaid::CopyDrawing),
-        Some(ShapeDrawn::Refused(_) | ShapeDrawn::Unfinished) | None => Err(ChainSaid::CopyUndrawn),
+    let side = side.ok_or(ChainSaid::CopyUndrawn)?;
+    match read.facts.drawn_shape(side, Fineness::View) {
+        ShapeDrawn::Drawn(drawn) => {
+            let ask = IndexAsk { part: entry.id, digest: side.digest(), drawn: &drawn };
+            let index = index_seen(ask, read.facts).ok_or(ChainSaid::CopyDrawing)?;
+            Ok(CopyIndexed { drawn, index })
+        }
+        ShapeDrawn::Waiting => Err(ChainSaid::CopyDrawing),
+        ShapeDrawn::Refused(_) | ShapeDrawn::Unfinished => Err(ChainSaid::CopyUndrawn),
     }
 }
 
@@ -401,17 +469,16 @@ fn face_loops(on: &RimOn<'_>, picked: FacePicked) -> Result<LaidLoops, Refusal> 
 /// A copy of no corners, or one seen as a line.
 fn outline_loops(on: &RimOn<'_>, wall: NameId) -> Result<LaidLoops, Refusal> {
     let up = up_in_copy(on.placed, on.ask.from);
-    let corners: Vec<Point3> = on.body.built.mesh().placed_triangles().flat_map(|one| one.corners).collect();
-    let height = |corner: &Point3| corner.to_vec().dot(up.get());
-    let highest = corners.iter().max_by(|one, other| height(one).total_cmp(&height(other)));
-    let top = highest.copied().ok_or_else(|| told(&ChainSaid::CopyUndrawn))?;
-    let lowest = corners.iter().map(height).fold(f64::INFINITY, f64::min);
+    let end = |way: Unit3| on.index.corner_along(way.get()).ok_or_else(|| told(&ChainSaid::CopyUndrawn));
+    let height = |corner: Point3| corner.to_vec().dot(up.get());
+    let top = end(up)?;
+    let lowest = height(end(up.reversed())?);
     let frame = Frame3::from_normal(Plane { origin: top, normal: up }, Angle::ZERO);
-    let ring = qymcad_math::hull(corners.iter().map(|corner| frame.project(*corner)));
+    let ring = on.index.outline_in(frame);
     let sides = crate::flats::polygon(&ring).ok_or_else(|| told(&CamRefusal::ChainNotLevel))?.curves;
     let laid = sides.into_iter().map(|curve| TaggedEdge { curve, tag: wall }).collect();
     let down = match on.ask.curves.region {
-        RegionRuns::Outline => Some(Length::mm(height(&top) - lowest)),
+        RegionRuns::Outline => Some(Length::mm(height(top) - lowest)),
         RegionRuns::WithInside => None,
     };
     let loops = chains(laid, tol::WELD).contours;
@@ -434,8 +501,9 @@ pub(crate) struct FaceHole<'a> {
 /// WHETHER THE PART STANDS UP INSIDE A HOLE OF A FACE - a boss, which a pocket on the face goes round - rather than
 /// only goes down into it - a drilled hole, a window, which it passes over: a face beyond an edge of the hole reaches
 /// above the level, that of the face, or any corner of the part above it stands inside the hole - a boss within a
-/// groove, whose wall goes down from the edge.
-pub(crate) fn stands_up(body: BodyDrawn<'_>, at: FaceHole<'_>) -> bool {
+/// groove, whose wall goes down from the edge. `index` holds the triangles of `body`: those over the hole alone are
+/// tried.
+pub(crate) fn stands_up(body: BodyDrawn<'_>, index: &CopyIndex, at: FaceHole<'_>) -> bool {
     let is_above = |corner: Point3| at.over.depth(corner) > tol::HELD.mm;
     let beyond = |edge: NameId| {
         line_named(body.lines, edge).into_iter().flat_map(|line| line.faces.iter()).filter(|face| **face != at.face)
@@ -444,13 +512,18 @@ pub(crate) fn stands_up(body: BodyDrawn<'_>, at: FaceHole<'_>) -> bool {
     if at.hole.edges().iter().any(|edge| walls_up(edge.tag)) {
         return true;
     }
-    let mut corners = body.built.mesh().placed_triangles().flat_map(|triangle| triangle.corners);
     // the box of the hole first: the loop is laid anew for every corner weighed against it
     let bounds = at.hole.bounds();
-    corners.any(|corner| {
+    let over_hole = |span: &qymcad_math::Span3| {
+        let corners = span.corners();
+        corners.iter().any(|corner| is_above(*corner))
+            && bounds.meets(Box2::of_points(corners.map(|corner| at.frame.project(corner))))
+    };
+    let stands_in = |corner: Point3| {
         let seen = at.frame.project(corner);
         is_above(corner) && bounds.meets(Box2::of_points([seen])) && at.hole.contains(seen)
-    })
+    };
+    index.any_near(&over_hole, &|triangle| triangle.corners.into_iter().any(stands_in))
 }
 
 /// The edges picked on a copy, and where the copy stands.

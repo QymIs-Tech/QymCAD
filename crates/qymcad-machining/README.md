@@ -96,7 +96,9 @@ there as one step, a turn about X or Y tipping it over onto another side, restin
 flat face of the copy held clicked (`setup_face::face_picked`) sets it down on that face, its turns put into the fields;
 the copy and its outline go with the handles before Enter (`Derived::carried`); fields that say where it stands make
 nothing. A part tipped and brought in again rests by its new shape (`carry.rs`). The copies of a pick are read by one door of
-`laid.rs` (`whole_copies`, `copy_hit`) for this tool, "Set up", "Find holes" and "Compare".
+`laid.rs` (`whole_copies`, `copy_hit`) for this tool, "Set up", "Find holes" and "Compare". What a click or a value
+reads of the triangles of a heavy copy - those near a place, the farthest corner along a way, the outline seen from a
+side - it reads through a hierarchy grown once by a job (`copy_index.rs`), not by a walk over all of them.
 The tool "Set up" takes the copies selected before it at once, or waits for a click on one - a sketch, or a contour of it
 lying on the sheet it cuts, means the copy of its part (`laid.rs`, `sketch_rows.rs`), as in "Find holes": their stock stands around
 them as a veil - the kind of stock chosen on its bar: the box of the copies grown by a side, a top and a bottom margin,
@@ -263,7 +265,7 @@ the corner of the view. Its cuts are held against the copies of the parts as the
 into a part is laid red, and a part that does not draw is said to be unchecked; the shank and the holder of the cutter
 are held against the stock and the whole tool against the clamps of the setup, the holder drawn with the cutter. The run
 starts from the stock of its kind: a round bar, the body of the CAD as drawn, or the rest of the setup before, run first. The run (`qymcad_cam::simulate`) is computed by a job of the session under the digest of what
-it is made from, and only the tiles of the stock a step changed are meshed again; the run asked before another one is
+it is made from, and it takes the paths the view shows as they are; only the tiles of the stock a step changed are meshed again, side by side on the threads of the program; the run asked before another one is
 let go. `derived.rs` is the one reading of a value computed so - ready, waited for or refused - for the paths and for
 the run.
 
@@ -318,7 +320,7 @@ The cuts over a surface - "Rough 3D", "Waterline", "Parallel", "Project" and "Pe
 (`surface_tool.rs`): one table of what each is called by (`surface_sorts.rs`), one of the numbers and the choices of its
 box (`surface_fields.rs`). A part is taken whole by a click on any place of it, a drawing by its curves. The path at rest,
 the preview, the run of the setup and the check against the part read one mesh of a part (`surfaces.rs`, `meshes_of`,
-`FinestCuts`), drawn as finely as the finest cut over it asks. The steps of undo of the section are named in one table
+`FinestCuts`), drawn as finely as the finest cut over it asks, and the surface those meshes make in a setup, laid once by a job. The steps of undo of the section are named in one table
 (`cam_step.rs`).
 
 ## Doors

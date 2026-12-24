@@ -9,10 +9,11 @@ use std::sync::Arc;
 use qymcad_cam::{ContourSide, PathOf, PathWork, SetupSide};
 use qymcad_curve2::{Contour, Winding};
 use qymcad_kernel_port::Drawn;
-use qymcad_math::{Angle, Box2, Frame3, Length, Placement, Point2, Point3, Unit3, Vec2, tol};
+use qymcad_math::{Angle, Box2, Frame3, Length, Placement, Point2, Point3, Span3, Unit3, Vec2, tol};
 use qymcad_mesh::Triangle3;
 use qymcad_toolpath::{CutterSwept, MoveKind};
 
+use crate::copy_index::CopyIndex;
 use crate::laid::up_in_copy;
 
 /// The part a chain was picked on, as the view draws its copy: what a cut along the chain is held against.
@@ -20,6 +21,8 @@ use crate::laid::up_in_copy;
 pub(crate) struct PartUnder {
     /// The copy, drawn.
     pub(crate) drawn: Arc<Drawn>,
+    /// Its triangles, found by where they stand.
+    pub(crate) index: CopyIndex,
     /// The plane of the chain, in the frame of the copy.
     pub(crate) plane: Frame3,
     /// Where the copy stands on the table.
@@ -92,6 +95,15 @@ struct Place {
     tip: f64,
 }
 
+/// Where the surfaces of a part are looked for.
+#[derive(Clone, Copy)]
+struct StandsIn {
+    /// Reaching over this height over the chain.
+    over: f64,
+    /// Seen over this box of the plane of the chain.
+    seen: Box2,
+}
+
 /// How many places along the chain are asked, one more at most for every edge of it.
 const MOST_ALONG: u16 = 240;
 /// How many places across the inside of the chain are asked along each axis.
@@ -121,17 +133,20 @@ impl PartUnder {
         let over = self.over(cut.bottom);
         let up = up_in_copy(self.placed, cut.from);
         let height = |corner: &Point3| self.height(*corner, up);
-        let surfaces = self.surfaces(over, up);
+        let top = self.top_over(over, up)?;
+        let strays = self.drawn.strays;
+        let seen = match cut.swept {
+            // whatever of the part stands over the bottom is cut, wherever it stands
+            Swept::Over => return Some(Length::mm(top)),
+            Swept::Within(_) => cut.chain.bounds(),
+            Swept::Beside(_) => cut.chain.bounds().grown(cut.reach(strays)),
+        };
+        let surfaces = self.surfaces(StandsIn { over, seen }, up);
         if surfaces.is_empty() {
             return None;
         }
         let corners = surfaces.iter().flat_map(|surface| surface.corners);
-        let mut places = match cut.swept {
-            // whatever of the part stands over the bottom is cut, wherever it stands
-            Swept::Over => return corners.map(|corner| height(&corner)).reduce(f64::max).map(Length::mm),
-            Swept::Within(_) => cut.within(self.drawn.strays),
-            Swept::Beside(side) => cut.beside(side, cut.wall(self.drawn.strays)),
-        };
+        let mut places = cut.places(strays);
         places.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
         let under = surfaces.iter().flat_map(|surface| self.heights(*surface, &places, up));
         let mut standing: Vec<Standing> = corners
@@ -156,10 +171,7 @@ impl PartUnder {
     pub(crate) fn highest_on_ways(&self, ways: &WaysOver<'_>) -> Option<Length> {
         let over = self.over(ways.bottom);
         let up = up_in_copy(self.placed, ways.from);
-        let surfaces = self.surfaces(over, up);
-        if surfaces.is_empty() {
-            return None;
-        }
+        let _top = self.top_over(over, up)?;
         let into_copy = self.placed.inverse();
         let in_copy = |at| into_copy.point(ways.path.frame.point(at));
         let mut places: Vec<Place> = Vec::new();
@@ -171,6 +183,7 @@ impl PartUnder {
             );
         }
         places.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
+        let surfaces = self.surfaces(StandsIn { over, seen: seen_by(&places) }, up);
         let under = surfaces.iter().flat_map(|surface| self.heights(*surface, &places, up));
         under.filter(|height| *height > over).reduce(f64::max).map(Length::mm)
     }
@@ -183,23 +196,23 @@ impl PartUnder {
         let looks_down = |triangle: &Triangle3| {
             triangle.area_vector().unit().is_some_and(|normal| normal.get().dot(up.get()) < -LOOKS_DOWN)
         };
-        let hanging = self.surfaces(self.over(ways.bottom), up).into_iter().filter(looks_down).collect::<Vec<_>>();
-        self.met_by(ways, &hanging)
+        self.met_by(ways, &looks_down)
     }
 
     /// WHETHER THE PART STANDS UNDER the moves `ways` of a path of another part: any of it reaches over the tip of the
     /// cutter where the cutter passes. Nothing of the path keeps off it, so its walls and its top count as what hangs.
     pub(crate) fn stands_under(&self, ways: &WaysOver<'_>) -> bool {
-        let up = up_in_copy(self.placed, ways.from);
-        self.met_by(ways, &self.surfaces(self.over(ways.bottom), up))
+        self.met_by(ways, &|_| true)
     }
 
-    /// Whether one of `surfaces` of the part reaches over the tip of the cutter as it passes along `ways`.
-    fn met_by(&self, ways: &WaysOver<'_>, surfaces: &[Triangle3]) -> bool {
-        if surfaces.is_empty() {
+    /// Whether a surface of the part `counts` takes, over the bottom of `ways`, reaches over the tip of the cutter as
+    /// it passes along them.
+    fn met_by(&self, ways: &WaysOver<'_>, counts: &dyn Fn(&Triangle3) -> bool) -> bool {
+        let up = up_in_copy(self.placed, ways.from);
+        let over = self.over(ways.bottom);
+        if self.top_over(over, up).is_none() {
             return false;
         }
-        let up = up_in_copy(self.placed, ways.from);
         let into_copy = self.placed.inverse();
         let mut places: Vec<Place> = Vec::new();
         for centre in ways.centres() {
@@ -213,12 +226,15 @@ impl PartUnder {
         }
         places.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
         let strays = self.over(Length::mm(0.0));
-        surfaces.iter().any(|surface| self.heights(*surface, &places, up).any(|height| height > strays))
+        let surfaces = self.surfaces(StandsIn { over, seen: seen_by(&places) }, up);
+        let mut counted = surfaces.iter().filter(|surface| counts(surface));
+        counted.any(|surface| self.heights(*surface, &places, up).any(|height| height > strays))
     }
 
-    /// The height over the chain past which the part stands over a bottom `bottom` over it: its triangles stray.
+    /// The height over the chain past which the part stands over a bottom `bottom` over it: its triangles stray by as
+    /// much as they do from the surface, the circles of its edges across the walls alone.
     fn over(&self, bottom: Length) -> f64 {
-        bottom.mm + tol::HELD.mm.max(self.drawn.strays.mm)
+        bottom.mm + tol::HELD.mm.max(self.drawn.surface_strays().mm)
     }
 
     /// How high `at` stands over the chain, `up` the way to the spindle.
@@ -226,10 +242,26 @@ impl PartUnder {
         (at - self.plane.origin).dot(up.get())
     }
 
-    /// The triangles of the part that reach over `over`.
-    fn surfaces(&self, over: f64, up: Unit3) -> Vec<Triangle3> {
-        let reaches = |triangle: &Triangle3| triangle.corners.iter().any(|corner| self.height(*corner, up) > over);
-        self.drawn.built.mesh().placed_triangles().filter(reaches).collect()
+    /// How high the highest corner of the part stands over the chain, where it stands over `over`.
+    fn top_over(&self, over: f64, up: Unit3) -> Option<f64> {
+        self.index.corner_along(up.get()).map(|corner| self.height(corner, up)).filter(|height| *height > over)
+    }
+
+    /// The triangles of the part that stand in `within`: some more of them may be given, none left out.
+    fn surfaces(&self, within: StandsIn, up: Unit3) -> Vec<Triangle3> {
+        let StandsIn { over, seen } = within;
+        let reaches = |corners: &[Point3]| corners.iter().any(|corner| self.height(*corner, up) > over);
+        let over_seen = |span: &Span3| {
+            let corners = span.corners();
+            reaches(&corners) && seen.meets(Box2::of_points(corners.map(|corner| self.plane.project(corner))))
+        };
+        let mut found = Vec::new();
+        self.index.near(&over_seen, &mut |triangle| {
+            if reaches(&triangle.corners) {
+                found.push(triangle);
+            }
+        });
+        found
     }
 
     /// How high `surface` stands over the chain at those of `places`, in order along X, it is over, less by how high
@@ -246,6 +278,11 @@ impl PartUnder {
             surface.meets(on_plane, up.get()).map(|height| height - one.tip)
         })
     }
+}
+
+/// The box of `places` seen in the plane of the chain.
+fn seen_by(places: &[Place]) -> Box2 {
+    Box2::of_points(places.iter().map(|place| place.at))
 }
 
 /// A move of a way seen from above, gone along at every level alike.
@@ -293,6 +330,21 @@ impl WaysOver<'_> {
 }
 
 impl CutOver<'_> {
+    /// The places the cut goes over; none for a facing, which goes over the whole part.
+    fn places(&self, strays: Length) -> Vec<Place> {
+        match self.swept {
+            Swept::Within(_) => self.within(strays),
+            Swept::Beside(side) => self.beside(side, self.wall(strays)),
+            Swept::Over => Vec::new(),
+        }
+    }
+
+    /// How far from its chain a contour goes: the farthest of its places.
+    fn reach(&self, strays: Length) -> Length {
+        let wall = self.wall(strays);
+        Length::mm(self.across_band(wall).into_iter().fold(wall, f64::max))
+    }
+
     /// How near the chain or an island a place asked may stand: the layer left on the wall and a twentieth of the
     /// cutter past `strays`, as far as the triangles of a round wall stray to either side of it.
     fn wall(&self, strays: Length) -> f64 {

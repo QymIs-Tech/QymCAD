@@ -59,10 +59,15 @@ WHERE A FILE CHOOSER OPENS, whether the document is still a blank slate, and the
 
 ## `qymcad_session::clip`
 
-THE CLIPBOARD: what a copy or a cut takes, kept by the session so it survives the document it was taken from, and
+THE CLIPBOARD: what a copy or a cut takes, kept by the session and put back by a paste, which is a request of the edit door ([`qymcad_ops::PasteOp`]) built from what the clipboard
 
 - `pub enum Clip` - What the clipboard holds.
+- `pub(crate) enum LetGo` - Why what the clipboard held is let go with the document it was taken from.
+- `impl Said for LetGo`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
 - `impl Clip`
+  - `pub(crate) fn left_behind(self) -> Result<Clip, LetGo>` - THE CLIPBOARD ONCE THE DOCUMENT IT WAS TAKEN FROM CLOSES: what was cut is copied, its originals gone with the document they stood in.
   - `pub fn node(&self, view: DocView<'_>) -> Option<Id<Node>>` - The node the clipboard holds, its command opened with its values for a new operation by the paste, while `view` holds it as it was copied.
   - `pub fn paste_components(&self, into: Id<ComponentRec>) -> Option<OpRequest>` - The paste of the components the clipboard holds into the assembly `into`: ONE request holding every component, so the paste is one undo step and one undo takes all of them back.
   - `pub fn paste_sketch(&self, view: DocView<'_>, landing: &SketchLanding) -> Option<OpRequest>` - The paste of the sketch the clipboard holds where `landing` says in the document `view` shows ([`qymcad_ops::sketch_paste_request`]): a copy, or the cut sketch moved there, on the plane picked at the paste when one was.
@@ -88,6 +93,8 @@ The exact shapes of bodies, and of plates cut by sketches, as the kernel saves t
   - `fn tone(&self) -> Tone`
 - `impl SessionView<'_>`
   - `pub fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, CopyRefused>` - THE COPIES OF THE SHAPES `asked` as the kernel saves them, in their order, of the latest derived data installed, what a person sees and picks: a body as the kernel of the document holds it ([`exact_shapes`]), a bare mesh by its triangles, a plate built by a kernel session of its own, which holds no body and takes no lock of the document.
+  - `fn mesh_files(self, asked: &[ShapeOf]) -> Result<Vec<Option<SideFile>>, CopyRefused>` - The files of the bare meshes among `asked`, each in the place of its shape; `None` for any other.
+  - `pub fn copies_drawn(&self, bodies: &[BodyRef]) -> Result<(), CopyRefused>` - WHETHER THE COPIES OF `bodies` ARE DRAWN, each as [`DerivedFacts::body_drawn`] gives it: a step that carries what was picked onto a copy about to be reads it so.
   - `fn plate_bytes(self, asked: PlateAsk) -> Result<Arc<[u8]>, CopyRefused>` - The bytes of the plate `asked` ([`plate_operation`]).
 
 ## `qymcad_session::derived`
@@ -157,8 +164,8 @@ The seat of the drawings of exact shapes no document holds as bodies: the copy o
   - `pub(crate) fn landed(&mut self, id: JobId, landed: ShapeLanded) -> JobOf` - A drawing landed as the job `id`; [`JobOf::Other`] when no drawing of the seat runs as that job.
   - `pub(crate) fn ended(&mut self, id: JobId) -> JobOf` - The job `id` ended without an answer; [`JobOf::Other`] when no drawing of the seat runs as that job.
   - `fn settle(&mut self, id: JobId, answer: ShapeDrawn) -> JobOf` - The drawing running as `id` answered.
-- `fn draw_spec(stoppable: Stoppable) -> JobSpec` - The spec of a drawing: quiet; one of the view is run to its end (it is short beside a rebuild and is kept for the document), one within a length is stopped once nobody asks for it.
-- `fn draw_job(wanted: &Wanted, kernel: SideKernel) -> Box<dyn Job<JobOut>>` - The job drawing `wanted` - a bare mesh by its triangles ([`mesh_drawn`]), an exact shape ([`qymcad_kernel_port::KernelSession::drawn`]) on a kernel session of its own that holds no body, so the drawing holds no lock of the document; counted as [`qymcad_math::work::WorkKind::ShapeDrawn`] on the thread that draws it, handed back with the drawing.
+- `fn draw_spec() -> JobSpec` - The spec of a drawing: quiet, and stopped on the way: one within a length once nobody asks for it, one of the view - kept for the document - by the end of the program alone, which would else wait for a large mesh to be split.
+- `fn draw_job(wanted: &Wanted, kernel: SideKernel) -> Box<dyn Job<JobOut>>` - The job drawing `wanted` - a bare mesh with the surfaces found in it ([`mesh_drawn`]), an exact shape ([`qymcad_kernel_port::KernelSession::drawn`]) on a kernel session of its own that holds no body, so the drawing holds no lock of the document; counted as [`qymcad_math::work::WorkKind::ShapeDrawn`] on the thread that draws it, handed back with the drawing.
 
 ## `qymcad_session::export`
 
@@ -259,6 +266,7 @@ The facts of the latest derived data, as the checks and the writes of the operat
 - `fn shifted(b: Box3, by: f64) -> Box3` - A box moved along world X.
 - `impl DerivedFacts for Facts`
   - `fn revision(&self) -> Option<&DocState>`
+  - `fn threads(&self) -> Option<&ThreadBudget>`
   - `fn solved_placement(&self, component: Id<ComponentRec>) -> Option<Placement>`
   - `fn solved_world(&self, view: &DocView<'_>, component: Id<ComponentRec>) -> Option<Placement>`
   - `fn slot_reading(&self, slot: RelationSlot) -> Option<f64>`
@@ -369,7 +377,6 @@ The files service of the session: new, open, save, save as, templates, recovery,
   - `fn say_failed(&mut self, framed: Framed, failed: &FileFailed)` - The refusal said on the board as `framed` says it.
 - `fn opened_context(view: qymcad_doc::DocView<'_>, opened_in: Option<Id<ComponentRec>>) -> ContextPath` - The path from the root down to `opened_in`, the component a file was saved in: the released program opened a file in the part it was saved in.
 - `enum Framed` - How a refusal of a file job is said.
-- `fn quiet_spec(kind: JobKind, label: Phrase) -> JobSpec` - A quiet job that may not be stopped: a write or a removal on the disk.
 
 ## `qymcad_session::first_names`
 
@@ -593,9 +600,22 @@ THE VIEW A TOOL BORROWS. A tool of the Part (an extrusion picking regions, a rev
 The copy of a bare mesh an add-on keeps of a body it works on. The one job owned here: which bytes such a copy is -
 
 - `const MARK: &[u8]` - The first bytes of a PLY file; the kernel's shapes begin otherwise.
-- `pub(crate) fn mesh_bytes(mesh: &Mesh) -> Option<Arc<[u8]>>` - The bytes of the copy of `mesh`; `None` for one of no triangle, or of more than the format counts.
+- `fn faces_key(mesh: &Mesh, faces: &[GivenFace]) -> NodeKey` - THE KEY THE FACES `faces` OF A COPY ARE NAMED UNDER, over how its triangles join and which of them each face takes.
+- `const HEAVY_MESH: usize` - A mesh of so many triangles is written by a job: its file and the digest over it held the window as a part of a million triangles was brought in.
+- `const WRITTEN_TAG: &str` - What tells the file of a copy apart from another value derived under its digest.
+- `pub(crate) struct MeshCopied` - A mesh body to be copied.
+- `struct MeshWritten` - The file of the copy of a mesh, with the mesh it is of; no file for a mesh the format does not hold.
+- `struct MeshWrite` - A mesh to be written.
+- `impl Derive for MeshWrite`
+  - `fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
+- `pub(crate) enum MeshKept` - What is held of the copy of a bare mesh written by a job.
+- `pub(crate) fn mesh_file(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> Result<SideFile, CopyRefused>` - THE COPY OF THE BARE MESH `of`: a light one written at once, a heavy one by a job ([`mesh_file_kept`]) - and here, slow but not lost for good, where that job ended with nothing.
+- `pub(crate) fn mesh_file_kept(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> MeshKept` - THE COPY OF THE BARE MESH `of` WRITTEN BY A JOB, asked of `facts` until it lands and kept until the body has another mesh: what a frame may ask at every turn, nothing being written on its thread.
+- `fn mesh_file_of(mesh: &Mesh) -> Option<SideFile>` - The file of the copy of `mesh`; `None` for one of no triangle, or of more than the format counts.
 - `pub(crate) fn of_mesh(bytes: &[u8]) -> bool` - Whether `bytes` are a copy of a bare mesh, not of an exact shape.
-- `pub(crate) fn mesh_drawn(bytes: &[u8]) -> Option<Drawn>` - THE COPY `bytes` OF A BARE MESH, DRAWN as a body of the mesh is ([`drawn_mesh`]); `None` for bytes that do not read.
+- `pub(crate) fn mesh_drawn(bytes: &[u8], threads: &ThreadBudget, stop: &dyn Stop) -> Result<Drawn, RefusalReason>` - THE COPY `bytes` OF A BARE MESH, DRAWN with the surfaces it is made of for faces ([`drawn_faces`]), found on `threads`; a free form - a relief, a scan - has none and is one face, its edges only where it ends: cut by angle, a relief with grain falls into a face and three edges a triangle, and a click on it meets a corner.
+- `fn face_given(surface: MeshSurface) -> GivenFace` - The face the surface `surface` of a mesh is drawn as.
+- `fn mesh_read(bytes: &[u8]) -> Option<Mesh>` - The mesh of the copy `bytes`; `None` for bytes that do not read.
 
 ## `qymcad_session::outcome`
 
@@ -770,6 +790,7 @@ THE SAMPLE A FIRST START OPENS WITH: a person meets a cube to step into and see 
 The one shape of a seat of answers a job of the next tick computes: asked by key from a frame, started by the tick,
 
 - `pub(crate) enum JobOf` - Whose a job that ended is.
+- `pub(crate) fn quiet_spec(kind: JobKind, label: Phrase, stoppable: Stoppable) -> JobSpec` - THE SPEC OF A QUIET JOB, `label` its words: a job of a seat, stopped once nobody waits for its answer, or a write or a removal on the disk, which may not be stopped.
 - `enum Stand` - Where one answer stands.
 - `pub(crate) enum Asked` - What a seat answers a frame of one key.
 - `pub(crate) struct JobSeat` - THE ANSWERS OF A SEAT by their key `K`: each wanted with what its job is made of `W`, then running, then answered `A`.
@@ -810,6 +831,8 @@ THE VIEW OF ANOTHER SECTION OF THE PROGRAM. A section worked in beside the CAD (
 The context a session works in: the scope of the sketch open, the face sheet of a sketch on a face, the way into
 
 - `impl Session`
+  - `pub fn drag_lead(&self, owner: Id<ComponentRec>) -> DragLead` - What a drag of a body of `owner` leads in the active context.
+  - `pub fn joint_acts_here(&self, joint: &JointRec) -> bool` - Whether `joint` is shown and driven in the active context.
   - `pub fn sketch_scope(&mut self, change: SketchScopeChange) -> SketchScoped` - Enters or leaves the sketch scope.
   - `fn withdrawn(&mut self, sketch: Id<SketchRec>) -> SketchScoped` - A NEW SKETCH LEFT WITH NOTHING DRAWN IS TAKEN BACK with the step that made it ([`Session::take_back_made`]): no sketch was asked for.
   - `pub(crate) fn face_sheet(&mut self, sketch: Id<SketchRec>)` - A sketch opened is worked on its own sheet, flat, as the released program drew it: the 3D view is put aside and comes back when the sketch is left ([`crate::loan`]).
@@ -866,8 +889,6 @@ THE SESSION: the one owner of the open document and the doors that change it.
   - `pub fn faults(&self) -> Arc<Vec<FaultRow>>` - Every fault of the document shown and of its rebuild, with its notice, and what opening its file left out (a formula reading a name no parameter holds among it); remembered while the document's content and the derived data are the same.
   - `pub(crate) fn kept_gesture(&self) -> Option<KeptGesture<'_>>` - The gesture open whose frames change nothing the rows of the document or its faults read ([`qymcad_ops::RowsDuring::Kept`]: a placement dragged), with the revision and the derived data it began on.
   - `pub fn ask_kernel(&mut self, ask: &BodyAsk) -> AskAnswer` - A question about bodies, asked without waiting: a body only in the bundle the document was opened from is loaded into the session by the next rebuild first, and meanwhile the answer is [`qymcad_rebuild::AskAnswer::NotReady`]; a rebuild holding the kernel answers [`qymcad_rebuild::AskAnswer::Busy`].
-  - `pub fn drag_lead(&self, owner: Id<ComponentRec>) -> DragLead` - What a drag of a body of `owner` leads in the active context.
-  - `pub fn joint_acts_here(&self, joint: &JointRec) -> bool` - Whether `joint` is shown and driven in the active context.
 
 ## `qymcad_session::side_kernel`
 
@@ -957,6 +978,7 @@ What the window, the tools and the harness read of the session: the document sho
   - `pub fn state(&self) -> &'s DocState` - The revision shown: the pending revision of an open gesture, else the head.
   - `pub fn replaced(&self) -> u64` - HOW MANY TIMES THE DOCUMENT WAS REPLACED by another since the session started, opened or made new: a reader keeps it and tells by it that the document it worked in is gone.
   - `pub fn rows_key(&self) -> RowsKey` - THE KEY THE ROWS OF THE DOCUMENT ARE READ FOR (the tree, the cards of the properties): the revision shown and its derived data, or, while a gesture whose frames change nothing a row reads is open ([`qymcad_ops::RowsDuring::Kept`]), those it began on - a placement dragged in a large assembly read the rows of the card of its component again for every frame.
+  - `pub fn carried_sketch(&self) -> Option<qymcad_ops::CarriedSketch>` - WHAT A DRAG CARRIES OF A SKETCH and how far from where the document shown holds it ([`qymcad_ops::DragHold::carried`]): what the view draws moved, none while no drag carries anything.
   - `pub fn head(&self) -> &'s DocState` - The committed head: what a save writes and dirty is measured on.
   - `pub fn doc(&self) -> DocView<'s>` - The document shown.
   - `pub fn derived(&self) -> &'s Derived` - The latest derived data installed: of the head, or of an older revision while the rebuild of the head runs.

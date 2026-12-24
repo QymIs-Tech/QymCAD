@@ -29,9 +29,8 @@ pub use doors::{CommandButton, DoorTaken, LanguageSwitch};
 pub(crate) use grab::Press;
 pub use keys::{ClipKey, KeyGiven};
 pub use pointer::{Button, DragPath, Sight};
-pub use screen::words_of;
 pub(crate) use screen::{BUTTON, LABEL, WINDOW, is_icon};
-pub use screen::{Entry, MoreList, MoreRow, Wanted};
+pub use screen::{Entry, MoreList, MoreRow, TEXT_INPUT, Wanted, words_of};
 
 use crate::error::{DriverError, StillRuns};
 use crate::machine::{CheckHome, Greeting, Machine};
@@ -113,6 +112,27 @@ impl Driver {
     /// # Errors
     /// [`DriverError::Start`] when the program cannot start; [`DriverError::StillBusy`] when it does not come to rest.
     pub fn start(machine: Machine) -> Result<Driver, DriverError> {
+        Driver::start_by(machine, Harness::start)
+    }
+
+    /// START THE PROGRAM as [`Driver::start`] does, its 3D view drawn by `card`, a renderer of a graphics card, whose
+    /// pictures `way` makes textures.
+    ///
+    /// # Errors
+    /// The errors of [`Driver::start`].
+    pub fn start_on_card(
+        machine: Machine,
+        card: qymcad_gpu::GpuRenderer,
+        way: Box<dyn qymcad_viewport::PictureTexture<qymcad_gpu::GpuRenderer>>,
+    ) -> Result<Driver, DriverError> {
+        Driver::start_by(machine, |start| Harness::start_on_card(start, card, way))
+    }
+
+    /// The program started on `machine` by `open`, brought to rest.
+    fn start_by(
+        machine: Machine,
+        open: impl FnOnce(HarnessStart) -> Result<Harness, qymcad::StartFailure>,
+    ) -> Result<Driver, DriverError> {
         let Machine { screen, locale, home, greeting, graphics, copy, splash, kernel, density } = machine;
         match kernel {
             crate::KernelWorkers::Few => few_kernel_threads(&home)?,
@@ -122,7 +142,7 @@ impl Driver {
         if greeting == Greeting::RunBefore {
             Harness::start(start.clone()).map_err(|failure| DriverError::Start { failure })?.quit();
         }
-        let harness = Harness::start(start).map_err(|failure| DriverError::Start { failure })?;
+        let harness = open(start).map_err(|failure| DriverError::Start { failure })?;
         let mut driver = Driver {
             harness,
             home,

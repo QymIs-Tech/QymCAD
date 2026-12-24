@@ -60,7 +60,7 @@ pub fn shown_body(kept: KeptShape) -> Result<ShownBody, MeshRefusal> {
         recipes.push(NewName::Face { id, name: face.name });
         by_id.push(FaceTriangles { name: id, triangles: face.triangles });
     }
-    let edges = crate::mesh_edges::feature_edges(&mesh, &by_id);
+    let edges = crate::mesh_edges::feature_edges(&mesh, &by_id, &BTreeMap::new());
     recipes.extend(edges.names);
     let built = Built::new(mesh, by_id, edges.edges)?;
     Ok(ShownBody { body, built, lines: edges.lines, vertices: edges.vertices, names: recipes })

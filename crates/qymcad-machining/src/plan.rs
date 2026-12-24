@@ -10,7 +10,7 @@ use qymcad_cam::{
     CamOperation, CamSection, CamTool, Drift, Fingerprint, FixtureId, FixtureShape, ImportedPart, OperationEntry,
     OperationId, PartCopyId, PartEntry, PlanRow, RowUse, Seen, SetupEntry, SetupId, ShapeSource, drift,
 };
-use qymcad_doc::{AnyId, SideFile, display_name, shown_name};
+use qymcad_doc::{AnyId, display_name, shown_name};
 use qymcad_math::Bits128;
 use qymcad_ops::SketchRead;
 use qymcad_phrase::{Arg, DisplayName, Key, LengthArg, Notice, Phrase, Tone, UnitWritten, key};
@@ -111,7 +111,7 @@ fn watched_part(
     let Some(copy) = shapes.copy_shapes(&[shape_of(source)]).ok().and_then(|copies| copies.into_iter().next()) else {
         return before.cloned();
     };
-    let shape = Bits128::of(SideFile::new(copy.bytes).digest());
+    let shape = Bits128::of(copy.file.digest());
     match drift(part.print, Seen::Shape(Fingerprint { recipe, shape })) {
         Drift::Changed => Some(said(view, part, about, key!("cam-part-changed-notice"), Some(recipe))),
         Drift::Same | Drift::Rebuilt | Drift::AskShape | Drift::SourceGone => {

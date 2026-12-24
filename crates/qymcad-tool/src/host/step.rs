@@ -130,8 +130,9 @@ fn handle_released(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect> 
     if held.tool.spec().flow == Flow::Drag { enter(host, view) } else { refresh::refresh(host, view) }
 }
 
-/// An event while the request is with the session: only its answer and the pointer count; anything else is said to
-/// wait.
+/// An event while the request is with the session: only its answer, the pointer and a cancel count; anything else is
+/// said to wait. A request answered at once is never met here: one that is waits for a copy being written, and a cancel
+/// lets it go with the tool ([`HostEffect::PutDown`]).
 fn applying(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -> Vec<HostEffect> {
     let Some(held) = host.held.as_mut() else {
         return Vec::new();
@@ -175,6 +176,8 @@ fn applying(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -> Vec<H
             held.chain = Chain::Ends;
             Vec::new()
         }
+        ToolEvent::Esc | ToolEvent::Undo | ToolEvent::CancelButton => take::put_down(host, PutDownWhy::Cancelled),
+        ToolEvent::CloseButton => take::put_down(host, PutDownWhy::Closed),
         ToolEvent::Pick(_)
         | ToolEvent::DoubleClick(_)
         | ToolEvent::Missed
@@ -198,12 +201,8 @@ fn applying(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -> Vec<H
         | ToolEvent::NewSet(_)
         | ToolEvent::SetChosen(_)
         | ToolEvent::Enter
-        | ToolEvent::Esc
-        | ToolEvent::Undo
         | ToolEvent::Tab(_)
-        | ToolEvent::ApplyButton
-        | ToolEvent::CancelButton
-        | ToolEvent::CloseButton => {
+        | ToolEvent::ApplyButton => {
             held.told = vec![said::notice(&HostSaid::Applying)];
             Vec::new()
         }

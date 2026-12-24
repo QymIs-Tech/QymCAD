@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use qymcad_math::{Length, Point3, Relative};
-use qymcad_mesh::Built;
+use qymcad_mesh::{Built, EdgeShape};
 use qymcad_phrase::{Arg, Measure, Phrase, Precision, Said, Tone, key};
 
 use crate::{BodyKey, Junction, NameId, NamedAfter, ReadFaceName, RefusalReason};
@@ -49,11 +49,53 @@ pub struct Drawn {
     /// ([`crate::VertexName::of_meetings`]), the edges meeting there ranked with no document ([`crate::NoNames`]): the
     /// same bytes drawn again give the same names. A pick of a vertex of a copy names one of these.
     pub vertices: Arc<[BodyVertex]>,
-    /// The kind of surface and the axis of every face, read with the faces; none for a shape of a bare mesh.
+    /// The kind of surface and the axis of every face, read with the faces; none for a bare mesh cut by angle, those
+    /// found in it for one split into its surfaces.
     pub faces: crate::FaceKinds,
     /// How far the mesh may stray from the faces of the shape: the deflection of the step for a drawing of the view,
-    /// what was measured for one asked within a length; nothing for a shape of flat faces alone or of a bare mesh.
+    /// what was measured for one asked within a length, [`Drawn::rounded`] for a bare mesh; nothing for a shape of flat
+    /// faces alone.
     pub strays: Length,
+    /// The part of [`Drawn::strays`] the edges alone stray by: how far the chords of a bare mesh stand inside the
+    /// circles its round edges are read as. A contour of such a circle passes outside the triangles, which are the
+    /// surface itself. Nothing for a shape of the kernel, whose triangles stray from its faces.
+    pub rounded: Length,
+}
+
+impl Drawn {
+    /// HOW FAR THE TRIANGLES MAY STRAY FROM THE SURFACE they are: the triangles of a bare mesh are the surface itself,
+    /// whatever circles its round edges are read as.
+    #[must_use]
+    pub fn surface_strays(&self) -> Length {
+        Length::mm(self.strays.mm - self.rounded.mm)
+    }
+
+    /// How far a contour of the edges of `face` may stand off the triangles: a bare mesh by the rounding of those edges
+    /// alone, not by that of the widest circle of the part.
+    #[must_use]
+    pub fn strays_about(&self, face: NameId) -> Length {
+        if self.rounded.mm <= 0.0 {
+            return self.strays;
+        }
+        let rounded = chords_inside(&self.built, &self.lines, &|line| line.faces.contains(&face));
+        Length::mm(self.surface_strays().mm + rounded.mm)
+    }
+}
+
+/// HOW FAR THE CHORDS OF THE ROUND EDGES of `built`, drawn as `lines` in their order, stand inside their circles: the
+/// farthest of those `counts` takes.
+#[must_use]
+pub fn chords_inside(built: &Built<NameId>, lines: &[EdgeLine], counts: &dyn Fn(&EdgeLine) -> bool) -> Length {
+    let drawn = built.edges().iter().zip(lines).filter(|(_, line)| counts(line));
+    let circles = drawn.filter_map(|(edge, line)| match edge.shape {
+        EdgeShape::Circular(circle) => Some((circle, line)),
+        EdgeShape::Straight | EdgeShape::Other => None,
+    });
+    let sags = circles.flat_map(|(circle, line)| {
+        let sag = move |chord: &[Point3]| circle.radius.mm - circle.centre.distance(chord[0].lerp(chord[1], 0.5));
+        line.points.windows(2).map(sag)
+    });
+    Length::mm(sags.fold(0.0, f64::max))
 }
 
 /// An edge of a body as it is drawn: its name, its curve laid as points in the frame of the body (24 on an analytic

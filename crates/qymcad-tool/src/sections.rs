@@ -3,7 +3,7 @@
 //! reaches the document only through the session's one door ([`qymcad_ops::DocOp::SetSection`] inside
 //! [`OpRequest`]), so it is one undo step and the section is kept byte for byte by the document.
 
-use qymcad_doc::{DocView, Refusal, Section};
+use qymcad_doc::{BodyRef, DocView, Refusal, Section};
 use qymcad_ops::{DerivedFacts, DocOp, OpRequest, SectionWrite, ShapeCopy, ShapeOf};
 use qymcad_phrase::Phrase;
 
@@ -85,7 +85,7 @@ pub fn section_request(
 }
 
 /// The door the program gives to copy exact shapes as the kernel saves them, for an operation that needs the copies
-/// ([`crate::SectionOp::copies_of`]).
+/// ([`crate::SectionOp::copies_of`]) or reads them drawn ([`crate::SectionOp::drawn_of`]).
 pub trait ShapeDoor {
     /// The copies of the shapes `asked`, in their order.
     ///
@@ -93,10 +93,18 @@ pub trait ShapeDoor {
     ///
     /// Why they were not taken.
     fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, Refusal>;
+
+    /// Whether the copies of `bodies` are drawn.
+    ///
+    /// # Errors
+    ///
+    /// One is still being drawn.
+    fn copies_drawn(&self, bodies: &[BodyRef]) -> Result<(), Refusal>;
 }
 
 /// THE REQUEST OF THE DOCUMENT an applied request on an add-on's section makes ([`section_request`]): the copies of
-/// the shapes its operation names ([`crate::SectionOp::copies_of`]) taken through `shapes` first.
+/// the shapes its operation names ([`crate::SectionOp::copies_of`]) taken through `shapes` first, those it reads drawn
+/// ([`crate::SectionOp::drawn_of`]) drawn.
 ///
 /// # Errors
 ///
@@ -113,12 +121,13 @@ pub fn section_applied(
         copies: &[],
         shelves: sections.shelves,
     };
-    let asked = sections
-        .registry
-        .section_op(&request.bench, &request.op)
-        .map(|op| op.copies_of(request, &bare))
-        .unwrap_or_default();
+    let op = sections.registry.section_op(&request.bench, &request.op);
+    let asked = op.map(|op| op.copies_of(request, &bare)).unwrap_or_default();
     let copies = if asked.is_empty() { Vec::new() } else { shapes.copy_shapes(&asked)? };
+    let drawn = op.map(|op| op.drawn_of(request, &bare)).unwrap_or_default();
+    if !drawn.is_empty() {
+        shapes.copies_drawn(&drawn)?;
+    }
     let ctx = SectionCtx { copies: &copies, ..bare };
     section_request(sections.registry, request, &ctx)
 }

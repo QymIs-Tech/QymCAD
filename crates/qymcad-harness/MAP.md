@@ -494,6 +494,9 @@ THE DOORS A TOOL IS TAKEN BY, AND THE LANGUAGE CHANGED BETWEEN TWO GESTURES: a t
   - `fn language_list(&mut self) -> Result<LanguageList, DriverError>` - The settings window opened on its page General, and the row of the language in it: the language spoken, by its own name, and the buttons of the languages in their order.
   - `fn pick_item(&mut self, items: &[SeenNode], place: usize) -> Result<(), DriverError>` - The item at `place` of a list opened pressed.
   - `pub fn settings_window(&self) -> Result<Rect, DriverError>` - The rectangle of the settings window standing open: what tells a row of the settings from a chip or a toggle of the window behind it that says the same words.
+  - `pub fn settings_search(&self) -> Result<Rect, DriverError>` - The search field of the settings window standing open: the topmost field of text inside it, over its pages.
+  - `pub(crate) fn top_field_in(&self, window: Rect) -> Option<Rect>` - The topmost field of text standing inside `window`: its search, or the first field of a form.
+  - `pub(crate) fn press_inside(&mut self, window: Rect, words: &str) -> Result<(), DriverError>` - THE WIDGET SHOWING `words` INSIDE `window` PRESSED, a bare label passed by: the same words may stand on a menu or a bar outside it.
   - `pub fn window(&self, title: &str) -> Option<Rect>` - Where the window titled with the words `title` stands on screen; `None` when it is not open.
   - `pub fn settings_page(&mut self, page: Key) -> Result<(), DriverError>` - THE PAGE `page` OF THE SETTINGS SHOWN: the window opened from the Windows menu when it is not open, and the row of the page pressed in its tree.
   - `pub fn close_settings_if_open(&mut self) -> Result<(), DriverError>` - THE SETTINGS WINDOW CLOSED when it stands open, as a check left it by a gesture that failed.
@@ -563,6 +566,8 @@ THE DRIVER: the program under a check, driven only through its door for checks, 
 - `fn few_kernel_threads(home: &CheckHome) -> Result<(), DriverError>` - THE SETTINGS OF A CHECK'S HOME set to [`CHECK_KERNEL_THREADS`] workers of the kernel, as a person sets them in the settings, before the program starts on it - not at the tier of time.
 - `impl Driver`
   - `pub fn start(machine: Machine) -> Result<Driver, DriverError>` - START THE PROGRAM on `machine`, with the program's own kernel, and let it come to rest.
+  - `pub fn start_on_card(machine: Machine, card: qymcad_gpu::GpuRenderer, way: Box<dyn qymcad_viewport::PictureTexture<qymcad_gpu::GpuRenderer>>) -> Result<Driver, DriverError>` - START THE PROGRAM as [`Driver::start`] does, its 3D view drawn by `card`, a renderer of a graphics card, whose pictures `way` makes textures.
+  - `fn start_by(machine: Machine, open: impl FnOnce(HarnessStart) -> Result<Harness, qymcad::StartFailure>) -> Result<Driver, DriverError>` - The program started on `machine` by `open`, brought to rest.
   - `pub fn system_turns_to(&mut self, theme: egui::Theme) -> Result<(), DriverError>` - THE SYSTEM TURNS ITS THEME to `theme`, as a desktop switched to light or dark: every frame after says it, and the program comes to rest.
   - `pub fn harness(&self) -> &Harness` - The program's door for checks, to read: the screen, the board, the session, the tool in hand, the registry.
   - `pub fn held_count(&self, slot: &str) -> usize` - How many values the slot `slot` of the tool in hand holds; 0 with nothing in hand, or for a name that is no slot key, which no tool holds anything in.
@@ -630,7 +635,7 @@ THE POINTER: it comes over a place, rests there, and presses and lets go, each i
 
 THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame with its role, words and place. A
 
-- `const TEXT_INPUT: &str` - The role the accessibility tree gives a field of text.
+- `pub const TEXT_INPUT: &str` - The role the accessibility tree gives a field of text.
 - `pub(crate) const LABEL: &str` - The role the accessibility tree gives a label.
 - `const COMBO_BOX: &str` - The role a drop-down list is named by in the accessibility tree.
 - `pub(crate) const BUTTON: &str` - The role the accessibility tree gives a button, a selectable label among them (an item of a list).
@@ -677,6 +682,9 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
   - `fn fields_where(&mut self, caption: &str, place: Where) -> Vec<SeenNode>` - THE FIELDS AFTER EVERY CAPTION `caption` shown where `place` says, in the order of the captions ([`Driver::captions`]).
   - `pub(crate) fn field_beside(&self, label: egui::Rect, takes: impl Fn(egui::Rect) -> bool) -> Option<SeenNode>` - The nearest field standing after `label`, on its line to its right or right under it, among those `takes`.
   - `pub fn fill_field(&mut self, entry: &Entry<'_>) -> Result<(), DriverError>` - TYPE TEXT INTO THE FIELD after a caption: the field clicked, its text replaced.
+  - `pub fn text_fields(&self) -> impl Iterator<Item = &SeenNode> + '_` - Every field of text on screen.
+  - `pub fn text_fields_in(&self, window: egui::Rect) -> impl Iterator<Item = &SeenNode> + '_` - The fields of text whose middle stands inside `window`.
+  - `pub fn type_over(&mut self, field: egui::Rect, text: &str) -> Result<(), DriverError>` - THE FIELD OF TEXT AT `field` CLICKED AND `text` TYPED OVER WHAT IT SHOWS, the keyboard left in it.
   - `pub fn run_command(&mut self, command: &CommandId) -> Result<(), DriverError>` - RUN A COMMAND of the registry as a person does: its button when one stands on screen, else through the search of the commands (its name typed, its row pressed).
   - `pub fn more_lists(&mut self, name: &str) -> Result<MoreList, DriverError>` - WHETHER THE "MORE" LIST OF THE BAR LISTS `name`: the list opened by its button, as a person looks there for a command the bar has no room for.
   - `pub fn bar_button(&self, words: &str) -> Option<SeenNode>` - THE BUTTON OF THE BAR OF THE TOOLS showing `words`: a square of an icon inside the window - a chip of a tool's bar, a row of the properties or of a menu may say the same words and is no such button.
@@ -1038,6 +1046,28 @@ A MODE OF THE TOOL IN HAND CHOSEN as a person chooses it: the drop-down list of 
   - `pub fn open_list(&mut self, showing: &str) -> Result<(), DriverError>` - OPEN THE DROP-DOWN LIST SHOWING `showing` ([`Driver::list_showing`]).
   - `pub fn list_item(&self, choice: &str) -> Result<egui::Rect, DriverError>` - WHERE THE CHOICE `choice` OF THE OPEN LIST STANDS: its popup is laid last, so the last widget pressed by those words ([`Driver::widget`]) is the item, not the ribbon's command of the same words laid before it.
 
+## `qymcad_harness::person::params`
+
+The parameters of the document typed as a person types them, in the window of the parameters standing open: one
+
+- `const SAME_ROW: f32` - How far apart two fields stand and still count as one row of the table, points.
+- `pub struct ParamTyped` - A parameter as it is typed: its name and its formula.
+- `pub struct ParamFields` - The two fields of a row of the window.
+- `impl ParamFields`
+  - `pub fn on_row(&self, at: Rect) -> bool` - Whether what stands at `at` is on the row of these fields.
+- `fn row_of(field: Rect) -> impl Fn(Rect) -> bool` - Whether a thing stands on the row of the field `field`.
+- `struct Shown` - A field of the window: what it shows and where.
+- `struct Row` - The two fields of one row.
+- `impl Row<'_>`
+  - `fn fields(&self) -> ParamFields` - Where they stand.
+- `fn rows(fields: &[Shown]) -> Vec<Row<'_>>` - The rows among `fields`: every two fields standing alone on one line, the name left of the formula.
+- `impl Driver`
+  - `fn param_window_fields(&self) -> Vec<Shown>` - The fields of text standing in the window of the parameters; none when it is not open.
+  - `pub fn param_draft(&self) -> Option<ParamFields>` - THE EMPTY ROW ADD OPENED in the window of the parameters: the row whose name and formula are both empty.
+  - `pub fn add_param(&mut self, param: &ParamTyped<'_>) -> Result<(), DriverError>` - A PARAMETER ADDED in the window of the parameters: Add pressed, the name and the formula typed into the row it opens, each given by Enter.
+  - `pub fn type_param(&mut self, param: &ParamTyped<'_>) -> Result<(), DriverError>` - THE PARAMETER of the name given another formula in its row of the window of the parameters, given by Enter.
+  - `fn type_at(&mut self, field: Rect, text: &str) -> Result<(), DriverError>` - `text` typed over what the field at `field` shows and given by Enter.
+
 ## `qymcad_harness::person::rows`
 
 The buttons and the menus of the rows of the lists of the panels, pressed as a person presses them: found by the
@@ -1058,7 +1088,6 @@ The buttons and the menus of the rows of the lists of the panels, pressed as a p
 
 WHAT A PERSON DOES, in the person's own steps, each made of the driver's gestures: a tool used (taken, its modes and
 
-- `const TEXT_INPUT: &str` - The role the accessibility tree gives a field of text.
 - `pub struct ToolUse` - A TOOL USED AS A PERSON USES IT: taken by its command, its modes and switches set on its bar, its clicks in the order of its slots, its values typed into its fields, and ended.
 - `pub struct Typed` - Text typed into a field of the tool in hand.
 - `impl Typed`
@@ -1083,7 +1112,6 @@ WHAT A PERSON DOES, in the person's own steps, each made of the driver's gesture
   - `pub fn name_in_panels(&mut self, entry: &Entry<'_>) -> Result<(), DriverError>` - GIVE A NUMBER OF A CARD A NAME: the text of `entry` typed into the name standing under the field of a panel after its caption, as a person names a coordinate of a datum point in its card.
   - `fn name_beside(&self, value: egui::Rect) -> Option<egui::Rect>` - The field of the name beside the field of a value at `value`: the nearest field on its line to its right.
   - `fn name_under(&self, value: egui::Rect) -> Option<egui::Rect>` - The field of the name under the field of a number of a card at `value`: the nearest field below it whose span across meets the value's, as a card lays the name on a line of its own under the number.
-  - `fn text_fields(&self) -> impl Iterator<Item = egui::Rect> + '_` - The places of every field of text shown.
   - `pub fn type_item(&mut self, at: &ItemField, text: &str) -> Result<(), DriverError>` - TYPE `text` INTO THE ROW OF ONE VALUE of a field of one number for each value of a slot: the row captioned by the field's caption and the value's place in the slot; for a field given per set, `at.item` is the number of the set and the row is the set's.
   - `fn keyboard_in(&self, field: &FieldKey) -> bool` - Whether `field` of the tool in hand holds the keyboard.
   - `pub fn set_switch(&mut self, switch: &SwitchIs) -> Result<(), DriverError>` - SET A SWITCH on the bar or in the box of the tool in hand: pressed when it stands the other way, the folded section of the box holding it opened first.
@@ -1169,6 +1197,25 @@ THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block 
 - `const WALL: f64` - Its wall: thinner than the rounding's radius.
 - `pub(super) fn cap(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>` - THE CAP: a new part, its sketch on XY beside the housing, extruded 10; its top front edge rounded 2, the rounding tangent to the top and to the front; shelled 1 from its top with "Tangent chain" ticked - the top and the rounding of its rim open, the front beyond the rounding walled: a box walled at its front, back, sides and bottom, open over its top and its rounded rim.
 - `fn back_edge_projected(driver: &mut Driver) -> Result<StepKind, DriverError>` - The projection taken with "Pick in 3D" ticked, the back bottom edge of the cap clicked in the space shown, Enter.
+
+## `qymcad_harness::user_case::library`
+
+THE LIBRARY PART OF THE CHAIN OF REAL USE: a block as high as a variable says, saved into the person's library and
+
+- `const SIDE: f64` - The block: 20 x 20 on XY.
+- `const VARIABLE: &str` - The variable its height reads.
+- `const MADE: f64` - The height it is made with, mm.
+- `const CHANGED: f64` - The height the variable gives it in the other document, mm.
+- `const TITLE: &str` - The name it is saved under: no part of the shipped library goes by it.
+- `pub(super) fn part_of_a_variable(driver: &mut Driver, watch: &mut Watch)` - A PART OF A VARIABLE CARRIED THROUGH THE LIBRARY, each move checked as a step: made in a new assembly, its height typed as the variable; saved into the library from the menu of its row; put into another new assembly from the window of the library, as high as it was made; its variable changed there, the part following.
+- `fn extruded_by_the_variable(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError>` - The last sketch extruded by the variable; the block of `part` stands as high as it says.
+- `fn saved(driver: &mut Driver, part: AnyId) -> Result<(), DriverError>` - `part` saved into the library under [`TITLE`] from the menu of its row.
+- `fn put_in(driver: &mut Driver) -> Result<StepKind, DriverError>` - The part of [`TITLE`] found in the window of the library and inserted; it stands as high as it was made, and its variable came with it.
+- `fn changed(driver: &mut Driver) -> Result<StepKind, DriverError>` - The variable of the part put in typed anew in the window of the parameters.
+- `fn stands(driver: &mut Driver, part: AnyId, height: f64) -> Result<StepKind, DriverError>` - Whether the variable comes to `height` and the body of `part` stands as high.
+- `fn in_params(driver: &mut Driver, act: impl FnOnce(&mut Driver) -> Result<(), DriverError>) -> Result<(), DriverError>` - `act` done in the window of the parameters, opened for it and closed after it.
+- `fn window_of(driver: &Driver, title: &str) -> Result<egui::Rect, DriverError>` - Where the window titled `title` stands.
+- `fn type_title(driver: &mut Driver, title: &str) -> Result<(), DriverError>` - [`TITLE`] typed into the topmost field of the window titled `title`: the name of a part being saved, the search of the library.
 
 ## `qymcad_harness::user_case::machining::chosen`
 

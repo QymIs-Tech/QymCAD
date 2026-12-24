@@ -13,7 +13,7 @@ mod fine;
 use std::sync::Arc;
 
 use qymcad_doc::SideFile;
-use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Presence, Stoppable};
+use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Stoppable};
 use qymcad_kernel_port::{Fineness, RefusalReason, ShapeBytes};
 use qymcad_ops::ShapeDrawn;
 use qymcad_phrase::{Phrase, key};
@@ -22,7 +22,7 @@ use fine::{FineKey, FineSeat};
 
 use crate::mesh_copy::{mesh_drawn, of_mesh};
 use crate::output::JobOut;
-use crate::seat::{Asked, JobOf, JobSeat};
+use crate::seat::{Asked, JobOf, JobSeat, quiet_spec};
 use crate::side_kernel::SideKernel;
 
 /// The drawings asked, by the digest of the shape's bytes and how finely it is drawn.
@@ -83,8 +83,8 @@ impl DrawingsSeat {
         start: &mut dyn FnMut(JobSpec, Box<dyn Job<JobOut>>) -> JobId,
     ) {
         let mut job = |wanted: &Wanted| draw_job(wanted, kernel.clone());
-        self.view.start_wanted(&mut job, &mut |job| start(draw_spec(Stoppable::No), job));
-        self.fine.seat.start_wanted(&mut job, &mut |job| start(draw_spec(Stoppable::Yes), job));
+        self.view.start_wanted(&mut job, &mut |job| start(draw_spec(), job));
+        self.fine.seat.start_wanted(&mut job, &mut |job| start(draw_spec(), job));
     }
 
     /// Whether a drawing waits to be started.
@@ -118,18 +118,13 @@ impl DrawingsSeat {
     }
 }
 
-/// The spec of a drawing: quiet; one of the view is run to its end (it is short beside a rebuild and is kept for the
-/// document), one within a length is stopped once nobody asks for it.
-fn draw_spec(stoppable: Stoppable) -> JobSpec {
-    JobSpec {
-        kind: JobKind::Question,
-        presence: Presence::Quiet,
-        label: Phrase::new(key!("session-draw-copy-running")),
-        stoppable,
-    }
+/// The spec of a drawing: quiet, and stopped on the way: one within a length once nobody asks for it, one of the view -
+/// kept for the document - by the end of the program alone, which would else wait for a large mesh to be split.
+fn draw_spec() -> JobSpec {
+    quiet_spec(JobKind::Question, Phrase::new(key!("session-draw-copy-running")), Stoppable::Yes)
 }
 
-/// The job drawing `wanted` - a bare mesh by its triangles ([`mesh_drawn`]), an exact shape
+/// The job drawing `wanted` - a bare mesh with the surfaces found in it ([`mesh_drawn`]), an exact shape
 /// ([`qymcad_kernel_port::KernelSession::drawn`]) on a kernel session of its own that holds no body, so the drawing
 /// holds no lock of the document; counted as [`qymcad_math::work::WorkKind::ShapeDrawn`] on the thread that draws it,
 /// handed back with the drawing. One stopped on the way hands back nothing.
@@ -144,7 +139,7 @@ fn draw_job(wanted: &Wanted, kernel: SideKernel) -> Box<dyn Job<JobOut>> {
         let qymcad_math::work::Counted { answer, work } = qymcad_math::work::counted(|| {
             qymcad_math::work::did(qymcad_math::work::WorkKind::ShapeDrawn, 1);
             let drawn = if of_mesh(&bytes) {
-                mesh_drawn(&bytes).ok_or(RefusalReason::ShapeBytesUnreadable)
+                mesh_drawn(&bytes, &kernel.settings.threads, watch.stop)
             } else {
                 let shape = ShapeBytes::new(bytes.to_vec());
                 kernel.session().drawn(&shape, fineness, watch.stop).map_err(|refused| refused.reason)

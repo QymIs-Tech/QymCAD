@@ -324,7 +324,7 @@ The stored form of what the assembly solve derived: the placements, the readings
 
 The derived data as the cache section of a saved file holds it: written by [`Derived::to_cache`], read back by
 
-- `pub const CACHE_VERSION: u32` - The layout of the cache bytes, and of the recipe keys they are stamped with: raised by one whenever what the bytes hold or what a recipe key covers changes.
+- `pub const CACHE_VERSION: u32` - The layout of the cache bytes, and of the recipe keys they are stamped with: raised by one whenever what the bytes hold, what a recipe key covers or what the kernel builds of one key changes - a body saved cut through by an extrusion along a face stands until it is built again.
 - `pub enum CacheRefusal` - Why derived data was not written to a cache, or a cache was not read back.
 - `impl Said for CacheRefusal`
   - `fn phrase(&self) -> Phrase`
@@ -800,20 +800,29 @@ The edges of a body of a bare mesh: its feature edges, where two of its faces me
 - `struct Pair` - The two faces a run of sides lies between, the smaller first, as the order of runs reads them.
 - `impl Pair`
   - `fn of(faces: Two<NameId>) -> Pair`
+- `const ON_THE_EDGE: Length` - How far a corner of a round or a straight edge of a mesh may stand off the circle or the line it is read as: a file writes its corners in three decimals or in single precision, and the axis fitted to the triangles beside is as exact as they are.
 - `const MOST_FACES: usize` - The most faces a mesh is cut into.
-- `pub(crate) struct LaidMesh` - A BARE MESH LAID OUT AS A BODY: its faces where the mesh turns by more than [`crate::land::MESH_FACE_ANGLE`], each named by its place under `names` (one face past [`MOST_FACES`] of them), its feature edges, their lines and their vertices, and every name it gives - the one laying out of a mesh body, landed by the rebuild ([`crate::land`]) or drawn alone ([`drawn_mesh`]).
-- `pub(crate) fn laid_mesh(mesh: Mesh, names: NodeKey) -> Result<LaidMesh, MeshRefusal>` - THE MESH `mesh` LAID OUT AS A BODY whose faces are named under `names` ([`LaidMesh`]).
+- `pub struct GivenFace` - A face a mesh is given: its triangles, and the surface they are known to lie on.
+- `pub(crate) struct LaidMesh` - A BARE MESH LAID OUT AS A BODY: its faces - where the mesh turns by more than [`crate::land::MESH_FACE_ANGLE`] (one face past [`MOST_FACES`] of them), or as given ([`drawn_faces`]) -, each named by its place under a key, its feature edges, their lines and their vertices, and every name it gives - the one laying out of a mesh body, landed by the rebuild ([`crate::land`]) or drawn alone ([`drawn_mesh`]).
+- `pub(crate) fn laid_mesh(mesh: Mesh, names: NodeKey) -> Result<LaidMesh, MeshRefusal>` - THE MESH `mesh` LAID OUT AS A BODY cut by angle, its faces named under `names` ([`LaidMesh`]).
+- `fn laid_faces(mesh: Mesh, names: NodeKey, cut: Vec<GivenFace>) -> Result<LaidMesh, MeshRefusal>` - The mesh `mesh` laid out as a body of the faces `cut`, each named by its place among them under `names`.
 - `pub fn drawn_mesh(mesh: Mesh, names: NodeKey) -> Result<Drawn, MeshRefusal>` - A BARE MESH DRAWN AS A BODY IS, no document holding it: [`laid_mesh`], its names kept by no table - what a view lays beside the bodies (the table of a machine under the parts brought in).
-- `pub(crate) fn feature_edges(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> MeshEdges` - THE FEATURE EDGES of `mesh` cut into `faces`: every run of sides where two faces meet, or where the mesh ends.
+- `pub fn drawn_faces(mesh: Mesh, names: NodeKey, faces: Vec<GivenFace>) -> Result<Drawn, MeshRefusal>` - A BARE MESH DRAWN AS A BODY OF THE FACES `faces` IS, no document holding it: as [`drawn_mesh`] with the faces and their kinds given, not cut by angle, so its holes and its flat faces are read as those of an exact shape.
+- `fn drawn(laid: LaidMesh) -> Drawn` - The mesh laid out as it is drawn, its names kept by no table.
+- `pub(crate) fn feature_edges(mesh: &Mesh, faces: &[FaceTriangles<NameId>], axes: &BTreeMap<NameId, AxisLine>) -> MeshEdges` - THE FEATURE EDGES of `mesh` cut into `faces`: every run of sides where two faces meet, or where the mesh ends.
 - `fn face_of_triangles(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> Vec<Option<NameId>>` - The face each triangle of the mesh lies in.
 - `struct OnFace` - A side of a triangle (between two welded corners) and the face the triangle lies in.
 - `fn sides_of(mesh: &Mesh, face_of: &[Option<NameId>], nodes: &[usize]) -> Vec<OnFace>` - The sides of the triangles, the ones between the same two corners together, in the order of the triangles.
 - `fn by_pairs(sides: &[OnFace]) -> BTreeMap<Pair, BTreeSet<Side>>` - The sides of each pair of faces a side lies between (a face and itself at the rim of an open mesh); a side inside one face, between two triangles of it, is no edge.
-- `fn lay_runs(by_pair: BTreeMap<Pair, BTreeSet<Side>>, points: &[Point3], out: &mut MeshEdges) -> BTreeMap<usize, Vec<MeetingEdge>>` - The edges of the runs of every pair laid into `out`, each named by its pair and its place among the runs of that pair; the edges that end at each welded corner.
+- `struct RunsOn` - What the runs are laid on: the welded corners, and the axes of the round faces.
+- `fn lay_runs(by_pair: BTreeMap<Pair, BTreeSet<Side>>, on: RunsOn<'_>, out: &mut MeshEdges) -> BTreeMap<usize, Vec<MeetingEdge>>` - The edges of the runs of every pair laid into `out`, each named by its pair and its place among the runs of that pair; the edges that end at each welded corner.
 - `fn lay_vertices(meetings: BTreeMap<usize, Vec<MeetingEdge>>, points: &[Point3], out: &mut MeshEdges)` - The vertices where the runs end laid into `out`, each named by the runs that end there.
 - `fn runs(sides: BTreeSet<Side>) -> Vec<Vec<usize>>` - The sides of one pair of faces chained end to end: a run goes on through every node where exactly two of its sides meet, so it starts at an end or a branch; the closed loops left after those are walked from their smallest side.
 - `fn walk(left: &mut BTreeSet<Side>, at_node: &BTreeMap<usize, Vec<Side>>, start: usize, first: Side) -> Vec<usize>` - The run that starts at `start` along `first`, taking its sides out of `left`: it goes on through every node where two sides of the pair meet, and ends at an end, a branch, or where it closed.
-- `fn edge_of(name: NameId, run: &[Point3]) -> Option<MeshEdge<NameId>>` - The edge of the display mesh of a run of points: its ends, its middle by length and the way it runs there.
+- `fn edge_of(name: NameId, run: &[Point3], beside: &[AxisLine]) -> Option<MeshEdge<NameId>>` - The edge of the display mesh of a run of points: its ends, its middle by length, the way it runs there and its shape beside faces of the axes `beside`.
+- `fn shape_of(run: &[Point3], beside: &[AxisLine]) -> EdgeShape` - The shape of the run `run` of corners: a circle about an axis of `beside`, a line, or neither.
+- `fn in_line(run: &[Point3]) -> bool` - Whether every corner of `run` stands within [`ON_THE_EDGE`] of the line between its ends.
+- `fn circle_of(run: &[Point3], axis: AxisLine) -> Option<EdgeCircle>` - THE CIRCLE ABOUT `axis` THE CORNERS `run` STAND ON: each within [`ON_THE_EDGE`] of one height along the axis and of one distance from it.
 - `pub(crate) struct ChordAt` - The point of a line of points at a share of its length from its first point, and the chord it lies on.
 - `pub(crate) fn at_share(points: &[Point3], share: f64) -> Option<ChordAt>` - THE POINT OF THE LINE `points` AT `share` OF ITS LENGTH from its first point, on the first chord of some length that reaches it: the one walk along a line of points to a share of it.
 - `pub(crate) fn out_between(built: &Built<NameId>, faces: FacePair, at: Point3) -> Option<Unit3>` - THE WAY OUT OF THE CORNER two faces of `built` make at `at`, a point of the edge they meet along: in each face the triangle with a side nearest `at` - the face's own side on the edge - and the sum of the two triangles' normals, which face out of the body by their winding (the kernel lays every face outward; a mesh read from a file is trusted as it is wound).

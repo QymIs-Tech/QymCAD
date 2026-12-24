@@ -3,9 +3,10 @@
 //! settled whole ([`History::gesture_follow`], [`qymcad_ops::run`], [`OpsSettle::following`]), on the other the
 //! frame is written by the hold of the gesture ([`History::gesture_hold`], [`DragHold::frame`]); both finish by the
 //! same door ([`History::gesture_finish_after`] with [`after_frames`]). Every frame shows the same points to the bit,
-//! the same contours and is refused or not alike; the drag ends in the same document (the same key, the same sketches, the
-//! same ids handed out) and one step, which undo takes back to the document the drag began on. No drag here grips a
-//! second point beside a first one its constraints hold behind the pointer: the hold alone knows how far the pointer went.
+//! the same contours and is refused or not alike; the drag ends in the same document (the same key, the same sketches,
+//! the same ids handed out) and one step, which undo takes back to the document the drag began on. No drag here grips a
+//! second point beside a first one its constraints hold behind the pointer: the hold alone knows how far the pointer
+//! went.
 //!
 //! The documents: a sketch drawn here (a rectangle, a circle in it, a stick dragged through it), the shipped
 //! examples, and the private samples where this tree has them (passed over where it has not).
@@ -144,6 +145,9 @@ impl Twin {
         let began: DocState = self.history.gesture().map(|g| g.before.clone()).expect("the gesture open");
         let reading = settle.reading(&read.facts);
         let hold = self.hold.as_ref();
+        if let Some(hold) = hold {
+            self.history.gesture_hold(self.gesture, &mut |edit| hold.landed(edit)).expect("the last frame written");
+        }
         self.history
             .gesture_finish_after(self.gesture, &reading, &mut |edit| after_frames(edit, &began, &read.facts, hold))
     }
@@ -161,7 +165,7 @@ pub(crate) fn twins(bench: &mut Bench, drag: &Drag) -> f64 {
 /// runs along, the letter it is and the area it bounds to 1e-4, sorted. A contour cut from no curve and no letter
 /// waits for its region because a node reads it; which of them still wait mid-gesture depends on the frames gone
 /// through (they are put back to those of the gesture's start at its finish), so they are left out.
-fn loops_of(sketch: &SketchRec) -> Vec<String> {
+pub(crate) fn loops_of(sketch: &SketchRec) -> Vec<String> {
     let mut loops: Vec<String> = sketch
         .contours
         .iter()

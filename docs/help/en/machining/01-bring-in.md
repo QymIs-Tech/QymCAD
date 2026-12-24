@@ -53,6 +53,9 @@ A body of a mesh file (STL, OBJ, PLY) is brought in as it is, with no need to re
 **Waterline**, **Parallel**, **Project** and **Pencil**. **Cut contour** and **Clear pocket** take only flat faces of
 it, and a relief of one piece has none: draw the place to cut as a sketch.
 
+The flat faces, pockets and round holes of a part kept as a mesh are found when it is brought in, and are selected as on
+a solid. A relief or a scan has none: to drill it, place the centres of the holes as points of a sketch.
+
 ## Telling parts apart
 
 Press a row to see the part on the right: its size and its picture from the CAD, which a hidden part has too. A part of

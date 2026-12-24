@@ -10,6 +10,7 @@ use qymcad_cam::{
 };
 use qymcad_curve2::thread::ThreadSide;
 use qymcad_doc::{AnyId, NameId, Refusal, TopoKind};
+use qymcad_kernel_port::Drawn;
 use qymcad_math::{Length, Unit3};
 use qymcad_ops::{
     BodyDrawn, HoleEnd, HoleGroup, HoleMouth, HoleStep, HolesAsk, HolesFound, RoundHole, holes_along, line_named,
@@ -23,7 +24,7 @@ use qymcad_tool::{
 };
 
 use crate::card_fields::{Choosable, Offered};
-use crate::chain::{ChainRead, PickedCopy, picked_copy};
+use crate::chain::{ChainRead, PickedCopy, of_free_form, picked_copy};
 use crate::cuts::{CutSaid, OperationAsked};
 use crate::helicals::THREAD_SIDE;
 use crate::kept::OwnSection;
@@ -156,6 +157,13 @@ pub(crate) enum HolesSaid {
     NotARod,
     /// The copy has no hole to drill from the top of its setup.
     NoneFound,
+    /// The copy is a free form ([`of_free_form`]): no round wall is told in it.
+    FreeForm,
+}
+
+/// `said` of the copy `drawn`, or that the copy is a free form: another pick finds no hole in it.
+fn missed_in(drawn: &Drawn, said: HolesSaid) -> HolesSaid {
+    if of_free_form(drawn) { HolesSaid::FreeForm } else { said }
 }
 
 impl Said for HolesSaid {
@@ -164,12 +172,13 @@ impl Said for HolesSaid {
             HolesSaid::NotAHole => Phrase::new(key!("cam-holes-not-a-hole")),
             HolesSaid::NotARod => Phrase::new(key!("cam-thread-not-a-rod")),
             HolesSaid::NoneFound => Phrase::new(key!("cam-find-holes-none")),
+            HolesSaid::FreeForm => Phrase::new(key!("cam-holes-free-form")),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            HolesSaid::NotAHole | HolesSaid::NotARod | HolesSaid::NoneFound => Tone::Refusal,
+            HolesSaid::NotAHole | HolesSaid::NotARod | HolesSaid::NoneFound | HolesSaid::FreeForm => Tone::Refusal,
         }
     }
 }
@@ -266,9 +275,9 @@ pub(crate) struct CopyRead {
 pub(crate) fn copy_read(request: &SectionRequest, read: ChainRead<'_>) -> Result<CopyRead, Refusal> {
     let copy = picked_copy(&picks_in(request, HOLES), read)?;
     let CopyHoles { found, down, setup } = copy_holes(&copy, request, read)?;
-    let PickedCopy { picked, imported, drawn } = copy;
+    let PickedCopy { picked, imported, drawn, .. } = copy;
     let missed = match THREAD_SIDE.asked(request) {
-        ThreadSide::Internal => HolesSaid::NotAHole,
+        ThreadSide::Internal => missed_in(&drawn, HolesSaid::NotAHole),
         ThreadSide::External => HolesSaid::NotARod,
     };
     // a copy picked whole names no hole
@@ -353,7 +362,7 @@ pub(crate) fn holes_on(
         .map(|hole| taken(hole, down))
         .collect();
     if holes.is_empty() {
-        return Err(told(&HolesSaid::NotAHole));
+        return Err(told(&missed_in(&copy.drawn, HolesSaid::NotAHole)));
     }
     Ok(HolesTaken { part: was.part, holes, from: HolesFrom::Copy { imports: copy.imported.imports } })
 }
@@ -379,7 +388,7 @@ pub(crate) fn holes_across(
     let CopyHoles { found, down, .. } = holes_found(&copy, setup, read);
     let holes: Vec<HoleTaken> = across_of(&found, across).map(|hole| taken(hole, down)).collect();
     if holes.is_empty() {
-        return Err(told(&HolesSaid::NotAHole));
+        return Err(told(&missed_in(&copy.drawn, HolesSaid::NotAHole)));
     }
     Ok(HolesTaken { part, holes, from: HolesFrom::Copy { imports: copy.imported.imports } })
 }
@@ -557,7 +566,7 @@ pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
         .flat_map(|group| of_group(group, DrilledIn { found: &found, down, copy: &copy }))
         .collect();
     if ones.is_empty() {
-        return Err(told(&HolesSaid::NoneFound));
+        return Err(told(&missed_in(&copy.drawn, HolesSaid::NoneFound)));
     }
     // a counterbore first: the narrow hole under it is then drilled from its floor, the depth its drill is checked for
     ones.sort_by_key(|one| match one.said {
