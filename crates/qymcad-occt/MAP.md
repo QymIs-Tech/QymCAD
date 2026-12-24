@@ -492,7 +492,7 @@ THE EXACT FILES: a STEP or IGES file read from its bytes into its tree, each sol
   - `fn write(folder: &Path, bytes: &[u8]) -> io::Result<ScratchFile>` - `bytes` written into a new file of `folder`, named so no other read's file is taken.
 - `impl Drop for ScratchFile`
   - `fn drop(&mut self)`
-- `fn exchange_error(sink: &DiagnosticSink, op: OpKind, refused: &Refused, failed: ExchangeError) -> ExchangeError` - The exchange error of a refusal of the bridge, its words noted in `sink` under `op`: a file fault as it says, any other refusal (a fault of the kernel while reading or writing) as the failure of the direction asked.
+- `fn exchange_error(sink: &DiagnosticSink, op: OpKind, refused: &Refused, failed: ExchangeError) -> ExchangeError` - The exchange error of a refusal of the bridge, its words noted in `sink` under `op`: a file fault as it says, any other refusal (a fault of the kernel while reading or writing) as the failure of the direction asked; a stop heard is no failure and says so.
 - `fn format_of(error: &ExchangeError) -> ExactFormat` - The format an exchange error names; the errors decided before a format is put to the bridge name STEP.
 - `pub(crate) fn read(ex: &Exchanging<'_>, file: &ExchangeSource, format: ExactFormat) -> Result<ExactTree, ExchangeError>` - THE IMPORT DOOR: `file` read as `format` into its tree, each solid as shape bytes with its box and the count of its faces.
 - `struct SolidsLanded` - The solids of a file read, and the place each shape of the file took among them: none for a shape left out.
@@ -1356,7 +1356,7 @@ The session of one document: the shapes it holds by [`BodyKey`] behind its one l
   - `fn holding(holding: Holding) -> OcctSession` - A session of `holding`: what it works by, what it holds, where it keeps its blends.
   - `fn call(&self) -> Call` - The context of one question: it never waits for the budget, as it may be asked on the window's thread.
   - `fn run<'a>(&'a self, cx: &'a Context, stop: &'a dyn Stop) -> Run<'a>` - The door's run for one call, on `cx` - the context of the call hearing its stop.
-  - `fn exchanging<'a>(&'a self, call: &'a Call) -> exchange::Exchanging<'a>` - What an exchange of one call works with.
+  - `fn exchanging<'a>(&'a self, cx: &'a Context) -> exchange::Exchanging<'a>` - What an exchange works with, on `cx` - the context of its call.
   - `fn refusal(&self, op: OpKind, refused: &Refused) -> KernelRefusal` - The refusal of `op`, its detail noted.
   - `fn built_heard(&self, call: &Call, shapes: &mut HashMap<BodyKey, Shape>, op: &BodyOperation, stop: &dyn Stop) -> Result<door::Finished, KernelRefusal>` - `op` built through the door on a context of its own call hearing `stop`, the copies of bodies it made counted whether it landed or was refused.
   - `fn recognised(&self, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<RecognisedKinds, Refused>` - What `ask` is recognised as, found or taken from the memory.
@@ -1377,5 +1377,5 @@ The session of one document: the shapes it holds by [`BodyKey`] behind its one l
   - `fn join(&mut self, done: Vec<Parcel>)`
   - `fn save_bodies(&self, bodies: &[BodyKey]) -> Result<BodyBlobs, KernelRefusal>`
   - `fn load_bodies(&mut self, blobs: &BodyBlobs) -> Result<(), KernelRefusal>`
-  - `fn read(&self, file: &ExchangeSource, format: ExactFormat) -> Result<ExactTree, ExchangeError>`
+  - `fn read(&self, file: &ExchangeSource, format: ExactFormat, stop: &dyn Stop) -> Result<ExactTree, ExchangeError>`
   - `fn write(&self, tree: &ExportTree, format: ExactFormat, unit: LengthUnit) -> Result<Vec<u8>, ExchangeError>`

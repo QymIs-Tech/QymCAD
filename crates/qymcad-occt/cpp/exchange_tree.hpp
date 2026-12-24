@@ -82,7 +82,8 @@ struct QymReadSolid {
 };
 
 /// The solids of a file read, all of them at once on the pool where the call holds it, in their order, `reader`
-/// let go of beside them. Defined in `exchange_solids.cpp`.
+/// let go of beside them. The stop of the call is heard at every solid and at every face and edge of it. Defined in
+/// `exchange_solids.cpp`.
 std::vector<QymReadSolid> qym_read_solids(const QymContext& cx, const std::vector<TopoDS_Shape>& read,
                                           std::shared_ptr<void> reader);
 

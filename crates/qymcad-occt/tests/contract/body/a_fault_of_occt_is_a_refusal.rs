@@ -8,7 +8,7 @@ use std::sync::Arc;
 use qymcad_curve2::wire::encode_curves;
 use qymcad_kernel_port::{
     Answer, BodyKey, BooleanAsk, BoxReading, ChamferAsk, ChamferSize, Combine, EdgeChoice, ExactFormat, ExchangeSource,
-    Intent, Joining, NameId, PrismAsk, Question, ReferenceFace, RefusalReason, Work,
+    Intent, Joining, NameId, NeverStop, PrismAsk, Question, ReferenceFace, RefusalReason, Work,
 };
 use qymcad_math::{AxisLine, Box3, Length, Point2, Point3, Span2, Unit3};
 
@@ -164,7 +164,7 @@ fn rubbish_and_half_a_file_are_read_as_nothing_or_refused() {
     let mut faults = Vec::new();
     for format in [ExactFormat::Step, ExactFormat::Iges] {
         let mut k = Kernel::new();
-        let read = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(rubbish.to_vec()) }, format);
+        let read = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(rubbish.to_vec()) }, format, &NeverStop);
         if let Ok(tree) = read
             && !tree.solids.is_empty()
         {
@@ -172,7 +172,7 @@ fn rubbish_and_half_a_file_are_read_as_nothing_or_refused() {
         }
         let whole = crate::contract::fuzz::written(&mut k, format);
         let half = whole[..whole.len() / 2].to_vec();
-        if let Ok(tree) = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(half) }, format) {
+        if let Ok(tree) = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(half) }, format, &NeverStop) {
             for (place, solid) in (10_u64..).zip(tree.solids) {
                 let landed = crate::contract::fuzz::landed_sound(&mut k, solid.shape, place);
                 faults.extend(landed.map(|f| format!("{format:?}, half a file: {f}")));

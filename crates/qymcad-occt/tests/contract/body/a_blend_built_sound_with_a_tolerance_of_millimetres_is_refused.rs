@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use qymcad_kernel_port::{
     Answer, BodyKey, ChainReach, EdgeChoice, ExactFormat, ExchangeSource, FilletAsk, FilletCorner, FilletRadius,
-    FilletSection, ImportAsk, Intent, Question, Validity, Work,
+    FilletSection, ImportAsk, Intent, NeverStop, Question, Validity, Work,
 };
 use qymcad_math::{Length, Point3, Relative};
 
@@ -63,7 +63,7 @@ fn a_blend_built_sound_with_a_vertex_tolerant_by_millimetres_is_refused_or_lands
             let mut k = Kernel::new();
             let tree = k
                 .session()
-                .read(&ExchangeSource::Bytes { bytes: Arc::from(bytes.clone()) }, ExactFormat::Step)
+                .read(&ExchangeSource::Bytes { bytes: Arc::from(bytes.clone()) }, ExactFormat::Step, &NeverStop)
                 .expect("the sample read");
             let shape = tree.solids.first().expect("a solid").shape.clone();
             let land = Work::LandImport(ImportAsk { shape, scale: Relative::of(1.0) });
@@ -108,7 +108,7 @@ fn a_wall_of_a_body_looser_than_a_result_is_built_sound_or_refused_for_its_toler
     let mut k = Kernel::new();
     let tree = k
         .session()
-        .read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, ExactFormat::Step)
+        .read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, ExactFormat::Step, &NeverStop)
         .expect("the sample read");
     let shape = tree.solids.first().expect("a solid").shape.clone();
     let land = Work::LandImport(ImportAsk { shape, scale: Relative::of(1.0) });

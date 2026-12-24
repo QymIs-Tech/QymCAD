@@ -1,7 +1,7 @@
 //! THE CARD OF WORK IN FLIGHT SAYS WHAT THE RELEASED CARD SAID: a file brought in is "Importing STL..." by its format
 //! and the person may let it go, as a file being opened; a file let go leaves nothing running, nothing landed, and says
-//! so. A rebuild of one block among four runs quietly under "Rebuilding 1 node(s)..."; a rebuild of everything holds
-//! the window under "Rebuilding the model".
+//! so, and its reading stops on the way. A rebuild of one block among four runs quietly under
+//! "Rebuilding 1 node(s)..."; a rebuild of everything holds the window under "Rebuilding the model".
 
 use std::time::Instant;
 
@@ -63,6 +63,41 @@ fn a_file_brought_in_is_carded_by_its_format_and_let_go_leaves_nothing() {
     assert_eq!(after_drop, None, "the import let go still shows");
     assert!(said.contains("in-import-cancelled"), "the import let go says nothing: {said}");
     assert!(bench.session.read().pending().is_none(), "the file let go waits for an answer");
+    assert_eq!(bench.session.read().state().key, before, "the file let go landed");
+}
+
+/// What the pipe below is written by, bytes.
+#[cfg(unix)]
+const PIPE_PIECE: usize = 1 << 20;
+/// How many pieces it is written at most: past any one step of a reading.
+#[cfg(unix)]
+const PIPE_PIECES: usize = 128;
+
+/// THE READING OF A FILE LET GO STOPS ON THE WAY: a STEP file given through a pipe is read as it is written, and let
+/// go, its reader closes the pipe, which the writer hears as a broken one before all of it is written. Reported
+/// behaviour: Cancel of an import left the file read to its end, the memory and the kernel held for as long.
+#[cfg(unix)]
+#[test]
+fn a_file_let_go_while_it_is_read_is_read_no_further() {
+    use std::io::Write as _;
+
+    let mut bench = Bench::with_jobs("card-import-stop", Jobs::OnWorkers);
+    let path = bench.folder().join("long.step");
+    let made = std::process::Command::new("mkfifo").arg(&path).status().expect("mkfifo runs");
+    assert!(made.success(), "GUARD: no pipe was made");
+    let before = bench.session.read().state().key;
+    let FileOutcome::Started(id) = bench.session.file(crate::bench::import_of(ImportFrom::File(path.clone()))) else {
+        panic!("the import did not start")
+    };
+    // the pipe opens once its reader does
+    let mut pipe = std::fs::OpenOptions::new().write(true).open(&path).expect("the pipe opens");
+    let piece = vec![b' '; PIPE_PIECE];
+    pipe.write_all(&piece).expect("GUARD: the file is being read");
+    assert!(bench.session.drop_read(id), "the import running was not let go");
+    let broken = (0..PIPE_PIECES).find(|_| pipe.write_all(&piece).is_err());
+    drop(pipe);
+    bench.settle();
+    assert!(broken.is_some(), "the file let go was read to its end, {PIPE_PIECES} pieces past the Cancel");
     assert_eq!(bench.session.read().state().key, before, "the file let go landed");
 }
 

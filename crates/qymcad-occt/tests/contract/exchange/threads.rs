@@ -62,7 +62,7 @@ struct FileOf {
 /// `file` read on `k`, a session of its own.
 fn reading(k: &mut Kernel, file: &FileOf) -> Reading {
     let source = ExchangeSource::Bytes { bytes: Arc::clone(&file.bytes) };
-    Reading::of(&k.session().read(&source, file.format).expect("the file reads"))
+    Reading::of(&k.session().read(&source, file.format, &NeverStop).expect("the file reads"))
 }
 
 /// The three parts written as STEP and as IGES.

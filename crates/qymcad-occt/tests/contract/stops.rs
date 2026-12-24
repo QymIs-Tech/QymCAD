@@ -1,19 +1,21 @@
 //! A STOP HEARD INSIDE A LONG WORK: OCCT's progress asks the stop of the call at its steps inside a boolean, inside
 //! the offsets of a shell, between the stripes and corners of a rounding and at the steps of the walk of a stripe, so
 //! a union of two blocks, a shell of a block, a rounding of its every edge and a rounding of one edge by a law ask it
-//! more often than the door alone does
-//! around a body built without either; a stop asked part-way through - after any count of asks short of all - refuses
-//! the call `Stopped` and lands nothing. Reported behaviour: a shell checked for more than two minutes and could not
-//! be stopped.
+//! more often than the door alone does around a body built without either; a stop asked part-way through - after any
+//! count of asks short of all - refuses the call `Stopped` and lands nothing. Reported behaviour: a shell checked for
+//! more than two minutes and could not be stopped. A STEP file read asks it inside its text, at its solids, faces and
+//! edges, and a read stopped after any count of asks leaves the session reading the same file whole. Reported
+//! behaviour: Cancel of an import left the file read to its end, the memory and the kernel held for as long.
 
 use core::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use qymcad_kernel_port::{
-    BodyKey, BooleanAsk, ChainReach, Combine, Intent, Joining, KernelRefusal, Landed, MeshAsk, RefusalReason, ShellAsk,
+    BodyKey, BooleanAsk, ChainReach, Combine, ExactFormat, ExactTree, ExchangeError, ExchangeSource, ExportNode,
+    ExportTree, Intent, Joining, KernelRefusal, Landed, LengthUnit, MeshAsk, NeverStop, RefusalReason, ShellAsk,
     ShellSide, Stop, Work,
 };
-use qymcad_math::{Length, Point3, Vec3};
+use qymcad_math::{Length, Placement, Point3, Vec3};
 use qymcad_mesh::Mesh;
 
 use super::bodies::{Bands, ball_mesh, flat_sheet, recognised, rough_relief};
@@ -90,7 +92,7 @@ fn long_work(k: &mut Kernel, long: Long, stop: &dyn Stop) -> Result<Landed, Kern
         Long::Union => Work::Boolean(BooleanAsk {
             tool: BodyKey::from_bits(UPPER),
             joining: Joining::Add,
-            carry: qymcad_math::Placement::IDENTITY,
+            carry: Placement::IDENTITY,
         }),
         Long::Shell => {
             let top = k.face(LOWER, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 2.0, y: 2.0, z: 10.0 });
@@ -287,6 +289,76 @@ fn a_body_of_a_mesh_stopped_anywhere_lands_nothing_and_the_next_run_is_whole() {
             if k.faces(OF_MESH).len() != alone.faces(OF_MESH).len() || apart > 1e-9 {
                 faults.push(format!("{name} stopped at ask {from}: the next run came to another body"));
             }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The blocks of the file read below.
+const FILE_BLOCKS: u64 = 8;
+/// The edges of a block.
+const BLOCK_EDGES: usize = 12;
+
+/// `FILE_BLOCKS` blocks 10 a side, 20 apart, as a STEP file.
+fn blocks_file(k: &mut Kernel) -> ExchangeSource {
+    let mut nodes = Vec::new();
+    let mut x = 0.0;
+    for body in 1..=FILE_BLOCKS {
+        k.block(body, 10.0, Point3 { x, y: 0.0, z: 0.0 });
+        x += 20.0;
+        nodes.push(ExportNode {
+            name: format!("block {body}"),
+            parent: None,
+            place: Placement::IDENTITY,
+            body: Some(BodyKey::from_bits(body)),
+            same_as: None,
+            colour: None,
+            face_colours: vec![],
+        });
+    }
+    let bytes = k.session().write(&ExportTree { nodes }, ExactFormat::Step, LengthUnit::Millimetre).expect("written");
+    ExchangeSource::Bytes { bytes: Arc::from(bytes) }
+}
+
+/// A STEP FILE READ ASKS THE STOP AT EVERY FACE AND EDGE of its solids, so a stop asked while a file of thousands of
+/// faces is read is heard at the next of them.
+#[test]
+fn a_step_file_read_asks_the_stop_at_every_face_and_edge() {
+    let mut k = Kernel::new();
+    let file = blocks_file(&mut k);
+    let counted = Counting::from(usize::MAX);
+    let read = k.session().read(&file, ExactFormat::Step, &counted).expect("the file reads");
+    let pieces = read.solids.len() * (BLOCK_FACES + BLOCK_EDGES);
+    assert_eq!(u64::try_from(read.solids.len()), Ok(FILE_BLOCKS), "the solids of the file");
+    assert!(counted.asks() >= pieces, "{pieces} faces and edges read, the stop asked {} times", counted.asks());
+}
+
+/// How many moments of one read a stop is asked at below.
+const MOMENTS: usize = 60;
+
+/// A STEP FILE STOPPED AT ANY MOMENT OF ITS READING IS REFUSED `Stopped`, and the session that stopped reads the same
+/// file whole after it.
+#[test]
+fn a_step_file_stopped_anywhere_is_refused_stopped_and_reads_whole_after_it() {
+    let mut k = Kernel::new();
+    let file = blocks_file(&mut k);
+    let counted = Counting::from(usize::MAX);
+    let whole = k.session().read(&file, ExactFormat::Step, &counted).expect("the file reads");
+    let all = counted.asks();
+    let faces = |tree: &ExactTree| tree.solids.iter().map(|solid| solid.faces).collect::<Vec<_>>();
+    let mut faults = Vec::new();
+    for from in (1..=all).step_by((all / MOMENTS).max(1)) {
+        let stop = Counting::from(from);
+        let read = k.session().read(&file, ExactFormat::Step, &stop);
+        // the solids are read side by side: the last of the asks may not come
+        let stopped = stop.asks() >= from;
+        if (read == Err(ExchangeError::Stopped)) != stopped {
+            let came = read.map(|tree| tree.solids.len());
+            faults.push(format!("stopped at ask {from} of {all}, {} asked: {came:?}", stop.asks()));
+        }
+        let after = k.session().read(&file, ExactFormat::Step, &NeverStop);
+        if !after.is_ok_and(|tree| tree.nodes == whole.nodes && faces(&tree) == faces(&whole)) {
+            faults.push(format!("after a stop at ask {from} of {all} the file reads otherwise"));
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));

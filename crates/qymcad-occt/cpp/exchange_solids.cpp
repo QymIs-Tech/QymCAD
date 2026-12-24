@@ -66,8 +66,9 @@ void qym_add_edge_points(const TopoDS_Edge& edge, Bnd_Box& box) {
 /// THE BOX OF A SHAPE BY ITS POINTS: its vertices, points of its edges and of its curved faces. The size a person is
 /// told, off by the sag between the points. The kernel's loose box stands on the poles and on whole surfaces: 10915 mm
 /// for an engine of 1576; its exact one searches every surface: 26 s on the same engine. A piece that cannot be
-/// evaluated is passed over, its vertices counted.
-Bnd_Box qym_box_by_points(const QymShapeIndex& faces, const TopoDS_Shape& shape) {
+/// evaluated is passed over, its vertices counted. The stop of the call is heard between the pieces: inside the guard
+/// of one it would be taken for a piece that throws.
+Bnd_Box qym_box_by_points(const QymContext& cx, const QymShapeIndex& faces, const TopoDS_Shape& shape) {
     Bnd_Box box;
     QymShapeIndex edges;
     QymShapeIndex vertices;
@@ -81,15 +82,20 @@ Bnd_Box qym_box_by_points(const QymShapeIndex& faces, const TopoDS_Shape& shape)
         });
         (void)told;  // a curve or a surface that throws is measured by its vertices
     };
-    for (int i = 1; i <= edges.Extent(); ++i)
+    for (int i = 1; i <= edges.Extent(); ++i) {
+        qym_hear(cx);
         added([&](Bnd_Box& into) { qym_add_edge_points(TopoDS::Edge(edges(i)), into); });
-    for (int i = 1; i <= faces.Extent(); ++i)
+    }
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        qym_hear(cx);
         added([&](Bnd_Box& into) { qym_add_face_points(TopoDS::Face(faces(i)), into); });
+    }
     return box;
 }
 
 /// One solid as the reader gave it, made ready to be remembered.
-QymReadSolid qym_read_solid(TopoDS_Shape shape) {
+QymReadSolid qym_read_solid(const QymContext& cx, TopoDS_Shape shape) {
+    qym_hear(cx);
     // a solid whose shell a file holds facing in is turned to face out, the same solid the other way: inside out it
     // weighed -1000 mm^3 as a block of 10, and a cut of it landed the volume of the union
     if (shape.ShapeType() == TopAbs_SOLID) {
@@ -100,13 +106,14 @@ QymReadSolid qym_read_solid(TopoDS_Shape shape) {
     // the curves of the edges on the planes they bound stored once: a STEP file keeps none, and every boolean on the
     // body made them again (the non-destructive boolean on STEP bodies +22..+43 % of time without them, -4..-17 % with
     // them stored)
-    qym_store_plane_curves(shape);
+    qym_store_plane_curves(cx, shape);
     const std::unique_ptr<QymShape> born = qym_born(shape);
     if (!born) throw Standard_Failure("a solid read is empty");
     QymShapeIndex faces;
     TopExp::MapShapes(shape, TopAbs_FACE, faces);
-    return QymReadSolid{qym_blob_of(*born), qym_bounds_of(qym_box_by_points(faces, shape)),
-                        static_cast<uint64_t>(faces.Extent())};
+    const QymBoundsOut box = qym_bounds_of(qym_box_by_points(cx, faces, shape));
+    qym_hear(cx);
+    return QymReadSolid{qym_blob_of(*born), box, static_cast<uint64_t>(faces.Extent())};
 }
 
 /// The solids of a file with no sub-shape in two of them: one that shares a face, an edge or a vertex with a solid
@@ -116,6 +123,7 @@ std::vector<TopoDS_Shape> qym_apart(const QymContext& cx, const std::vector<Topo
     apart.reserve(read.size());
     QymShapeSet before;
     for (const TopoDS_Shape& solid : read) {
+        qym_hear(cx);
         QymShapeIndex own;
         for (const TopAbs_ShapeEnum kind : {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX}) {
             TopExp::MapShapes(solid, kind, own);
@@ -154,7 +162,7 @@ std::vector<QymReadSolid> qym_read_solids(const QymContext& cx, const std::vecto
             const auto at = static_cast<size_t>(i) - 1;
             try {
                 OCC_CATCH_SIGNALS
-                made[at] = qym_read_solid(apart[at]);
+                made[at] = qym_read_solid(cx, apart[at]);
             } catch (...) {
                 failed[at] = std::current_exception();
             }

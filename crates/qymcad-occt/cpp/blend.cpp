@@ -532,7 +532,7 @@ QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job
     const QymShape own = qym_own_copy(cx, handed);
     // the copy is the blend's own: its edges on planes given their curves once, which the blend, its checks and the
     // classifier read edge by edge
-    qym_store_plane_curves(own.shape);
+    qym_store_plane_curves(cx, own.shape);
     Tried moved_try{qym_ok(), nullptr};
     bool moved_tried = false;
     if (on_seam) {

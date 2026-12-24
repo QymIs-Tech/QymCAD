@@ -465,6 +465,7 @@ fn every_exchange_error_is_said_with_its_own_key() {
         ExchangeError::NothingToWrite,
         ExchangeError::BodyNotHeld { body: BodyKey::from_bits(3) },
         ExchangeError::WriteFailed { format: ExactFormat::Step },
+        ExchangeError::Stopped,
     ];
     let mut keys = BTreeSet::new();
     for error in &errors {
@@ -473,7 +474,17 @@ fn every_exchange_error_is_said_with_its_own_key() {
         assert_eq!(text, error.key().as_str(), "the phrase of {error:?} is not under its own key");
         assert!(is_kernel_key(text), "{text} is not a kebab-case kernel key");
         assert!(keys.insert(text), "{text} is said for two errors");
-        assert!(matches!(error.tone(), Tone::Refusal | Tone::Error), "{error:?} is said as {:?}", error.tone());
+        // the person's own stop is no refusal
+        let said_well = match error {
+            ExchangeError::Stopped => error.tone() == Tone::Info,
+            ExchangeError::FileMissing { .. }
+            | ExchangeError::NotReadable { .. }
+            | ExchangeError::NothingInside { .. }
+            | ExchangeError::NothingToWrite
+            | ExchangeError::BodyNotHeld { .. }
+            | ExchangeError::WriteFailed { .. } => matches!(error.tone(), Tone::Refusal | Tone::Error),
+        };
+        assert!(said_well, "{error:?} is said as {:?}", error.tone());
     }
     let missing = errors[0].phrase();
     let Some(Arg::Text(path)) = arg(&missing, "path") else { panic!("the missing path is not the person's text") };

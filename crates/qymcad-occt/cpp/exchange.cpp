@@ -25,6 +25,7 @@
 #include <IGESSolid_ManifoldSolid.hxx>
 #include <IGESSolid_Shell.hxx>
 #include <IFSelect_ReturnStatus.hxx>
+#include <Interface_InterfaceModel.hxx>
 #include <Interface_Static.hxx>
 #include <Quantity_Color.hxx>
 #include <STEPCAFControl_Reader.hxx>
@@ -198,10 +199,24 @@ void qym_repeat_pieces(QymTree& tree, size_t was, size_t at) {
     }
 }
 
+/// What the walk of the tree of a STEP file works with.
+struct QymStepWalk {
+    /// The call whose stop the walk hears at every node.
+    const QymContext& cx;
+    /// The colours of the document.
+    occ::handle<XCAFDoc_ColorTool> ct;
+    /// The tree laid.
+    QymTree& tree;
+    /// The node of each product's first occurrence, by its label.
+    std::map<std::string, size_t> first;
+};
+
 /// A body stays in the coordinates of its own product and the tree places it: a body baked into the world where it
 /// stands could not be moved or mated as a part.
-void qym_step_walk(const occ::handle<XCAFDoc_ColorTool> & ct, const TDF_Label& label, QymOptIndex parent, QymTree& tree,
-                   std::map<std::string, size_t>& first) {
+void qym_step_walk(QymStepWalk& walk, const TDF_Label& label, QymOptIndex parent) {
+    qym_hear(walk.cx);
+    const occ::handle<XCAFDoc_ColorTool>& ct = walk.ct;
+    QymTree& tree = walk.tree;
     TDF_Label product = label;
     TopLoc_Location loc;
     if (XCAFDoc_ShapeTool::IsReference(label)) {
@@ -221,20 +236,20 @@ void qym_step_walk(const occ::handle<XCAFDoc_ColorTool> & ct, const TDF_Label& l
         NCollection_Sequence<TDF_Label> parts;
         XCAFDoc_ShapeTool::GetComponents(product, parts);
         for (int i = 1; i <= parts.Length(); ++i)
-            qym_step_walk(ct, parts.Value(i), qym_index(at), tree, first);
+            qym_step_walk(walk, parts.Value(i), qym_index(at));
         return;
     }
     TCollection_AsciiString entry;
     TDF_Tool::Entry(product, entry);
-    const auto seen = first.find(entry.ToCString());
-    if (seen != first.end()) {
+    const auto seen = walk.first.find(entry.ToCString());
+    if (seen != walk.first.end()) {
         if (tree.nodes[seen->second].solid.state == QymHas::Present)
             qym_repeat_solid(tree, seen->second, at);
         else
             qym_repeat_pieces(tree, seen->second, at);
         return;
     }
-    first[entry.ToCString()] = at;
+    walk.first[entry.ToCString()] = at;
     const TopoDS_Shape shape = XCAFDoc_ShapeTool::GetShape(product);
     std::vector<TopoDS_Shape> own;
     for (TopExp_Explorer ex(shape, TopAbs_SOLID); ex.More(); ex.Next()) own.push_back(ex.Current());
@@ -266,18 +281,32 @@ struct QymStepDefaults : STEPControl_Reader {
     DE_ShapeFixParameters defaults() const { return GetDefaultShapeFixParameters(); }
 };
 
-/// THE TREE OF A STEP FILE, walked from its free shapes; the read status of the file, `RetDone` when it read.
+/// A reader of STEP let go of: the entities of its model side by side on the pool (`ClearEntities`), then the rest of
+/// it. A read stopped halfway ends here, and one thread takes 1.5 s over an engine of 39159 faces.
+void qym_let_go(STEPCAFControl_Reader* reader) noexcept {
+    const QymStatus told = qym_guarded("exchange/read/let go", [&]() -> QymStatus {
+        const occ::handle<Interface_InterfaceModel> model = reader->ChangeReader().Model();
+        if (!model.IsNull()) model->ClearEntities();
+        return qym_ok();
+    });
+    (void)told;  // what is not cleared here goes with the reader
+    delete reader;
+}
+
+/// THE TREE OF A STEP FILE, walked from its free shapes; the read status of the file, `RetDone` when it read. The stop
+/// of the call is heard inside the reading of the text and of its records, at every solid, face and healing of the
+/// transfer, and at every node of the walk: nothing of the file is kept then.
 ///
 /// A SHELL LEFT OPEN STAYS THE SOLID THE FILE CALLS IT: the reader's default fixing makes the open shell of a solid a
 /// loose shell, which passes the door as a sheet with nothing said (the block of a file with one face taken out of its
 /// closed shell). Read as the solid it is, it fails the check of the door, lands as it came and the refusal is said,
 /// and the person mends it with faces and patches.
-IFSelect_ReturnStatus qym_step_tree(const QymSlice<uint8_t>& bytes, QymTree& tree) {
+IFSelect_ReturnStatus qym_step_tree(const QymContext& cx, const QymSlice<uint8_t>& bytes, QymTree& tree) {
     Interface_Static::SetCVal("xstep.cascade.unit", "MM");
     occ::handle<XCAFApp_Application> app = XCAFApp_Application::GetApplication();
     occ::handle<TDocStd_Document> doc;
     app->NewDocument("MDTV-XCAF", doc);
-    const auto held = std::make_shared<STEPCAFControl_Reader>();
+    const std::shared_ptr<STEPCAFControl_Reader> held(new STEPCAFControl_Reader, qym_let_go);
     STEPCAFControl_Reader& reader = *held;
     reader.SetNameMode(true);
     reader.SetColorMode(true);
@@ -291,20 +320,26 @@ IFSelect_ReturnStatus qym_step_tree(const QymSlice<uint8_t>& bytes, QymTree& tre
     reader.SetViewMode(false);
     QymByteStream buffer(bytes.ptr, bytes.len);
     std::istream in(&buffer);
-    const IFSelect_ReturnStatus read = reader.ReadStream("file.step", in);
-    // the fixing is set after the read: set before it, the reader dropped it (its map stood empty after the call)
-    DE_ShapeFixParameters fixing = QymStepDefaults{}.defaults();
-    fixing.CreateOpenSolidMode = DE_ShapeFixParameters::FixMode::Fix;
-    reader.SetShapeFixParameters(fixing);
-    // the document is closed whatever the transfer throws, then the throw goes on to be told
+    IFSelect_ReturnStatus read = IFSelect_RetVoid;
+    // the document is closed whatever the reading and the transfer throw, a stop heard included, then the throw goes on
+    // to be told
     try {
-        if (read == IFSelect_RetDone && reader.Transfer(doc)) {
-            const occ::handle<XCAFDoc_ColorTool> ct = XCAFDoc_DocumentTool::ColorTool(doc->Main());
+        const occ::handle<QymProgress> heard = new QymProgress(cx.stop);
+        Message_ProgressScope steps(heard->Start(), nullptr, 2);
+        read = reader.ReadStream("file.step", in, steps.Next());
+        qym_hear(cx);
+        // the fixing is set after the read: set before it, the reader dropped it (its map stood empty after the call)
+        DE_ShapeFixParameters fixing = QymStepDefaults{}.defaults();
+        fixing.CreateOpenSolidMode = DE_ShapeFixParameters::FixMode::Fix;
+        reader.SetShapeFixParameters(fixing);
+        const bool transferred = read == IFSelect_RetDone && reader.Transfer(doc, steps.Next());
+        qym_hear(cx);
+        if (transferred) {
             NCollection_Sequence<TDF_Label> roots;
             XCAFDoc_DocumentTool::ShapeTool(doc->Main())->GetFreeShapes(roots);
-            std::map<std::string, size_t> first;  // the node of each product's first occurrence, by its label
+            QymStepWalk walk{cx, XCAFDoc_DocumentTool::ColorTool(doc->Main()), tree, {}};
             for (int i = 1; i <= roots.Length(); ++i)
-                qym_step_walk(ct, roots.Value(i), QymOptIndex{QymHas::Absent, 0}, tree, first);
+                qym_step_walk(walk, roots.Value(i), QymOptIndex{QymHas::Absent, 0});
         }
     } catch (...) {
         app->Close(doc);
@@ -385,14 +420,17 @@ QymStatus qym_exchange_read(const QymContext* cx, const QymReadAsk* ask, QymImpo
         if (ask->path.len != 0 && ask->path.ptr == nullptr) return qym_fault("exchange/read", "null path");
         const std::string path = ask->path.len == 0 ? std::string() : std::string(ask->path.ptr, ask->path.len);
         return qym_locked(QymShared::Exchange, [&]() -> QymStatus {
+            // another read held the readers till now
+            qym_hear(*cx);
             QymTree tree;
             IFSelect_ReturnStatus read = IFSelect_RetVoid;
             switch (ask->format) {
-                case QymFormat::Step: read = qym_step_tree(ask->bytes, tree); break;
+                case QymFormat::Step: read = qym_step_tree(*cx, ask->bytes, tree); break;
                 case QymFormat::Iges:
                     if (path.empty())
                         return qym_fault("exchange/read", "an IGES file is read from a path, and none was given");
                     read = qym_iges_tree(path, tree);
+                    qym_hear(*cx);
                     if (read == IFSelect_RetDone && tree.solids.empty()) {
                         tree = QymTree();
                         qym_flat_tree(qym_iges_shape(path), tree);

@@ -105,7 +105,7 @@ Names:
 
 Exchange:
 - `KernelSession::read`, `ExchangeSource`, `ExactFormat`, `ExactTree`, `ReadSolid`, `ReadFaceColour`, `ReadFaceName` - a
-  STEP or IGES file read into its tree, nothing landed
+  STEP or IGES file read into its tree, nothing landed, a stop heard inside the reading of a STEP file
 - `KernelSession::write`, `ExportTree`, `ExportNode`, `WriteFaceColour`, `LengthUnit` - held bodies written as the bytes
   of a file
 - `ExchangeError` - why an exchange did not happen

@@ -236,6 +236,8 @@ pub enum ExchangeError {
         /// The format being written.
         format: ExactFormat,
     },
+    /// The person asked it to stop: nothing of the file is kept.
+    Stopped,
 }
 
 impl ExchangeError {
@@ -249,6 +251,7 @@ impl ExchangeError {
             ExchangeError::NothingToWrite => key!("kernel-nothing-to-write"),
             ExchangeError::BodyNotHeld { .. } => key!("kernel-write-body-not-held"),
             ExchangeError::WriteFailed { .. } => key!("kernel-write-failed"),
+            ExchangeError::Stopped => key!("kernel-stopped"),
         }
     }
 }
@@ -269,7 +272,7 @@ impl Said for ExchangeError {
             ExchangeError::NotReadable { format }
             | ExchangeError::NothingInside { format }
             | ExchangeError::WriteFailed { format } => phrase.with("format", format_name(*format)),
-            ExchangeError::NothingToWrite | ExchangeError::BodyNotHeld { .. } => phrase,
+            ExchangeError::NothingToWrite | ExchangeError::BodyNotHeld { .. } | ExchangeError::Stopped => phrase,
         }
     }
 
@@ -280,6 +283,8 @@ impl Said for ExchangeError {
             | ExchangeError::NothingInside { .. }
             | ExchangeError::NothingToWrite => Tone::Refusal,
             ExchangeError::BodyNotHeld { .. } | ExchangeError::WriteFailed { .. } => Tone::Error,
+            // the person asked it to stop
+            ExchangeError::Stopped => Tone::Info,
         }
     }
 }

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use qymcad_kernel_port::{
     BodyKey, BooleanAsk, Combine, ExactFormat, ExactTree, ExchangeError, ExchangeSource, ExportNode, ExportTree,
-    FaceIndex, ImportAsk, Intent, Joining, LengthUnit, NodeIndex, RefusalReason, Work, WriteFaceColour,
+    FaceIndex, ImportAsk, Intent, Joining, LengthUnit, NeverStop, NodeIndex, RefusalReason, Work, WriteFaceColour,
 };
 use qymcad_math::{Placement, Point3, Relative, Rgb, Vec3};
 
@@ -49,7 +49,7 @@ fn round_trip(format: ExactFormat, name: &str) -> ReadBack {
     let mut k = Kernel::new();
     k.block(1, 10.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
     let bytes = k.session().write(&one_part(name), format, LengthUnit::Millimetre).expect("written");
-    let tree = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, format).expect("read");
+    let tree = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, format, &NeverStop).expect("read");
     ReadBack { kernel: k, tree }
 }
 
@@ -85,10 +85,10 @@ fn an_iges_file_written_reads_back_as_the_same_solid() {
 fn what_is_decided_before_the_bridge_is_said() {
     let mut k = Kernel::new();
     let missing = PathBuf::from("/nowhere/at/all.step");
-    let read = k.session().read(&ExchangeSource::File { path: missing.clone() }, ExactFormat::Step);
+    let read = k.session().read(&ExchangeSource::File { path: missing.clone() }, ExactFormat::Step, &NeverStop);
     assert_eq!(read, Err(ExchangeError::FileMissing { path: missing }));
     let garbage = ExchangeSource::Bytes { bytes: Arc::from(b"not a file".to_vec()) };
-    let read = k.session().read(&garbage, ExactFormat::Step);
+    let read = k.session().read(&garbage, ExactFormat::Step, &NeverStop);
     assert_eq!(read, Err(ExchangeError::NotReadable { format: ExactFormat::Step }));
     let empty = k.session().write(&ExportTree::default(), ExactFormat::Step, LengthUnit::Millimetre);
     assert_eq!(empty, Err(ExchangeError::NothingToWrite));
@@ -105,7 +105,10 @@ fn a_face_coloured_in_a_file_lands_under_the_name_of_the_same_face() {
     let mut tree = one_part("coloured");
     tree.nodes[0].face_colours = vec![WriteFaceColour { face: top, colour: red }];
     let bytes = k.session().write(&tree, ExactFormat::Step, LengthUnit::Millimetre).expect("written");
-    let file = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, ExactFormat::Step).expect("read");
+    let file = k
+        .session()
+        .read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, ExactFormat::Step, &NeverStop)
+        .expect("read");
     let coloured: Vec<FaceIndex> =
         file.nodes.iter().flat_map(|n| n.face_colours.iter()).filter(|c| c.colour == red).map(|c| c.face).collect();
     assert_eq!(coloured.len(), 1, "the file gives one face its colour: {:?}", file.nodes);
@@ -147,7 +150,10 @@ fn a_product_placed_twice_reads_back_as_a_node_and_a_repeat_of_that_node() {
     };
     let tree = ExportTree { nodes: vec![node("pair", None, Placement::IDENTITY), first, again] };
     let bytes = k.session().write(&tree, ExactFormat::Step, LengthUnit::Millimetre).expect("written");
-    let read = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, ExactFormat::Step).expect("read");
+    let read = k
+        .session()
+        .read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, ExactFormat::Step, &NeverStop)
+        .expect("read");
     let repeats: Vec<NodeIndex> = read.nodes.iter().filter_map(|n| n.repeat_of).collect();
     assert_eq!(repeats.len(), 1, "one repeat: {:?}", read.nodes);
     let named = usize::try_from(repeats[0].index).ok().and_then(|i| read.nodes.get(i));
@@ -173,7 +179,10 @@ fn two_parts_of_one_shape_are_written_each_under_its_own_name_and_colour() {
     let top = ExportNode { body: None, ..one_part("pair").nodes.remove(0) };
     let tree = ExportTree { nodes: vec![top, part("left", 1, red), part("right", 2, blue)] };
     let bytes = k.session().write(&tree, ExactFormat::Step, LengthUnit::Millimetre).expect("written");
-    let back = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, ExactFormat::Step).expect("read");
+    let back = k
+        .session()
+        .read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, ExactFormat::Step, &NeverStop)
+        .expect("read");
     for (name, colour) in [("left", red), ("right", blue)] {
         let node = back.nodes.iter().find(|n| n.name.as_deref() == Some(name));
         let node = node.unwrap_or_else(|| panic!("no part called {name}: {:?}", back.nodes));
@@ -213,7 +222,8 @@ fn a_colour_a_hair_below_a_tenth_comes_in_as_released() {
     let text = String::from_utf8(bytes).expect("a STEP file is text");
     let step = recoloured(&text);
     assert!(step.contains("0.899999998185"), "the file holds no colour to change: {text}");
-    let file = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(step.into_bytes()) }, ExactFormat::Step);
+    let file =
+        k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(step.into_bytes()) }, ExactFormat::Step, &NeverStop);
     let colours: Vec<Rgb> = file.expect("read").nodes.iter().filter_map(|n| n.colour).collect();
     assert_eq!(colours, vec![Rgb { r: 26, g: 51, b: 230 }], "the colour of the pin");
 }
@@ -258,7 +268,11 @@ fn an_open_solid_weighs_nothing() {
     k.block(1, 10.0, Point3 { x: 5.0, y: 5.0, z: 5.0 });
     let bytes = k.session().write(&one_part("open"), ExactFormat::Step, LengthUnit::Millimetre).expect("written");
     let opened = opened_shell(&String::from_utf8(bytes).expect("a STEP of text"));
-    let read = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(opened.into_bytes()) }, ExactFormat::Step);
+    let read = k.session().read(
+        &ExchangeSource::Bytes { bytes: Arc::from(opened.into_bytes()) },
+        ExactFormat::Step,
+        &NeverStop,
+    );
     let shape = read.expect("the open solid read").solids.first().expect("a solid of the open shell").shape.clone();
     let work = Work::LandImport(ImportAsk { shape, scale: Relative::of(1.0) });
     k.apply(Ask { intent: Intent::ChangesFaces, ..Ask::new_body(5, work) }).expect("the body lands");
@@ -275,7 +289,11 @@ fn a_body_brought_in_that_does_not_pass_the_door_lands_as_it_came_and_is_said() 
     k.block(1, 10.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
     let bytes = k.session().write(&one_part("open"), ExactFormat::Step, LengthUnit::Millimetre).expect("written");
     let opened = opened_shell(&String::from_utf8(bytes).expect("a STEP of text"));
-    let read = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(opened.into_bytes()) }, ExactFormat::Step);
+    let read = k.session().read(
+        &ExchangeSource::Bytes { bytes: Arc::from(opened.into_bytes()) },
+        ExactFormat::Step,
+        &NeverStop,
+    );
     let tree = read.expect("the open solid read");
     let shape = tree.solids.first().expect("a solid of the open shell").shape.clone();
     let work = Work::LandImport(ImportAsk { shape, scale: Relative::of(1.0) });
@@ -294,7 +312,10 @@ fn a_body_brought_in_that_does_not_pass_the_door_lands_as_it_came_and_is_said() 
 fn a_solid_a_file_holds_inside_out_reads_facing_out_and_a_cut_takes_off_what_it_cuts() {
     let bytes = include_bytes!("../data/inside_out_block.step").to_vec();
     let mut k = Kernel::new();
-    let tree = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, ExactFormat::Step).expect("read");
+    let tree = k
+        .session()
+        .read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, ExactFormat::Step, &NeverStop)
+        .expect("read");
     let read = landed_volume(&mut k, &tree);
     k.apply(Ask::new_body(6, block_work(10.0, Point3 { x: 5.0, y: 5.0, z: 5.0 }, Combine::NewBody))).expect("the cube");
     let cut =

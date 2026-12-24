@@ -11,9 +11,9 @@
 //! when the settings ask so; a drawing always, for the plane its sketch lies on. The answer ([`Session::answer`]) lands
 //! it through the edit door as one step ([`LandOp`]), the file embedded by that step and by nothing before, so a
 //! landing dropped leaves no file behind. A file of an embedded original is brought in again the same way
-//! ([`ImportFrom::Embedded`]).
+//! ([`ImportFrom::Embedded`]). A file left while it is read ([`Session::drop_read`]) stops being read: between the
+//! pieces of the file on the disk, and inside the kernel for an exact one.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -26,7 +26,7 @@ use qymcad_io::{
     NumberedPiece, ReadLimits, Shown, SideFiles, TreeIndex, format_of, format_of_extension, read_drawing, read_mesh,
 };
 use qymcad_jobs::{Job, JobEnd, JobKind, JobSpec, JobWatch, Presence, Stoppable};
-use qymcad_kernel_port::{ExactFormat, ExactTree, ExchangeError, ExchangeSource};
+use qymcad_kernel_port::{ExactFormat, ExactTree, ExchangeError, ExchangeSource, Stop};
 use qymcad_math::{Box3, Point3, Rgb, Vec3};
 use qymcad_notice::{Notice, Source};
 use qymcad_ops::{
@@ -45,8 +45,10 @@ use crate::session::Session;
 use crate::trouble::FileTrouble;
 use crate::{GestureStep, OpOutcome};
 
+mod off_disk;
 mod units;
 
+use off_disk::{OffDisk, off_disk};
 pub use units::{Factors, ImportUnits, ModelSize, unit_by_factor};
 
 /// A file to bring in, and the names the window shows for the components already here: what the components that come
@@ -240,10 +242,15 @@ struct ImportWork {
     names: ShownNames,
 }
 
-/// The import job.
+/// The import job. Asked to stop, it ends as stopped whatever its reading came to: a file cut short may read as a
+/// broken one.
 fn import_job(work: ImportWork) -> Box<dyn Job<JobOut>> {
-    Box::new(move |_watch: &JobWatch<'_>| {
-        JobEnd::Finished(match read_import(work) {
+    Box::new(move |watch: &JobWatch<'_>| {
+        let read = read_import(work, watch.stop);
+        if watch.stop.asked() {
+            return JobEnd::Stopped;
+        }
+        JobEnd::Finished(match read {
             Ok(read) => JobOut::Imported(Box::new(read)),
             Err(refusal) => JobOut::Failed(FileFailed { what: FileWhat::Import, refusal }),
         })
@@ -269,19 +276,20 @@ enum Beside {
     Kept,
 }
 
-/// Reads the file of an import the way its extension says.
-fn read_import(work: ImportWork) -> Result<ImportRead, FileTrouble> {
+/// Reads the file of an import the way its extension says, `stop` heard while the disk and the kernel read it.
+fn read_import(work: ImportWork, stop: &dyn Stop) -> Result<ImportRead, FileTrouble> {
     let ImportWork { from, kernel, names } = work;
     let Opened { mut source, beside } = match from {
         ImportBytes::File(path) => {
             let extension = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-            let bytes = fs::read(&path).map_err(|error| {
+            let read = off_disk(&path, stop).map_err(|error| {
                 let refusal = FileRefusal::Disk { refusal: HomeRefusal::read_failed(&path, &error) };
                 match format_of(&path) {
                     Some(format) => FileTrouble::reading(format.id)(refusal),
                     None => FileTrouble::bundle(refusal),
                 }
             })?;
+            let OffDisk::Whole(bytes) = read else { return Err(FileTrouble::Exchange(ExchangeError::Stopped)) };
             let beside = path.parent().map_or(Beside::Kept, |folder| Beside::Folder(FolderSide::new(folder.into())));
             let file_name = file_name_of(&path);
             Opened { source: SourceFile { file_name, extension, bytes: Arc::from(bytes), side: Vec::new() }, beside }
@@ -292,7 +300,7 @@ fn read_import(work: ImportWork) -> Result<ImportRead, FileTrouble> {
         .ok_or_else(|| FileTrouble::Unknown { file: source.file_name.clone() })?;
     let limits = ReadLimits::STANDARD;
     let content = match format.reads {
-        Some(Lands::Solid) => exact(&kernel, &source, format.id)?,
+        Some(Lands::Solid) => exact(ExactRead { kernel: &kernel, source: &source, format: format.id, stop })?,
         Some(Lands::Mesh) => {
             // THE SIDE FILES THE READER READ ARE KEPT WITH THE FILE, so the rebuild reads it again from the document
             // alone ([`crate::pieces`]), as the released bundle kept the meshes themselves
@@ -312,11 +320,21 @@ fn read_import(work: ImportWork) -> Result<ImportRead, FileTrouble> {
     Ok(ImportRead { format: format.id, source, content, names })
 }
 
+/// What an exact file is read with.
+#[derive(Clone, Copy)]
+struct ExactRead<'a> {
+    kernel: &'a KernelHost,
+    source: &'a SourceFile,
+    format: FormatId,
+    stop: &'a dyn Stop,
+}
+
 /// An exact file read by the kernel; an IGES file the kernel takes no solid from read as a drawing.
-fn exact(kernel: &KernelHost, source: &SourceFile, format: FormatId) -> Result<ImportContent, FileTrouble> {
+fn exact(read: ExactRead<'_>) -> Result<ImportContent, FileTrouble> {
+    let ExactRead { kernel, source, format, stop } = read;
     let exact = ExactFormat::try_from(format).map_err(FileTrouble::reading(format))?;
     let file = ExchangeSource::Bytes { bytes: Arc::clone(&source.bytes) };
-    match kernel.with(|session| session.read(&file, exact)) {
+    match kernel.with(|session| session.read(&file, exact, stop)) {
         Ok(tree) => {
             let size = exact_size(&tree);
             Ok(ImportContent::Model {
@@ -480,7 +498,7 @@ impl Session {
             kind: JobKind::Import,
             presence: Presence::Barrier,
             label: import_label(&bytes),
-            stoppable: Stoppable::No,
+            stoppable: Stoppable::Yes,
         };
         let id = self.jobs.spawn(spec, import_job(ImportWork { from: bytes, kernel: self.host.kernel.clone(), names }));
         self.host.jobs.imports.insert(id);
@@ -488,20 +506,22 @@ impl Session {
     }
 
     /// THE FILE BEING READ AS `id` LEFT - a file brought in or a project opening, as the released card's "Cancel
-    /// import" offered for both: a file cannot be stopped half-read, so its reading goes on and what it reads is let go
-    /// when it lands; the window is the person's again now and the document shown stays. `false` when no such read
-    /// runs as `id`.
+    /// import" offered for both: the reading of a file brought in stops at its next step and gives its memory and the
+    /// kernel back; a project opening reads on, and what it reads is let go when it lands. The window is the person's
+    /// again now and the document shown stays. `false` when no such read runs as `id`.
     pub fn drop_read(&mut self, id: qymcad_jobs::JobId) -> bool {
         let dropped = self.host.jobs.imports.remove(&id) || self.loads.remove(&id).is_some();
         if dropped {
+            // a project opening is not stoppable, and a job already ended has nothing to stop
+            let _heard = self.jobs.stop(id);
             let phrase = Phrase::new(key!("in-import-cancelled"));
             self.board.say(Notice { tone: Tone::Info, phrase }, Source::File);
         }
         dropped
     }
 
-    /// The jobs running that someone waits for: an import the person left reads on to its end, but no card, sign or
-    /// barrier stands for it any more.
+    /// The jobs running that someone waits for: an import the person left runs to its next step, a project opening to
+    /// its end, but no card, sign or barrier stands for them any more.
     pub(crate) fn running_wanted(&self) -> Vec<qymcad_jobs::RunningView> {
         let waited = |id: &qymcad_jobs::JobId| self.host.jobs.imports.contains(id) || self.loads.contains_key(id);
         let left = |job: &qymcad_jobs::RunningView| lets_go(job.kind) && !waited(&job.id);

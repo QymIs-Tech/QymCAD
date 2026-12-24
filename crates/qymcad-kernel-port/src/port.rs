@@ -125,12 +125,14 @@ pub trait KernelSession: Send {
     fn load_bodies(&mut self, blobs: &BodyBlobs) -> Result<(), KernelRefusal>;
 
     /// THE import door: an exact file read into its tree, each solid as shape bytes and a display mesh. Nothing is
-    /// landed: a solid becomes a body only by [`crate::Work::LandImport`] in a node.
+    /// landed: a solid becomes a body only by [`crate::Work::LandImport`] in a node. `stop` is heard inside the reading
+    /// of a STEP file - its text, its records, its solids; of an IGES file between the reading and its solids.
     ///
     /// # Errors
     ///
-    /// [`ExchangeError`] when the file is missing, unreadable or empty.
-    fn read(&self, file: &ExchangeSource, format: ExactFormat) -> Result<ExactTree, ExchangeError>;
+    /// [`ExchangeError`] when the file is missing, unreadable or empty; [`ExchangeError::Stopped`] when `stop` was
+    /// asked.
+    fn read(&self, file: &ExchangeSource, format: ExactFormat, stop: &dyn Stop) -> Result<ExactTree, ExchangeError>;
 
     /// THE exact export door: held bodies in a tree written as the bytes of a file.
     ///

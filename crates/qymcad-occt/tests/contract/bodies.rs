@@ -13,8 +13,8 @@ use qymcad_curve2::{Curve, Segment2};
 use qymcad_kernel_port::{
     Answer, BodyKey, BoxReading, Combine, EdgeChoice, EdgeInfo, ExactFormat, ExchangeSource, ExportNode, ExportTree,
     FaceAxis, FaceInfo, FaceOn, FilletAsk, FilletRadius, HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk, Intent,
-    KernelRefusal, Landed, LengthUnit, NameId, PrimitiveAsk, PrimitiveShape, Profiles, Question, Recess, RecogniseAsk,
-    RevolveAsk, RevolveTurn, ShellAsk, ShellSide, SiteName, SurfaceKind, Way, Work,
+    KernelRefusal, Landed, LengthUnit, NameId, NeverStop, PrimitiveAsk, PrimitiveShape, Profiles, Question, Recess,
+    RecogniseAsk, RevolveAsk, RevolveTurn, ShellAsk, ShellSide, SiteName, SurfaceKind, Way, Work,
 };
 use qymcad_math::{
     Angle, AxisLine, Box3, Frame3, Length, Placement, Plane, Point2, Point3, Relative, Span3, Unit3, Vec3,
@@ -246,7 +246,7 @@ pub(crate) fn families() -> Vec<Family> {
                 let bytes = k.session().write(&tree, ExactFormat::Step, LengthUnit::Millimetre).expect("written");
                 let read = k
                     .session()
-                    .read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, ExactFormat::Step)
+                    .read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, ExactFormat::Step, &NeverStop)
                     .expect("read");
                 let shape = read.solids.first().expect("a solid").shape.clone();
                 let work = Work::LandImport(ImportAsk { shape, scale: Relative::of(1.0) });

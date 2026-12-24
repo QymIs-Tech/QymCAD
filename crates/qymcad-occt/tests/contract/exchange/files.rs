@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use qymcad_kernel_port::{
     Answer, BodyKey, BoxReading, ExactFormat, ExactTree, ExchangeError, ExchangeSource, ExportNode, ExportTree,
-    ImportAsk, Intent, LengthUnit, Question, Work,
+    ImportAsk, Intent, LengthUnit, NeverStop, Question, Work,
 };
 use qymcad_math::{Box3, Placement, Point3, Relative, Span3, Vec3};
 
@@ -103,7 +103,9 @@ pub(crate) fn written(k: &mut Kernel, format: ExactFormat, unit: LengthUnit) -> 
 
 /// `bytes` read back as `format`.
 fn read(k: &mut Kernel, bytes: Vec<u8>, format: ExactFormat) -> ExactTree {
-    k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, format).expect("the file reads back")
+    k.session()
+        .read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, format, &NeverStop)
+        .expect("the file reads back")
 }
 
 /// Where node `index` of `tree` stands in the world: its place, then the place of every parent up the tree.
@@ -362,7 +364,8 @@ fn a_file_read_from_its_path_reads_as_its_bytes() {
         let mut k = holding_parts();
         let bytes = written(&mut k, ex.format, LengthUnit::Millimetre);
         let path = on_disk(&format!("three-{:?}.file", ex.format), &bytes);
-        let from_path = k.session().read(&ExchangeSource::File { path }, ex.format).expect("the file reads");
+        let from_path =
+            k.session().read(&ExchangeSource::File { path }, ex.format, &NeverStop).expect("the file reads");
         let from_bytes = read(&mut k, bytes, ex.format);
         if from_path != from_bytes {
             wrong.push(format!("{:?}: the file read from its path is another tree", ex.format));
@@ -382,14 +385,14 @@ fn what_cannot_be_exchanged_is_said_in_its_own_words() {
     for ex in &FORMATS {
         let format = ex.format;
         let missing = scratch().join(format!("no-such-file-{}-{format:?}", std::process::id()));
-        let read = k.session().read(&ExchangeSource::File { path: missing.clone() }, format);
+        let read = k.session().read(&ExchangeSource::File { path: missing.clone() }, format, &NeverStop);
         if read != Err(ExchangeError::FileMissing { path: missing }) {
             wrong.push(format!("{format:?}: a missing file read as {read:?}"));
         }
         let rubbish = b"this is not a file of the format\n".to_vec();
         let path = on_disk(&format!("not-a-file-{format:?}.txt"), &rubbish);
         for source in [ExchangeSource::Bytes { bytes: Arc::from(rubbish.clone()) }, ExchangeSource::File { path }] {
-            let read = k.session().read(&source, format);
+            let read = k.session().read(&source, format, &NeverStop);
             let refused = matches!(
                 read,
                 Err(ExchangeError::NotReadable { format: f } | ExchangeError::NothingInside { format: f })
@@ -417,7 +420,8 @@ fn the_shipped_step_example_reads_into_solids_with_faces() {
     let mut k = Kernel::new();
     let path = PathBuf::from(EXAMPLE);
     assert!(path.exists(), "the shipped example {EXAMPLE} is not there");
-    let tree = k.session().read(&ExchangeSource::File { path }, ExactFormat::Step).expect("the example reads");
+    let tree =
+        k.session().read(&ExchangeSource::File { path }, ExactFormat::Step, &NeverStop).expect("the example reads");
     assert!(!tree.solids.is_empty(), "the example read as no solid");
     let faces: u32 = tree.solids.iter().map(|s| s.faces).sum();
     assert!(faces > 100, "a real part has many faces, the example {faces}");
@@ -433,7 +437,7 @@ fn the_shipped_step_example_reads_into_solids_with_faces() {
 fn the_owners_step_of_a_frame_reads() {
     let Some(path) = crate::private_samples::sample("Rama.stp") else { return };
     let mut k = Kernel::new();
-    let read = k.session().read(&ExchangeSource::File { path }, ExactFormat::Step);
+    let read = k.session().read(&ExchangeSource::File { path }, ExactFormat::Step, &NeverStop);
     let notes = k.notes();
     let solids = read.as_ref().map(|tree| tree.solids.len());
     assert!(matches!(solids, Ok(n) if n > 0), "Rama.stp read as {solids:?}; the kernel noted {notes:#?}");

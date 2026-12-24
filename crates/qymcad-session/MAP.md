@@ -425,6 +425,14 @@ The host of one open document: everything that belongs to it and to nothing else
   - `pub(crate) fn stamp(&self) -> Stamp` - The revisions a check reads now: the shown document's and the derived data's.
 - `fn want_tangent_bodies(rebuilder: &mut Rebuilder, history: &History)` - Wants into the session the bodies the tangent mates of the head read: the axis of a round face is a question to the kernel, and a body only in a blob (a document opened from its bundle) answers none until its shape is loaded.
 
+## `qymcad_session::import::off_disk`
+
+A FILE OF AN IMPORT READ OFF THE DISK by pieces, the stop of its job asked before each: a file of hundreds of
+
+- `const READ_PIECE: u64` - How much of a file on the disk is read between two asks of the stop, bytes: a tenth of a second of a disk of 160 MB/s.
+- `pub(super) enum OffDisk` - What the disk gave of a file.
+- `pub(super) fn off_disk(path: &Path, stop: &dyn Stop) -> io::Result<OffDisk>` - The bytes of the file at `path`, read by pieces of [`READ_PIECE`], `stop` asked before each.
+
 ## `qymcad_session::import::units`
 
 The units of a model brought in: the factor that is a unit, the size of a model against the sizes taken without
@@ -474,8 +482,9 @@ THE IMPORT DOOR: one door for every file brought into the document, the extensio
 - `fn file_name_of(path: &Path) -> String` - The name of a file, or the path when it has none.
 - `struct Opened` - The bytes of an import with where its side files are read from.
 - `enum Beside` - Where the side files of an import are read from.
-- `fn read_import(work: ImportWork) -> Result<ImportRead, FileTrouble>` - Reads the file of an import the way its extension says.
-- `fn exact(kernel: &KernelHost, source: &SourceFile, format: FormatId) -> Result<ImportContent, FileTrouble>` - An exact file read by the kernel; an IGES file the kernel takes no solid from read as a drawing.
+- `fn read_import(work: ImportWork, stop: &dyn Stop) -> Result<ImportRead, FileTrouble>` - Reads the file of an import the way its extension says, `stop` heard while the disk and the kernel read it.
+- `struct ExactRead` - What an exact file is read with.
+- `fn exact(read: ExactRead<'_>) -> Result<ImportContent, FileTrouble>` - An exact file read by the kernel; an IGES file the kernel takes no solid from read as a drawing.
 - `fn drawing(source: &SourceFile, format: FormatId) -> Result<ImportContent, FileTrouble>` - The curves of a drawing.
 - `fn size_of(points: impl IntoIterator<Item = Point3>) -> Option<Vec3>` - The size of a box, `None` for a box of no point.
 - `fn exact_size(tree: &ExactTree) -> Option<Vec3>` - The size of an exact tree: the boxes of its solids where the tree places them.
@@ -486,8 +495,8 @@ THE IMPORT DOOR: one door for every file brought into the document, the extensio
 - `fn scale_of(unit: FileUnit) -> ImportScale` - The factor of a unit: the file's own numbers for millimetres.
 - `impl Session`
   - `pub(crate) fn import(&mut self, ask: ImportRequest) -> FileOutcome` - Starts reading a file to import.
-  - `pub fn drop_read(&mut self, id: qymcad_jobs::JobId) -> bool` - THE FILE BEING READ AS `id` LEFT - a file brought in or a project opening, as the released card's "Cancel import" offered for both: a file cannot be stopped half-read, so its reading goes on and what it reads is let go when it lands; the window is the person's again now and the document shown stays.
-  - `pub(crate) fn running_wanted(&self) -> Vec<qymcad_jobs::RunningView>` - The jobs running that someone waits for: an import the person left reads on to its end, but no card, sign or barrier stands for it any more.
+  - `pub fn drop_read(&mut self, id: qymcad_jobs::JobId) -> bool` - THE FILE BEING READ AS `id` LEFT - a file brought in or a project opening, as the released card's "Cancel import" offered for both: the reading of a file brought in stops at its next step and gives its memory and the kernel back; a project opening reads on, and what it reads is let go when it lands.
+  - `pub(crate) fn running_wanted(&self) -> Vec<qymcad_jobs::RunningView>` - The jobs running that someone waits for: an import the person left runs to its next step, a project opening to its end, but no card, sign or barrier stands for them any more.
   - `pub(crate) fn landed_import(&mut self, read: ImportRead)` - A file read for an import: it lands at once, or waits for the person's answer.
   - `fn keep_pending(&mut self)` - A FILE STILL WAITING WHEN THE NEXT ONE COMES IN IS KEPT AS IT STANDS: a model lands at the answer tried last that the landing took, which the view shows; a drawing waiting for its plane, or a model that does not land, is dropped and said so, as the next file takes the place of the one in hand.
   - `pub fn try_answer(&mut self, answer: &PendingAnswer) -> OpOutcome` - TRIES AN ANSWER TO A PENDING MODEL BEFORE IT IS GIVEN: the model is shown landed at the factor of `answer` - a unit or a factor - as a gesture of the landing, so the view follows the factor being chosen while nothing is a step; another try replaces it, [`Session::answer`] lands it as one step, and anything else that moves the history drops it and leaves the file waiting.

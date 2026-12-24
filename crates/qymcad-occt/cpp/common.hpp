@@ -544,9 +544,9 @@ inline void qym_forget_memos(QymShape& s) noexcept {
 QymShape qym_own_copy(const QymContext& cx, const QymShape& s);
 /// THE CURVES OF THE EDGES ON THE PLANES THEY BOUND, stored once on `s`: OCCT keeps none for an edge on a plane and
 /// projects the edge again at every ask of its curve on the face - every boolean, classifier and check of a body does.
-/// Only on a shape of the caller's own (read from a file, built anew, a copy of its own): the edges are written.
-/// Defined in `heal.cpp`.
-void qym_store_plane_curves(const TopoDS_Shape& s);
+/// Only on a shape of the caller's own (read from a file, built anew, a copy of its own): the edges are written. The
+/// stop of the call `cx` is heard at every face. Defined in `heal.cpp`.
+void qym_store_plane_curves(const QymContext& cx, const TopoDS_Shape& s);
 
 /// The work a blend of the kernel did (`ChFi3d_WorkDone`: pairs of stripes, curves hatched, faces read) counted in the
 /// tally of the call `cx`, where one is kept.

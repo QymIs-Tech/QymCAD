@@ -902,6 +902,7 @@ The state of one rebuild pass while it runs: the derived data filled node by nod
   - `fn value_fault(&self, id: Id<Node>) -> Option<Refusal>` - The first value of a node with a fault, as its refusal.
   - `fn held_back(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready>` - Settles a node that cannot build at all: a node whose input is not built, a node with a value at fault.
   - `pub(crate) fn ctx<'c>(&'c self, names: &'c Arc<NameTable>, node: Id<Node>) -> Ctx<'c>` - What a translation in this pass reads, with the table of names `names` as the pass held it: the revision, the bodies, datums and sketches derived so far, the witnesses of the faces references name, this pass writing the ones it finds by name, and where the pieces gone `node` reads stand.
+  - `fn unread(&mut self, id: Id<Node>, refusal: Refusal, watch: &RebuildWatch<'_>)` - The file of the import `id` not read: a file not read for the stop is no refusal of the node.
   - `fn prepare(&mut self, node: &Node, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>) -> Ready` - Prepares an active node: its cascade and values checked, a sketch or a datum placed, a mesh piece read, every other node translated into a job.
   - `fn mark(&mut self, id: Id<Node>, note: NodeNote)` - Marks the node `id` settled this pass with the note `note`.
   - `fn place(&mut self, id: Id<Node>, placed: Result<Placed, Refusal>)` - Records a sketch or a datum placed, or its refusal.

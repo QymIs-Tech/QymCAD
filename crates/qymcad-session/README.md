@@ -50,7 +50,7 @@ read.
 - `Session::close`, `CloseIntent`, `CloseOutcome` - end the program: ask about unsaved work on a quit, then wait for every job within a bound
 - `SessionView::rows_key`, `RowsKey` - the key the rows of the document (the tree, the cards) are read for: the revision shown and its derived data, or those a gesture that writes only where components stand began on
 - `SessionView::save_waited_for` - the save a leaving (quit, a new document, another file) waits for, what the window shows its card of saving for
-- `Session::drop_read`, `lets_go` - a file being read left, brought in or opening: its reading goes on and what it reads is let go when it lands, the document shown kept, said now; which jobs a card may let go
+- `Session::drop_read`, `lets_go` - a file being read left, the document shown kept, said now: one brought in stops being read at its next step, one opening reads on and what it reads is let go when it lands; which jobs a card may let go
 - `ImportRequest` (the file and the names the window shows for the components here, what a part that comes in is numbered against), `ImportFrom`, `PendingLanding::file`, `PendingLanding::question`, `PendingQuestion`, `ScaleQuestion`, `AskWhy`, `SeatAnswer`, `PendingAnswer` - an imported file waiting for its units, factor or plane, and what the question asks
 - `Session::try_answer`, `Session::answer` - show a waiting model landed at a unit or factor while the person chooses; land the file as one step, or drop it
 - `ModelSize::of`, `Factors::same`, `unit_by_factor` - whether a model's size is taken without asking; whether two factors are one; the unit a typed factor names

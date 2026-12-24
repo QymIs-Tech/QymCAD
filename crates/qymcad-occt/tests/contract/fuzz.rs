@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use qymcad_kernel_port::{
     Answer, BodyBlob, BodyBlobs, BodyKey, ExactFormat, ExchangeSource, ExportNode, ExportTree, ImportAsk, Intent,
-    LengthUnit, MeshAsk, Question, RecogniseAsk, ShapeBytes, Validity, Work,
+    LengthUnit, MeshAsk, NeverStop, Question, RecogniseAsk, ShapeBytes, Validity, Work,
 };
 use qymcad_math::{Angle, Length, Placement, Point3, Relative};
 use qymcad_mesh::{Mesh, Triangle, VertexIndex};
@@ -112,7 +112,7 @@ fn damaged_exchange_files_are_read_or_refused_never_a_crash() {
         for case in 0..CASES {
             let mut seed = Seeded::new(case);
             let bytes = damaged(&sound, &mut seed);
-            let read = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, format);
+            let read = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, format, &NeverStop);
             let Ok(tree) = read else { continue };
             for (place, solid) in (10_u64..).zip(tree.solids) {
                 faults.extend(landed_sound(&mut k, solid.shape, place).map(|f| format!("{format:?} case {case}: {f}")));

@@ -162,9 +162,9 @@ impl OcctSession {
         Run { cx, quality: self.quality, sink: &self.sink, threads: &self.budget, stop }
     }
 
-    /// What an exchange of one call works with.
-    fn exchanging<'a>(&'a self, call: &'a Call) -> exchange::Exchanging<'a> {
-        exchange::Exchanging { cx: &call.cx, scratch: &self.settings.scratch, sink: &self.sink }
+    /// What an exchange works with, on `cx` - the context of its call.
+    fn exchanging<'a>(&'a self, cx: &'a Context) -> exchange::Exchanging<'a> {
+        exchange::Exchanging { cx, scratch: &self.settings.scratch, sink: &self.sink }
     }
 
     /// The refusal of `op`, its detail noted.
@@ -415,14 +415,18 @@ impl KernelSession for OcctSession {
         Ok(())
     }
 
-    fn read(&self, file: &ExchangeSource, format: ExactFormat) -> Result<ExactTree, ExchangeError> {
+    fn read(&self, file: &ExchangeSource, format: ExactFormat, stop: &dyn Stop) -> Result<ExactTree, ExchangeError> {
         let call = self.call();
-        exchange::read(&self.exchanging(&call), file, format)
+        let hearing = bridge::Hearing { stop, tally: crate::ffi::QymWorkTally::default() };
+        let heard = call.cx.hearing(&hearing);
+        let read = exchange::read(&self.exchanging(heard.cx()), file, format);
+        hearing.count_here();
+        read
     }
 
     fn write(&self, tree: &ExportTree, format: ExactFormat, unit: LengthUnit) -> Result<Vec<u8>, ExchangeError> {
         let call = self.call();
         let held = lock(&self.held);
-        exchange::write(&self.exchanging(&call), &held.shapes, exchange::Writing { tree, format, unit })
+        exchange::write(&self.exchanging(&call.cx), &held.shapes, exchange::Writing { tree, format, unit })
     }
 }

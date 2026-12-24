@@ -367,6 +367,15 @@ impl<'a> Pass<'a> {
         }
     }
 
+    /// The file of the import `id` not read: a file not read for the stop is no refusal of the node.
+    fn unread(&mut self, id: Id<Node>, refusal: Refusal, watch: &RebuildWatch<'_>) {
+        if watch.stop.asked() {
+            self.stop(id);
+        } else {
+            self.fail(id, refusal, Vec::new());
+        }
+    }
+
     /// Prepares an active node: its cascade and values checked, a sketch or a datum placed, a mesh piece read, every
     /// other node translated into a job.
     fn prepare(&mut self, node: &Node, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>) -> Ready {
@@ -385,7 +394,7 @@ impl<'a> Pass<'a> {
             }
             FeatureKind::Import(f) => {
                 if let Err(refusal) = self.read_import(id, f, kernel, watch) {
-                    self.fail(id, refusal, Vec::new());
+                    self.unread(id, refusal, watch);
                     return Ready::Done;
                 }
             }
@@ -522,7 +531,7 @@ impl<'a> Pass<'a> {
                 solids
             } else {
                 let tree = kernel
-                    .read(&ExchangeSource::Bytes { bytes: Arc::clone(&source.bytes) }, format)
+                    .read(&ExchangeSource::Bytes { bytes: Arc::clone(&source.bytes) }, format, watch.stop)
                     .map_err(|error| RebuildRefusal::ImportUnread(error).of_node(id))?;
                 let solids: Arc<[ShapeBytes]> = tree.solids.into_iter().map(|solid| solid.shape).collect();
                 reads.keep(file, Arc::clone(&solids));

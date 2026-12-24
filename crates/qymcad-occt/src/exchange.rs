@@ -17,7 +17,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use qymcad_kernel_port::{
     BodyKey, DiagnosticSink, ExactFormat, ExactTree, ExchangeError, ExchangeSource, ExportTree, ImportNode, LengthUnit,
-    NodeIndex, OpKind, ReadSolid, ShapeBytes, SolidOfFile,
+    NodeIndex, OpKind, ReadSolid, RefusalReason, ShapeBytes, SolidOfFile,
 };
 
 use crate::bridge::{self, Context, ExportRow, FileBytes, FileFault, Refused, Shape, SolidRead, Why};
@@ -87,7 +87,8 @@ impl Drop for ScratchFile {
 }
 
 /// The exchange error of a refusal of the bridge, its words noted in `sink` under `op`: a file fault as it says, any
-/// other refusal (a fault of the kernel while reading or writing) as the failure of the direction asked.
+/// other refusal (a fault of the kernel while reading or writing) as the failure of the direction asked; a stop heard
+/// is no failure and says so.
 fn exchange_error(sink: &DiagnosticSink, op: OpKind, refused: &Refused, failed: ExchangeError) -> ExchangeError {
     sink.note(refused.diagnostic(op));
     let format = format_of(&failed);
@@ -95,6 +96,7 @@ fn exchange_error(sink: &DiagnosticSink, op: OpKind, refused: &Refused, failed: 
         Why::File(FileFault::NotReadable) => ExchangeError::NotReadable { format },
         Why::File(FileFault::NothingInside) => ExchangeError::NothingInside { format },
         Why::File(FileFault::WriteFailed) => ExchangeError::WriteFailed { format },
+        Why::Kernel(RefusalReason::Stopped) => ExchangeError::Stopped,
         Why::Kernel(_) => failed,
     }
 }
@@ -105,14 +107,15 @@ fn format_of(error: &ExchangeError) -> ExactFormat {
         ExchangeError::NotReadable { format }
         | ExchangeError::NothingInside { format }
         | ExchangeError::WriteFailed { format } => *format,
-        ExchangeError::FileMissing { .. } | ExchangeError::NothingToWrite | ExchangeError::BodyNotHeld { .. } => {
-            ExactFormat::Step
-        }
+        ExchangeError::FileMissing { .. }
+        | ExchangeError::NothingToWrite
+        | ExchangeError::BodyNotHeld { .. }
+        | ExchangeError::Stopped => ExactFormat::Step,
     }
 }
 
 /// THE IMPORT DOOR: `file` read as `format` into its tree, each solid as shape bytes with its box and the
-/// count of its faces.
+/// count of its faces. A stop the context hears ends it as [`ExchangeError::Stopped`].
 pub(crate) fn read(
     ex: &Exchanging<'_>,
     file: &ExchangeSource,
