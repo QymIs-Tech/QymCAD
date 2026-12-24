@@ -109,6 +109,8 @@ mod contract {
     mod profiles;
     mod questions;
     mod reasons;
+    /// A recognised mesh is a body with no holes near its triangles.
+    mod recognised_closed;
     mod recognised_differences;
     mod recognised_kinds;
     mod refusals;

@@ -35,6 +35,8 @@ pub(crate) struct Edge {
     pub(crate) ends: EdgeEnds,
     /// The mesh corners it runs through, in order; where it has ends, the first and the last are the placed corners.
     pub(crate) points: Vec<Point3>,
+    /// The area between the sides of the mesh it was found on and the curve it is drawn along, at the most, mm^2.
+    pub(crate) moved: f64,
 }
 
 /// The corners and the edges of the regions, and how each region is bounded.
@@ -246,7 +248,7 @@ fn edges_of(
                     points[0] = out.vertices[start];
                     points.push(out.vertices[end]);
                 }
-                out.edges.push(Edge { left: region, right: walker.across(head), ends, points });
+                out.edges.push(Edge { left: region, right: walker.across(head), ends, points, moved: 0.0 });
                 for &s in &run {
                     edge_of.insert(s, EdgeUse { edge, way: Way::Along });
                 }

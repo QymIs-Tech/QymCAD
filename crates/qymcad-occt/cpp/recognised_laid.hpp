@@ -1,18 +1,28 @@
 #pragma once
 // WHAT THE BUILDING OF THE FACES OF A RECOGNITION WORKS WITH: how finely an edge is laid on a surface and checked, the
-// edges and loops as they are laid, and the question whether a loop crosses itself. Read by `recognised_faces.cpp`.
+// edges and loops as they are laid, the broken line of a polyline's edge, and the questions whether a loop crosses
+// itself and whether a face holds a point. Read by `recognised_faces.cpp`.
 
 #include "recognised.hpp"
 
 #include <BRepCheck_Wire.hxx>
+#include <BRepClass_FaceClassifier.hxx>
+#include <BRepTools.hxx>
+#include <BRep_Tool.hxx>
+#include <Geom2d_BSplineCurve.hxx>
+#include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <NCollection_Array1.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Vec2d.hxx>
+
+#include <cmath>
 
 /// An edge that parts from its surface by this many steps has swung off it, and the face is not built.
-inline constexpr double QYM_SWUNG_OFF = 100.0;
+inline constexpr double QYM_SWUNG_OFF = 10.0;
 /// A face holds the point amid its region within this many steps.
 inline constexpr double QYM_HOLD_STEPS = 10.0;
 /// A sphere's face laid within this of a pole (rad of latitude) is left to the mending, which adds the pole.
@@ -56,6 +66,27 @@ inline bool qym_crosses_itself(const TopoDS_Face& face) {
     return crossed || !qym_is_ok(asked);
 }
 
+/// Whether a face holds the point amid its region, projected on its surface as `onto`, `within` that far; the
+/// projection's angle may stand a whole turn off the face's own range, brought into it, or the point of
+/// the right piece reads as out and the wrong piece is kept.
+inline bool qym_holds(const TopoDS_Face& face, GeomAPI_ProjectPointOnSurf& onto, double within) {
+    if (face.IsNull()) return false;
+    if (!onto.IsDone() || onto.NbPoints() == 0) return true;
+    const occ::handle<Geom_Surface> surf = BRep_Tool::Surface(face);
+    double u = 0.0, v = 0.0;
+    onto.LowerDistanceParameters(u, v);
+    double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
+    BRepTools::UVBounds(face, u0, u1, v0, v1);
+    const auto into = [](double x, double lo, double period) {
+        const double y = lo + std::fmod(x - lo, period);
+        return y < lo ? y + period : y;
+    };
+    if (surf->IsUPeriodic()) u = into(u, u0, surf->UPeriod());
+    if (surf->IsVPeriodic()) v = into(v, v0, surf->VPeriod());
+    BRepClass_FaceClassifier inside(face, gp_Pnt2d(u, v), within);
+    return inside.State() != TopAbs_OUT;
+}
+
 /// An edge whose tolerance was measured, to stand after all the faces.
 struct QymToleranceNeeded {
     TopoDS_Edge edge;
@@ -72,7 +103,26 @@ struct QymLaid {
     std::vector<double> check;
     /// A piece of the edge cut where the seam of a band meets it, laid in its stead; null for the edge itself.
     TopoDS_Edge piece;
+    /// Whether the edge is a polyline: its curve on the surface is broken where the edge is.
+    bool broken = false;
 };
+
+/// THE BROKEN LINE OF A POLYLINE'S EDGE ON ITS SURFACE: straight between the parameters the edge is laid at, moved by
+/// `by`. A cubic through the same points swings off a line that turns at its corners: measured on a smooth handle, the
+/// borders of its cylinders stood up to 2.17 mm off their edges, under a tolerance of 1.36 mm.
+inline occ::handle<Geom2d_BSplineCurve> qym_broken_line(const QymLaid& one, const gp_Vec2d& by) {
+    const int n = static_cast<int>(one.t.size());
+    if (n < 2) return occ::handle<Geom2d_BSplineCurve>();
+    NCollection_Array1<gp_Pnt2d> poles(1, n);
+    NCollection_Array1<double> knots(1, n);
+    NCollection_Array1<int> mults(1, n);
+    for (int j = 1; j <= n; ++j) {
+        poles.SetValue(j, one.uv[static_cast<size_t>(j) - 1].Translated(by));
+        knots.SetValue(j, one.t[static_cast<size_t>(j) - 1]);
+        mults.SetValue(j, j == 1 || j == n ? 2 : 1);
+    }
+    return new Geom2d_BSplineCurve(poles, knots, mults, 1);
+}
 
 /// An edge cut in two where the seam of a band meets it: the edge, and its two pieces in the order of its parameter.
 struct QymCut {
@@ -97,8 +147,9 @@ struct QymLaidLoop {
     TopoDS_Vertex first;
 };
 
-/// Who decides which piece of a closed surface a loop bounds: the mending, by the loop's turn, or the loop as laid.
-enum class QymTurnDecided { ByMending, AsLaid };
+/// Who decides which piece of a surface a loop bounds: the mending, by the loop's turn; the loop as laid, its first one
+/// turned to hold a bounded piece; or every loop by itself, the face on its left - all a plane needs.
+enum class QymTurnDecided { ByMending, AsLaid, ByLoops };
 /// Whether the loops go in as given or turned round.
 enum class QymLoopsTurned { AsGiven, Reversed };
 

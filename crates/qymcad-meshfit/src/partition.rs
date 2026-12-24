@@ -13,6 +13,8 @@ use crate::surface::Surface;
 struct Region {
     tris: Vec<usize>,
     surface: Option<Surface>,
+    /// Whether its borders keep the sides of the mesh: a face no smooth border made.
+    plain: bool,
 }
 
 /// A region as it is read: its triangles and its surface.
@@ -80,6 +82,18 @@ impl Partition {
     /// Whether region `r` is a wall fitted by a spline.
     pub(crate) fn walled(&self, r: usize) -> bool {
         matches!(self.surface(r), Some(Surface::Spline(_)))
+    }
+
+    /// Whether the borders of region `r` keep the sides of the mesh.
+    pub(crate) fn plain(&self, r: usize) -> bool {
+        self.regions.get(r).is_some_and(|region| region.plain)
+    }
+
+    /// The borders of region `r` keep the sides of the mesh from now on.
+    pub(crate) fn set_plain(&mut self, r: usize) {
+        if let Some(region) = self.regions.get_mut(r) {
+            region.plain = true;
+        }
     }
 
     /// Region `r` given surface `surface`.

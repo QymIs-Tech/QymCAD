@@ -11,7 +11,7 @@ use qymcad_tool::{Aim, Code, FieldKey, code};
 
 use crate::machining::{cam_operations, cam_section, shown_like};
 use crate::machining_heavy_mesh::pocketed_stl;
-use crate::part_import::binary_stl;
+use crate::mesh_files::binary_stl;
 use crate::pocketed::HEIGHT;
 
 /// The top of the block with a pocket and a hole.

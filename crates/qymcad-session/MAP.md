@@ -534,7 +534,7 @@ The seat of the counts of surfaces a mesh body is found to hold before a recogni
 - `pub(crate) struct Classified` - A count landed: the faces of each kind, or the kernel's refusal; the job it ran as tells which count it answers.
 - `enum CountAnswer` - What a count came to.
 - `impl KindsSeat`
-  - `pub(crate) fn answer(&mut self, key: KindsKey, derived: &Arc<Derived>, settings: RecogniseSettings) -> KindFacts` - The answer for `key`: what landed, or that it runs; a key never asked is noted as wanted, with the derived data that holds its body, and the counts of other revisions are let go.
+  - `pub(crate) fn answer(&mut self, key: KindsKey, derived: &Arc<Derived>, settings: RecogniseSettings) -> KindFacts` - The answer for `key`: what landed, or that it runs; a key never asked is noted as wanted, with the derived data that holds its body, and the counts of other revisions, and those of the body going at other settings, are let go.
   - `pub(crate) fn start_wanted(&mut self, kernel: &SideKernel, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The counts wanted and not started, each taken as running, counted by a session of `kernel` of its own: what the tick starts.
   - `pub(crate) fn landed(&mut self, id: JobId, classified: &Classified) -> bool` - A count landed as the job `id`; `false` when no count of the seat runs as that job.
   - `pub(crate) fn wants_any(&self) -> bool` - Whether a count waits to be started.

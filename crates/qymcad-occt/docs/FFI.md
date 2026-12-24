@@ -148,7 +148,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 52 | `qym_edges_view` | `mesh.cpp` | B | `bridge::mesh` | - |
 | 53 | `qym_edges_free` | `mesh.cpp` | B | `bridge::mesh` | - |
 | 54 | `qym_build_from_mesh` | `mesh_body.cpp` | B | `bridge::mesh` | `MeshNotSewn`, `EmptyResult` |
-| 55 | `qym_build_recognised` | `recognised.cpp` (with `recognised_faces.cpp`, `recognised_surfaces.cpp`) | B | `bridge::recognised` | `MeshNotRecognised{Faces, Sew}` |
+| 55 | `qym_build_recognised` | `recognised.cpp` (with `recognised_edges.cpp`, `recognised_faces.cpp`, `recognised_surfaces.cpp`) | B | `bridge::recognised` | `MeshNotRecognised{Faces, Sew}` |
 | 56 | `qym_naming_facts` | `naming.cpp` | B | `bridge::naming` | `BodyNotHeld{Asked}` |
 | 57 | `qym_naming_facts_view` | `naming.cpp` | B | `bridge::naming` | - |
 | 58 | `qym_naming_facts_free` | `naming.cpp` | B | `bridge::naming` | - |
@@ -164,7 +164,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 68 | `qym_exchange_write` | `exchange_write.cpp` | B | `bridge::exchange` | `BodyNotHeld{Asked}`, `FileWriteFailed` |
 | 69 | `qym_blob_write` | `blob.cpp` | B | `bridge::blob` | `BodyNotHeld{Asked}` |
 | 70 | `qym_blob_read` | `blob.cpp` | B | `bridge::blob` | `ShapeBytesUnreadable` |
-| 71 | `qym_try_recognised` | `recognised.cpp` (with `recognised_faces.cpp`, `recognised_surfaces.cpp`) | B | `bridge::recognised` | - (a face that fails is a row, not a refusal) |
+| 71 | `qym_try_recognised` | `recognised.cpp` (with `recognised_edges.cpp`, `recognised_faces.cpp`, `recognised_surfaces.cpp`) | B | `bridge::recognised` | - (a face that fails is a row, not a refusal) |
 | 72 | `qym_blob_state` | `blob.cpp` | B | `bridge::blob` | `BodyNotHeld{Asked}` |
 | 73 | `qym_process_heaps` | `signals.cpp` | B | `bridge::process` | - |
 | 73a | `qym_process_leave` | `signals.cpp` | B | `bridge::process` | never returns |
@@ -189,7 +189,7 @@ Split summary: half A, 38 entries (`build.cpp` 0 - the reader of profiles and th
 `shell_rounds.cpp` and `shell_slabs.cpp`, `thicken.cpp` 1,
 `offset_faces.cpp` 1, `faces_tilt.cpp` 2, `faces_cut.cpp` 3, `faces_design.cpp` 4, `helical.cpp` 1, `heal.cpp` 3); half
 B, 46 entries (`signals.cpp` 5, `handles.cpp` 4, `questions.cpp` 14 with `questions_curvature.cpp` 1, `mesh.cpp` 6,
-`mesh_body.cpp` 1, `recognised.cpp` 2 with `recognised_faces.cpp` and `recognised_surfaces.cpp`, `naming.cpp` 6 with
+`mesh_body.cpp` 1, `recognised.cpp` 2 with `recognised_edges.cpp`, `recognised_faces.cpp` and `recognised_surfaces.cpp`, `naming.cpp` 6 with
 `naming_merge.cpp`, `exchange.cpp` 3 with `exchange_names.cpp` and `exchange_iges.cpp`,
 `exchange_write.cpp` 1, `blob.cpp` 3). Half B also defines the shared functions `common.hpp` declares for it:
 `qym_signals_here`, `qym_alone` (`signals.cpp`), `qym_own_copy` (`handles.cpp`), `qym_exact_volume`, `qym_rough_volume`,
@@ -225,7 +225,7 @@ Where the behaviour is ported from, in the old tree (`crates/qymcad-kernel/src/`
 | `helical.cpp` | `occt_helical.cpp` 28-633 (`qym_shape_helical_profile` only; `qym_shape_thread` is dead and not ported) |
 | `mesh.cpp` | `occt_helical.cpp` 1712 and `doc_from_shape` (tessellation), `occt_io.cpp` 1012-1105 (edges) |
 | `mesh_body.cpp` | `occt_bridge.cpp` 1899-2267 (mesh to body) |
-| `recognised.cpp`, `recognised_faces.cpp`, `recognised_surfaces.cpp` | `occt_faces.cpp` (edges and putting together, faces, surfaces) |
+| `recognised.cpp`, `recognised_edges.cpp`, `recognised_faces.cpp`, `recognised_surfaces.cpp` | `occt_faces.cpp` (edges and putting together, faces, surfaces) |
 | `naming.cpp` | `occt_bridge.cpp` 226-1018 (`qym_result`, histories, carrying), 3624-4064 (facts, relabel, unshare, piece sides), `occt_io.cpp` 2445 |
 | `heal.cpp` | `occt_bridge.cpp` 576-974 and `occt_helical.cpp` 878 (pinched faces), `occt_io.cpp` 1272-1352 (slivers), `occt_helical.cpp` 1568 (heal) |
 | `exchange.cpp`, `exchange_iges.cpp`, `exchange_names.cpp` | `occt_bridge.cpp` 1021-1898 (STEP and IGES read into a tree, names) |

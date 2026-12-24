@@ -8,6 +8,7 @@
 use std::time::{Duration, Instant};
 
 use qymcad_jobs::{JobKind, StopState};
+use qymcad_math::Relative;
 use qymcad_meshfit::RecogniseSettings;
 use qymcad_ops::{DerivedFacts, KindFacts, KindsAsk};
 use qymcad_session::ImportFrom;
@@ -59,4 +60,28 @@ fn the_count_of_a_tool_put_down_is_stopped_and_counted_anew_when_asked_again() {
     }
     let KindFacts::Counted(counts) = again else { panic!("the count asked again came to {again:?}") };
     assert_eq!(counts.plane, 6, "the block is six planes, counted {counts:?}");
+}
+
+/// THE COUNT AT THE SETTINGS BEFORE IS STOPPED once others are asked: the tolerance typed anew while the count of the
+/// tolerance before runs leaves one count waited for, the last. Counted on, every key pressed in the field held a
+/// thread for as long as a whole recognition takes.
+#[test]
+fn a_count_at_other_settings_stops_the_one_before() {
+    let mut bench = Bench::with_jobs("count-other-settings", Jobs::OnWorkers);
+    let file = block_stl(&bench.folder());
+    let part = *land(&mut bench, ImportFrom::File(file)).first().expect("the block lands as a part");
+    bench.enter(part);
+    bench.settle();
+    let mesh = bench.doc(|doc| doc.timeline().in_order().last().map(|node| node.id)).expect("the node of the mesh");
+    let at = |factor: f64| KindsAsk {
+        body: Bench::body_ref(mesh),
+        settings: RecogniseSettings { tolerance_factor: Relative::of(factor), ..RecogniseSettings::default() },
+    };
+    let _hold = bench.hold_workers();
+    for factor in [1.0, 2.0, 3.0] {
+        assert_eq!(bench.session.read().facts().surface_kinds(at(factor)), KindFacts::Counting, "asked at {factor}");
+        let _started = bench.session.tick(Instant::now());
+    }
+    let going = counts_running(&bench).into_iter().filter(|stop| *stop == StopState::NotAsked).count();
+    assert_eq!(going, 1, "{going} counts go on after the last tolerance typed");
 }

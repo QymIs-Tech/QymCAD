@@ -1,10 +1,10 @@
-// A BODY FROM FACES RECOGNISED ON A MESH: the entry, the corners and edges, and the putting together. The recognition
-// finds the surfaces, the corners and edges where they meet and the loops that bound each face. Here a vertex is made
-// per corner and an edge per edge - an exact line, circle or ellipse, or where the recognition found none a B-spline or
-// a polyline through the edge's points, trimmed at its corners; the surfaces are made in `recognised_surfaces.cpp` and
-// the faces on them in `recognised_faces.cpp`. Then the faces and the regions left as triangles are put together on
-// their shared edges, sewn only where sides do not pair up, and a closed shell made a solid. Every face and edge of the
-// result is Positional.
+// A BODY FROM FACES RECOGNISED ON A MESH: the entries and the putting together. The recognition finds the
+// surfaces, the corners and edges where they meet and the loops that bound each face. A vertex is made per corner and
+// an edge per edge in `recognised_edges.cpp` - an exact line, circle or ellipse, or where the recognition found none a
+// B-spline or a polyline through the edge's points, trimmed at its corners; the surfaces are made in
+// `recognised_surfaces.cpp` and the faces on them in `recognised_faces.cpp`. Here the faces and the regions left as
+// triangles are put together on their shared edges, sewn only where sides do not pair up, and a closed shell made a
+// solid. Every face and edge of the result is Positional.
 
 #include "recognised.hpp"
 
@@ -12,16 +12,12 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepLib.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
-#include <ElCLib.hxx>
 #include <GProp_GProps.hxx>
-#include <GeomAPI_PointsToBSpline.hxx>
-#include <Geom_BSplineCurve.hxx>
-#include <Geom_Circle.hxx>
-#include <Geom_Ellipse.hxx>
 #include <Geom_Line.hxx>
 #include <ShapeFix_Shell.hxx>
 #include <ShapeFix_Solid.hxx>
@@ -37,11 +33,7 @@
 #include <TopoDS_Solid.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <Standard_Integer.hxx>
-#include <NCollection_Array1.hxx>
 #include <gp_Pnt.hxx>
-#include <gp_Circ.hxx>
-#include <gp_Elips.hxx>
-#include <gp_Lin.hxx>
 
 #include <algorithm>
 #include <map>
@@ -63,182 +55,6 @@ constexpr double QYM_SEW_STEPS = 10.0;
 
 /// The least step of tolerance the body is built to (mm), whatever the recognition asks.
 constexpr double QYM_LEAST_STEP = 1.0e-7;
-/// A curve ends this near its start (in its parameter) is no curve.
-constexpr double QYM_NO_RANGE = 1.0e-12;
-/// How many tolerances a curve through an edge's points keeps to: loosely four, closely one.
-constexpr double QYM_HOLD_LOOSE = 4.0;
-constexpr double QYM_HOLD_CLOSE = 1.0;
-
-/// How far the angle `b` lies past `a` turning forwards, in [0, 2 pi).
-double qym_ahead(double a, double b) {
-    const double d = std::fmod(b - a, 2.0 * M_PI);
-    return d < 0.0 ? d + 2.0 * M_PI : d;
-}
-
-/// A curve of an edge, trimmed at its corners.
-struct QymPiece {
-    occ::handle<Geom_Curve> curve;
-    double u0 = 0.0;
-    double u1 = 0.0;
-    gp_Pnt start;
-};
-
-/// Whether a circle or an ellipse runs the way the edge's points run: through its middle point on the way to its end.
-/// AN ARC KNOWN BY ITS ENDS ALONE GOES THE SHORT WAY: with no point between them the middle one is the end itself,
-/// every way round passed through it, and an arc of 0.017 mm on a gear became most of a circle of 32.9 - its face took
-/// 3408 mm^2 for a triangle of 4e-6.
-template <class Conic>
-bool qym_forwards(const Conic& conic, const std::vector<gp_Pnt>& p, QymRecEndsTag ends) {
-    const bool closed = ends == QymRecEndsTag::Closed;
-    const double t0 = ElCLib::Parameter(conic, p.front());
-    const double tm = ElCLib::Parameter(conic, p[closed ? 1 : p.size() / 2]);
-    const double tz = ElCLib::Parameter(conic, p.back());
-    if (closed) return qym_ahead(t0, tm) < M_PI;
-    if (p.size() < 3) return qym_ahead(t0, tz) <= M_PI;
-    return qym_ahead(t0, tm) <= qym_ahead(t0, tz);
-}
-
-/// The range of a conic from `p0` to `p1` the way it turns, a whole turn where the edge closes.
-template <class Conic>
-void qym_conic_range(const Conic& conic, const gp_Pnt& p0, const gp_Pnt& p1, QymRecEndsTag ends, QymPiece& pc) {
-    pc.u0 = ElCLib::Parameter(conic, p0);
-    if (ends == QymRecEndsTag::Closed) {
-        pc.u1 = pc.u0 + 2.0 * M_PI;
-        return;
-    }
-    pc.u1 = pc.u0 + qym_ahead(pc.u0, ElCLib::Parameter(conic, p1));
-    if (pc.u1 <= pc.u0 + QYM_NO_RANGE) pc.u1 += 2.0 * M_PI;
-}
-
-/// THE CURVE OF AN EDGE: a line, a circle or an ellipse where the recognition found one, a polyline through its points
-/// beside a region left as mesh, a B-spline through them otherwise. Null where it cannot be made.
-QymPiece qym_piece(const QymRecEdge& edge, const std::vector<gp_Pnt>& at, double step) {
-    QymPiece pc;
-    std::vector<gp_Pnt> p;
-    for (const QymPoint3& q : qym_items(edge.points)) p.push_back(qym_pnt(q));
-    if (p.size() < 2) return pc;
-    const QymRecEndsTag ends = edge.ends.tag;
-    const bool closed = ends == QymRecEndsTag::Closed;
-    const gp_Pnt p0 = closed ? p.front() : at[edge.ends.between.start];
-    const gp_Pnt p1 = closed ? p.front() : at[edge.ends.between.end];
-    gp_Dir d;
-    gp_Dir x;
-    switch (edge.curve.tag) {
-        case QymRecCurveTag::Line: {
-            if (closed || !qym_dir(edge.curve.line.direction, d)) return pc;
-            const gp_Lin line(qym_pnt(edge.curve.line.origin), d);
-            pc.u0 = ElCLib::Parameter(line, p0);
-            pc.u1 = ElCLib::Parameter(line, p1);
-            if (pc.u1 <= pc.u0) return pc;
-            pc.curve = new Geom_Line(line);
-            break;
-        }
-        case QymRecCurveTag::Circle: {
-            if (!qym_dir(edge.curve.circle.axis, d)) return pc;
-            const gp_Pnt c = qym_pnt(edge.curve.circle.centre);
-            gp_Circ circ(gp_Ax2(c, d), edge.curve.circle.radius);
-            if (!qym_forwards(circ, p, ends)) circ = gp_Circ(gp_Ax2(c, d.Reversed()), edge.curve.circle.radius);
-            qym_conic_range(circ, p0, p1, ends, pc);
-            pc.curve = new Geom_Circle(circ);
-            break;
-        }
-        case QymRecCurveTag::Ellipse: {
-            const QymEllipse& e = edge.curve.ellipse;
-            if (!qym_dir(e.normal, d) || !qym_dir(e.major_direction, x)) return pc;
-            const gp_Pnt c = qym_pnt(e.centre);
-            gp_Elips elips(gp_Ax2(c, d, x), e.major, e.minor);
-            if (!qym_forwards(elips, p, ends)) elips = gp_Elips(gp_Ax2(c, d.Reversed(), x), e.major, e.minor);
-            qym_conic_range(elips, p0, p1, ends, pc);
-            pc.curve = new Geom_Ellipse(elips);
-            break;
-        }
-        case QymRecCurveTag::Polyline: {
-            // A POLYLINE through the points as they are: an edge beside a region left as mesh has to meet the sides of
-            // its triangles exactly, and a smooth curve through the same points bows off them between
-            if (closed) p.push_back(p.front());
-            std::vector<gp_Pnt> q;
-            for (const gp_Pnt& one : p)
-                if (q.empty() || one.Distance(q.back()) > QYM_NO_RANGE) q.push_back(one);
-            if (q.size() < 2) return pc;
-            const int n = static_cast<int>(q.size());
-            NCollection_Array1<gp_Pnt> poles(1, n);
-            NCollection_Array1<double> knots(1, n);
-            NCollection_Array1<int> mults(1, n);
-            double run = 0.0;
-            for (int k = 0; k < n; ++k) {
-                if (k > 0) run += q[static_cast<size_t>(k)].Distance(q[static_cast<size_t>(k) - 1]);
-                poles.SetValue(k + 1, q[static_cast<size_t>(k)]);
-                knots.SetValue(k + 1, run);
-                mults.SetValue(k + 1, (k == 0 || k == n - 1) ? 2 : 1);
-            }
-            pc.curve = new Geom_BSplineCurve(poles, knots, mults, 1);
-            pc.u0 = pc.curve->FirstParameter();
-            pc.u1 = pc.curve->LastParameter();
-            break;
-        }
-        case QymRecCurveTag::Through: {
-            if (closed) p.push_back(p.front());
-            NCollection_Array1<gp_Pnt> arr(1, static_cast<int>(p.size()));
-            for (size_t k = 0; k < p.size(); ++k) arr.SetValue(static_cast<int>(k) + 1, p[k]);
-            const double hold = edge.curve.through.hold == QymHold::Close ? QYM_HOLD_CLOSE : QYM_HOLD_LOOSE;
-            GeomAPI_PointsToBSpline fit(arr, 1, 3, GeomAbs_C1, hold * step);
-            if (!fit.IsDone()) return pc;
-            pc.curve = fit.Curve();
-            pc.u0 = pc.curve->FirstParameter();
-            pc.u1 = pc.curve->LastParameter();
-            break;
-        }
-    }
-    if (!pc.curve.IsNull()) pc.start = pc.curve->Value(pc.u0);
-    return pc;
-}
-
-/// THE CORNERS AND THE EDGES: a vertex per corner, its tolerance spanning how far the curves ending in it stand off it,
-/// and an edge per curve; a closed edge has a vertex of its own at its start. The stop of `cx` is heard at every curve.
-void qym_edges_and_corners(const QymContext& cx, const QymRecognisedAsk& ask, QymRecognisedFaces& built) {
-    BRep_Builder B;
-    std::vector<gp_Pnt> at;
-    for (const QymPoint3& p : qym_items(ask.vertices)) at.push_back(qym_pnt(p));
-    std::vector<double> reach(at.size(), built.step);
-    std::vector<QymPiece> pieces;
-    for (const QymRecEdge& edge : qym_items(ask.edges)) {
-        qym_hear(cx);
-        pieces.push_back(qym_piece(edge, at, built.step));
-        const QymPiece& pc = pieces.back();
-        if (pc.curve.IsNull() || edge.ends.tag != QymRecEndsTag::Between) continue;
-        const uint32_t ends[2] = {edge.ends.between.start, edge.ends.between.end};
-        for (int end = 0; end < 2; ++end) {
-            const gp_Pnt on = pc.curve->Value(end == 0 ? pc.u0 : pc.u1);
-            reach[ends[end]] = std::max(reach[ends[end]], QYM_HALF_AGAIN * on.Distance(at[ends[end]]));
-        }
-    }
-    built.corners.resize(at.size());
-    for (size_t i = 0; i < at.size(); ++i) B.MakeVertex(built.corners[i], at[i], reach[i]);
-    built.edges.resize(pieces.size());
-    for (size_t e = 0; e < pieces.size(); ++e) {
-        qym_hear_at(cx, e);
-        const QymPiece& pc = pieces[e];
-        const QymRecEdge& edge = ask.edges.ptr[e];
-        if (pc.curve.IsNull()) {
-            ++built.lost_edges;
-            continue;
-        }
-        TopoDS_Vertex v0;
-        TopoDS_Vertex v1;
-        if (edge.ends.tag == QymRecEndsTag::Closed) {
-            B.MakeVertex(v0, pc.start, QYM_HALF_AGAIN * built.step);
-            v1 = v0;
-        } else {
-            v0 = built.corners[edge.ends.between.start];
-            v1 = built.corners[edge.ends.between.end];
-        }
-        BRepBuilderAPI_MakeEdge mk(pc.curve, v0, v1, pc.u0, pc.u1);
-        if (mk.IsDone())
-            built.edges[e] = mk.Edge();
-        else
-            ++built.lost_edges;
-    }
-}
 
 /// A corner of the mesh told by the bits of its coordinates, -0 and +0 one corner.
 struct QymBits {
@@ -291,6 +107,56 @@ struct QymLooseFace {
     size_t triangle;
 };
 
+/// THE BORDER OF THE MESH ITSELF: the edges of the ask with nothing past them. A mesh that does not close - a scanned
+/// skin, a sheet - has them, no second face will ever meet them, and none is a side the shell failed to close at.
+QymShapeSet qym_border_of(const QymRecognisedAsk& ask, const QymRecognisedFaces& built) {
+    QymShapeSet border;
+    for (size_t e = 0; e < built.edges.size(); ++e)
+        if (ask.edges.ptr[e].right.tag == QymRecSideTag::Open && !built.edges[e].IsNull()) border.Add(built.edges[e]);
+    return border;
+}
+
+/// The parts of a shell no edge joins, the closed ones made solids: what the sewing would hand back, on the edges the
+/// faces share already. `by` holds the faces of every edge of the shell.
+TopoDS_Shape qym_parts_of(const TopoDS_Shell& shell, const QymShapeAncestors& by) {
+    BRep_Builder B;
+    TopoDS_Compound all;
+    B.MakeCompound(all);
+    TopoDS_Shape last;
+    int count = 0;
+    QymShapeSet seen;
+    for (TopoDS_Iterator it(shell); it.More(); it.Next()) {
+        if (!seen.Add(it.Value())) continue;
+        TopoDS_Shell part;
+        B.MakeShell(part);
+        bool closed = true;
+        std::vector<TopoDS_Shape> reached{it.Value()};
+        while (!reached.empty()) {
+            const TopoDS_Face face = TopoDS::Face(reached.back());
+            reached.pop_back();
+            B.Add(part, face);
+            for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
+                const TopoDS_Edge& side = TopoDS::Edge(ex.Current());
+                if (BRep_Tool::Degenerated(side)) continue;
+                const QymShapeList& on = by.FindFromKey(side);
+                closed = closed && (on.Extent() > 1 || BRep_Tool::IsClosed(side, face));
+                for (QymShapeList::Iterator next(on); next.More(); next.Next())
+                    if (seen.Add(next.Value())) reached.push_back(next.Value());
+            }
+        }
+        last = part;
+        if (closed) {
+            part.Closed(true);
+            ShapeFix_Solid fs;
+            const TopoDS_Solid solid = fs.SolidFromShell(part);
+            if (!solid.IsNull()) last = solid;
+        }
+        B.Add(all, last);
+        ++count;
+    }
+    return count == 1 ? last : TopoDS_Shape(all);
+}
+
 /// The shell put together without sewing, and the triangles in it.
 struct QymDirect {
     TopoDS_Shell shell;
@@ -303,8 +169,9 @@ struct QymDirect {
 /// sides, and its points are the mesh's corners to the last bit. So the shell is put together as it stands. Sewing it
 /// instead cut and merged those sides and laid them on the faces again by searching the surface: measured on a smooth
 /// handle, 12 walls came out of it with loops crossing themselves and the body was refused, and it took 12 to 16 s of a
-/// build. A solid where every side pairs up; otherwise the shell, its free sides left for the sewing, or nothing when a
-/// triangle could not be laid.
+/// build. A solid where every side pairs up; where the sides left over are the mesh's own border, the skin as it
+/// stands: a sewing would look for a second side to each of them and find none; otherwise the shell, its free sides
+/// left for the sewing, or nothing when a triangle could not be laid.
 TopoDS_Shape qym_put_together(const QymContext& cx, const QymRecognisedAsk& ask, const QymRecognisedFaces& built,
                               const std::vector<QymTriangle3>& loose, QymDirect& direct) {
     BRep_Builder B;
@@ -424,24 +291,31 @@ TopoDS_Shape qym_put_together(const QymContext& cx, const QymRecognisedAsk& ask,
     }
     if (lost != 0) return TopoDS_Shape();
     qym_hear(cx);
-    // does every side pair up: two faces on it, or one face it closes on itself (a seam)
+    // does every side pair up: two faces on it, or one face it closes on itself (a seam); or is it the mesh's border
+    const QymShapeSet border = qym_border_of(ask, built);
     QymShapeAncestors by;
     TopExp::MapShapesAndUniqueAncestors(shell, TopAbs_EDGE, TopAbs_FACE, by);
     int open = 0;
+    bool skin = false;
     for (int i = 1; i <= by.Extent(); ++i) {
         const TopoDS_Edge& side = TopoDS::Edge(by.FindKey(i));
         if (BRep_Tool::Degenerated(side)) continue;
         const QymShapeList& on = by(i);
         if (on.Extent() == 2) continue;
         if (on.Extent() == 1 && BRep_Tool::IsClosed(side, TopoDS::Face(on.First()))) continue;
+        if (on.Extent() == 1 && border.Contains(side)) {
+            skin = true;
+            continue;
+        }
         ++open;
     }
     direct.shell = shell;
     direct.triangles = made;
     if (open != 0) return TopoDS_Shape();
     qym_hear(cx);
-    shell.Closed(true);
+    shell.Closed(!skin);
     BRepLib::UpdateTolerances(shell, false);
+    if (skin) return qym_parts_of(shell, by);
     ShapeFix_Solid fs;
     return fs.SolidFromShell(shell);
 }
@@ -535,7 +409,11 @@ TopoDS_Shape qym_sew(const QymContext& cx, const QymToSew& given, double step, Q
         // A SHELL THE SEWING CLOSED STAYS CLOSED: where the mending cannot orient it, it hands back a shell that no
         // longer closes - measured on gears 5, 9 and 13 of a box of gears, every edge shared by two faces before it,
         // the shell open after, and the body a shell of the right volume - and then the sewn one is taken
-        if (!BRep_Tool::IsClosed(piece) && BRep_Tool::IsClosed(ex.Current())) piece = ex.Current();
+        // AND A SOUND ONE STAYS SOUND: the mending remade one face of 416 of a rough mesh with its loop turned back on
+        // itself, and the whole body was refused for it
+        const bool opened = !BRep_Tool::IsClosed(piece) && BRep_Tool::IsClosed(ex.Current());
+        if (opened || (!BRepCheck_Analyzer(piece).IsValid() && BRepCheck_Analyzer(ex.Current()).IsValid()))
+            piece = ex.Current();
         if (BRep_Tool::IsClosed(piece)) {
             ShapeFix_Solid fs;
             const TopoDS_Solid solid = fs.SolidFromShell(TopoDS::Shell(piece));
@@ -617,10 +495,29 @@ struct QymOwnedInput {
     uint32_t place;
 };
 
+/// THE FACES THE KERNEL'S OWN CHECK FINDS BROKEN in the body, told as not built: a loop that crosses itself or turns
+/// back on itself. One such face of 416 had the whole body of a rough mesh refused. `owner` holds the place in the ask
+/// of every face of the body. The check takes 0.3 s of a smooth handle of 106 faces and is asked where nothing else is
+/// left to mend.
+void qym_mark_broken(const QymContext& cx, const TopoDS_Shape& body, const QymPlaces& owner,
+                     std::vector<QymFaceTriedRow>& rows) {
+    const auto open = [](const QymFaceTriedRow& row) { return row.unsewn != 0 || row.build == QymFaceBuilt::Failed; };
+    if (std::any_of(rows.begin(), rows.end(), open)) return;
+    qym_hear(cx);
+    const BRepCheck_Analyzer check(body, true, cx.parallel == QymParallel::Pool);
+    if (check.IsValid()) return;
+    for (TopExp_Explorer ex(body, TopAbs_FACE); ex.More(); ex.Next()) {
+        const uint32_t* place = owner.Seek(ex.Current());
+        if (place != nullptr && *place < rows.size() && !check.IsValid(ex.Current()))
+            rows[*place].build = QymFaceBuilt::Failed;
+    }
+}
+
 /// THE SIDES NO SECOND FACE MET, told against the faces of the ask: an edge of the sewn shape that bounds one face
-/// only, is not a seam of it and has length, counts against the face of the ask whose input that face is the image of.
-void qym_count_unsewn(BRepBuilderAPI_Sewing& sew, const std::vector<QymOwnedInput>& inputs,
-                      std::vector<QymFaceTriedRow>& rows) {
+/// only, is not a seam of it, not of the mesh's own `border` and has length, counts against the face of the ask whose
+/// input that face is the image of; the faces broken in the sewn shape are told as not built.
+void qym_count_unsewn(const QymContext& cx, BRepBuilderAPI_Sewing& sew, const std::vector<QymOwnedInput>& inputs,
+                      const QymShapeSet& border, std::vector<QymFaceTriedRow>& rows) {
     const TopoDS_Shape sewn = sew.SewedShape();
     if (sewn.IsNull()) return;
     QymPlaces owner;
@@ -629,17 +526,23 @@ void qym_count_unsewn(BRepBuilderAPI_Sewing& sew, const std::vector<QymOwnedInpu
         for (TopExp_Explorer ex(now, TopAbs_FACE); ex.More(); ex.Next())
             if (!owner.IsBound(ex.Current())) owner.Bind(ex.Current(), in.place);
     }
+    QymShapeIndex bordering;
+    for (QymShapeSet::Iterator it(border); it.More(); it.Next()) {
+        const TopoDS_Shape& was = it.Key();
+        TopExp::MapShapes(sew.IsModifiedSubShape(was) ? sew.ModifiedSubShape(was) : was, TopAbs_EDGE, bordering);
+    }
     QymShapeAncestors by;
     TopExp::MapShapesAndUniqueAncestors(sewn, TopAbs_EDGE, TopAbs_FACE, by);
     for (int i = 1; i <= by.Extent(); ++i) {
         const TopoDS_Edge& side = TopoDS::Edge(by.FindKey(i));
         const QymShapeList& on = by(i);
-        if (BRep_Tool::Degenerated(side) || on.Extent() != 1) continue;
+        if (BRep_Tool::Degenerated(side) || on.Extent() != 1 || bordering.Contains(side)) continue;
         const TopoDS_Face& face = TopoDS::Face(on.First());
         if (BRep_Tool::IsClosed(side, face)) continue;
         const uint32_t* place = owner.Seek(face);
         if (place != nullptr && *place < rows.size()) ++rows[*place].unsewn;
     }
+    qym_mark_broken(cx, sewn, owner, rows);
 }
 
 /// The triangles of the regions left as mesh, and the place in the ask of the face each is of.
@@ -655,9 +558,16 @@ void qym_trial_sewn(const QymContext& cx, const QymRecognisedAsk& ask, const Qym
                     const QymLoose& loose, std::vector<QymFaceTriedRow>& rows) {
     if (built.faces.empty() && loose.triangles.empty()) return;
     QymDirect direct;
-    if (!qym_put_together(cx, ask, built, loose.triangles, direct).IsNull()) return;
+    const TopoDS_Shape body = qym_put_together(cx, ask, built, loose.triangles, direct);
     std::vector<QymOwnedInput> inputs;
     for (size_t k = 0; k < built.faces.size(); ++k) inputs.push_back(QymOwnedInput{built.faces[k], built.places[k]});
+    if (!body.IsNull()) {
+        QymPlaces owner;
+        for (const QymOwnedInput& in : inputs) owner.Bind(in.shape, in.place);
+        for (const QymLooseFace& one : direct.loose_faces) owner.Bind(one.face, loose.places[one.triangle]);
+        qym_mark_broken(cx, body, owner, rows);
+        return;
+    }
     BRepBuilderAPI_Sewing sew(QYM_SEW_STEPS * built.step);
     if (!direct.shell.IsNull()) {
         sew.Add(direct.shell);
@@ -684,7 +594,7 @@ void qym_trial_sewn(const QymContext& cx, const QymRecognisedAsk& ask, const Qym
         }
     }
     qym_perform_sewing(cx, sew);
-    qym_count_unsewn(sew, inputs, rows);
+    qym_count_unsewn(cx, sew, inputs, qym_border_of(ask, built), rows);
 }
 
 }  // namespace

@@ -7,7 +7,7 @@ use qymcad_math::work::{WorkKind, done_here};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, code};
 
-use crate::part_import::{Corners, binary_stl};
+use crate::mesh_files::{Corners, binary_stl};
 
 /// The side of the ramp, squares: 24 200 triangles, a heavy copy.
 const SIDE: u16 = 110;

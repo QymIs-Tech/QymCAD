@@ -25,6 +25,8 @@ enum Verdict {
     Unsewn,
     /// Built on its region, five sides unsewn, whatever becomes of it - and five on every face left as mesh too.
     NeverCloses,
+    /// Built on its region, five sides unsewn, as mesh too, while any face stands on a surface; sewn once all are mesh.
+    ClosesAsMesh,
 }
 
 /// A trial that builds planes exactly and says `verdict` of every other face, counting its rounds.
@@ -42,6 +44,7 @@ impl Judging {
 impl FaceTrial for Judging {
     fn try_faces(&self, recognition: &Recognition, _: &dyn Stop) -> FaceTrialReport {
         self.rounds.fetch_add(1, Ordering::SeqCst);
+        let all_mesh = recognition.faces.iter().all(|face| matches!(face, RecognisedFace::Mesh(_)));
         let faces = recognition
             .faces
             .iter()
@@ -55,10 +58,16 @@ impl FaceTrial for Judging {
                     }
                     Verdict::Fails | Verdict::FailsOnPrimitives => FaceTried { build: FaceBuild::Failed, unsewn: 0 },
                     Verdict::Unsewn => FaceTried { build: FaceBuild::Built { area: face.region_area }, unsewn: 1 },
-                    Verdict::NeverCloses => FaceTried { build: FaceBuild::Built { area: face.region_area }, unsewn: 5 },
+                    Verdict::NeverCloses | Verdict::ClosesAsMesh => {
+                        FaceTried { build: FaceBuild::Built { area: face.region_area }, unsewn: 5 }
+                    }
                 },
                 RecognisedFace::Mesh(_) => {
-                    let unsewn = if self.verdict == Verdict::NeverCloses { 5 } else { 0 };
+                    let unsewn = match self.verdict {
+                        Verdict::NeverCloses => 5,
+                        Verdict::ClosesAsMesh if !all_mesh => 5,
+                        Verdict::ClosesAsMesh | Verdict::Fails | Verdict::FailsOnPrimitives | Verdict::Unsewn => 0,
+                    };
                     FaceTried { build: FaceBuild::Failed, unsewn }
                 }
             })
@@ -105,12 +114,15 @@ fn the_rounds_take_back_what_the_trial_refuses_and_keep_what_it_cannot_mend() {
             expected: KindCounts { plane: 2, free: 4, ..KindCounts::default() },
             rounds: 2,
         },
-        // failed on every wall too: each is halved until it is too small, then left as mesh
-        Row { verdict: Verdict::Fails, expected: walls(0, 5), rounds: 4 },
+        // failed on every wall too: each has its borders put back on the sides of the mesh, is halved until it is too
+        // small, then left as mesh
+        Row { verdict: Verdict::Fails, expected: walls(0, 5), rounds: 6 },
         // unsewn: the wall goes back to the mesh, which sews; a second look finds every side met
         Row { verdict: Verdict::Unsewn, expected: walls(0, 1), rounds: 2 },
-        // never closing: taking the wall back sews no more, so it stays
-        Row { verdict: Verdict::NeverCloses, expected: walls(1, 0), rounds: 2 },
+        // never closing: taking the wall back sews no more, nor does the whole mesh, so it stays
+        Row { verdict: Verdict::NeverCloses, expected: walls(1, 0), rounds: 3 },
+        // closing as mesh alone: taking the wall back sews no more, and its neighbours go back with it
+        Row { verdict: Verdict::ClosesAsMesh, expected: KindCounts { mesh: 3, ..KindCounts::default() }, rounds: 3 },
     ];
     let mut failures = Vec::new();
     for row in table {

@@ -90,6 +90,7 @@ mod machining_walls;
 mod machining_windows;
 mod menu_items;
 mod menus;
+mod mesh_files;
 mod numbers;
 mod outside_sketch;
 mod params;

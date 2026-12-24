@@ -140,6 +140,7 @@ fn curve_of(found: &Found<'_>, edge: &Edge, traced: &Traced) -> EdgeCurve {
         Traced::Line(line) => EdgeCurve::Line(*line),
         Traced::Circle(circle) => EdgeCurve::Circle(*circle),
         Traced::Ellipse(ellipse) => EdgeCurve::Ellipse(*ellipse),
+        Traced::Drawn => EdgeCurve::Through(Hold::Close),
         Traced::Unfitted if any(&|s| matches!(s, Surface::Spline(_))) => EdgeCurve::Polyline,
         Traced::Unfitted if any(&|s| matches!(s, Surface::Helix(_))) => EdgeCurve::Through(Hold::Close),
         Traced::Unfitted => EdgeCurve::Through(Hold::Loose),

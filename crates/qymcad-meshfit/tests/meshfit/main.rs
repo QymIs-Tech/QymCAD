@@ -3,6 +3,7 @@
 //! here - a box, a cylinder, a cone, a sphere and a torus at several deflections and noises - so every check knows the
 //! surfaces the mesh was cut from and needs no kernel. One test binary: the generators are shared by every table.
 
+mod a_border_runs_smooth;
 mod a_free_form_is_told_from_a_part;
 mod a_hole_where_a_bad_corner_was;
 mod a_mesh_becomes_a_recognised_body;

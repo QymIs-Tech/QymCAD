@@ -16,7 +16,7 @@ use crate::boundary::{Beyond, Boundaries, Edge};
 use crate::geometry::{AxisPair, SAME_AXIS, radial, same_axis};
 use crate::partition::Partition;
 use crate::refine::{Meeting, settle};
-use crate::surface::Surface;
+use crate::surface::{Near, Surface};
 use crate::{EdgeEllipse, EdgeEnds, Stop, Stopped, Tolerance, heard};
 use qymcad_math::fit::mean;
 use qymcad_value::real;
@@ -42,6 +42,8 @@ pub(crate) enum Traced {
     Ellipse(EdgeEllipse),
     /// No line, circle or ellipse fits: the edge keeps its points.
     Unfitted,
+    /// A smooth curve through the points of the edge, drawn on both its surfaces ([`crate::fair`]).
+    Drawn,
 }
 
 /// The curve of every edge of `bounds`.
@@ -220,13 +222,8 @@ fn line(pair: &Pair<'_>, points: &[Point3]) -> Option<Traced> {
     match (pair.first, pair.second) {
         (Surface::Plane(one), Surface::Plane(other)) => {
             let direction = one.normal.get().cross(other.normal.get()).unit()?;
-            let cosine = one.normal.get().dot(other.normal.get());
-            let determinant = 1.0 - cosine * cosine;
-            let off_one = one.depth(middle);
-            let off_other = other.depth(middle);
-            let by_one = (off_one - cosine * off_other) / determinant;
-            let by_other = (off_other - cosine * off_one) / determinant;
-            let origin = middle - one.normal.get() * by_one - other.normal.get() * by_other;
+            let origin =
+                middle - off_both([one, other].map(|plane| Near { off: plane.depth(middle), normal: plane.normal }));
             Some(Traced::Line(AxisLine { origin, direction: along(direction) }))
         }
         (Surface::Plane(plane), Surface::Cylinder { axis, radius })
@@ -249,6 +246,17 @@ fn line(pair: &Pair<'_>, points: &[Point3]) -> Option<Traced> {
         }
         _ => None,
     }
+}
+
+/// The shortest step whose taking back leaves a point on both of two surfaces that cross, told by how far it stands
+/// off each and the normal there.
+pub(crate) fn off_both(both: [Near; 2]) -> Vec3 {
+    let [one, other] = both;
+    let cosine = one.normal.get().dot(other.normal.get());
+    let determinant = 1.0 - cosine * cosine;
+    let by_one = (one.off - cosine * other.off) / determinant;
+    let by_other = (other.off - cosine * one.off) / determinant;
+    one.normal.get() * by_one + other.normal.get() * by_other
 }
 
 /// THE ELLIPSE A PLANE CUTS A CYLINDER IN AT A SLANT: its centre where the axis meets the plane, the minor half-axis
@@ -287,14 +295,16 @@ struct Slant {
     radius: f64,
 }
 
-/// How far `q` lies off a curve.
-fn off_curve(curve: &Traced, q: Point3) -> f64 {
+/// The way from the nearest place of a curve to `q`; none from an edge that keeps its points.
+pub(crate) fn curve_miss(curve: &Traced, q: Point3) -> Vec3 {
     match curve {
-        Traced::Line(line) => line.distance(q),
+        Traced::Line(line) => q - line.nearest(q),
         Traced::Circle(circle) => {
             let d = q - circle.centre();
-            let height = d.dot(circle.axis().get());
-            height.hypot(radial(d, circle.axis()).length() - circle.radius().mm)
+            let out = radial(d, circle.axis());
+            // on the axis every way out is as near
+            let way = out.unit().unwrap_or_else(|| circle.axis().any_perpendicular());
+            d - way.get() * circle.radius().mm
         }
         Traced::Ellipse(ellipse) => {
             let d = q - ellipse.centre;
@@ -305,9 +315,9 @@ fn off_curve(curve: &Traced, q: Point3) -> f64 {
             let major = ellipse.major.mm;
             let minor = ellipse.minor.mm;
             let param = (on_small / minor).atan2(on_big / major);
-            d.dot(ellipse.normal.get()).hypot((on_big - major * param.cos()).hypot(on_small - minor * param.sin()))
+            d - big * (major * param.cos()) - small * (minor * param.sin())
         }
-        Traced::Unfitted => 0.0,
+        Traced::Unfitted | Traced::Drawn => Vec3::ZERO,
     }
 }
 
@@ -317,7 +327,7 @@ fn off_curve(curve: &Traced, q: Point3) -> f64 {
 fn fits(curve: &Traced, points: &[Point3], ends: EdgeEnds, tol: &Tolerance, pair: &Pair<'_>) -> bool {
     let reach =
         CURVE_WITHIN * tol.distance + 2.0 * (2.0 * tol.distance * size(pair.first).max(size(pair.second))).sqrt();
-    points.iter().all(|q| off_curve(curve, *q) <= reach) && shown(curve, points, ends)
+    points.iter().all(|q| curve_miss(curve, *q).length() <= reach) && shown(curve, points, ends)
 }
 
 /// Whether the edge's points show the arc: no step between two neighbours turns more than a right angle about its
@@ -328,7 +338,7 @@ fn shown(curve: &Traced, points: &[Point3], closed: EdgeEnds) -> bool {
     let about = match curve {
         Traced::Circle(circle) => AxisLine { origin: circle.centre(), direction: circle.axis() },
         Traced::Ellipse(ellipse) => AxisLine { origin: ellipse.centre, direction: ellipse.normal },
-        Traced::Line(_) | Traced::Unfitted => return true,
+        Traced::Line(_) | Traced::Unfitted | Traced::Drawn => return true,
     };
     if points.len() < 2 {
         return false;

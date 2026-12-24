@@ -273,7 +273,32 @@ pub(crate) struct ScrewPlace {
 /// cylinder.
 const FLAT_CONE: f64 = 1e-9;
 
+/// How a point stands to the surface near it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Near {
+    /// How far off it, the side its normal points to positive.
+    pub(crate) off: f64,
+    /// Its normal there.
+    pub(crate) normal: Unit3,
+}
+
+/// How far past the square a wall was fitted over a point is still told by it, as a share of the square: past it the
+/// spline runs off wild.
+const WALL_REACH: f64 = 0.02;
+
 impl Surface {
+    /// How `v` stands to the surface, a fitted wall told by the place it was laid flat to; `None` on a free form, past
+    /// the edge of a wall, and where the surface has no normal.
+    pub(crate) fn near(&self, v: Point3) -> Option<Near> {
+        if let Surface::Spline(wall) = self {
+            let at = wall.param_of(v);
+            let inside = -WALL_REACH..=1.0 + WALL_REACH;
+            let normal = wall.normal_at(at).filter(|_| inside.contains(&at.u) && inside.contains(&at.v))?;
+            return Some(Near { off: (v - wall.at(at)).dot(normal.get()), normal });
+        }
+        Some(Near { off: self.signed(v)?, normal: self.normal_at(v)? })
+    }
+
     /// How far `v` lies off the surface, the side its own normal points to positive; `None` on a free form, and on a
     /// screw surface's axis.
     pub(crate) fn signed(&self, v: Point3) -> Option<f64> {

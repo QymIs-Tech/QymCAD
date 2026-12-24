@@ -91,7 +91,8 @@ enum CountAnswer {
 
 impl KindsSeat {
     /// The answer for `key`: what landed, or that it runs; a key never asked is noted as wanted, with the derived data
-    /// that holds its body, and the counts of other revisions are let go.
+    /// that holds its body, and the counts of other revisions, and those of the body going at other settings, are let
+    /// go.
     pub(crate) fn answer(&mut self, key: KindsKey, derived: &Arc<Derived>, settings: RecogniseSettings) -> KindFacts {
         match self.asked.get(&key) {
             Some(KindsState::Counted(counts)) => KindFacts::Counted(*counts),
@@ -99,15 +100,24 @@ impl KindsSeat {
             Some(KindsState::Ended) => KindFacts::NotCounted,
             Some(KindsState::Wanted(_) | KindsState::Running(_)) => KindFacts::Counting,
             None => {
-                // a count of an earlier revision answers nothing any more: its job is stopped by the next tick
-                for (held, state) in &self.asked {
-                    if let KindsState::Running(id) = state
-                        && held.rev != key.rev
-                    {
-                        self.stale.push(*id);
+                // a count of an earlier revision answers nothing any more, and one of this body at the settings before
+                // these is waited for by nobody: its job is stopped by the next tick, and the counts landed keep their
+                // answer - the settings put back are answered at once
+                let stale = &mut self.stale;
+                self.asked.retain(|held, state| {
+                    let waited = held.rev == key.rev && held.body != key.body;
+                    match state {
+                        KindsState::Running(id) if !waited => {
+                            stale.push(*id);
+                            false
+                        }
+                        KindsState::Wanted(_) => waited,
+                        KindsState::Running(_)
+                        | KindsState::Counted(_)
+                        | KindsState::Refused(_)
+                        | KindsState::Ended => held.rev == key.rev,
                     }
-                }
-                self.asked.retain(|held, _| held.rev == key.rev);
+                });
                 let wanted = Wanted { derived: Arc::clone(derived), settings };
                 self.asked.insert(key, KindsState::Wanted(Box::new(wanted)));
                 KindFacts::Counting

@@ -104,6 +104,27 @@ A free form fitted to the points of a region: one bicubic B-spline surface over 
 - `fn solve(samples: &Samples<'_>, laid: &[BasisPair], spans: Spans, frame: SplineFrame) -> Option<SurfaceSpline>` - The least-squares surface of `spans` through the points laid at `laid` - the firm ones at full weight, the rest at `AMID_WEIGHT` - kept smooth where the region leaves the square of its parameters empty: the second differences of the poles along each direction weigh in a little.
 - `fn solve_poles(normal: &[f64], sides: &[Vec3]) -> Option<Vec<Point3>>` - The poles solving the normal equations `normal x = sides` (`normal` dense, square, row by row, its lower triangle read) by the program's one sparse Cholesky solve.
 
+## `qymcad_meshfit::corners`
+
+THE CORNERS SEATED ON THE CURVES THAT END IN THEM ([`seated`]). A corner of the solid is found at a corner of the
+
+- `const CORNER_WITHIN: f64` - How many distance tolerances a corner may stand off a curve ending in it; a curve it stands farther off runs through the points of its edge instead.
+- `const CURVE_ROWS: usize` - The residuals of one curve: across its plane and within it, a line's two ways across.
+- `struct Seat` - A corner and what it should lie on: the curves of the edges ending in it, and the surfaces meeting there.
+- `impl Meeting for Seat<'_>`
+  - `fn unknowns(&self) -> usize`
+  - `fn rows(&self) -> usize`
+  - `fn residuals(&self, at: &[f64], out: &mut [f64])`
+- `pub(crate) fn seated(bounds: &mut Boundaries, traced: &mut [Traced], part: &Partition, tol: &Tolerance, stop: &dyn Stop) -> Result<(), Stopped>` - The corners of `bounds` moved onto the curves of the edges ending in them, and a curve no corner can be seated on given up for the points of its edge.
+- `fn edges_ending(bounds: &Boundaries) -> Vec<Vec<usize>>` - The edges ending in every corner, each once.
+- `enum Stands` - Whether a corner may move.
+- `fn stands<'a>(bounds: &Boundaries, part: &'a Partition, ends: &[usize]) -> Stands<'a>` - How the corner the edges `ends` end in stands.
+- `struct Corner` - A corner to be seated: where it was found, the edges ending in it, and what it stands on.
+- `impl Corner<'_>`
+  - `fn seat(&self, traced: &mut [Traced], within: f64) -> Point3` - Where the corner is seated: on every curve ending in it `within` that far, the curve it stands farthest off given up in `traced` until it is.
+  - `fn settled(&self, curves: Vec<&Traced>) -> Point3` - The place nearest to `curves` and to the surfaces meeting here; where it was found, for a corner that stays.
+- `fn ends_moved(edge: &mut Edge, vertices: &[Point3])` - The first and the last point of `edge` put where its corners stand now.
+
 ## `qymcad_meshfit::curve`
 
 The curve an edge runs along, from the two surfaces it parts.
@@ -129,11 +150,45 @@ The curve an edge runs along, from the two surfaces it parts.
   - `fn residuals(&self, at: &[f64], out: &mut [f64])`
 - `fn circle_about(pair: &Pair<'_>, axis: AxisLine, points: &[Point3]) -> Option<Traced>` - The circle the two surfaces meet in about `axis`, nearest the edge's points: found in the cut through the axis that holds the points' mean, as the (height, distance) both surfaces pass through.
 - `fn line(pair: &Pair<'_>, points: &[Point3]) -> Option<Traced>` - The straight line two planes meet in, or a plane along a cylinder's axis, nearest the edge's points; it runs the way the points do.
+- `pub(crate) fn off_both(both: [Near; 2]) -> Vec3` - The shortest step whose taking back leaves a point on both of two surfaces that cross, told by how far it stands off each and the normal there.
 - `fn ellipse(pair: &Pair<'_>) -> Option<Traced>` - THE ELLIPSE A PLANE CUTS A CYLINDER IN AT A SLANT: its centre where the axis meets the plane, the minor half-axis the radius, square to both the axis and the normal, the major one the radius over the cosine between them.
 - `struct Slant` - A plane and a cylinder it cuts.
-- `fn off_curve(curve: &Traced, q: Point3) -> f64` - How far `q` lies off a curve.
+- `pub(crate) fn curve_miss(curve: &Traced, q: Point3) -> Vec3` - The way from the nearest place of a curve to `q`; none from an edge that keeps its points.
 - `fn fits(curve: &Traced, points: &[Point3], ends: EdgeEnds, tol: &Tolerance, pair: &Pair<'_>) -> bool` - Whether every point of the edge lies on `curve`: within ten tolerances, and wider by the room two tangent surfaces leave - a point within the tolerance of both stands up to sqrt(2 x tolerance x radius) off the line they touch along - and the points show the curve.
 - `fn shown(curve: &Traced, points: &[Point3], closed: EdgeEnds) -> bool` - Whether the edge's points show the arc: no step between two neighbours turns more than a right angle about its centre.
+
+## `qymcad_meshfit::fair`
+
+THE EDGES NO LINE, CIRCLE OR ELLIPSE FITS DRAWN SMOOTH ([`drawn`]). The border of two regions runs along the sides of
+
+- `const LAID_LEAST: usize` - The points a border is laid at: two per point of it, 12 to 160.
+- `const LAID_MOST: usize`
+- `const ONTO_STEPS: usize` - The steps bringing a point onto two surfaces: each doubles the digits, and a point starts within a tooth of them.
+- `const GRAZING: f64` - Two surfaces whose normals part by a sine under this cross at a graze: a point is brought to the middle between them, not along them to where they cross.
+- `const OFF_WITHIN: f64` - How many distance tolerances a point of a drawn border may stand off each of its surfaces, past the sag of the mesh.
+- `const PINNED: f64` - The weight an end of a border is held by: its corner is where other borders end too.
+- `const SHORTEST_WAVE: f64` - The shortest wave a smoothing leaves, in points: under it nothing is smoothed.
+- `const NARROW: f64` - The share of the mean width of a face its border may be moved by: past it the borders of a thin face, each drawn by itself, cross one another.
+- `const TURNS_BACK: f64` - A border turning back on itself by more than this cosine between two steps is no smooth curve.
+- `pub(crate) fn drawn(g: &Grower<'_>, bounds: &mut Boundaries, traced: &mut [Traced], part: &Partition) -> Result<(), Stopped>` - Every edge of `bounds` still without a curve, between two regions on surfaces, drawn smooth where it can be: its points replaced and its curve said to run through them.
+- `struct Laid` - A border drawn smooth, and the area between it and the sides of the mesh.
+- `fn length(edge: &Edge) -> f64` - The length of an edge along its points.
+- `fn widths(g: &Grower<'_>, bounds: &Boundaries, part: &Partition) -> Vec<f64>` - The mean width of every region: twice its area by the length of its borders.
+- `struct Gap` - How far two lines that run beside each other part.
+- `struct Moved` - A border as it was and as it is laid now.
+- `fn apart(border: Moved<'_>) -> Gap` - How far a border moved parts from where it was.
+- `struct Pair` - The surfaces a border is held to: the two it parts, or the one of them that is no free form - a free form has no place of its own, the kernel fills it from its border.
+- `impl Pair<'_>`
+  - `fn of(beside: [&Surface; 2]) -> Option<Pair<'_>>` - The surfaces of the two `beside` a border it is held to; `None` for two free forms, and for two sides of one surface, which cross nowhere.
+- `struct Border` - A border as the mesh has it.
+- `struct Room` - How far a border may be moved.
+- `fn smooth(border: &Border<'_>, room: Room) -> Option<Laid>` - `border` as smooth as it can be within its `room`: smoothed over the whole of it first, then over half as long a wave at a time.
+- `fn evenly(border: &Border<'_>) -> Option<Vec<Point3>>` - The sides of `border` at even steps along them, its ends kept; the last point of a closed one stands a step before the first.
+- `fn smoothed(laid: &[Point3], wave: f64, ends: EdgeEnds) -> Option<Vec<Point3>>` - `laid` smoothed: nearest to itself with its second differences weighed so that a wave of `wave` points is halved.
+- `fn bend(system: &mut SparseRows, run: [usize; 3], weight: f64)` - The square of the second difference of the points `run`, weighed by `weight`, put into `system`: its lower half.
+- `fn onto_both(points: &[Point3], border: &Border<'_>, off: f64) -> Option<Vec<Point3>>` - `points` brought onto the surfaces `border` is held to, the ends of an open one left; `None` where one stays farther than `off` from one of them.
+- `fn step_back(both: [Near; 2]) -> Vec3` - The shortest step off which both misses come to nothing; across the middle of the two where they meet at a graze.
+- `fn runs_on(points: &[Point3], ends: EdgeEnds) -> bool` - Whether the points run on, none turned back on the step before it.
 
 ## `qymcad_meshfit::fits`
 
@@ -363,6 +418,8 @@ Which region every triangle belongs to, and what each region holds: one type, so
   - `pub(crate) fn surface(&self, r: usize) -> Option<&Surface>` - The surface of region `r`.
   - `pub(crate) fn region(&self, r: usize) -> RegionView<'_>` - Region `r`: its triangles and its surface.
   - `pub(crate) fn walled(&self, r: usize) -> bool` - Whether region `r` is a wall fitted by a spline.
+  - `pub(crate) fn plain(&self, r: usize) -> bool` - Whether the borders of region `r` keep the sides of the mesh.
+  - `pub(crate) fn set_plain(&mut self, r: usize)` - The borders of region `r` keep the sides of the mesh from now on.
   - `pub(crate) fn set_surface(&mut self, r: usize, surface: Option<Surface>)` - Region `r` given surface `surface`.
   - `pub(crate) fn add(&mut self, tris: &[usize], surface: Option<Surface>) -> usize` - A new region of `tris` on `surface`, the triangles taken from whatever regions held them.
   - `pub(crate) fn gather(&mut self, into: usize, tris: &[usize])` - Region `into` takes `tris`, from whatever regions held them, after its own; its surface stays.
@@ -527,15 +584,28 @@ The rounds a recognition is built in: the faces are tried by the kernel ([`FaceT
 
 - `const AREA_TAKEN_LEAST: f64` - A face that took between nine tenths and eleven tenths of its region's area took its own piece of the surface.
 - `const AREA_TAKEN_MOST: f64`
+- `const MOST_MOVED: f64` - Of the area the borders of a face moved over, drawn smooth, no more than this share of its triangles' area is let off it: a face of nothing, and one of a wrong piece, stay told.
 - `const AREA_ROUNDS: usize` - TAKEN BACK UNTIL NOTHING IS LEFT WRONG, cut into smooth walls for at most six rounds; what is wrong after them is left as mesh.
 - `const CLOSING_ROUNDS: usize` - WHERE THE SHELL STILL DID NOT CLOSE, the regions at its unsewn sides go back to the mesh, round by round while fewer sides stay unsewn, for at most eight rounds.
-- `fn described(g: &Grower<'_>, part: &Partition) -> Result<Recognition, Stopped>` - The recognition of `part`: its corners and edges found, their curves traced on its surfaces, and its faces made.
-- `fn took_its_own(report: &FaceTrialReport, r: usize, region_area: f64) -> bool` - Whether the face of region `r` took its own piece of its surface.
+- `struct Described` - A recognition, and how far the borders of each of its faces stand off the sides of the mesh.
+- `struct Moved` - The area the borders of a face moved over from the sides of the mesh, mm^2.
+- `fn described(g: &Grower<'_>, part: &Partition) -> Result<Described, Stopped>` - The recognition of `part`: its corners and edges found, their curves traced on its surfaces and drawn smooth where none is traced, and its faces made.
+- `struct Due` - What a face is to take of its surface: the area of its triangles, and what its borders moved over.
+- `fn took_its_own(report: &FaceTrialReport, r: usize, due: Due) -> bool` - Whether the face of region `r` took its own piece of its surface.
 - `pub(crate) fn built(g: &Grower<'_>, start: Partition, trial: &dyn FaceTrial) -> Result<Recognition, Stopped>` - The recognition built in rounds from the regions `start`, asking `trial` what each round's faces came to.
 - `struct Asked` - What the rounds are built with: the mesh with its tolerance and its stop, and the kernel's trial of the faces.
+- `impl Asked<'_>`
+  - `fn round(self, kept: Partition) -> Result<Round, Stopped>` - The round of the regions `kept`: described, and its faces tried.
 - `struct Round` - Where the rounds stand: the regions kept, the recognition they make, and what the kernel made of its faces.
-- `fn walls_for_wrong_faces(round: &mut Round, asked: Asked<'_>) -> Result<(), Stopped>` - The rounds of the area: a region whose face took a wrong share of its triangles' area is cut into smooth walls, and what no wall holds, or is wrong still after the last of them, is mesh.
+- `impl Round`
+  - `fn due(&self, g: &Grower<'_>, r: usize) -> Due` - What the face of region `r` is to take.
+  - `fn wrong(&self, g: &Grower<'_>) -> Vec<usize>` - The regions on a surface whose face took a wrong share of it.
+  - `fn open(&self) -> Vec<usize>` - The regions the shell does not close at: with a side unsewn, or on a surface with no face made.
+- `fn flat_ones_last(kept: &Partition, wrong: Vec<usize>) -> Vec<usize>` - Of the regions `wrong` the ones to mend now.
+- `fn walls_for_wrong_faces(round: &mut Round, asked: Asked<'_>) -> Result<(), Stopped>` - The rounds of the area: a region whose face took a wrong share of its triangles' area has the borders drawn smooth put back on the sides of the mesh, then is cut into smooth walls, and what no wall holds, or is wrong still after the last round, is mesh.
 - `fn unsewn_back_to_mesh(round: &mut Round, asked: Asked<'_>) -> Result<(), Stopped>` - The closing rounds: the regions at the unsewn sides of the shell, and those no face was made on, go back to the mesh while fewer sides stay unsewn.
+- `fn closed_by_mesh(round: &mut Round, asked: Asked<'_>) -> Result<(), Stopped>` - THE SHELL CLOSES IN THE END. Where it is open still after the closing rounds, the regions round its open sides go back to the mesh ring by ring, each round twice as many rings out, until it closes: a region left as mesh goes in as its triangles, and a shell of triangles alone is as closed as the mesh is.
+- `fn ringed(g: &Grower<'_>, kept: &Partition, from: Vec<usize>, rings: usize) -> Result<BTreeSet<usize>, Stopped>` - The regions `from` with `rings` rings of their neighbours; every region where none of those lies on a surface.
 
 ## `qymcad_meshfit::sample`
 
@@ -588,7 +658,10 @@ The surfaces a region is fitted to, and THE one measure of how far a point lies 
   - `pub(crate) fn value(self) -> f64` - The number bends are sorted and compared by.
 - `pub(crate) struct ScrewPlace` - Where a point stands along a screw surface: its angle round the axis with whole turns, and across - the distance from the axis on a helix, the angle round the profile's circle on a round helix, zero on a coil.
 - `const FLAT_CONE: f64` - The least share a cone's slope is told apart by when it is given as a bend: a half angle under 1e-9 rad is a cylinder.
+- `pub(crate) struct Near` - How a point stands to the surface near it.
+- `const WALL_REACH: f64` - How far past the square a wall was fitted over a point is still told by it, as a share of the square: past it the spline runs off wild.
 - `impl Surface`
+  - `pub(crate) fn near(&self, v: Point3) -> Option<Near>` - How `v` stands to the surface, a fitted wall told by the place it was laid flat to; `None` on a free form, past the edge of a wall, and where the surface has no normal.
   - `pub(crate) fn signed(&self, v: Point3) -> Option<f64>` - How far `v` lies off the surface, the side its own normal points to positive; `None` on a free form, and on a screw surface's axis.
   - `pub(crate) fn distance(&self, v: Point3) -> f64` - How far `v` lies off the surface; infinite where [`Surface::signed`] has no answer, so nothing lies on a free form by being near it.
   - `pub(crate) fn normal_at(&self, v: Point3) -> Option<Unit3>` - The unit normal at the point of the surface nearest `v`; `None` on an axis, at a centre, and on a free form.

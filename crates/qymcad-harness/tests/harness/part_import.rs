@@ -2,56 +2,14 @@
 //! unit and scale, what the view shows while it asks and where the file lands, the unit kept for the next run, its
 //! edges and its colours on the picture.
 
-use std::fmt::Write as _;
-
 use qymcad_harness::{Driver, KeyChoice};
 use qymcad_phrase::key;
 
+use crate::mesh_files::{Corners, binary_stl, cube_stl, squares_ply};
 use crate::start;
 
 /// The size of the pictures of the view the checks of shading and colour read, pixels: the released program's.
 const LOOK: qymcad_raster::PixelSize = qymcad_raster::PixelSize { width: 700, height: 600 };
-
-/// A cube of `side` from the origin as an ASCII STL file: twelve triangles, each wound counter-clockwise seen from
-/// outside; every corner shared by three faces once the reader welds it.
-fn cube_stl(side: f64) -> String {
-    let corner = |x: f64, y: f64, z: f64| [x * side, y * side, z * side];
-    let quads = [
-        [corner(0.0, 0.0, 0.0), corner(0.0, 1.0, 0.0), corner(1.0, 1.0, 0.0), corner(1.0, 0.0, 0.0)],
-        [corner(0.0, 0.0, 1.0), corner(1.0, 0.0, 1.0), corner(1.0, 1.0, 1.0), corner(0.0, 1.0, 1.0)],
-        [corner(0.0, 0.0, 0.0), corner(1.0, 0.0, 0.0), corner(1.0, 0.0, 1.0), corner(0.0, 0.0, 1.0)],
-        [corner(0.0, 1.0, 0.0), corner(0.0, 1.0, 1.0), corner(1.0, 1.0, 1.0), corner(1.0, 1.0, 0.0)],
-        [corner(0.0, 0.0, 0.0), corner(0.0, 0.0, 1.0), corner(0.0, 1.0, 1.0), corner(0.0, 1.0, 0.0)],
-        [corner(1.0, 0.0, 0.0), corner(1.0, 1.0, 0.0), corner(1.0, 1.0, 1.0), corner(1.0, 0.0, 1.0)],
-    ];
-    let mut lines = vec!["solid cube".to_owned()];
-    for [a, b, c, d] in quads {
-        for triangle in [[a, b, c], [a, c, d]] {
-            lines.push("facet normal 0 0 0\nouter loop".to_owned());
-            lines.extend(triangle.iter().map(|[x, y, z]| format!("vertex {x} {y} {z}")));
-            lines.push("endloop\nendfacet".to_owned());
-        }
-    }
-    lines.push("endsolid cube".to_owned());
-    lines.join("\n") + "\n"
-}
-
-/// Three squares of 10 facing up in a row as an ASCII PLY whose faces carry colours: the first green, the other two
-/// red, the colour before the corners as a print head's file writes it.
-fn squares_ply() -> String {
-    let mut text = String::from(
-        "ply\nformat ascii 1.0\nelement vertex 8\nproperty float x\nproperty float y\nproperty float z\nelement face \
-         3\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nproperty uchar alpha\nproperty list uchar \
-         int vertex_indices\nend_header\n",
-    );
-    for j in 0..2 {
-        for i in 0..4 {
-            let _written = writeln!(text, "{} {} 0", 10 * i, 10 * j);
-        }
-    }
-    text.push_str("26 204 26 255 4 0 1 5 4\n204 26 26 255 4 1 2 6 5\n204 26 26 255 4 2 3 7 6\n");
-    text
-}
 
 /// A file brought into a new document of `kind` through File, Import, the whole model framed by View, Fit.
 pub(crate) fn brought_in(driver: &mut Driver, kind: qymcad_harness::NewDoc, name: &str, bytes: &[u8]) {
@@ -368,21 +326,6 @@ struct SheetOf {
     sheet: Sheet,
 }
 
-/// A triangle by its corners, as the numbers of a mesh file.
-pub(crate) type Corners = [[f32; 3]; 3];
-
-/// The triangles `triangles` as a binary STL file.
-pub(crate) fn binary_stl(triangles: &[Corners]) -> Vec<u8> {
-    let mut bytes = vec![0u8; 80];
-    bytes.extend(u32::try_from(triangles.len()).expect("a count of triangles").to_le_bytes());
-    for corners in triangles {
-        bytes.extend([0u8; 12]);
-        bytes.extend(corners.iter().flatten().flat_map(|value| value.to_le_bytes()));
-        bytes.extend([0u8, 0]);
-    }
-    bytes
-}
-
 /// The binary STL file of `of`.
 fn sheet_stl(of: &SheetOf) -> Vec<u8> {
     let SheetOf { side, sheet } = *of;
@@ -548,8 +491,30 @@ fn a_mesh_taken_as_it_is_becomes_a_body() {
 const GRIP_FACES: core::ops::RangeInclusive<usize> = 40..=130;
 const GRIP_CRUMBS: usize = 12;
 
-/// The area of the mesh of the grip, mm^2.
+/// The area of the mesh of the grip, mm^2, and the volume it holds, mm^3.
 const GRIP_AREA: f64 = 14_096.0;
+const GRIP_VOLUME: f64 = 84_298.0;
+
+/// What a body is drawn as: the areas of its faces, the open sides of its mesh, and the volume it holds.
+#[derive(Default)]
+struct Drawn {
+    areas: Vec<f64>,
+    open: usize,
+    volume: f64,
+}
+
+/// The sides of a drawn mesh one triangle only stands on: the holes seen in it.
+fn open_sides(mesh: &qymcad_mesh::Mesh) -> usize {
+    let mut sides = std::collections::HashMap::new();
+    for triangle in mesh.placed_triangles() {
+        let corners = triangle.corners.map(|p| [p.x, p.y, p.z].map(|c| ((c * 1e5).round() + 0.0).to_bits()));
+        for k in 0..3 {
+            let [one, other] = [corners[k], corners[(k + 1) % 3]];
+            *sides.entry([one.min(other), one.max(other)]).or_insert(0_usize) += 1;
+        }
+    }
+    sides.into_iter().filter(|(side, count)| side[0] != side[1] && *count == 1).count()
+}
 
 /// A SMOOTH HANDLE IS RECOGNISED INTO ITS WALLS, not into crumbs, by the reporter's path: the grip of 178 032 triangles
 /// brought in, clicked with the recognition in hand, Enter at the simplification offered. Reported behaviour: 1 892
@@ -577,13 +542,18 @@ fn a_smooth_handle_is_recognised_into_its_walls() {
     driver.settle().expect("recognised");
     let made = driver.last_node(Some(qymcad_doc::FeatureCode::MeshRecognised)).expect("the handle recognised");
     let qymcad_doc::AnyId::Node(node) = made else { panic!("the recognition made {made:?}") };
-    let areas: Vec<f64> = driver
+    let Drawn { areas, open, volume } = driver
         .harness()
         .read(|read| {
             let derived = read.derived();
             let outputs = derived.node(node).map(|done| done.outputs.clone()).unwrap_or_default();
-            let bodies = outputs.iter().filter_map(|body| derived.body(*body));
-            bodies.flat_map(|body| body.built.faces().iter().map(|face| face.face.area())).collect()
+            let mut drawn = Drawn::default();
+            for body in outputs.iter().filter_map(|body| derived.body(*body)) {
+                drawn.areas.extend(body.built.faces().iter().map(|face| face.face.area()));
+                drawn.open += open_sides(body.built.mesh());
+                drawn.volume += body.built.mesh().volume();
+            }
+            drawn
         })
         .unwrap_or_default();
     driver.quit();
@@ -594,6 +564,8 @@ fn a_smooth_handle_is_recognised_into_its_walls() {
         "{} faces of {area} mm^2, {crumbs} of them under a square millimetre",
         areas.len()
     );
+    let whole = open == 0 && (volume - GRIP_VOLUME).abs() < 0.005 * GRIP_VOLUME;
+    assert!(whole, "{open} open sides in the handle drawn, {volume} mm^3");
 }
 
 /// A sheet and a simplification it is recognised within, mm.

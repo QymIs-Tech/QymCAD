@@ -417,6 +417,11 @@ pub(crate) fn apart(g: &Grower<'_>, part: &Partition) -> Result<Partition, Stopp
         g.heard()?;
         let pieces = g.components(part.tris(r), &|_, _| true);
         let made: Vec<usize> = pieces.iter().map(|piece| out.add(piece, part.surface(r).cloned())).collect();
+        if part.plain(r) {
+            for &k in &made {
+                out.set_plain(k);
+            }
+        }
         if let Some(&big) = made.iter().max_by_key(|&&k| out.size(k)) {
             largest.insert(big);
         }

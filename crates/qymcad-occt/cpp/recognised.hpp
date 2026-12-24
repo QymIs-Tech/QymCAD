@@ -1,7 +1,8 @@
 #pragma once
-// WHAT THE SPLIT FILES OF A RECOGNISED BODY SHARE: what the faces of a recognition came to, the building of the faces
-// (`recognised_faces.cpp`) and of their surfaces (`recognised_surfaces.cpp`), read by the entries of `recognised.cpp`.
-// One definition and one declaration each, so the files cannot drift apart.
+// WHAT THE SPLIT FILES OF A RECOGNISED BODY SHARE: what the faces of a recognition came to, the making of its corners
+// and edges (`recognised_edges.cpp`), the building of the faces (`recognised_faces.cpp`) and of their surfaces
+// (`recognised_surfaces.cpp`), read by the entries of `recognised.cpp`. One definition and one declaration each, so the
+// files cannot drift apart.
 
 #include "common.hpp"
 
@@ -18,9 +19,9 @@
 inline constexpr double QYM_HALF_AGAIN = 1.5;
 
 /// What the faces of a recognition came to: one vertex per corner and one edge per edge of the ask (null where its
-/// curve could not be made), made in `recognised.cpp`; the faces built on them and the place in the ask of each, made
-/// in `recognised_faces.cpp`; how many surface faces were refused and edges lost, and the step of tolerance everything
-/// is built to.
+/// curve could not be made), made in `recognised_edges.cpp`; the faces built on them and the place in the ask of each,
+/// made in `recognised_faces.cpp`; how many surface faces were refused and edges lost, and the step of tolerance
+/// everything is built to.
 struct QymRecognisedFaces {
     std::vector<TopoDS_Face> faces;
     /// The place in `QymRecognisedAsk::faces` of each of `faces`.
@@ -31,6 +32,11 @@ struct QymRecognisedFaces {
     uint32_t lost_edges = 0;
     double step = 0.0;
 };
+
+/// THE CORNERS AND THE EDGES: a vertex per corner, its tolerance spanning how far the curves ending in it stand off it,
+/// and an edge per curve; a closed edge has a vertex of its own at its start. Into `built`; the stop of `cx` heard at
+/// every curve. Defined in `recognised_edges.cpp`.
+void qym_edges_and_corners(const QymContext& cx, const QymRecognisedAsk& ask, QymRecognisedFaces& built);
 
 /// The faces of a recognition built on their surfaces and on the edges of `built`, each by the rule its surface asks,
 /// into `built`; the stop of `cx` heard at every face. Defined in `recognised_faces.cpp`.

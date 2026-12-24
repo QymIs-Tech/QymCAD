@@ -1,7 +1,7 @@
-// THE FACES OF A RECOGNITION: a surface per face, and the face bounded by wires of the edges `recognised.cpp` made,
-// their curves on the surface laid by the surface's own parameters where it is a cylinder, a cone, a sphere or a torus,
-// on a fitted wall by the rule it was fitted with, filled from the border on a free form, and added by `ShapeFix_Face`
-// otherwise. The faces are put together into a body in `recognised.cpp`.
+// THE FACES OF A RECOGNITION: a surface per face, and the face bounded by wires of the edges `recognised_edges.cpp`
+// made, their curves on the surface laid by the surface's own parameters where it is a cylinder, a cone, a sphere or a
+// torus, on a fitted wall by the rule it was fitted with, filled from the border on a free form, and added by
+// `ShapeFix_Face` otherwise. The faces are put together into a body in `recognised.cpp`.
 
 #include "recognised_laid.hpp"
 
@@ -11,28 +11,20 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
-#include <BRepClass_FaceClassifier.hxx>
 #include <BRepLib.hxx>
 #include <BRepOffsetAPI_MakeFilling.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
-#include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomAdaptor_Surface.hxx>
 #include <Geom2dAPI_Interpolate.hxx>
-#include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Line.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <ShapeFix_Face.hxx>
-#include <Standard_Integer.hxx>
-#include <NCollection_Array1.hxx>
 #include <OSD_Parallel.hxx>
-#include <TColStd_Array1OfReal.hxx>
 #include <NCollection_HArray1.hxx>
-#include <TColgp_Array1OfPnt2d.hxx>
 #include <TopExp.hxx>
 #include <TopoDS_Vertex.hxx>
-#include <gp_Vec2d.hxx>
 
 #include <algorithm>
 
@@ -75,8 +67,8 @@ public:
     }
 
 private:
-    /// A LOOP THAT CROSSES ITSELF ON ITS FACE MAKES NO FACE: the face's region is cut smaller or goes back to the mesh in
-    /// the rounds of the recognition, instead of the body it would go into being refused at the end - measured on a
+    /// A LOOP THAT CROSSES ITSELF ON ITS FACE MAKES NO FACE: the face's region is cut smaller or goes back to the mesh
+    /// in the rounds of the recognition, instead of the body it would go into being refused at the end - measured on a
     /// smooth handle, 20 faces (17 of them strips of cylinders) with such loops. Asked once every face stands, the
     /// edges only read: the question is half the time of a trial, and the pool asks it of the faces side by side.
     void drop_crossed() {
@@ -146,6 +138,7 @@ private:
                 one.t.push_back(broken->Knot(j));
                 if (j < broken->NbKnots()) one.t.push_back(0.5 * (broken->Knot(j) + broken->Knot(j + 1)));
             }
+            one.broken = true;
             for (size_t j = 0; j + 1 < one.t.size(); ++j)
                 for (int q = 0; q < 4; ++q) one.check.push_back(one.t[j] + (one.t[j + 1] - one.t[j]) * q / 4.0);
             one.check.push_back(one.t.back());
@@ -320,17 +313,22 @@ private:
                     double a = 0.0, z = 0.0;
                     const occ::handle<Geom_Curve> c = BRep_Tool::Curve(edge, a, z);
                     const int n = static_cast<int>(one.t.size());
-                    occ::handle<NCollection_HArray1<gp_Pnt2d>> pts = new NCollection_HArray1<gp_Pnt2d>(1, n);
-                    occ::handle<NCollection_HArray1<double>> prm = new NCollection_HArray1<double>(1, n);
-                    for (int j = 0; j < n; ++j) {
-                        pts->SetValue(j + 1, one.uv[static_cast<size_t>(j)].Translated(by));
-                        prm->SetValue(j + 1, one.t[static_cast<size_t>(j)]);
+                    occ::handle<Geom2d_BSplineCurve> curve2d;
+                    if (one.broken) {
+                        curve2d = qym_broken_line(one, by);
+                    } else {
+                        occ::handle<NCollection_HArray1<gp_Pnt2d>> pts = new NCollection_HArray1<gp_Pnt2d>(1, n);
+                        occ::handle<NCollection_HArray1<double>> prm = new NCollection_HArray1<double>(1, n);
+                        for (int j = 0; j < n; ++j) {
+                            pts->SetValue(j + 1, one.uv[static_cast<size_t>(j)].Translated(by));
+                            prm->SetValue(j + 1, one.t[static_cast<size_t>(j)]);
+                        }
+                        Geom2dAPI_Interpolate lay(pts, prm, false, QYM_FIT_2D);
+                        lay.Perform();
+                        // its own type: OCCT 7.8 does not copy it into a base handle
+                        if (lay.IsDone()) curve2d = lay.Curve();
                     }
-                    Geom2dAPI_Interpolate lay(pts, prm, false, QYM_FIT_2D);
-                    lay.Perform();
-                    if (!lay.IsDone()) return false;
-                    // its own type: OCCT 7.8 does not copy it into a base handle
-                    const occ::handle<Geom2d_BSplineCurve> curve2d = lay.Curve();
+                    if (curve2d.IsNull()) return false;
                     b_.UpdateEdge(edge, curve2d, face, step());
                     touched.push_back(edge);
                     if (!held(edge, c, curve2d, on, one.check)) return false;
@@ -693,7 +691,10 @@ private:
         const auto turned = [&](const TopoDS_Wire& w) {
             return how.loops == QymLoopsTurned::Reversed ? TopoDS::Wire(w.Reversed()) : w;
         };
-        BRepBuilderAPI_MakeFace mf(surf, turned(wires[0]), true);
+        // A HOLE MAY COME FIRST, and the maker of the face turns its first loop until it holds a bounded piece: taken
+        // so, the hole of a cap of 597 mm^2 was added to it, 686 mm^2 in all, and the cap was given up for triangles. A
+        // plane needs no such deciding: every loop runs with the face on its left
+        BRepBuilderAPI_MakeFace mf(surf, turned(wires[0]), how.decided != QymTurnDecided::ByLoops);
         for (size_t i = 1; i < wires.size() && mf.IsDone(); ++i) mf.Add(turned(wires[i]));
         if (!mf.IsDone()) return TopoDS_Face();
         ShapeFix_Face fix(mf.Face());
@@ -704,25 +705,6 @@ private:
         fix.FixPeriodicDegeneratedMode() = 0;
         fix.Perform();
         return fix.Face();
-    }
-
-    /// Whether a face holds the point amid its region; the projection's angle may stand a whole turn off the face's own
-    /// range, brought into it, or the point of the right piece reads as out and the wrong piece is kept.
-    bool holds(const TopoDS_Face& face, const occ::handle<Geom_Surface>& surf, GeomAPI_ProjectPointOnSurf& onto) const {
-        if (face.IsNull()) return false;
-        if (!onto.IsDone() || onto.NbPoints() == 0) return true;
-        double u = 0.0, v = 0.0;
-        onto.LowerDistanceParameters(u, v);
-        double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
-        BRepTools::UVBounds(face, u0, u1, v0, v1);
-        const auto into = [](double x, double lo, double period) {
-            const double y = lo + std::fmod(x - lo, period);
-            return y < lo ? y + period : y;
-        };
-        if (surf->IsUPeriodic()) u = into(u, u0, surf->UPeriod());
-        if (surf->IsVPeriodic()) v = into(v, v0, surf->VPeriod());
-        BRepClass_FaceClassifier inside(face, gp_Pnt2d(u, v), QYM_HOLD_STEPS * step());
-        return inside.State() != TopAbs_OUT;
     }
 
     /// A LOOP ON A CLOSED SURFACE BOUNDS TWO PIECES OF IT, and the mending keeps the one the loop's turn in the
@@ -744,14 +726,18 @@ private:
         }
         if (wires.empty()) return TopoDS_Face();
         GeomAPI_ProjectPointOnSurf onto(qym_pnt(f.inside), surf);
-        const QymFaceTry tries[] = {{QymTurnDecided::ByMending, QymLoopsTurned::AsGiven},
-                                    {QymTurnDecided::AsLaid, QymLoopsTurned::AsGiven},
-                                    {QymTurnDecided::AsLaid, QymLoopsTurned::Reversed}};
+        const QymFaceTry mending{QymTurnDecided::ByMending, QymLoopsTurned::AsGiven};
+        const QymFaceTry given{QymTurnDecided::AsLaid, QymLoopsTurned::AsGiven};
+        const bool flat = f.surface.tag == QymRecSurfaceTag::Plane;
+        const QymFaceTry tries[] = {
+            flat ? QymFaceTry{QymTurnDecided::ByLoops, QymLoopsTurned::AsGiven} : mending,
+            flat ? mending : given,
+            {QymTurnDecided::AsLaid, QymLoopsTurned::Reversed}};
         TopoDS_Face face;
         for (const QymFaceTry& how : tries) {
             const TopoDS_Face tried = mended_once(surf, wires, how);
             if (face.IsNull()) face = tried;
-            if (holds(tried, surf, onto)) {
+            if (qym_holds(tried, onto, QYM_HOLD_STEPS * step())) {
                 face = tried;
                 break;
             }

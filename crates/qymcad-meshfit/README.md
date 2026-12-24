@@ -9,9 +9,12 @@ a plane, cylinder, cone, sphere or torus, a screw surface (a thread's flank, an 
 smooth wall fitted by one bicubic B-spline - and the corners and edges where the regions meet are placed on the
 surfaces, every edge given its curve (line, circle, ellipse or the points it runs through). A free form gathered
 from a mosaic is that one spline wherever the spline holds it. The pieces of one smooth wall are joined where one
-spline holds them, and the border of two walls meeting smoothly is drawn as short as it can be. The faces are tried by
+spline holds them, and the border of two walls meeting smoothly is drawn as short as it can be. Every corner is seated
+on the curves that end in it, and an edge no line, circle or ellipse fits is drawn smooth between its two surfaces, not
+along the teeth of the triangles. The faces are tried by
 the kernel through the `FaceTrial` trait in rounds, and a region whose face fails is cut into smooth walls, and only
-what no wall holds stays a mesh. The regions of a large mesh are tried for side by side on the threads given, and are
+what no wall holds stays a mesh. Where the shell still does not close, the regions round its open sides go back to the
+mesh ring by ring until it does. The regions of a large mesh are tried for side by side on the threads given, and are
 the same on any number of them. The result, a
 `Recognition`, is plain data the kernel turns into faces and sews. The same split without the edges, `classify`, is
 the preview: the kind of surface of every triangle and the count of regions of each kind; the count of a
