@@ -9,7 +9,7 @@ use qymcad_kernel_port::{
 use qymcad_math::{Frame3, Length, tol};
 
 use super::{Made, OpCx, on_faces, tool_volume};
-use crate::bridge::{self, BodyKindOf, Combined, HoleTool, Plate, Precision, Refused, Shape, ShellWalls};
+use crate::bridge::{self, BodyKindOf, Combined, HoleTool, Plate, PlateOf, Precision, Refused, Shape, ShellWalls};
 use crate::naming;
 
 /// Holes: the drill of every site fused into one tool and cut by one boolean.
@@ -175,7 +175,7 @@ pub(super) fn thicken(ocx: &mut OpCx<'_>, ask: &ThickenAsk) -> Result<Made, Refu
         PlateJoin::Apart => None,
         PlateJoin::Into { body } => Some(ocx.held(body, InputBody::Join)?),
     };
-    let plate = Plate { face: ask.face, thickness: ask.thickness, join };
+    let plate = Plate { face: ask.face, thickness: ask.thickness, join, of: PlateOf::Whole };
     let shape = on_faces(ocx.cx, source, &[ask.face], || bridge::thicken(ocx.cx, source, plate))?;
     Ok(Made::plain(shape))
 }

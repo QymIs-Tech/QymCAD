@@ -65,6 +65,7 @@
 #include "ffi_codes.hpp"
 #include "ffi_records.hpp"
 #include "ffi_asks.hpp"
+#include "ffi_walls.hpp"
 #include "ffi_recognised.hpp"
 #include "ffi_answers.hpp"
 

@@ -58,7 +58,7 @@ pub(crate) use questions::{
     names_held, shares, solids, tolerance, validity, volume,
 };
 pub(crate) use recognised::{build as build_recognised, try_faces as try_recognised};
-pub(crate) use shell::{Plate, ShellWalls, Walled, offset_faces, shell, thicken};
+pub(crate) use shell::{Plate, PlateOf, ShellWalls, Walled, offset_faces, shell, thicken};
 pub(crate) use status::{BlendCame, FileFault, Refused, Why};
 pub(crate) use stop::Hearing;
 use stop::stop_asked;

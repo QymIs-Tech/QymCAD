@@ -84,8 +84,8 @@ pub(crate) struct Call {
 
 impl Call {
     /// The context of one call: OCCT's pool on only when `budget` is more than one thread and the whole of it is free
-    /// or lent to the parcels of a wave (`ThreadBudget::map_lending`), the pool sized to that budget; held for the call.
-    /// Waits at most `patience` for the whole budget.
+    /// or lent to the parcels of a wave (`ThreadBudget::map_lending`), the pool sized to that budget; held for the
+    /// call. Waits at most `patience` for the whole budget.
     pub(crate) fn within(budget: &ThreadBudget, patience: Duration) -> Call {
         if budget.occt_share() == ThreadCount::ONE {
             return Call { cx: Context::new(Lanes::OneThread), _lease: Whole::Busy };
@@ -188,9 +188,9 @@ impl OcctSession {
         built
     }
 
-    /// What `ask` is recognised as, found or taken from the memory. No lease of the whole budget is held for its length,
-    /// which a rebuild after Enter waits for: the regions are tried for on the threads free at the moment, and the pool
-    /// is taken for one trial of the faces at a time.
+    /// What `ask` is recognised as, found or taken from the memory. No lease of the whole budget is held for its
+    /// length, which a rebuild after Enter waits for: the regions are tried for on the threads free at the moment, and
+    /// the pool is taken for one trial of the faces at a time.
     fn recognised(&self, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<RecognisedKinds, Refused> {
         let cx = Context::new(Lanes::OneThread);
         let asking = crate::recognise::Asking { cx: &cx, threads: &self.budget, stop };
@@ -230,6 +230,7 @@ impl OcctSession {
                 vertices: land::vertices(&display.list, meetings, &names).into(),
                 faces,
                 strays,
+                rounded: Length::mm(0.0),
             })
         };
         laid().map_err(|refused| self.refusal(OpKind::Tessellate, &refused))

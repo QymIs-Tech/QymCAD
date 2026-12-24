@@ -17,9 +17,9 @@
 //!   `#[repr(C, u32)]` request enum; a name of the document only as a [`QymName`].
 //!
 //! Every record carries compile-time checks of its size, alignment and field offsets (`layout!`), and
-//! `cpp/ffi_records.hpp`, `cpp/ffi_asks.hpp`, `cpp/ffi_recognised.hpp` and `cpp/ffi_answers.hpp` carry the same numbers
-//! as `static_assert`s, so a record changed on one side only does not build. The bridge builds for 64-bit targets only,
-//! checked below.
+//! `cpp/ffi_records.hpp`, `cpp/ffi_asks.hpp`, `cpp/ffi_walls.hpp`, `cpp/ffi_recognised.hpp` and `cpp/ffi_answers.hpp`
+//! carry the same numbers as `static_assert`s, so a record changed on one side only does not build. The bridge builds
+//! for 64-bit targets only, checked below.
 
 #![expect(
     unsafe_code,
@@ -112,9 +112,9 @@ pub(crate) use asks::{
     QymChamferSize, QymDraftAsk, QymEdgeChamferRow, QymEdgeRadii, QymEdgeRadiusRow, QymEdgeSpanRow, QymFaceSetAsk,
     QymFilletAsk, QymFilletRadius, QymFromMeshAsk, QymGatherAsk, QymHelicalAsk, QymHelixPitch, QymHelixRun,
     QymLegAndAngle, QymMirrorAsk, QymMoveAsk, QymOffsetAsk, QymPatchAsk, QymPatternAsk, QymPlaneAsk, QymPlateJoin,
-    QymPushAsk, QymRadiusAlong, QymRadiusAt, QymReferenceFace, QymReplaceAsk, QymScaleAsk, QymShellAsk, QymShellNotes,
-    QymSliverAsk, QymStitchAsk, QymStraysAsk, QymTakeSolidAsk, QymTessellateAsk, QymThickenAsk, QymTiltedChord,
-    QymTrimAsk, QymTwoLegs, QymVertexRadii,
+    QymPlateOf, QymPushAsk, QymRadiusAlong, QymRadiusAt, QymReferenceFace, QymReplaceAsk, QymScaleAsk, QymShellAsk,
+    QymShellNotes, QymSliverAsk, QymStitchAsk, QymStraysAsk, QymTakeSolidAsk, QymTessellateAsk, QymThickenAsk,
+    QymTiltedChord, QymTrimAsk, QymTwoLegs, QymVertexRadii,
 };
 pub(crate) use base::{
     QYM_DETAIL_TEXT, QymAxis, QymContext, QymDetail, QymFrame3, QymLabel, QymName, QymOptIndex, QymOptRgb, QymOptShape,

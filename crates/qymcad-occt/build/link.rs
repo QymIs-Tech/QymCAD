@@ -29,6 +29,8 @@ pub(crate) const OCCT_LIBRARIES: &[&str] = &[
     "TKMesh",
     // repair: `ShapeFix_*`, `ShapeUpgrade_*`, `ShapeAnalysis_*`
     "TKShHealing",
+    // the outlines of a face seen along a direction (`HLRAppli_ReflectLines`)
+    "TKHLR",
     // fillets and chamfers
     "TKFillet",
     // offsets, shells, thickening, pipes, lofts, drafts, filling

@@ -1,7 +1,7 @@
 //! The requests of the entries that work on held shapes: booleans and copies, blends, shells, the face layer, the
 //! helix, a mesh made a body, the tessellation, the healing of a result and the blob. Every request is Rust -> C++
-//! only, so a choice with a payload is a `#[repr(C, u32)]` enum (a tag and a union, mirrored by `cpp/ffi_asks.hpp`) and
-//! a plain choice a [`super::Code`].
+//! only, so a choice with a payload is a `#[repr(C, u32)]` enum (a tag and a union, mirrored by `cpp/ffi_asks.hpp` and
+//! `cpp/ffi_walls.hpp`) and a plain choice a [`super::Code`].
 //!
 //! A shape pointer in a request is never null: the C++ side refuses a null one with `BodyNotHeld` naming the input
 //! its field documents. A list of names is a list of [`QymName`]s; a name the shape does not carry is passed over by
@@ -553,6 +553,23 @@ pub(crate) enum QymPlateJoin {
 }
 layout!(QymPlateJoin, size 16, align 8);
 
+/// What of a face a plate is raised from.
+#[repr(C, u32)]
+#[derive(Clone, Copy)]
+#[expect(dead_code, reason = "written by Rust and read by C++ only: rustc sees no read of the payload")]
+pub(crate) enum QymPlateOf {
+    /// The face whole.
+    Whole = 1,
+    /// Each sheet of the face that looks one way along a direction, a solid of its own, less what another hides.
+    Parted {
+        /// The direction.
+        along: QymVec3,
+        /// A point of the plane the face is seen from.
+        from: QymPoint3,
+    } = 2,
+}
+layout!(QymPlateOf, size 56, align 8);
+
 /// `qym_build_thicken`: a face made a plate; the offset side labelled `Thickened` after the face, each wall
 /// `ThickenWall` after the boundary edge it is swept from.
 #[repr(C)]
@@ -566,8 +583,10 @@ pub(crate) struct QymThickenAsk {
     pub(crate) thickness: f64,
     /// Where the plate goes.
     pub(crate) join: QymPlateJoin,
+    /// What of the face it is raised from.
+    pub(crate) of: QymPlateOf,
 }
-layout!(QymThickenAsk, size 40, align 8, source @ 0, face @ 8, thickness @ 16, join @ 24);
+layout!(QymThickenAsk, size 96, align 8, source @ 0, face @ 8, thickness @ 16, join @ 24, of @ 40);
 
 /// `qym_build_offset_faces`: faces offset into a sheet, each labelled `Instance` `index 0` after its source face.
 #[repr(C)]

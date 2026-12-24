@@ -551,7 +551,7 @@ fn an_extrusion_up_to_a_sphere_takes_the_sphere_clicked_as_the_face_it_reaches()
     driver.settle().expect("settled");
     let mut faults = Vec::new();
     let refused_before = refusals(&driver).len();
-    driver.click_aim(&Aim::Face(Point3 { x: 0.0, y: -30.0, z: 40.0 })).expect("the sphere clicked");
+    driver.click_past_box(&Aim::Face(Point3 { x: 0.0, y: -30.0, z: 40.0 })).expect("the sphere clicked");
     driver.settle().expect("settled");
     let reached =
         driver.harness().held(|tool| tool.state.values(&qymcad_tool::SlotKey::of(code!("face"))).len()).unwrap_or(0);

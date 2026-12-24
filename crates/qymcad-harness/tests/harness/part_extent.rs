@@ -15,6 +15,7 @@ use crate::{start, value_names};
 
 mod faces;
 mod letter_rewritten;
+mod letters_on_a_tube;
 mod lost;
 mod ring_in_space;
 mod to_face;

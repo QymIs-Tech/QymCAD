@@ -53,7 +53,7 @@ fn a_cut_of_several_contours_reaches_the_face_picked() {
             driver.settle().expect("settled");
         }
         let before = refusals(&driver).len();
-        let picked = driver.click_aim(&crate::part_profile::PLANE_XY).is_ok();
+        let picked = driver.click_past_box(&crate::part_profile::PLANE_XY).is_ok();
         driver.settle().expect("settled");
         let previewed = preview_volume(&driver);
         let applied = driver.enter().and_then(|()| driver.settle()).is_ok();

@@ -584,64 +584,6 @@ QYM_AT(QymAloneAsk, section, 28);
 QYM_AT(QymAloneAsk, rho, 32);
 QYM_AT(QymAloneAsk, overflow, 40);
 
-// --- walls of a thickness (shell.cpp) --------------------------------------------------------------------------------
-
-/// `qym_build_shell`: `source` (Source).
-struct QymShellAsk {
-    const QymShape* source;
-    double thickness;
-    QymShellSide side;
-    QymSlice<QymName> open;
-    QymChainReach chain;  ///< whether the faces opened take along the roundings tangent to their rims
-};
-QYM_LAYOUT(QymShellAsk, 48, 8);
-QYM_AT(QymShellAsk, thickness, 8);
-QYM_AT(QymShellAsk, side, 16);
-QYM_AT(QymShellAsk, open, 24);
-QYM_AT(QymShellAsk, chain, 40);
-
-/// What a shell built tells beside its body: how many inner edges a rounding thicker than the wall asked rounded r - t
-/// stay sharp, their rounding not built.
-struct QymShellNotes {
-    uint32_t inner_sharp;
-};
-QYM_LAYOUT(QymShellNotes, 4, 4);
-QYM_AT(QymShellNotes, inner_sharp, 0);
-
-struct QymJoinInto {
-    const QymShape* body;  ///< The body the plate joins (Join).
-};
-enum class QymPlateJoinTag : uint32_t { Apart = 1, Into = 2 };
-/// Where a thickened plate goes.
-struct QymPlateJoin {
-    QymPlateJoinTag tag;
-    union {
-        QymJoinInto into;
-    };
-};
-QYM_LAYOUT(QymPlateJoin, 16, 8);
-
-/// `qym_build_thicken`: `source` (Source); `thickness` signed, positive along the face's normal.
-struct QymThickenAsk {
-    const QymShape* source;
-    QymName face;
-    double thickness;
-    QymPlateJoin join;
-};
-QYM_LAYOUT(QymThickenAsk, 40, 8);
-QYM_AT(QymThickenAsk, face, 8);
-QYM_AT(QymThickenAsk, thickness, 16);
-QYM_AT(QymThickenAsk, join, 24);
-
-/// `qym_build_offset_faces`: `source` (Source); `distance` signed.
-struct QymOffsetAsk {
-    const QymShape* source;
-    QymSlice<QymName> faces;
-    double distance;
-};
-QYM_LAYOUT(QymOffsetAsk, 32, 8);
-QYM_AT(QymOffsetAsk, distance, 24);
-
 // --- the face layer (faces.cpp) --------------------------------------------------------------------------------------
 
 /// `qym_build_draft`: `source` (Source).

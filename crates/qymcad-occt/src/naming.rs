@@ -30,6 +30,7 @@ use qymcad_kernel_port::{
     Absorbed, EdgeName, FaceIndex, FaceName, MeetingEdge, NameId, NameLookup, NamedAfter, NewName, NoNames,
     PiecesTaken, ReadFaceName, SiteName, VertexName,
 };
+use qymcad_math::each_once;
 
 use crate::bridge::{self, Context, Label, NamingFacts, Refused, Relabel, Relabels, Shape};
 
@@ -271,8 +272,7 @@ pub(crate) fn rounded(value: f64, grain: Grain) -> f64 {
 
 /// The live faces of a shape: every face the facts place, once, in the order of the walk.
 fn live_faces(told: &NamingFacts) -> Vec<Label> {
-    let mut seen = BTreeSet::new();
-    told.face_places.iter().map(|p| p.face).filter(|f| seen.insert(*f)).collect()
+    each_once(told.face_places.iter().map(|p| p.face))
 }
 
 /// The document's names with the names a landing gave beside them, as the order of names reads them.

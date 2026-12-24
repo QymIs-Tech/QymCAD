@@ -413,8 +413,8 @@ struct UpToSeveral {
 }
 
 /// AN EXTRUSION UP TO SEVERAL FACES ENDS EACH CONTOUR ON THE FACE ITS RUN MEETS: a step, the top z = 10 over x 0..10
-/// and the top z = 5 over x 10..20, y 0..10; four squares 2 x 2 on a plane 20 up, run down - over the high top (x 2..4),
-/// over it flush with the wall of the step (x 8..10, the edge of the low top on its side), over the low top
+/// and the top z = 5 over x 10..20, y 0..10; four squares 2 x 2 on a plane 20 up, run down - over the high top (x
+/// 2..4), over it flush with the wall of the step (x 8..10, the edge of the low top on its side), over the low top
 /// (x 12..14) and half off the step's end (x 19..21) - up to both tops: 4 x 10 + 4 x 10 + 4 x 15 + 4 x 15 = 200 mm^3,
 /// each column on the top under it. Up to the high top alone each runs to its plane, 4 x 4 x 10 = 160, as one face
 /// always did. Reported behaviour: some bosses of a sketch extruded up to a face stopped, others did not, and no
@@ -602,4 +602,51 @@ fn an_extrusion_toward_a_face_behind_its_start_goes_back_to_it_wherever_its_plan
     // body above the start; taken from the face as bounded, the run goes down and is refused, nothing built
     let held = k.session().save_bodies(&[BodyKey::from_bits(OUT)]).is_ok();
     assert!(landed.is_err() && !held, "the run turned up: {landed:?}, a body held: {held}");
+}
+
+/// AN EXTRUSION ALONG A ROUND STAYS ON THE SIDE OF THE SKETCH HOWEVER WIDE ITS CONTOUR: a contour 2 long and from 0.3
+/// to 1.3 of the radius to each side across the cylinder of radius 5 lying along Y at the height 10, sketched on the
+/// table, 1 deep into it and out of it, the whole set laid flat and turned 30 deg about Y. The layer is the integral
+/// over the contour of the half of the round that looks at the table: sqrt(R^2 - x^2) - sqrt(r^2 - x^2), nothing past a
+/// radius. Reported behaviour: a contour past the inner radius of the layer took the far side with the near one, twice
+/// the volume, and cut a tube through.
+#[test]
+fn an_extrusion_along_a_round_stays_on_the_side_of_the_sketch_however_wide_its_contour() {
+    let tilted = Placement::about_line(
+        qymcad_math::AxisLine { origin: Point3::ORIGIN, direction: Unit3::Y },
+        Angle::degrees(30.0),
+    );
+    let mut faults = Vec::new();
+    for turn in [Placement::IDENTITY, tilted] {
+        for half_width in [1.5, 3.0, 3.9, 4.1, 4.5, 6.5] {
+            for depth in [1.0, -1.0] {
+                let (inner, outer) = if depth > 0.0 { (5.0 - depth, 5.0) } else { (5.0, 5.0 - depth) };
+                let half = |radius: f64, x: f64| (radius * radius - x * x).max(0.0).sqrt();
+                let steps = 200_000_u32;
+                let step = 2.0 * half_width / f64::from(steps);
+                let area: f64 = (0..steps)
+                    .map(|k| step.mul_add(f64::from(k) + 0.5, -half_width))
+                    .map(|x| (half(outer, x) - half(inner, x)) * step)
+                    .sum();
+                let mut k = Kernel::new();
+                k.apply(Ask::new_body(ROLL, crate::contract::fixture::lying_roll(turn))).expect("the lying cylinder");
+                let ends = turn.rotation.apply(Vec3 { x: 0.0, y: 1.0, z: 0.0 });
+                let round = k.faces(ROLL).into_iter().find(|f| f.normal.get().dot(ends).abs() < 0.5);
+                let face = FaceOn { body: BodyKey::from_bits(ROLL), face: round.expect("the round").name };
+                let reach = PrismReach::AlongFace { face, carry: Placement::IDENTITY, depth: Length::mm(depth) };
+                let wire =
+                    rectangle(Span2 { min: Point2 { x: -half_width, y: -1.0 }, max: Point2 { x: half_width, y: 1.0 } });
+                let plane = qymcad_math::Frame3::WORLD.moved(turn);
+                let profiles = qymcad_kernel_port::Profiles { plane, regions: vec![wire] };
+                let work = Work::Prism(PrismAsk { profiles, reach, combine: Combine::NewBody });
+                let at = format!("{half_width} to each side, {depth} deep, turned {turn:?}");
+                match k.apply(Ask::new_body(OUT, work)) {
+                    Ok(_) if near(k.volume(OUT), Within { expected: 2.0 * area, tolerance: 1e-2 }) => {}
+                    Ok(_) => faults.push(format!("{at}: {:.3} mm^3, wanted {:.3}", k.volume(OUT), 2.0 * area)),
+                    Err(why) => faults.push(format!("{at}: refused {why:?}")),
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

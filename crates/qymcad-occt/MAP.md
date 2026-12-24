@@ -312,6 +312,7 @@ Walls of a thickness: the shell, the plate thickened from a face, faces offset i
 - `pub(crate) struct Walled` - The walls a shell built, and how many inner edges a rounding thicker than the wall asked rounded stay sharp.
 - `pub(crate) struct ShellWalls` - The walls of a shell.
 - `pub(crate) fn thicken(cx: &Context, source: &Shape, plate: Plate<'_>) -> Result<Shape, Refused>` - The face `face` of `source` made a plate of `thickness` (signed), joined into `join` when given.
+- `pub(crate) enum PlateOf` - What of a face a plate is raised from.
 - `pub(crate) struct Plate` - A plate as asked.
 - `pub(crate) fn offset_faces(cx: &Context, source: &Shape, faces: &[NameId], distance: Length) -> Result<Shape, Refused>` - `faces` of `source` offset by `distance` into a sheet, each labelled `Instance` after its face.
 
@@ -617,6 +618,7 @@ The requests of the entries that work on held shapes: booleans and copies, blend
 - `pub(crate) struct QymShellAsk` - `qym_build_shell`: faces opened, walls left; each inner wall labelled `ShellWall` after the name of the face it is the image of.
 - `pub(crate) struct QymShellNotes` - What `qym_build_shell` tells beside the body it hands out.
 - `pub(crate) enum QymPlateJoin` - Where a thickened plate goes: [`qymcad_kernel_port::PlateJoin`].
+- `pub(crate) enum QymPlateOf` - What of a face a plate is raised from.
 - `pub(crate) struct QymThickenAsk` - `qym_build_thicken`: a face made a plate; the offset side labelled `Thickened` after the face, each wall `ThickenWall` after the boundary edge it is swept from.
 - `pub(crate) struct QymOffsetAsk` - `qym_build_offset_faces`: faces offset into a sheet, each labelled `Instance` `index 0` after its source face.
 - `pub(crate) struct QymDraftAsk` - `qym_build_draft`: faces tilted about a neutral plane; each side face a tilt makes labelled `DraftSide` after the face tilted.
@@ -1222,8 +1224,9 @@ The operations that sweep plane profiles and make primitives: prism, revolve, sw
 - `fn profiles(ask: &qymcad_kernel_port::Profiles) -> Result<ProfileSet<'_>, Refused>` - A profile set with at least one region; none is no profile.
 - `pub(super) fn prism(ocx: &mut OpCx<'_>, ask: &PrismAsk) -> Result<Made, Refused>` - A prism: the regions pushed along the normal of their plane.
 - `struct AlongFace` - A layer under a face a prism keeps: the face, where its body stands, how deep.
-- `fn along_face(ocx: &OpCx<'_>, set: ProfileSet<'_>, along: AlongFace) -> Result<Shape, Refused>` - THE TOOL OF A PRISM ALONG A FACE: the plate the face makes `depth` into its material (a negative thickness against the face's outward normal), kept where the regions pushed through it both ways stand - the regions cut into a layer that follows the face.
-- `fn nearest_layer(ocx: &OpCx<'_>, one: ProfileSet<'_>, plate: &Shape) -> Result<Shape, Refused>` - THE LAYER ONE REGION CUTS OUT OF A PLATE, ON THE SIDE OF THE SKETCH: the region pushed through the plate both ways meets it wherever the face is crossed - a ball's plate on its top and on its bottom - and the piece nearest the sketch plane is the one the face shows the sketch.
+- `fn along_face(ocx: &OpCx<'_>, set: ProfileSet<'_>, along: AlongFace) -> Result<Shape, Refused>` - THE TOOL OF A PRISM ALONG A FACE: the plates the face makes `depth` into its material (a negative thickness against the face's outward normal), one for each sheet of it that looks one way along the push, less what of it another sheet hides from the sketch, kept where the regions pushed through them both ways stand - the regions cut into a layer that follows the face.
+- `fn layers_seen(ocx: &OpCx<'_>, set: ProfileSet<'_>, along: AlongFace) -> Result<Vec<Shape>, Refused>` - The layers under the face `along` names that the sketch of `set` sees, each a solid of its own.
+- `fn cut_of(ocx: &OpCx<'_>, one: ProfileSet<'_>, layers: &[Shape]) -> Result<Vec<Shape>, Refused>` - What the one region of `one`, pushed through both ways, cuts out of each of `layers` it meets.
 - `fn exact_box_known(ocx: &mut OpCx<'_>, body: &Shape) -> Result<(), Refused>` - THE EXACT BOX OF THE BODY A CUT THROUGH ALL READS, told to it from the session's memory where a body of the same blob was boxed before, else asked of it (the bridge keeps it on the shape) and kept: the reach of the tool is the one the exact box gives either way.
 - `const EXACT_BOX: u8` - The tag of the key of an exact box in the session's memory.
 - `pub(super) fn revolve(ocx: &mut OpCx<'_>, ask: &RevolveAsk) -> Result<Made, Refused>` - A revolve: the regions turned about an axis.

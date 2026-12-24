@@ -84,53 +84,65 @@ struct AlongFace {
     depth: Length,
 }
 
-/// THE TOOL OF A PRISM ALONG A FACE: the plate the face makes `depth` into its material (a negative thickness against
-/// the face's outward normal), kept where the regions pushed through it both ways stand - the regions cut into a
-/// layer that follows the face. A face of another part is met where that part stands in this one.
+/// THE TOOL OF A PRISM ALONG A FACE: the plates the face makes `depth` into its material (a negative thickness against
+/// the face's outward normal), one for each sheet of it that looks one way along the push, less what of it another
+/// sheet hides from the sketch, kept where the regions pushed through them both ways stand - the regions cut into a
+/// layer that follows the face. A face of another part is met where that part stands in this one. Reported behaviour:
+/// a contour wider than the hole of a tube, pushed 1 mm along its round, cut the tube through.
 fn along_face(ocx: &OpCx<'_>, set: ProfileSet<'_>, along: AlongFace) -> Result<Shape, Refused> {
-    let held = ocx.held(along.face.body, InputBody::Source)?;
-    let moved = carried(ocx, held, along.carry)?;
-    let body = moved.as_ref().unwrap_or(held);
-    let thickness = Length::mm(-along.depth.mm);
-    let plate = on_faces(ocx.cx, body, &[along.face.face], || {
-        bridge::thicken(ocx.cx, body, bridge::Plate { face: along.face.face, thickness, join: None })
-    })?;
+    let layers = layers_seen(ocx, set, along)?;
     let mut tool: Option<Shape> = None;
     for region in set.regions {
         let one = ProfileSet { plane: set.plane, regions: core::slice::from_ref(region) };
-        let near = nearest_layer(ocx, one, &plate)?;
-        tool = Some(match tool {
-            None => near,
-            Some(base) => bridge::boolean(ocx.cx, Combined { base: &base, tool: &near, joining: Joining::Add })?,
-        });
+        let cut = cut_of(ocx, one, &layers)?;
+        if cut.is_empty() {
+            return Err(Refused::of(RefusalReason::NothingInCommon, "prism/along-face"));
+        }
+        for one in cut {
+            tool = Some(match tool {
+                None => one,
+                Some(base) => bridge::boolean(ocx.cx, Combined { base: &base, tool: &one, joining: Joining::Add })?,
+            });
+        }
     }
-    tool.ok_or_else(|| Refused::of(RefusalReason::NoProfile, "prism/along-face"))
+    tool.ok_or_else(|| Refused::of(RefusalReason::NothingInCommon, "prism/along-face"))
 }
 
-/// THE LAYER ONE REGION CUTS OUT OF A PLATE, ON THE SIDE OF THE SKETCH: the region pushed through the plate both ways
-/// meets it wherever the face is crossed - a ball's plate on its top and on its bottom - and the piece nearest the
-/// sketch plane is the one the face shows the sketch.
-fn nearest_layer(ocx: &OpCx<'_>, one: ProfileSet<'_>, plate: &Shape) -> Result<Shape, Refused> {
-    let reach = bridge::PrismReach::ThroughAll { way: Way::BothWays, against: plate };
-    let column = bridge::prism(ocx.cx, PrismTool { profiles: one, reach })?;
-    let met = bridge::boolean(ocx.cx, Combined { base: &column, tool: plate, joining: Joining::Intersect })?;
-    let pieces = bridge::solids(ocx.cx, &met)?;
-    if pieces.len() < 2 {
-        return Ok(met);
-    }
-    let sketch = one.plane.plane();
-    let mut nearest = qymcad_math::Best::least();
-    for (at, piece) in pieces.iter().enumerate() {
-        nearest.offer(sketch.depth(piece.centre).abs(), at);
-    }
-    let nearest = nearest.found().ok_or_else(|| Refused::fault("prism/along-face", "a plate met in no piece"))?;
-    let index = u32::try_from(nearest).map_err(|_| Refused::fault("prism/along-face", "a piece past u32"))?;
-    bridge::take_solid(ocx.cx, &met, SolidIndex { index })
+/// The layers under the face `along` names that the sketch of `set` sees, each a solid of its own.
+fn layers_seen(ocx: &OpCx<'_>, set: ProfileSet<'_>, along: AlongFace) -> Result<Vec<Shape>, Refused> {
+    let held = ocx.held(along.face.body, InputBody::Source)?;
+    let moved = carried(ocx, held, along.carry)?;
+    let body = moved.as_ref().unwrap_or(held);
+    let plate = bridge::Plate {
+        face: along.face.face,
+        thickness: Length::mm(-along.depth.mm),
+        join: None,
+        of: bridge::PlateOf::Parted { along: set.plane.normal(), from: set.plane.origin },
+    };
+    let plates = on_faces(ocx.cx, body, &[along.face.face], || bridge::thicken(ocx.cx, body, plate))?;
+    let count = qymcad_value::count32(bridge::solids(ocx.cx, &plates)?.len());
+    (0..count).map(|index| bridge::take_solid(ocx.cx, &plates, SolidIndex { index })).collect()
 }
 
-/// THE EXACT BOX OF THE BODY A CUT THROUGH ALL READS, told to it from the session's memory where a body of the same blob
-/// was boxed before, else asked of it (the bridge keeps it on the shape) and kept: the reach of the tool is the one
-/// the exact box gives either way.
+/// What the one region of `one`, pushed through both ways, cuts out of each of `layers` it meets.
+fn cut_of(ocx: &OpCx<'_>, one: ProfileSet<'_>, layers: &[Shape]) -> Result<Vec<Shape>, Refused> {
+    let mut cut = Vec::new();
+    for layer in layers {
+        let reach = bridge::PrismReach::ThroughAll { way: Way::BothWays, against: layer };
+        let column = bridge::prism(ocx.cx, PrismTool { profiles: one, reach })?;
+        let common = Combined { base: &column, tool: layer, joining: Joining::Intersect };
+        match bridge::boolean(ocx.cx, common) {
+            Ok(shape) => cut.push(shape),
+            Err(refused) if refused.reason() == RefusalReason::NothingInCommon => {}
+            Err(refused) => return Err(refused),
+        }
+    }
+    Ok(cut)
+}
+
+/// THE EXACT BOX OF THE BODY A CUT THROUGH ALL READS, told to it from the session's memory where a body of the same
+/// blob was boxed before, else asked of it (the bridge keeps it on the shape) and kept: the reach of the tool is the
+/// one the exact box gives either way.
 fn exact_box_known(ocx: &mut OpCx<'_>, body: &Shape) -> Result<(), Refused> {
     let key = MemoKey::of(ocx.cx, body, Asked::default().tag(EXACT_BOX))?;
     if let Some(exact) = ocx.memo.exact_box(&key) {

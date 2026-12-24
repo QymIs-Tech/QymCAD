@@ -7,17 +7,17 @@
 )]
 
 use qymcad_kernel_port::{ChainReach, NameId, ShellSide};
-use qymcad_math::Length;
+use qymcad_math::{Length, Point3, Unit3};
 
 use crate::ffi::{
-    Code, QymOffsetAsk, QymPlateJoin, QymShellAsk, QymShellNotes, QymShellSide, QymSlice, QymThickenAsk,
+    Code, QymOffsetAsk, QymPlateJoin, QymPlateOf, QymShellAsk, QymShellNotes, QymShellSide, QymSlice, QymThickenAsk,
     qym_build_offset_faces, qym_build_shell, qym_build_thicken,
 };
 
 use super::blend::chain_record;
 use super::handles::shape_out;
 use super::status::Refused;
-use super::{Context, Shape, name_record, name_records};
+use super::{Context, Shape, name_record, name_records, point_record, unit_record};
 
 /// `open` opened and walls of `thickness` left; each inner wall labelled `ShellWall` after its face.
 pub(crate) fn shell(cx: &Context, source: &Shape, walls: ShellWalls<'_>) -> Result<Walled, Refused> {
@@ -70,12 +70,32 @@ pub(crate) fn thicken(cx: &Context, source: &Shape, plate: Plate<'_>) -> Result<
         None => QymPlateJoin::Apart,
         Some(body) => QymPlateJoin::Into { body: body.ptr() },
     };
-    let ask =
-        QymThickenAsk { source: source.ptr(), face: name_record(plate.face), thickness: plate.thickness.mm, join };
+    let of = match plate.of {
+        PlateOf::Whole => QymPlateOf::Whole,
+        PlateOf::Parted { along, from } => QymPlateOf::Parted { along: unit_record(along), from: point_record(from) },
+    };
+    let thickness = plate.thickness.mm;
+    let ask = QymThickenAsk { source: source.ptr(), face: name_record(plate.face), thickness, join, of };
     shape_out("thicken/build", |out| {
         // SAFETY: the request and the shapes it points to live for the call; `out` points at a local.
         unsafe { qym_build_thicken(cx.record(), &raw const ask, out) }
     })
+}
+
+/// What of a face a plate is raised from.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum PlateOf {
+    /// The face whole.
+    Whole,
+    /// The face divided along its outline seen along a direction: each sheet of it that looks one way is a solid of its
+    /// own, less what stands behind another as seen from a plane. A round seen from its side is its front alone; of an
+    /// arc of 270 deg the back is left where the front does not cover it.
+    Parted {
+        /// The direction.
+        along: Unit3,
+        /// A point of the plane it is seen from.
+        from: Point3,
+    },
 }
 
 /// A plate as asked.
@@ -87,6 +107,8 @@ pub(crate) struct Plate<'a> {
     pub(crate) thickness: Length,
     /// The body it joins.
     pub(crate) join: Option<&'a Shape>,
+    /// What of the face it is raised from.
+    pub(crate) of: PlateOf,
 }
 
 /// `faces` of `source` offset by `distance` into a sheet, each labelled `Instance` after its face.

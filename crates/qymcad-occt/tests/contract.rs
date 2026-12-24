@@ -10,6 +10,7 @@ mod private_samples;
 mod contract {
     /// The build door (`KernelSession::apply`): a blend answers alike wherever the seam of a round face stands, a
     /// result lands sound or is refused, an operation leaves the bodies it was handed as they were.
+    mod along_face;
     mod apply {
         mod a_blend_on_a_seam;
         mod a_body_moved_is_not_meshed_again;
