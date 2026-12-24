@@ -129,7 +129,7 @@ pub(crate) fn plane_half(bodies: Option<Span3>) -> Length {
 /// The shape a datum standing at `place` in the world is drawn as, its plane's square of half side `half`.
 pub(crate) fn shape_of(place: DatumPlace, half: Length) -> DatumShape {
     match place {
-        DatumPlace::Plane(frame) => DatumShape::Square(DrawnSquare { frame, half }),
+        DatumPlace::Plane(stands) => DatumShape::Square(DrawnSquare { frame: stands.frame, half }),
         DatumPlace::Axis(axis) => {
             let way = axis.direction.get() * AXIS_HALF.mm;
             DatumShape::Piece(DrawnPiece { from: axis.origin - way, to: axis.origin + way })

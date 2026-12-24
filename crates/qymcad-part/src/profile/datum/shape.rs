@@ -5,7 +5,7 @@
 
 use qymcad_doc::{
     AnyId, Axis3, AxisDef, BodyRef, ComponentKind, DatumBody, FeatureKind, ItemRef, NodePlace, OffsetBase, PlaneDef,
-    PlaneOffset, PlaneTilt, PointDef, Refusal, RefusalPlace, TopoKind, TopoRef, Value, XyzValues,
+    PlaneOffset, PlaneShift, PlaneTilt, PointDef, Refusal, RefusalPlace, TopoKind, TopoRef, Value, XyzValues,
 };
 use qymcad_math::Point3;
 use qymcad_ops::{
@@ -160,7 +160,7 @@ fn values(inputs: usual::Inputs<'_>, numbers: &Xyz) -> XyzValues {
     }
 }
 
-/// The plane: offset from what the base slot holds, tilted and turned.
+/// The plane: offset from what the base slot holds, shifted along its axes, tilted and turned.
 fn plane(keys: &Keys, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<DatumShape, Wanted> {
     let held = inputs.items(&keys.base).first().ok_or_else(|| Wanted::Slot(keys.base.clone()))?;
     let from = match held {
@@ -176,6 +176,7 @@ fn plane(keys: &Keys, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<
     let offset = PlaneOffset {
         from,
         offset: value(inputs, &keys.offset),
+        shift: PlaneShift { x: value(inputs, &keys.shift_x), y: value(inputs, &keys.shift_y) },
         tilt: PlaneTilt { about_x: value(inputs, &keys.tilt_x), about_y: value(inputs, &keys.tilt_y) },
         body: face.map_or(DatumBody::OfPart, |face| body_of(read, &face)),
     };

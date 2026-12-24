@@ -98,6 +98,7 @@ fn a_sketch_and_a_datum_on_a_face_made_after_them_audit_clean() {
         plane.def = PlaneDef::Offset(Box::new(PlaneOffset {
             from: OffsetBase::Face(cap.clone()),
             offset: Value::literal(2.0),
+            shift: PlaneShift::default(),
             tilt: PlaneTilt { about_x: Value::literal(0.0), about_y: Value::literal(0.0) },
             body: DatumBody::Of(body),
         }));

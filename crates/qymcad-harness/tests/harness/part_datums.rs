@@ -1,5 +1,6 @@
 //! THE DATUMS OF A PART driven through the window and read against the released program: an axis by hand with no
-//! direction refused, an axis through two points that starts again at a third, a point at a vertex holding it.
+//! direction refused, an axis through two points that starts again at a third, a point at a vertex holding it, a plane
+//! shifted along its base by its arrows and seen through the body it stands in.
 
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point3;
@@ -315,7 +316,7 @@ fn a_datum_plane_of_an_assembly_stands_on_a_face_of_a_part_placed_in_it() {
         let plane = made
             .and_then(|node| if let qymcad_doc::FeatureKind::Plane(plane) = node.kind { Some(plane) } else { None });
         let height = plane.and_then(|plane| match read.derived().datums().get(&qymcad_doc::AnyId::Plane(plane)) {
-            Some(qymcad_rebuild::DatumPlace::Plane(frame)) => Some(frame.origin.z),
+            Some(qymcad_rebuild::DatumPlace::Plane(qymcad_ops::PlacedPlane { frame, .. })) => Some(frame.origin.z),
             Some(qymcad_rebuild::DatumPlace::Axis(_) | qymcad_rebuild::DatumPlace::Point(_)) | None => None,
         });
         let root = doc.root();
@@ -343,4 +344,293 @@ struct AssemblyPlane {
     height: Option<f64>,
     /// The references the root holds.
     refs: usize,
+}
+
+/// Where the last datum plane of the document stands, as the rebuild placed it.
+fn plane_frame(driver: &mut Driver) -> Option<qymcad_math::Frame3> {
+    driver
+        .harness()
+        .read(|read| {
+            let plane = read.doc().planes().iter().last()?.id;
+            match read.derived().datums().get(&qymcad_doc::AnyId::Plane(plane))? {
+                qymcad_rebuild::DatumPlace::Plane(qymcad_ops::PlacedPlane { frame, .. }) => Some(*frame),
+                qymcad_rebuild::DatumPlace::Axis(_) | qymcad_rebuild::DatumPlace::Point(_) => None,
+            }
+        })
+        .flatten()
+}
+
+/// The arrow `arrow` of the tool in hand dragged 30 points along itself.
+fn arrow_dragged(driver: &mut Driver, arrow: &str) -> Result<(), String> {
+    let handles = crate::laid_handles(driver).ok_or("no tool in hand")?;
+    let laid = crate::arrow_on_screen(&handles, arrow).ok_or_else(|| format!("no arrow {arrow} laid"))?;
+    driver.drag(&crate::along_arrow(laid, 30.0)).map_err(|error| format!("{arrow}: {error}"))?;
+    driver.settle().map_err(|error| format!("{arrow}: {error}"))
+}
+
+/// A base plane clicked and the axes of the world its shifts and its offset go along.
+struct ShiftCase {
+    name: &'static str,
+    base: Aim,
+    x: qymcad_doc::Axis3,
+    y: qymcad_doc::Axis3,
+    offset: qymcad_doc::Axis3,
+}
+
+/// The faults of `case`: the plane made with both its arrows of a shift dragged, reopened by its row and dragged along
+/// X again, then undone.
+fn shifted_by_its_arrows(case: &ShiftCase) -> Result<(), String> {
+    let mut driver = start(&format!("datum-plane-shift-{}", case.name));
+    driver.new_document(qymcad_harness::NewDoc::Part).expect("a new part");
+    let plane = driver.tool("part", code!("datum-plane")).expect("the datum plane");
+    driver.take(&plane).expect("the datum plane taken");
+    driver.click_aim(&case.base).expect("the base plane clicked");
+    driver.settle().expect("settled");
+    let mut stood = Vec::new();
+    arrow_dragged(&mut driver, "shift-x-arrow")?;
+    arrow_dragged(&mut driver, "shift-y-arrow")?;
+    crate::entered(&mut driver);
+    stood.push(plane_frame(&mut driver).ok_or("the plane made stands nowhere")?.origin);
+    let row = driver.last_node(Some(qymcad_doc::FeatureCode::Plane)).map_err(|error| error.to_string())?;
+    driver.open_row(row).map_err(|error| error.to_string())?;
+    driver.settle().map_err(|error| error.to_string())?;
+    arrow_dragged(&mut driver, "shift-x-arrow")?;
+    crate::entered(&mut driver);
+    stood.push(plane_frame(&mut driver).ok_or("the plane reopened stands nowhere")?.origin);
+    driver.undo().map_err(|error| error.to_string())?;
+    driver.settle().map_err(|error| error.to_string())?;
+    stood.push(plane_frame(&mut driver).ok_or("the plane undone stands nowhere")?.origin);
+    driver.quit();
+    let [made, again, undone] = stood[..] else { return Err(format!("{}: read at {stood:?}", case.name)) };
+    let along = |axis: qymcad_doc::Axis3, at: Point3| axis.of(at.to_vec());
+    let moved = along(case.x, made) > 1.0 && along(case.y, made) > 1.0;
+    let off = [made, again].iter().all(|at| (along(case.offset, *at) - 10.0).abs() < 1e-6);
+    let further =
+        along(case.x, again) > along(case.x, made) + 1.0 && (along(case.y, again) - along(case.y, made)).abs() < 1e-6;
+    if moved && off && further && undone.distance(made) < 1e-6 {
+        Ok(())
+    } else {
+        Err(format!("{}: made at {made:?}, dragged again to {again:?}, undone to {undone:?}", case.name))
+    }
+}
+
+/// A DATUM PLANE IS SHIFTED ALONG ITS OWN TWO DIRECTIONS BY ITS ARROWS. Reported behaviour: a datum plane could be
+/// moved one way alone, along its normal, and tilted; up, down, left and right it could not be moved. On XY and on XZ
+/// each of the two arrows dragged 30 points and Enter: the plane stands moved along both axes of its base, still 10 off
+/// it; reopened by its row, the arrow along X moves it on along X alone, and one undo puts it back.
+#[test]
+fn a_datum_plane_is_shifted_along_its_base_by_its_arrows() {
+    use qymcad_doc::Axis3::{X, Y, Z};
+    let cases = [
+        ShiftCase { name: "xy", base: crate::part_profile::PLANE_XY, x: X, y: Y, offset: Z },
+        ShiftCase { name: "xz", base: crate::part_profile::PLANE_XZ, x: X, y: Z, offset: Y },
+    ];
+    let faults: Vec<String> = cases.iter().filter_map(|case| shifted_by_its_arrows(case).err()).collect();
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A flat face a datum plane is laid off, and how its part stands in the world.
+struct FaceCase {
+    name: &'static str,
+    /// A place of the face, of the world.
+    face: Point3,
+    /// The part the face is of, opened.
+    build: fn(&mut Driver),
+    /// Where a place of the part stands in the world.
+    in_world: fn(Point3) -> Point3,
+}
+
+/// How far on the screen the plane made may stand from where its arrows stood before Enter, points.
+const SAME_PLACE: f64 = 0.5;
+
+/// The faults of `case`: the plane made off the face with both the arrows of its shift dragged stands where they stood.
+fn stands_by_its_arrows(case: &FaceCase) -> Result<(), String> {
+    let mut driver = start(&format!("datum-plane-face-{}", case.name));
+    (case.build)(&mut driver);
+    let plane = driver.tool("part", code!("datum-plane")).expect("the datum plane");
+    driver.take(&plane).expect("the datum plane taken");
+    driver.click_aim(&Aim::Face(case.face)).expect("the face clicked");
+    driver.settle().expect("settled");
+    let foot = |driver: &mut Driver| {
+        let handles = crate::laid_handles(driver).ok_or("no tool in hand")?;
+        crate::foot_on_screen(&handles, "offset-arrow").ok_or("no arrow of the offset laid")
+    };
+    let _picture = driver.save_picture(&format!("datum-plane-face-{}-taken", case.name));
+    let _w = driver.harness().window_picture().ok().map(|p| p.picture.png());
+    let taken = foot(&mut driver)?;
+    arrow_dragged(&mut driver, "shift-x-arrow")?;
+    arrow_dragged(&mut driver, "shift-y-arrow")?;
+    let let_go = foot(&mut driver)?;
+    crate::entered(&mut driver);
+    let made = plane_frame(&mut driver).ok_or("the plane made stands nowhere")?.origin;
+    let stands = driver.on_screen((case.in_world)(made)).ok_or("the plane made is off the screen")?;
+    let _picture = driver.save_picture(&format!("datum-plane-face-{}", case.name));
+    driver.quit();
+    let stands = qymcad_view::ScreenPoint { x: f64::from(stands.x), y: f64::from(stands.y) };
+    let off = stands.distance(let_go);
+    if let_go.distance(taken) > 10.0 && off <= SAME_PLACE {
+        Ok(())
+    } else {
+        Err(format!("{}: taken at {taken:?}, let go at {let_go:?}, made {off} points off, at {made:?}", case.name))
+    }
+}
+
+/// A DATUM PLANE OFF A FACE STANDS WHERE ITS ARROWS WERE LET GO: off the top of a block, and off the top of a block
+/// turned a quarter in its assembly, whose arrows go along the axes of the part. Laid by the middle of the face, the
+/// arrows and the plane shown stand half the block away from where Enter puts it.
+#[test]
+fn a_datum_plane_off_a_face_stands_where_its_arrows_were_let_go() {
+    let cases = [
+        FaceCase {
+            name: "block",
+            face: Point3 { x: 20.0, y: 15.0, z: 10.0 },
+            build: |driver| Fixture::Block.build(driver).expect("the block"),
+            in_world: |at| at,
+        },
+        FaceCase {
+            name: "turned-part",
+            face: Point3 { x: -15.0, y: 80.0, z: 10.0 },
+            build: crate::part_placed::in_a_turned_part,
+            in_world: |at| Point3 { x: -at.y, y: at.x, z: at.z },
+        },
+    ];
+    let faults: Vec<String> = cases
+        .iter()
+        .filter_map(|case| stands_by_its_arrows(case).err().map(|e| format!("{}: {e}", case.name)))
+        .collect();
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A piece of a line of space.
+#[derive(Clone, Copy)]
+struct PieceOfSpace {
+    from: Point3,
+    to: Point3,
+}
+
+/// The piece of a line inside the block (40 x 30 x 10), 5 over XY and 25 off the origin along X: of the
+/// outline of a datum plane, of a datum axis. It is away from the walls, so the way of sight to it crosses the top of
+/// the block.
+const INSIDE: PieceOfSpace =
+    PieceOfSpace { from: Point3 { x: 25.0, y: 8.0, z: 5.0 }, to: Point3 { x: 25.0, y: 20.0, z: 5.0 } };
+/// A piece of the middle of that datum plane, beside the block and away from the outline and the normal: only a fill of
+/// the plane draws over it.
+const OF_THE_FILL: PieceOfSpace =
+    PieceOfSpace { from: Point3 { x: -20.0, y: -15.0, z: 5.0 }, to: Point3 { x: -5.0, y: -15.0, z: 5.0 } };
+/// A place of space seen off the block and off the square of a datum plane, where the pointer rests while the view is
+/// looked at: over the plane it would light it.
+const OFF_THE_BLOCK: Point3 = Point3 { x: 80.0, y: -80.0, z: 0.0 };
+/// How far a channel of a pixel must stand from what it was before the plane to count as drawn on.
+const DRAWN_ON: u8 = 16;
+/// How many pixels along the piece must be drawn on: half of its run is dashes, and the piece is some hundred points
+/// long on the screen.
+const DRAWN_AT_LEAST: usize = 15;
+
+/// The window with the pointer off the block, the program at rest.
+fn window_at_rest(driver: &mut Driver) -> qymcad_raster::Picture {
+    let off = driver.on_screen(OFF_THE_BLOCK).expect("a place off the block on the screen");
+    driver.rest_over(off);
+    driver.settle().expect("the program comes to rest");
+    driver.harness().window_picture().expect("a picture of the window").picture
+}
+
+/// The window before a datum was laid and after it.
+struct BeforeAfter {
+    before: qymcad_raster::Picture,
+    after: qymcad_raster::Picture,
+}
+
+/// The pixels along `piece` that `after` draws apart from `before`.
+fn drawn_on(driver: &mut Driver, piece: PieceOfSpace, seen: &BeforeAfter) -> usize {
+    let BeforeAfter { before, after } = seen;
+    let from = driver.on_screen(piece.from).expect("the piece on the screen");
+    let to = driver.on_screen(piece.to).expect("the piece on the screen");
+    let line = crate::part_refused::ScreenLine { from, to };
+    crate::part_refused::pixels_near(after.size(), line)
+        .into_iter()
+        .filter(|at| {
+            let pair = before.at(*at).zip(after.at(*at));
+            pair.is_some_and(|(was, now)| {
+                let colour = egui::Color32::from_rgb(was.r, was.g, was.b);
+                !qymcad_harness::drawn_in(now, qymcad_harness::Shade { colour, within: DRAWN_ON })
+            })
+        })
+        .count()
+}
+
+/// A DATUM PLANE AND A DATUM AXIS INSIDE A BODY ARE SEEN THROUGH IT. Reported behaviour: a datum plane inside a body is
+/// not seen, nothing tells that it is there. In the block, a datum plane 5 over XY, half way up it, and an axis at that
+/// height along Y: the piece of each that runs inside the block is drawn over it, at rest and selected by its row. A
+/// plane selected is filled as well, and is not at rest.
+#[test]
+fn a_datum_inside_a_body_is_seen_through_it() {
+    let number = qymcad_harness::Typed::number;
+    let plane = InsideCase {
+        name: "datum-plane-inside-body",
+        tool: code!("datum-plane"),
+        kind: qymcad_doc::FeatureCode::Plane,
+        modes: Vec::new(),
+        picks: vec![crate::part_profile::PLANE_XY],
+        typed: vec![number(code!("offset"), 5.0)],
+    };
+    let axis = InsideCase {
+        name: "datum-axis-inside-body",
+        tool: code!("datum-axis"),
+        kind: qymcad_doc::FeatureCode::Axis,
+        modes: vec![ModeIs { group: ModeKey::of(code!("by")), choice: ChoiceKey::of(code!("manual")) }],
+        picks: Vec::new(),
+        typed: vec![
+            number(code!("at-x"), 25.0),
+            number(code!("at-y"), 14.0),
+            number(code!("at-z"), 5.0),
+            number(code!("dir-x"), 0.0),
+            number(code!("dir-y"), 1.0),
+            number(code!("dir-z"), 0.0),
+        ],
+    };
+    let faults: Vec<String> = [plane, axis].into_iter().filter_map(|case| seen_inside(case).err()).collect();
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A datum made inside the block, one of whose lines runs along the piece looked at.
+struct InsideCase {
+    name: &'static str,
+    tool: qymcad_tool::Code,
+    kind: qymcad_doc::FeatureCode,
+    modes: Vec<ModeIs>,
+    picks: Vec<Aim>,
+    typed: Vec<qymcad_harness::Typed>,
+}
+
+/// Whether the datum of `case` is drawn over the block it stands in; what is wrong where it is not.
+fn seen_inside(case: InsideCase) -> Result<(), String> {
+    let InsideCase { name, tool, kind, modes, picks, typed } = case;
+    let mut driver = start(name);
+    Fixture::Block.build(&mut driver).expect("the block");
+    let bare = window_at_rest(&mut driver);
+    let tool = driver.tool("part", tool).expect("the tool");
+    let using = qymcad_harness::ToolUse { modes, ..qymcad_harness::ToolUse::of(tool, picks, typed) };
+    driver.use_tool(&using).expect("the datum made");
+    driver.settle().expect("settled");
+    driver.clear_selection().expect("the selection let go");
+    let mut seen = BeforeAfter { before: bare, after: window_at_rest(&mut driver) };
+    let at_rest = drawn_on(&mut driver, INSIDE, &seen);
+    let filled_at_rest = drawn_on(&mut driver, OF_THE_FILL, &seen);
+    let row = driver.last_node(Some(kind)).expect("the row of the datum");
+    driver.select_row(row).expect("the datum selected by its row");
+    seen.after = window_at_rest(&mut driver);
+    let selected = drawn_on(&mut driver, INSIDE, &seen);
+    let filled = drawn_on(&mut driver, OF_THE_FILL, &seen);
+    let is_plane = kind == qymcad_doc::FeatureCode::Plane;
+    let _picture = driver.save_picture(name);
+    driver.quit();
+    let fill_right = filled_at_rest == 0 && if is_plane { filled >= DRAWN_AT_LEAST } else { filled == 0 };
+    if at_rest >= DRAWN_AT_LEAST && selected >= DRAWN_AT_LEAST && fill_right {
+        Ok(())
+    } else {
+        Err(format!(
+            "{name}: drawn over the block on {at_rest} pixels at rest and {selected} selected, the middle filled on \
+             {filled_at_rest} at rest and {filled} selected"
+        ))
+    }
 }

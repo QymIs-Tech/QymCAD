@@ -110,6 +110,7 @@ fn a_plane_card_says_its_base_its_offset_as_a_typed_number_and_where_it_stands()
     let def = PlaneDef::Offset(Box::new(PlaneOffset {
         from: OffsetBase::World(BasePlane::Xy),
         offset: Value::literal(20.0),
+        shift: qymcad_doc::PlaneShift::default(),
         tilt: PlaneTilt { about_x: Value::literal(0.0), about_y: Value::literal(0.0) },
         body: qymcad_doc::DatumBody::OfPart,
     }));
@@ -174,6 +175,7 @@ fn a_switch_on_the_card_of_a_plane_starts_it_where_the_released_card_started_it(
     let def = PlaneDef::Offset(Box::new(PlaneOffset {
         from: OffsetBase::World(BasePlane::Xy),
         offset: Value::literal(20.0),
+        shift: qymcad_doc::PlaneShift::default(),
         tilt: PlaneTilt { about_x: Value::literal(0.0), about_y: Value::literal(0.0) },
         body: qymcad_doc::DatumBody::OfPart,
     }));
@@ -185,7 +187,7 @@ fn a_switch_on_the_card_of_a_plane_starts_it_where_the_released_card_started_it(
     let plane = made_plane(&made);
     let def = |bench: &Bench| bench.session.read().doc().plane(plane).expect("the plane").def.clone();
     assert!(change(&mut bench, &DatumChange::Plane { plane, to: PlaneChange::Outright }), "outright changes it");
-    let PlaneDef::Manual { origin, normal } = def(&bench) else { panic!("given outright: {:?}", def(&bench)) };
+    let PlaneDef::Manual { origin, normal, .. } = def(&bench) else { panic!("given outright: {:?}", def(&bench)) };
     assert!(
         (origin.z - 20.0).abs() < 1e-9 && (normal.get().z - 1.0).abs() < 1e-9,
         "where it stood: {origin:?} {normal:?}"

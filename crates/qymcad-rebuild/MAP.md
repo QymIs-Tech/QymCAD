@@ -397,7 +397,7 @@ What a translation reads: the revision, its evaluated values, the bodies of the 
   - `pub(crate) fn edge_start(&self, body: BodyKey, edge: qymcad_doc::NameId) -> Result<Point3, Refusal>` - Where a live edge of `body` starts, as the body walks it: the end the share of a point along it is counted from.
   - `pub(crate) fn edge_toward(&self, body: BodyKey, edge: qymcad_doc::NameId) -> Result<Point3, Refusal>` - The point of a live edge of `body` a quarter of its length on from its start, as the body walks it: the way the share of a point along a closed edge is counted.
   - `fn edge_point(&self, body: BodyKey, edge: qymcad_doc::NameId, which: EdgePoint) -> Result<Point3, Refusal>` - The point `which` of a live edge of `body`; the edge refused as a lost edge of a fillet where it has none.
-  - `pub(crate) fn plane(&self, plane: Id<PlaneRec>) -> Result<Frame3, Refusal>` - Where a datum plane stands.
+  - `pub(crate) fn plane(&self, plane: Id<PlaneRec>) -> Result<PlacedPlane, Refusal>` - Where a datum plane stands.
   - `pub(crate) fn axis(&self, axis: Id<AxisRec>) -> Result<AxisLine, Refusal>` - Where a datum axis stands.
   - `pub(crate) fn point(&self, point: Id<PointRec>) -> Result<Point3, Refusal>` - Where a datum point stands.
   - `fn unplaced(&self, datum: AnyId) -> Refusal` - Why a datum is not placed: gone from the document when it was deleted, not placed when it stands and its own node did not place it.

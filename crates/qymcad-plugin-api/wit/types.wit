@@ -469,6 +469,8 @@ interface types {
     /// Which number of a datum.
     variant datum-number {
         offset,
+        shift-x,
+        shift-y,
         tilt-x,
         tilt-y,
         turn,

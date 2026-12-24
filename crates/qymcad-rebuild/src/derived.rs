@@ -427,8 +427,8 @@ pub enum ShapeHeld {
 /// Where a datum stands, in the frame of its part.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DatumPlace {
-    /// A plane, with its in-plane axes.
-    Plane(Frame3),
+    /// A plane, with its in-plane axes and how far its shifts carried it.
+    Plane(qymcad_ops::PlacedPlane),
     /// An axis.
     Axis(AxisLine),
     /// A point.

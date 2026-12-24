@@ -250,6 +250,7 @@ pub(super) fn build(edit: &mut Edit<'_>) -> Ids {
     let def = PlaneDef::Offset(Box::new(PlaneOffset {
         from: OffsetBase::World(BasePlane::Xy),
         offset: lit(5.0),
+        shift: PlaneShift::default(),
         tilt: PlaneTilt { about_x: lit(0.0), about_y: lit(0.0) },
         body: DatumBody::OfPart,
     }));

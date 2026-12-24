@@ -1,13 +1,13 @@
-//! The walks of the datums, the parameters, the embedded sources and the free contours. A datum's definition (the plane it is offset
-//! from, the points an axis runs through, the face or edge it stands on) is its input: when it is gone the datum
-//! stays with its definition and its rebuild is red.
+//! The walks of the datums, the parameters, the embedded sources and the free contours. A datum's definition (the plane
+//! it is offset from, the points an axis runs through, the face or edge it stands on) is its input: when it is gone the
+//! datum stays with its definition and its rebuild is red.
 
 use super::{
     AxisRec, FreeContourRec, ParamRec, PlaneRec, PointRec, SourceRec, Walk, Walker, walk_body, walk_input, walk_own,
 };
 
 use super::topo::topo;
-use crate::records::{AxisDef, DatumBody, OffsetBase, PlaneDef, PlaneOffset, PlaneTilt, PointDef};
+use crate::records::{AxisDef, DatumBody, OffsetBase, PlaneDef, PlaneOffset, PlaneShift, PlaneTilt, PointDef};
 
 impl Walk for ParamRec {
     fn walk(&mut self, w: &mut dyn Walker) {
@@ -44,9 +44,10 @@ impl Walk for PlaneRec {
         let PlaneRec { id, name: _, def, turn: _ } = self;
         walk_own(w, id);
         match def {
-            PlaneDef::Manual { origin: _, normal: _ } => {}
+            PlaneDef::Manual { origin: _, normal: _, carried: _ } => {}
             PlaneDef::Offset(offset) => {
-                let PlaneOffset { from, offset: _, tilt, body } = offset.as_mut();
+                let PlaneOffset { from, offset: _, shift, tilt, body } = offset.as_mut();
+                let PlaneShift { x: _, y: _ } = shift;
                 let PlaneTilt { about_x: _, about_y: _ } = tilt;
                 datum_body(w, body);
                 match from {

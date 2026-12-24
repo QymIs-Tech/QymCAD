@@ -285,16 +285,11 @@ fn a_sketch_laid_by_a_corner_of_a_moved_part_has_its_origin_at_that_corner() {
     );
 }
 
-/// A SKETCH LAID BY A CORNER OF A FACE OF A PART TURNED IN AN ASSEMBLY HAS ITS ORIGIN AT THAT CORNER OF THE PART: of two
-/// blocks in an assembly, the second turned a quarter about Z by its card and stepped into, the sketch tool clicked by
-/// the corner of its top seen at (-30, 100, 10) - the corner (100, 30) of the top in the frame of the part, where the
-/// sketch is seated. Reported behaviour: the origin was put at the corner in the numbers of the world.
-#[test]
-fn a_sketch_laid_by_a_corner_of_a_turned_part_has_its_origin_at_that_corner() {
-    use crate::assembly::parts;
-    let mut driver = start("sketch-origin-turned-part");
-    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks in an assembly");
-    let second = *parts(&driver).get(1).expect("the second block");
+/// Two blocks in an assembly, the second turned a quarter about Z by its card and stepped into: its top, 40 x 30 from
+/// (100, 0) in the part, stands from (-30, 100) in the world.
+pub(crate) fn in_a_turned_part(driver: &mut Driver) {
+    Fixture::TwoBlocksInAssembly.build(driver).expect("two blocks in an assembly");
+    let second = *crate::assembly::parts(driver).get(1).expect("the second block");
     driver.select_row(AnyId::Component(second)).expect("the second part's row");
     let turn = driver.say(qymcad_phrase::key!("comp-rotation"));
     let z = format!("{}{}", egui_phosphor::regular::ARROW_CLOCKWISE, driver.say(qymcad_doc::Axis3::Z.word()));
@@ -304,6 +299,16 @@ fn a_sketch_laid_by_a_corner_of_a_turned_part_has_its_origin_at_that_corner() {
     driver.settle().expect("turned");
     driver.open_row(AnyId::Component(second)).expect("the second part stepped into");
     driver.settle().expect("settled");
+}
+
+/// A SKETCH LAID BY A CORNER OF A FACE OF A PART TURNED IN AN ASSEMBLY HAS ITS ORIGIN AT THAT CORNER OF THE PART: of
+/// two blocks in an assembly, the second turned a quarter about Z by its card and stepped into, the sketch tool clicked
+/// by the corner of its top seen at (-30, 100, 10) - the corner (100, 30) of the top in the frame of the part, where
+/// the sketch is seated. Reported behaviour: the origin was put at the corner in the numbers of the world.
+#[test]
+fn a_sketch_laid_by_a_corner_of_a_turned_part_has_its_origin_at_that_corner() {
+    let mut driver = start("sketch-origin-turned-part");
+    in_a_turned_part(&mut driver);
     let tool = driver.tool("part", code!("sketch")).expect("the sketch tool");
     driver.take(&tool).expect("the sketch taken");
     driver.click_aim(&Aim::Face(Point3 { x: -29.85, y: 99.8, z: 10.0 })).expect("the top by its corner");

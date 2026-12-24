@@ -205,6 +205,26 @@ THE LETTERS OF A PICTURE DRAWN OFF THE WINDOW: the captions of the marks over a 
 - `impl Lettering for BakedLetters`
   - `fn letter(&self, ask: &LetterAsk<'_>) -> Option<Letters>` - The caption at the height the window letters it with; `None` for one that says nothing.
 
+## `qymcad_viewport::marks::datums`
+
+The marks of the datums at rest and selected: a plane by its outline and its normal, an axis by a line, a point by a
+
+- `const AXIS_LINE: f64` - The width of a datum axis, and of the normal of a datum plane, points.
+- `const AXIS_HOT_LINE: f64` - The width of a datum axis selected, points.
+- `const PLANE_LINE: f64` - The width of the outline of a datum plane at rest, points.
+- `const PLANE_HOT_LINE: f64` - The width of the outline of a datum plane selected, points.
+- `const NORMAL_MM: f64` - The length of the normal drawn from the middle of a datum plane, mm.
+- `const THROUGH_DASH: f64` - The dash of a datum plane or axis seen through a body, logical points: shorter than a construction line's ([`qymcad_raster::CONSTRUCTION_DASH`], 6), so a plane inside a body and a line of a sketch read apart.
+- `const CROSS: f64` - How far each arm of the cross of a datum point reaches from it, points; selected.
+- `const CROSS_HOT: f64`
+- `const CROSS_LINE: f64` - The width of the arms of the cross of a datum point, points.
+- `const RING_SHARE: f64` - The radius of the ring of a datum point as a share of its arm.
+- `pub(super) fn datum_marks(shape: DatumShape, paint: Paint, view: MarksView) -> Vec<Overlay>` - The marks of a datum of `shape` in the view `view`: a plane by its outline in the colour of a plane at rest with its normal, an axis by a line, all of them seen through the bodies in the 3D view, a point by a cross in a ring; a datum selected bolder, in the colour of the highlight.
+- `struct DatumLine` - A line of a datum: the outline of a plane, its normal, or an axis.
+- `impl DatumLine`
+  - `fn marks(&self, view: MarksView) -> Vec<Overlay>` - The line hidden by the bodies before it, and in the 3D view its dashes over them.
+- `fn datum_point(at: Point3, role: OverlayRole, paint: Paint) -> Overlay` - A datum point: a cross with a ring about it, larger when selected.
+
 ## `qymcad_viewport::marks::lit`
 
 The marks lit over the scene: what the pointer is over and what is picked, drawn in the colours of their lighting.
@@ -219,7 +239,9 @@ The marks lit over the scene: what the pointer is over and what is picked, drawn
   - `pub(super) fn edge_named(&self, item: ItemRef, name: qymcad_doc::NameId) -> Option<Overlay>`
   - `pub(super) fn vertex(&self, item: ItemRef, vertex: SubRef) -> Option<Overlay>`
   - `pub(super) fn datum(&self, item: ItemRef) -> Option<Overlay>`
+  - `pub(super) fn plane_selected(&self, plane: Id<qymcad_doc::PlaneRec>) -> Vec<Overlay>` - A datum plane selected, by its row of the tree or in the view, or held by a tool as its record: filled over the bodies in the colour of a plane with its outline in the colour of the selection, so it is found inside a body at a glance and reads apart from a sketch selected, which is lines alone, and from a face selected, whose fill is of the selection.
   - `pub(super) fn plane(&self, plane: PlaneRef) -> Vec<Overlay>` - A plane under the pointer of a pick, filled as [`lit_plane`] lays it.
+  - `fn datum_square(&self, plane: Id<qymcad_doc::PlaneRec>) -> Option<super::DrawnSquare>` - The square the datum plane `plane` is drawn as; `None` for one not shown.
   - `pub(super) fn axis(&self, axis: AxisRef) -> Option<Overlay>`
   - `pub(super) fn whole_sketch(&self, sketch: &SceneSketch, list: &mut OverlayList)` - Every line of `sketch` - its curves, construction dashed, and the letters of its texts, solid as they are drawn at rest ([`letter_line`]) - in this meaning at the width of a sketch under the pointer, over everything.
   - `pub(super) fn axis_of_guide(&self, guide: Id<SketchPointRec>) -> Option<Overlay>` - An axis of a sheet held in the selection as the guide of its frame: the line of the axis across the view, in the meaning lit, bolder than the axis at rest.
@@ -251,15 +273,6 @@ The mark of where the cursor snapped on the sheet of a sketch, by the kind of th
 THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodies from the scene itself, and what
 
 - `const PLANE_LINE: f64` - The width of the line of a plane's square, points.
-- `const AXIS_LINE: f64` - The width of a datum axis, and of the normal of a datum plane, points.
-- `const DATUM_AXIS_HOT_LINE: f64` - The width of a datum axis selected, points.
-- `const DATUM_PLANE_LINE: f64` - The width of the outline of a datum plane at rest, points.
-- `const DATUM_PLANE_HOT_LINE: f64` - The width of the outline of a datum plane selected, points.
-- `const DATUM_NORMAL_MM: f64` - The length of the normal drawn from the middle of a datum plane, mm.
-- `const DATUM_CROSS: f64` - How far each arm of the cross of a datum point reaches from it, points; selected.
-- `const DATUM_CROSS_HOT: f64`
-- `const DATUM_CROSS_LINE: f64` - The width of the arms of the cross of a datum point, points.
-- `const DATUM_RING_SHARE: f64` - The radius of the ring of a datum point as a share of its arm.
 - `const LIT_PLANE_LINE: f64` - The width of the outline of a plane a pick lights, points.
 - `const SKETCH_LINE: f64` - The width of a sketch's curve, points.
 - `const POINT_DOT: f64` - The radius of a sketch point's dot, points.
@@ -280,11 +293,10 @@ THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodie
 - `pub enum Argue` - Whether the constraints of a sketch argue with each other.
 - `pub struct SceneMarks` - THE MARKS OF THE SCENE IN FOUR LISTS, apart by what moves them: each is kept from frame to frame and drawn from a buffer of the card ([`qymcad_raster::KeptList`]), what a drag carries of the open sketch apart from what stands.
 - `impl SceneMarks`
-  - `pub fn lay(scene: &Scene, ask: MarksAsk<'_>) -> SceneMarks` - THE MARKS OF `scene` AS `ask` SAYS: the datums shown by their shapes, the base planes by their squares, the sketches shown by their curves (construction dashed; at rest in the colour of a sketch in the model in the 3D view and of a contour on a sheet), the outlines of their texts (solid, in the colour of an annotation on a sheet), and their points (the origin as a ring).
-- `fn datum_marks(shape: DatumShape, paint: Paint) -> Vec<Overlay>` - The marks of a datum of `shape`, as the released view drew them: a plane by its outline in the colour of a plane at rest with its normal, an axis by a solid line, a point by a cross in a ring; a datum selected bolder, in the colour of the highlight.
-- `fn datum_point(at: Point3, role: OverlayRole, paint: Paint) -> Overlay` - A datum point: a cross with a ring about it, larger when selected.
+  - `pub fn lay(scene: &Scene, ask: MarksAsk<'_>) -> SceneMarks` - THE MARKS OF `scene` AS `ask` SAYS: the datums shown by their shapes, a plane or an axis inside a body seen through it in the 3D view, the base planes by their squares, the sketches shown by their curves (construction dashed; at rest in the colour of a sketch in the model in the 3D view and of a contour on a sheet), the outlines of their texts (solid, in the colour of an annotation on a sheet), and their points (the origin as a ring).
 - `fn lit_plane(drawn: &DrawnSquare, role: OverlayRole) -> Vec<Overlay>` - A plane a pick may take, lit: filled 70 of 255 with its outline over it, as the released picker drew a plane under the pointer or picked.
-- `fn square(drawn: &DrawnSquare, role: OverlayRole, width: f64) -> Overlay` - The closed outline of a drawn square.
+- `fn closed(drawn: &DrawnSquare) -> Arc<[Point3]>` - The closed outline of a drawn square, its first corner again at the end.
+- `fn square(drawn: &DrawnSquare, role: OverlayRole, width: f64) -> Overlay` - The outline of a drawn square, hidden where a body stands before it.
 - `const MIDDLE_RING: f64` - The radius of the ring about the middle of a line picked there, points, and of the dot in it: a ring of 6 in the colour of a snap and a dot of 2.5 in the colour of the selection, as the released view marked it.
 - `const MIDDLE_DOT: f64` - See [`MIDDLE_RING`].
 - `pub fn middle_marks<'p>(scene: &Scene, places: impl IntoIterator<Item = &'p qymcad_select::PlacedPick>) -> OverlayList` - THE MIDDLES OF LINES PICKED THERE, among `places`: a ring with a dot at the middle of each line the click took by its middle, beside the line lit whole as any line picked, as the released view drew a middle selected.
@@ -323,7 +335,7 @@ THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodie
 - `pub fn faces_lit(scene: &Scene, item: ItemRef, names: &[qymcad_doc::NameId], role: OverlayRole) -> Option<Overlay>` - The faces `names` of `item` lit in the meaning `role`, tinted as a pick of a face lights it; none where the scene does not show `item`.
 - `pub fn painted_whole(picked: &[Picked]) -> Vec<qymcad_scene::ItemLook>` - THE PICKS THE SCENE PAINTS ITSELF: a whole body, and a part or a subassembly by every body it holds, each asked hot of the look of the scene ([`qymcad_scene::LookAsk::Hot`]), as the released view drew a body or a component selected (`highlight_mesh_set`).
 - `pub fn shown_selected(picked: &[Picked]) -> Vec<qymcad_scene::ItemLook>` - THE SKETCHES AND DATUMS SELECTED WHOLE, asked shown while they are - a record hidden by its tick among them: it stands in the view in the colour of the selection ([`picked_overlays`]) and is hidden again once let go.
-- `pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Length) -> OverlayList` - THE OVERLAYS OF THE SELECTION: what is selected and is not painted as selected by the scene's own look (a face, an edge or a vertex of a body, a datum, a thing of a sketch, a whole sketch), in the colour of the selection.
+- `pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Length) -> OverlayList` - THE OVERLAYS OF THE SELECTION: what is selected and is not painted as selected by the scene's own look (a face, an edge or a vertex of a body, a datum, a thing of a sketch, a whole sketch), in the colour of the selection; a datum plane is filled in the colour of a plane as well, its outline alone in the colour of the selection.
 
 ## `qymcad_viewport::navigate`
 

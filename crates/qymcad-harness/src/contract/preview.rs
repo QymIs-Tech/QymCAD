@@ -250,7 +250,7 @@ fn datum_drawn_at(place: DatumPlace, lines: &[Vec<Point3>]) -> bool {
     let Some(middle) = Box3::of_points(points()).centre() else { return false };
     let near = |offset: Vec3| offset.length() <= DATUM_SLACK;
     match place {
-        DatumPlace::Plane(frame) => {
+        DatumPlace::Plane(qymcad_ops::PlacedPlane { frame, .. }) => {
             points().all(|at| (at - frame.origin).dot(frame.normal().get()).abs() <= DATUM_SLACK)
         }
         DatumPlace::Axis(axis) => points().all(|at| {

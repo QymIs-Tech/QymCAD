@@ -190,7 +190,7 @@ fn a_plane_offset_from_another_follows_it_wherever_it_moves() {
     bench.settle();
     let at = bench.derived().datums().get(&AnyId::Plane(child)).copied();
     assert!(
-        matches!(at, Some(DatumPlace::Plane(frame)) if (frame.origin.z - 25.0).abs() < SAME),
+        matches!(at, Some(DatumPlace::Plane(stands)) if (stands.frame.origin.z - 25.0).abs() < SAME),
         "the plane 5 off a base moved to 20 stands at {at:?}, not 25"
     );
 }
@@ -291,13 +291,25 @@ fn a_datum_on_a_body_deleted_alone_stands_where_it_stood_marked_lost() {
 /// A SKETCH WHOSE SUPPORT IS GONE IS GIVEN A PLANE WHERE IT STANDS: a plane 20 above XY, a sketch on it with a square
 /// pushed 5, the plane deleted alone - the sketch stands where it stood, marked; "a plane where it stands" asked - a
 /// datum plane is made, the sketch seated on it, no longer marked, standing where it stood (its frame as before), its
-/// body still built; one undo gives back the sketch marked on no plane. Reported behaviour: a sketch whose support was
-/// gone could only stand marked.
+/// body still built; one undo gives back the sketch marked on no plane. The plane is shifted along itself and the
+/// sketch shifted and turned on it before, so its place is not the one a new sketch on a plane takes. Reported
+/// behaviour: a sketch whose support was gone could only stand marked.
 #[test]
 fn a_sketch_whose_support_is_gone_is_given_a_plane_where_it_stands() {
     let mut faults = Vec::new();
     let mut bench = Bench::new("sketch-plane-where-it-stands");
     let built = on_plane(&mut bench);
+    for (field, number) in [(DatumNumber::ShiftX, 30.0), (DatumNumber::ShiftY, -20.0)] {
+        let key = ValueKey::Datum(DatumValue::Plane { datum: built.plane, field });
+        assert!(matches!(bench.set(key, ValueInput::Literal(number)), qymcad_session::OpOutcome::Done { .. }));
+    }
+    let shifted = qymcad_ops::SketchOrigin {
+        sketch: built.sketch,
+        at: Point2 { x: 3.0, y: 4.0 },
+        turn: qymcad_math::Angle::degrees(30.0),
+    };
+    let _moved = bench.run(&qymcad_ops::OpRequest::Sketch(qymcad_ops::SketchOp::SetOrigin(shifted)));
+    bench.settle();
     let frame_of = |bench: &Bench| bench.session.read().derived().sketch(built.sketch).map(|derived| derived.frame);
     let before = frame_of(&bench);
     deleted(&mut bench, AnyId::Plane(built.plane), Cascade::Alone);

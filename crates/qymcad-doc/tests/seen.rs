@@ -94,6 +94,7 @@ fn holders() -> Vec<Holder> {
                 let offset = PlaneOffset {
                     from: OffsetBase::Face(face),
                     offset: Value::literal(0.0),
+                    shift: qymcad_doc::PlaneShift::default(),
                     tilt,
                     body: qymcad_doc::DatumBody::OfPart,
                 };

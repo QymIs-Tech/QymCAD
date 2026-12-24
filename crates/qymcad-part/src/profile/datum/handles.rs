@@ -1,18 +1,18 @@
 //! Where the handles of a datum tool stand: the offset arrow of a plane along the side its offset goes to, at the
-//! plane it will make; the rings of its tilts about the plane's own axes and of its turn about its normal, at the
-//! same point; the three arrows of a point, or of the origin of an axis by hand, at that point along the axes of the
-//! part where it stands, and the three rings of the axis's direction at its origin about those axes. The one job owned here: the
-//! handles are laid from what the tool holds by the rule the rebuild places the plane by ([`qymcad_ops::offset_plane`]),
-//! each number read as the document reads it (a formula worked out over its names, [`usual::field_number`]), so a
-//! handle stands where Enter puts the datum.
+//! plane it will make, with the arrows of its shifts along the axes of its base; the rings of its tilts about the
+//! plane's own axes and of its turn about its normal, at the same point; the three arrows of a point, or of the origin
+//! of an axis by hand, at that point along the axes of the part where it stands, and the three rings of the axis's
+//! direction at its origin about those axes. The one job owned here: the handles are laid from what the tool holds by
+//! the rule the rebuild places the plane by ([`qymcad_ops::offset_plane`]), each number read as the document reads it
+//! (a formula worked out over its names, [`usual::field_number`]), so a handle stands where Enter puts the datum.
 
 use qymcad_doc::Axis3;
-use qymcad_math::{Angle, Placement, Point3};
+use qymcad_math::{Angle, Placement, Point3, Unit3, Vec2};
 use qymcad_ops::{OffsetBy, OffsetLaid, offset_plane};
-use qymcad_tool::{FieldKey, HandlePlace, ToolRead, ToolState, usual};
+use qymcad_tool::{FieldKey, HandleKey, HandlePlace, ToolRead, ToolState, usual};
 
 use super::{Datum, Hooked, Keys, Xyz};
-use crate::common::offset_from;
+use crate::common::datum_from;
 
 /// The handles of the datum tool in hand.
 pub(super) fn places(tool: &Hooked, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace> {
@@ -82,50 +82,36 @@ fn rings(direction: &Xyz, at: Point3) -> Vec<HandlePlace> {
         .collect()
 }
 
-/// The offset arrow and the three rings of a plane, at the point of the plane the tool will make: the arrow along the
-/// side the offset goes to, the first tilt's ring about the base's X axis, the second's about the Y axis the first
-/// left, the turn's about the tilted normal. Nothing before the base is picked, or while its geometry is not built.
+/// The three arrows and the three rings of a plane, at the point of the plane the tool will make: the offset's arrow
+/// along the side the offset goes to, the shifts' along the base's X and Y axes - the axes they are counted along,
+/// whatever the tilts - the first tilt's ring about the base's X axis, the second's about the Y axis the first left,
+/// the turn's about the tilted normal. Nothing before the base is picked, or while its geometry is not built.
 fn plane(keys: &Keys, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace> {
     let Some(laid) = laid_plane(keys, state, read) else { return Vec::new() };
-    let at = laid.frame.origin;
+    let place = |handle: &HandleKey, dir: Unit3| HandlePlace {
+        item: qymcad_tool::HandleItem::Whole,
+        rate: qymcad_tool::HandleRate::AsDragged,
+        handle: handle.clone(),
+        at: laid.frame.origin,
+        dir,
+    };
     vec![
-        HandlePlace {
-            item: qymcad_tool::HandleItem::Whole,
-            rate: qymcad_tool::HandleRate::AsDragged,
-            handle: keys.offset_arrow.clone(),
-            at,
-            dir: laid.away,
-        },
-        HandlePlace {
-            item: qymcad_tool::HandleItem::Whole,
-            rate: qymcad_tool::HandleRate::AsDragged,
-            handle: keys.tilt_x_ring.clone(),
-            at,
-            dir: laid.base.x,
-        },
-        HandlePlace {
-            item: qymcad_tool::HandleItem::Whole,
-            rate: qymcad_tool::HandleRate::AsDragged,
-            handle: keys.tilt_y_ring.clone(),
-            at,
-            dir: laid.tilted.y,
-        },
-        HandlePlace {
-            item: qymcad_tool::HandleItem::Whole,
-            rate: qymcad_tool::HandleRate::AsDragged,
-            handle: keys.turn_ring.clone(),
-            at,
-            dir: laid.tilted.normal(),
-        },
+        place(&keys.offset_arrow, laid.away),
+        place(&keys.shift_x_arrow, laid.base.x),
+        place(&keys.shift_y_arrow, laid.base.y),
+        place(&keys.tilt_x_ring, laid.base.x),
+        place(&keys.tilt_y_ring, laid.tilted.y),
+        place(&keys.turn_ring, laid.tilted.normal()),
     ]
 }
 
 /// The plane the tool will make, laid from what it holds by the rule the rebuild places it by; `None` before the base
 /// is picked, or while its geometry is not built.
 pub(super) fn laid_plane(keys: &Keys, state: &ToolState, read: &ToolRead<'_>) -> Option<OffsetLaid> {
-    let from = state.values(&keys.base).first().and_then(|value| offset_from(value, read))?;
+    let from = state.values(&keys.base).first().and_then(|value| datum_from(value, read))?;
     let by = OffsetBy {
         offset: number(state, &keys.offset, read),
+        shift: Vec2 { x: number(state, &keys.shift_x, read), y: number(state, &keys.shift_y, read) },
         tilt_x: Angle::degrees(number(state, &keys.tilt_x, read)),
         tilt_y: Angle::degrees(number(state, &keys.tilt_y, read)),
         turn: Angle::degrees(number(state, &keys.turn, read)),

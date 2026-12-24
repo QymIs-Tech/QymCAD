@@ -84,7 +84,7 @@ const ROD: f64 = 250.0 * PI;
 fn a_cylinder_mirrored_about_a_datum_plane_stands_its_image_as_far_beyond() {
     let mut bench = Bench::new("ported-mirror-datum-plane");
     let source = rod(&mut bench, Vec3::ZERO);
-    let plane = PlaneDef::Manual { origin: Point3 { x: 10.0, y: 0.0, z: 0.0 }, normal: Unit3::X };
+    let plane = PlaneDef::Manual { origin: Point3 { x: 10.0, y: 0.0, z: 0.0 }, normal: Unit3::X, carried: Vec3::ZERO };
     let made = bench.run(&datum(&bench, DatumShape::Plane(PlaneShape { def: plane, turn: Value::literal(0.0) })));
     let plane = made_of(&made, |id| if let AnyId::Plane(p) = id { Some(*p) } else { None });
     let spec = FeatureKind::Mirror(MirrorFeature {
@@ -239,7 +239,8 @@ fn boss_up(bench: &mut Bench, sketch: qymcad_doc::Id<qymcad_doc::SketchRec>) {
     let _boss = made_node(bench, prism(contours_of(bench, sketch), extent, Combine::Add(qymcad_doc::Target::PartBody)));
 }
 
-/// A plate 40 x 40 x 5 with three bosses 5 x 10 pushed 10 up from the table, standing 5 above it, laid as `laying` says.
+/// A plate 40 x 40 x 5 with three bosses 5 x 10 pushed 10 up from the table, standing 5 above it, laid as `laying`
+/// says.
 fn bossed(laying: Laying) -> Bossed {
     let mut bench = Bench::new(&format!("ported-bosses-{laying:?}"));
     let _plate = bench.box_primitive(crate::bench::Block {
@@ -315,7 +316,7 @@ fn three_features_of_material_are_still_one_body() {
 fn a_split_whose_datum_plane_is_deleted_says_the_plane_is_gone() {
     let mut bench = Bench::new("ported-split-datum-gone");
     let source = rod(&mut bench, Vec3::ZERO);
-    let plane = PlaneDef::Manual { origin: Point3 { x: 0.0, y: 0.0, z: 4.0 }, normal: Unit3::Z };
+    let plane = PlaneDef::Manual { origin: Point3 { x: 0.0, y: 0.0, z: 4.0 }, normal: Unit3::Z, carried: Vec3::ZERO };
     let made = bench.run(&datum(&bench, DatumShape::Plane(PlaneShape { def: plane, turn: Value::literal(0.0) })));
     let plane = made_of(&made, |id| if let AnyId::Plane(p) = id { Some(*p) } else { None });
     let split = made_node(

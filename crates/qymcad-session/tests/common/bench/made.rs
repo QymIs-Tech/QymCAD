@@ -111,6 +111,7 @@ pub(crate) fn plane_from(from: OffsetBase, offset: f64) -> DatumShape {
         def: PlaneDef::Offset(Box::new(PlaneOffset {
             from,
             offset: Value::literal(offset),
+            shift: qymcad_doc::PlaneShift::default(),
             tilt: PlaneTilt { about_x: Value::literal(0.0), about_y: Value::literal(0.0) },
             body: qymcad_doc::DatumBody::OfPart,
         })),

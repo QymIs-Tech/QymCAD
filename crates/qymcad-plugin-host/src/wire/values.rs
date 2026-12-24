@@ -228,6 +228,8 @@ pub(crate) fn value_spec_in(spec: &wit::ValueSpec) -> Option<ValueSpec> {
 fn datum_number_out(number: DatumNumber) -> wit::DatumNumber {
     match number {
         DatumNumber::Offset => wit::DatumNumber::Offset,
+        DatumNumber::ShiftX => wit::DatumNumber::ShiftX,
+        DatumNumber::ShiftY => wit::DatumNumber::ShiftY,
         DatumNumber::TiltX => wit::DatumNumber::TiltX,
         DatumNumber::TiltY => wit::DatumNumber::TiltY,
         DatumNumber::Turn => wit::DatumNumber::Turn,
@@ -239,6 +241,8 @@ fn datum_number_out(number: DatumNumber) -> wit::DatumNumber {
 fn datum_number_in(number: wit::DatumNumber) -> DatumNumber {
     match number {
         wit::DatumNumber::Offset => DatumNumber::Offset,
+        wit::DatumNumber::ShiftX => DatumNumber::ShiftX,
+        wit::DatumNumber::ShiftY => DatumNumber::ShiftY,
         wit::DatumNumber::TiltX => DatumNumber::TiltX,
         wit::DatumNumber::TiltY => DatumNumber::TiltY,
         wit::DatumNumber::Turn => DatumNumber::Turn,

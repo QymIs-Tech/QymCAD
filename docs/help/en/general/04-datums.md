@@ -12,9 +12,15 @@ into the field at the geometry and press **Enter**. The offset may be negative a
 be dragged: pull the arrow that runs out of the plane you picked. Where a body stands in front of a base plane, a click
 on it picks the face of the body, not the plane.
 
+The plane can also be shifted along itself: drag one of the two arrows along the axes of the plane you picked, or type
+**Move X** and **Move Y**. A sketch on the plane goes with it.
+
 The plane can be tilted: type **Tilt X** and **Tilt Y** in degrees or drag the rings round the tip of the arrow. **Turn**
 turns the plane about its normal, which turns the axes of a sketch on it. The plane tilts about the point where the
-offset puts it.
+offset and the shift put it.
+
+A plane or an axis inside a body or behind it is seen through the body as a dashed line. Select a plane in the tree and it
+is filled in blue over the parts, so you find it at once.
 
 ## Datum axis
 

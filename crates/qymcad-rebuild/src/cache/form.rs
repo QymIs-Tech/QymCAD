@@ -14,9 +14,9 @@ use qymcad_kernel_port::{
     BodyVertex, EdgeEnds, EdgeLine, EdgeName, FaceKinds, GeomQuality, Junction, KindsKept, Lean, MeetingEdge,
     SurfaceKind,
 };
-use qymcad_math::{AxisLine, Frame3, Length, Point3, Rgb, Unit3};
+use qymcad_math::{AxisLine, Frame3, Length, Point3, Rgb, Unit3, Vec3};
 use qymcad_mesh::{Built, EdgeCircle, EdgeShape, FaceTriangles, MeshEdge, MeshShelf};
-use qymcad_ops::ProjectedEdge;
+use qymcad_ops::{PlacedPlane, ProjectedEdge};
 use serde::{Deserialize, Serialize};
 
 use super::packed::{CachedMesh, ListsIn, ListsOut, Span};
@@ -733,7 +733,7 @@ pub(super) struct SketchRead {
 /// Where a datum stands.
 #[derive(Clone, Copy, Serialize, Deserialize)]
 enum CachedPlace {
-    Plane { frame: Frame3 },
+    Plane { frame: Frame3, carried: Vec3 },
     Axis { line: AxisLine },
     Point { at: Point3 },
 }
@@ -748,7 +748,7 @@ pub(super) struct CachedDatum {
 impl CachedDatum {
     pub(super) fn of(datum: AnyId, place: DatumPlace) -> CachedDatum {
         let place = match place {
-            DatumPlace::Plane(frame) => CachedPlace::Plane { frame },
+            DatumPlace::Plane(PlacedPlane { frame, carried }) => CachedPlace::Plane { frame, carried },
             DatumPlace::Axis(line) => CachedPlace::Axis { line },
             DatumPlace::Point(at) => CachedPlace::Point { at },
         };
@@ -757,7 +757,7 @@ impl CachedDatum {
 
     pub(super) fn place(self) -> DatumPlace {
         match self.place {
-            CachedPlace::Plane { frame } => DatumPlace::Plane(frame),
+            CachedPlace::Plane { frame, carried } => DatumPlace::Plane(PlacedPlane { frame, carried }),
             CachedPlace::Axis { line } => DatumPlace::Axis(line),
             CachedPlace::Point { at } => DatumPlace::Point(at),
         }

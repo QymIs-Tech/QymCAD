@@ -28,23 +28,6 @@ use qymcad_view::{ScreenPoint, ScreenVec};
 
 /// The width of the line of a plane's square, points.
 const PLANE_LINE: f64 = 1.2;
-/// The width of a datum axis, and of the normal of a datum plane, points.
-const AXIS_LINE: f64 = 1.5;
-/// The width of a datum axis selected, points.
-const DATUM_AXIS_HOT_LINE: f64 = 2.6;
-/// The width of the outline of a datum plane at rest, points.
-const DATUM_PLANE_LINE: f64 = 1.0;
-/// The width of the outline of a datum plane selected, points.
-const DATUM_PLANE_HOT_LINE: f64 = 2.0;
-/// The length of the normal drawn from the middle of a datum plane, mm.
-const DATUM_NORMAL_MM: f64 = 20.0;
-/// How far each arm of the cross of a datum point reaches from it, points; selected.
-const DATUM_CROSS: f64 = 4.5;
-const DATUM_CROSS_HOT: f64 = 6.0;
-/// The width of the arms of the cross of a datum point, points.
-const DATUM_CROSS_LINE: f64 = 1.6;
-/// The radius of the ring of a datum point as a share of its arm.
-const DATUM_RING_SHARE: f64 = 0.7;
 /// The width of the outline of a plane a pick lights, points.
 const LIT_PLANE_LINE: f64 = 2.0;
 /// The width of a sketch's curve, points.
@@ -146,6 +129,9 @@ pub enum Argue {
 mod snap;
 pub use snap::snap_overlays;
 
+mod datums;
+use datums::datum_marks;
+
 mod lit;
 use lit::Lit;
 
@@ -164,18 +150,18 @@ pub struct SceneMarks {
 }
 
 impl SceneMarks {
-    /// THE MARKS OF `scene` AS `ask` SAYS: the datums shown by their shapes, the base planes by their squares, the
-    /// sketches shown by their curves (construction dashed; at rest in the colour of a sketch in the model in the 3D
-    /// view and of a contour on a sheet), the outlines of their texts (solid, in the colour of an annotation on a
-    /// sheet), and their points (the origin as a ring). A datum painted as selected is drawn in the colour of the
-    /// selection, a sketch painted as selected in the colour of a sketch selected, its lines bolder. The marks of a
-    /// sketch are drawn over the bodies, where the pick takes them. The free contours are drawn as the curves of a
-    /// sketch, on the XY plane of the world.
+    /// THE MARKS OF `scene` AS `ask` SAYS: the datums shown by their shapes, a plane or an axis inside a body seen
+    /// through it in the 3D view, the base planes by their squares, the sketches shown by their curves (construction
+    /// dashed; at rest in the colour of a sketch in the model in the 3D view and of a contour on a sheet), the outlines
+    /// of their texts (solid, in the colour of an annotation on a sheet), and their points (the origin as a ring). A
+    /// datum painted as selected is drawn in the colour of the selection, a sketch painted as selected in the colour of
+    /// a sketch selected, its lines bolder. The marks of a sketch are drawn over the bodies, where the pick takes them.
+    /// The free contours are drawn as the curves of a sketch, on the XY plane of the world.
     #[must_use]
     pub fn lay(scene: &Scene, ask: MarksAsk<'_>) -> SceneMarks {
         let mut standing = OverlayList::new();
         for datum in scene.datums() {
-            standing.items.extend(datum_marks(datum.shape, datum.look.paint));
+            standing.items.extend(datum_marks(datum.shape, datum.look.paint, ask.view));
         }
         if ask.base_planes == BasePlanes::Shown {
             for plane in scene.base_planes() {
@@ -224,52 +210,6 @@ impl SceneMarks {
     }
 }
 
-/// The marks of a datum of `shape`, as the released view drew them: a plane by its outline in the colour of a plane
-/// at rest with its normal, an axis by a solid line, a point by a cross in a ring; a datum selected bolder, in the
-/// colour of the highlight.
-fn datum_marks(shape: DatumShape, paint: Paint) -> Vec<Overlay> {
-    let hot = paint == Paint::Hot;
-    let pick = |plain: OverlayRole| if hot { OverlayRole::Highlight } else { plain };
-    match shape {
-        DatumShape::Square(drawn) => {
-            let width = if hot { DATUM_PLANE_HOT_LINE } else { DATUM_PLANE_LINE };
-            let origin = drawn.frame.origin;
-            let tip = origin + drawn.frame.normal().get() * DATUM_NORMAL_MM;
-            vec![
-                square(&drawn, pick(OverlayRole::PlaneIdle), width),
-                Overlay::Lines {
-                    space: Space::World,
-                    points: Arc::from([origin, tip]),
-                    role: OverlayRole::PlaneNormal,
-                    stroke: Stroke::solid(AXIS_LINE),
-                },
-            ]
-        }
-        DatumShape::Piece(piece) => vec![Overlay::Lines {
-            space: Space::World,
-            points: Arc::from([piece.from, piece.to]),
-            role: pick(OverlayRole::DatumAxis),
-            stroke: Stroke::solid(if hot { DATUM_AXIS_HOT_LINE } else { AXIS_LINE }),
-        }],
-        DatumShape::Dot(at) => vec![datum_point(at, pick(OverlayRole::DatumPoint), paint)],
-    }
-}
-
-/// A datum point: a cross with a ring about it, larger when selected.
-fn datum_point(at: Point3, role: OverlayRole, paint: Paint) -> Overlay {
-    let arm = match paint {
-        Paint::Hot => DATUM_CROSS_HOT,
-        Paint::Plain => DATUM_CROSS,
-    };
-    let glyph = GlyphShape::cross(qymcad_raster::CrossLook {
-        arm,
-        arm_width: DATUM_CROSS_LINE,
-        ring: arm * DATUM_RING_SHARE,
-        ring_width: 1.0,
-    });
-    Overlay::Glyph { at: Anchor::World { at, shift: ScreenVec::ZERO }, glyph: Arc::new(glyph), role }
-}
-
 /// A plane a pick may take, lit: filled 70 of 255 with its outline over it, as the released picker drew a plane
 /// under the pointer or picked.
 fn lit_plane(drawn: &DrawnSquare, role: OverlayRole) -> Vec<Overlay> {
@@ -277,12 +217,15 @@ fn lit_plane(drawn: &DrawnSquare, role: OverlayRole) -> Vec<Overlay> {
     plane_sheet(drawn.corners(), look)
 }
 
-/// The closed outline of a drawn square.
+/// The closed outline of a drawn square, its first corner again at the end.
+fn closed(drawn: &DrawnSquare) -> Arc<[Point3]> {
+    let [a, b, c, d] = drawn.corners();
+    Arc::from([a, b, c, d, a])
+}
+
+/// The outline of a drawn square, hidden where a body stands before it.
 fn square(drawn: &DrawnSquare, role: OverlayRole, width: f64) -> Overlay {
-    let corners = drawn.corners();
-    let mut points = corners.to_vec();
-    points.push(corners[0]);
-    Overlay::Lines { space: Space::World, points: points.into(), role, stroke: Stroke::solid(width) }
+    Overlay::Lines { space: Space::World, points: closed(drawn), role, stroke: Stroke::solid(width) }
 }
 
 /// The radius of the ring about the middle of a line picked there, points, and of the dot in it: a ring of 6 in the
@@ -757,7 +700,8 @@ pub fn shown_selected(picked: &[Picked]) -> Vec<qymcad_scene::ItemLook> {
 }
 
 /// THE OVERLAYS OF THE SELECTION: what is selected and is not painted as selected by the scene's own look (a face, an
-/// edge or a vertex of a body, a datum, a thing of a sketch, a whole sketch), in the colour of the selection.
+/// edge or a vertex of a body, a datum, a thing of a sketch, a whole sketch), in the colour of the selection; a datum
+/// plane is filled in the colour of a plane as well, its outline alone in the colour of the selection.
 #[must_use]
 pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Length) -> OverlayList {
     let light = Lit { scene, role: OverlayRole::Selected, sag };
@@ -779,6 +723,7 @@ pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Lengt
             (ItemRef::Body(_) | ItemRef::Laid(_) | ItemRef::Record(AnyId::Component(_)), None) => {}
             // a sketch selected (its row of the tree, or taken by a tool) lit over every curve it shows
             (ItemRef::Record(AnyId::Sketch(sketch)), None) => list.items.extend(light.sketch_whole(sketch)),
+            (ItemRef::Record(AnyId::Plane(plane)), None) => list.items.extend(light.plane_selected(plane)),
             (ItemRef::Record(AnyId::SketchPoint(point)), None) if !dotted.insert(point) => {}
             (ItemRef::Record(id), None) => {
                 list.items.extend(light.record(id));

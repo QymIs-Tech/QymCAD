@@ -70,7 +70,7 @@ fn wanted(on: On, placement: Placement, corner: Point3) -> Point3 {
 /// height 0, a point as it is.
 fn read_at(place: DatumPlace) -> Point3 {
     match place {
-        DatumPlace::Plane(frame) => Point3 { x: 0.0, y: 0.0, z: frame.origin.z },
+        DatumPlace::Plane(qymcad_ops::PlacedPlane { frame, .. }) => Point3 { x: 0.0, y: 0.0, z: frame.origin.z },
         DatumPlace::Axis(line) => {
             let along = -line.origin.z / line.direction.get().z;
             line.origin + line.direction.get() * along

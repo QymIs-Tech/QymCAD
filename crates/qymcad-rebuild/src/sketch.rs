@@ -323,9 +323,8 @@ pub(crate) fn sketch_frame(ctx: &Ctx<'_>, sketch: &SketchRec, seat: Option<&Fore
     let mut found = Vec::new();
     let plane = match &sketch.plane {
         SketchPlane::World(base) => base.frame(),
-        // seated by the rule of a seat, turned as the datum is turned: the datum's own frame is laid by the default
-        // rule from its origin, a sketch on it by the seat's from the foot of the part's origin
-        SketchPlane::Datum(plane) => ctx.plane(*plane)?.seat_turned(sketch.frame.seat),
+        // the datum's own frame is laid by the default rule from its origin, a sketch on it by the seat's
+        SketchPlane::Datum(plane) => ctx.plane(*plane)?.seat(sketch.frame.seat),
         SketchPlane::Face { body: body_ref, face } => {
             let body = BodyKey::from(*body_ref);
             let one = ctx.resolve_one(face, body, what(key!("rebuild-what-sketch-face")))?;

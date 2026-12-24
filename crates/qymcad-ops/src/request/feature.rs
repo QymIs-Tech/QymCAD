@@ -20,8 +20,8 @@ pub enum FeatureOp {
     NewDatum(Box<NewDatum>),
     /// How a datum is placed replaced, with the same shape the create took.
     ChangeDatum(Box<ChangeDatum>),
-    /// A datum given by numbers where the last rebuild placed it ([`crate::datum_where_it_stands`]): the answer "a plane
-    /// here" to a datum whose support is gone.
+    /// A datum given by numbers where the last rebuild placed it ([`crate::datum_where_it_stands`]): the answer "a
+    /// plane here" to a datum whose support is gone.
     DatumWhereItStands(Id<Node>),
     /// A body moved: added to the move node of that body, which is made when there is none.
     MoveBody(Box<MoveBody>),
@@ -92,8 +92,8 @@ pub enum GivenName {
 /// was applied.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DatumShape {
-    /// A plane: from a base plane, a face (flat or slanted) or another datum plane, offset and tilted; or given
-    /// outright. Then turned about its normal.
+    /// A plane: from a base plane, a face (flat or slanted) or another datum plane, offset, shifted and tilted; or
+    /// given outright. Then turned about its normal.
     Plane(PlaneShape),
     /// An axis: along an edge, along a round face, through two datum points, or given by hand.
     Axis(AxisDef),

@@ -199,12 +199,12 @@ The break of a reference to a sketch of another component: the sketch copied int
 
 - `pub(super) struct FrozenSketch` - A copy of a sketch of another component in one part: the first of the part's nodes building from the sketch in the order of building (the datum plane and the copy stand right above it), every such node of the part, the sketch, and where its plane stood last in the frame of the part.
 - `pub(super) fn freeze_sketch(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, frozen: &FrozenSketch, made: &mut Vec<AnyId>) -> Result<(), Refusal>` - COPIES A SKETCH OF ANOTHER COMPONENT INTO THE PART OF `frozen`: a fixed datum plane laid through the sketch's origin with its normal, turned so the seat of a sketch on it ([`Frame3::seat_turned`]: the rule of a seat turned as the datum is turned) has the sketch's X; the sketch pasted onto it ([`crate::paste::pasted_sketch`], the one door of a sketch copied) with its origin shifted to where the sketch's origin stood, so no curve moves, and its projections that follow a body released into plain geometry, so nothing of the part reads the other component; the plane and the copy right above the first reader; every reader of the part taken onto the copy's contours by the map of the paste.
-- `pub(crate) struct HeldOn` - The X a sketch frozen on a datum plane holds there, in the frame of its part.
+- `pub(crate) struct HeldOn` - Where a sketch frozen on a datum plane stands there, in the frame of its part.
 - `pub(crate) fn stands_in_part(facts: &dyn DerivedFacts, sketch: Id<SketchRec>, part: Placement) -> Option<Frame3>` - WHERE `sketch` STANDS IN ITS PART NOW: the frame the last rebuild laid it in, in the world ([`DerivedFacts::sketch_plane`]), brought into the part standing at `part`; `None` for a sketch never laid.
-- `pub(super) fn held_in_part(view: DocView<'_>, facts: &dyn DerivedFacts, sketch: Id<SketchRec>, part: Placement) -> Option<HeldOn>` - THE X `sketch` STANDS WITH IN ITS PART, when it holds its own ([`SeatRule::HeldX`]): the frame the last rebuild laid it in, in the world ([`DerivedFacts::sketch_plane`]), brought into the part standing at `part`.
+- `pub(super) fn held_in_part(view: DocView<'_>, facts: &dyn DerivedFacts, sketch: Id<SketchRec>, part: Placement) -> Option<HeldOn>` - WHERE `sketch` STANDS IN ITS PART, when it holds its own X ([`SeatRule::HeldX`]): the frame the last rebuild laid it in, in the world ([`DerivedFacts::sketch_plane`]), brought into the part standing at `part`.
 - `pub(super) fn freeze(edit: &mut Edit<'_>, frozen: &Frozen, made: &mut Vec<AnyId>) -> Result<(), Refusal>` - Seats the sketches of one part on their frozen datum plane: the plane, its node right above the first of them in the same part, and every sketch moved onto it ([`seat_on_datum`]).
 - `pub(crate) struct DatumSeat` - Sketches seated on a datum plane of their own laid where they stand.
-- `pub(crate) fn seat_on_datum(edit: &mut Edit<'_>, seat: &DatumSeat<'_>) -> Result<Vec<AnyId>, Refusal>` - THE SKETCHES OF `seat` SEATED ON A DATUM PLANE LAID WHERE THEY STAND: a Manual plane through `origin` square to `normal`, not turned, its node put in at `place`, every sketch moved onto it, one that holds its X keeping the X it stands with.
+- `pub(crate) fn seat_on_datum(edit: &mut Edit<'_>, seat: &DatumSeat<'_>) -> Result<Vec<AnyId>, Refusal>` - THE SKETCHES OF `seat` SEATED ON A DATUM PLANE LAID WHERE THEY STAND: a Manual plane through `origin` square to `normal`, not turned, its node put in at `place`, every sketch moved onto it, one that holds its X keeping the X and the origin it stands with.
 
 ## `qymcad_ops::assembly::refs`
 
@@ -827,19 +827,24 @@ What a datum may stand on when it is placed on body geometry, judged from the bo
 
 ## `qymcad_ops::feature::datum_frame`
 
-Where a datum plane offset from a base stands: the base's frame moved by the offset to the side the base gives,
+Where a datum plane offset from a base stands: the base's frame moved by the offset to the side the base gives and
 
 - `pub enum OffsetFrom` - What a plane is offset from, as the frame it is laid on.
 - `pub struct OffsetBy` - The numbers a plane is laid off its base by.
 - `pub struct OffsetLaid` - A plane laid off its base ([`offset_plane`]), with the frames on the way: what a handle of each number turns about.
+- `pub fn face_base(flat: Plane) -> Frame3` - THE FRAME A DATUM PLANE OFFSET FROM A FLAT FACE IS LAID ON, in the space of the part the datum is of: `flat` is the face there.
 - `pub fn offset_plane(from: OffsetFrom, by: OffsetBy) -> OffsetLaid` - The plane offset from `from` by `by`.
+- `pub struct PlacedPlane` - A datum plane where it stands, with how far the shift of it and of the planes it is offset from carried it.
+- `impl PlacedPlane`
+  - `pub fn moved(self, by: Placement) -> PlacedPlane` - The plane moved by a placement.
+  - `pub fn seat(self, rule: SeatRule) -> Frame3` - THE FRAME A SKETCH ON THE PLANE IS LAID ON, seated by `rule`: the seat turned as the plane is turned ([`Frame3::seat_turned`]), its origin the foot of the zero of the part, carried with the plane - so what is drawn on a plane goes with the plane shifted along itself.
 
 ## `qymcad_ops::feature::datum_here`
 
 A DATUM GIVEN BY NUMBERS WHERE IT STANDS: the answer "a plane here" to a datum whose support is gone, and the frozen
 
 - `fn xyz(at: Vec3) -> XyzValues` - The numbers of a point or a direction, written outright.
-- `pub fn manual_shape(at: DatumAt) -> DatumShape` - THE SHAPE OF A DATUM BY NUMBERS AT `at` - the one way a datum is given by numbers where it stands, for the answer to a support lost, a datum made "outright" or "by hand" in the tree, and a frozen axis of a reference in context - given in the frame the numbers are read in: a plane through the origin of the frame with its normal, turned so its X axis is the frame's ([`qymcad_math::Frame3::turn_from_default`]); an axis through its origin along its direction; a point at its place.
+- `pub fn manual_shape(at: DatumAt) -> DatumShape` - THE SHAPE OF A DATUM BY NUMBERS AT `at` - the one way a datum is given by numbers where it stands, for the answer to a support lost, a datum made "outright" or "by hand" in the tree, and a frozen axis of a reference in context - given in the frame the numbers are read in: a plane through the origin of the frame with its normal, turned so its X axis is the frame's ([`qymcad_math::Frame3::turn_from_default`]), what is drawn on it staying where the shifts of the plane carried it; an axis through its origin along its direction; a point at its place.
 - `fn moved(at: DatumAt, by: Placement) -> DatumAt` - Where a datum stands, moved by `by`: from the world into the frame of its part.
 - `pub fn datum_where_it_stands(view: DocView<'_>, facts: &dyn DerivedFacts, node: Id<Node>) -> Result<ChangeDatum, Refusal>` - THE DATUM OF `node` GIVEN BY NUMBERS WHERE IT STANDS NOW: the change of its datum to the place the last rebuild gave it ([`DerivedFacts::datum_at`]), in the frame of its part - the request a datum whose support is gone is laid by when the person answers "a plane here", run as any change of a datum ([`crate::FeatureOp::ChangeDatum`]).
 

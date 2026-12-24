@@ -33,11 +33,11 @@ const FACE_OFFSET_START: f64 = 10.0;
 pub enum PlaneChange {
     /// Given outright where it stands now: its origin and normal as the rebuild placed it, its turn kept.
     Outright,
-    /// Offset from this base plane of the world: the offset and tilt kept when it was offset from a base plane
-    /// already, else 20 mm and no tilt.
+    /// Offset from this base plane of the world: the offset, the shift and the tilt kept when it was offset from a base
+    /// plane already, else 20 mm, no shift and no tilt.
     Base(BasePlane),
-    /// Offset from this face of a body: the offset and tilt kept when it was offset from a face already, else 10 mm
-    /// and no tilt.
+    /// Offset from this face of a body: the offset, the shift and the tilt kept when it was offset from a face
+    /// already, else 10 mm, no shift and no tilt.
     Face(TopoRef),
     /// Given outright at `origin` with the normal `normal`, its turn kept; a normal of no length changes nothing.
     At(PlaneAt),
@@ -157,12 +157,11 @@ fn plane_shape(doc: DocView<'_>, derived: &Derived, plane: Id<PlaneRec>, to: &Pl
     let offset = if let PlaneDef::Offset(offset) = &record.def { Some(offset.as_ref()) } else { None };
     let offset_from = |kept: bool, start: f64, from: OffsetBase| {
         let placed = match offset {
-            Some(was) if kept => {
-                PlaneOffset { from, offset: was.offset.clone(), tilt: was.tilt.clone(), body: was.body }
-            }
+            Some(was) if kept => PlaneOffset { from, ..was.clone() },
             Some(_) | None => PlaneOffset {
                 from,
                 offset: Value::literal(start),
+                shift: qymcad_doc::PlaneShift::default(),
                 tilt: PlaneTilt { about_x: Value::literal(0.0), about_y: Value::literal(0.0) },
                 body: qymcad_doc::DatumBody::OfPart,
             },
@@ -172,8 +171,8 @@ fn plane_shape(doc: DocView<'_>, derived: &Derived, plane: Id<PlaneRec>, to: &Pl
     let def = match to {
         PlaneChange::Outright => {
             // by numbers where it stands, its X axis kept: the one door of a datum by numbers
-            let Some(DatumPlace::Plane(frame)) = derived.datums().get(&AnyId::Plane(plane)) else { return None };
-            let DatumShape::Plane(shape) = qymcad_ops::manual_shape(qymcad_ops::DatumAt::Plane(*frame)) else {
+            let Some(DatumPlace::Plane(placed)) = derived.datums().get(&AnyId::Plane(plane)) else { return None };
+            let DatumShape::Plane(shape) = qymcad_ops::manual_shape(qymcad_ops::DatumAt::Plane(*placed)) else {
                 return None;
             };
             return Some(shape);
@@ -186,7 +185,13 @@ fn plane_shape(doc: DocView<'_>, derived: &Derived, plane: Id<PlaneRec>, to: &Pl
             let was_face = offset.is_some_and(|o| matches!(o.from, OffsetBase::Face(_)));
             offset_from(was_face, FACE_OFFSET_START, OffsetBase::Face(face.clone()))
         }
-        PlaneChange::At(at) => PlaneDef::Manual { origin: at.origin, normal: at.normal.unit()? },
+        PlaneChange::At(at) => {
+            let carried = match record.def {
+                PlaneDef::Manual { carried, .. } => carried,
+                PlaneDef::Offset(_) => Vec3::ZERO,
+            };
+            PlaneDef::Manual { origin: at.origin, normal: at.normal.unit()?, carried }
+        }
     };
     Some(PlaneShape { def, turn })
 }

@@ -11,7 +11,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use qymcad_math::{Point3, Unit3};
+use qymcad_math::{Point3, Unit3, Vec3};
 
 use crate::records::{BasePlane, BodyRef, ExternalSource, TopoRef};
 use crate::{AnyId, DatumNumber, DatumValue, FeatureKind, Id, Name, Value, ValueKey};
@@ -63,9 +63,13 @@ pub enum PlaneDef {
         origin: Point3,
         /// The normal.
         normal: Unit3,
+        /// How far what is drawn on the plane stands from the foot of the zero of the part: the shifts the plane
+        /// stood at when it was given by numbers. None in a file that does not say it.
+        #[serde(default)]
+        carried: Vec3,
     },
-    /// Offset along the normal of something else, then tilted. Boxed: the offset holds a reference to a face and
-    /// three values, many times the size of a manual plane.
+    /// Offset along the normal of something else and shifted along its axes, then tilted. Boxed: the offset holds a
+    /// reference to a face and five values, many times the size of a manual plane.
     Offset(Box<PlaneOffset>),
 }
 
@@ -76,6 +80,10 @@ pub struct PlaneOffset {
     pub from: OffsetBase,
     /// How far along that plane's normal (key [`crate::DatumNumber::Offset`]).
     pub offset: Value,
+    /// How far along that plane's own two axes: where the plane stands beside its base, before it is tilted. A file
+    /// written before a plane could be shifted reads none.
+    #[serde(default)]
+    pub shift: PlaneShift,
     /// The tilt applied to the normal the base gives.
     pub tilt: PlaneTilt,
     /// The body a face it is offset from lies on ([`OffsetBase::Face`]); a file written before an assembly could hold
@@ -109,6 +117,24 @@ pub enum OffsetBase {
     /// of deleted bodies. The plane is placed nowhere, and its node says that what it was built on is gone until
     /// another face is picked, as the released program said.
     GoneBody(BodyRef),
+}
+
+/// The shift of an offset plane along the X and Y axes of what it is offset from, both read before the tilt: with the
+/// offset it says the point the plane stands at, the point it is tilted and turned about. What is drawn on the plane
+/// goes with it by as much. Zero and zero leave the plane straight over its base.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlaneShift {
+    /// The shift along X (key [`crate::DatumNumber::ShiftX`]).
+    pub x: Value,
+    /// The shift along Y (key [`crate::DatumNumber::ShiftY`]).
+    pub y: Value,
+}
+
+impl Default for PlaneShift {
+    /// No shift.
+    fn default() -> PlaneShift {
+        PlaneShift { x: Value::literal(0.0), y: Value::literal(0.0) }
+    }
 }
 
 /// The tilt of an offset plane: about the plane's own X axis first, then about its own Y axis, both axes of the plane

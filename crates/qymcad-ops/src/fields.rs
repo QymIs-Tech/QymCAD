@@ -226,7 +226,7 @@ pub fn dimension_spec(kind: DimensionKind) -> ValueSpec {
 #[must_use]
 pub fn datum_spec(field: DatumNumber) -> ValueSpec {
     match field {
-        DatumNumber::Offset | DatumNumber::At(_) => any(Quantity::Length),
+        DatumNumber::Offset | DatumNumber::ShiftX | DatumNumber::ShiftY | DatumNumber::At(_) => any(Quantity::Length),
         DatumNumber::TiltX | DatumNumber::TiltY | DatumNumber::Turn => any(Quantity::Angle),
         DatumNumber::Direction(_) => any(Quantity::Plain),
     }
@@ -300,9 +300,9 @@ pub fn slot_holds(kind: JointKind, slot: JointSlot) -> bool {
     slot_frees(kind, slot) || (kind == JointKind::Rigid && slot_motion(kind, slot).is_some())
 }
 
-/// Whether `slot` of a joint of `kind` takes a value of `role`: a drive where it holds a value ([`slot_holds`]), a limit
-/// on a freedom ([`slot_frees`]). A value of a role it takes none of is no value of the joint: the value door refuses
-/// it and the rebuild hands the solver none.
+/// Whether `slot` of a joint of `kind` takes a value of `role`: a drive where it holds a value ([`slot_holds`]), a
+/// limit on a freedom ([`slot_frees`]). A value of a role it takes none of is no value of the joint: the value door
+/// refuses it and the rebuild hands the solver none.
 #[must_use]
 pub fn slot_takes(kind: JointKind, slot: JointSlot, role: SlotRole) -> bool {
     match role {
@@ -351,6 +351,8 @@ pub fn joint_slot(slot: SlotIndex) -> JointSlot {
 pub fn datum_label(field: DatumNumber) -> Key {
     match field {
         DatumNumber::Offset => key!("f-offset"),
+        DatumNumber::ShiftX => key!("f-move-x"),
+        DatumNumber::ShiftY => key!("f-move-y"),
         DatumNumber::TiltX => key!("f-tilt-x"),
         DatumNumber::TiltY => key!("f-tilt-y"),
         DatumNumber::Turn => key!("f-turn"),

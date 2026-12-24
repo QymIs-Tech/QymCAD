@@ -6,7 +6,7 @@ use qymcad_doc::{
     AnyId, BodyRef, ComponentRec, Edit, FeatureKind, FeaturePlane, Id, MirrorFeature, MirrorKeeps, NameKind, Node,
     NodePlace, NodeState, PlaneDef, Value,
 };
-use qymcad_math::{Placement, Point3, Unit3};
+use qymcad_math::{Placement, Point3, Unit3, Vec3};
 use qymcad_phrase::{Phrase, key};
 
 use super::super::{CopyAt, copy_name, part_copied};
@@ -61,7 +61,7 @@ pub(in crate::assembly) fn part_of_its_own(
         return Err(no_body());
     }
     let shape = DatumShape::Plane(PlaneShape {
-        def: PlaneDef::Manual { origin: Point3::ORIGIN, normal: apart.normal },
+        def: PlaneDef::Manual { origin: Point3::ORIGIN, normal: apart.normal, carried: Vec3::ZERO },
         turn: Value::literal(0.0),
     });
     let datum = make_datum(edit, &NewDatum { shape, part, place: NodePlace::AtBar }, facts)?;

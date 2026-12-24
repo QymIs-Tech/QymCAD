@@ -13,6 +13,7 @@ use qymcad_doc::{
 };
 use qymcad_kernel_port::{BodyKey as KernelKey, ShapeBytes};
 use qymcad_math::{Angle, AxisLine, Frame3, Length, Point3, Relative};
+use qymcad_ops::PlacedPlane;
 use qymcad_phrase::{Phrase, key};
 use qymcad_value::{CountRange, count_of};
 
@@ -201,9 +202,9 @@ impl Ctx<'_> {
     }
 
     /// Where a datum plane stands.
-    pub(crate) fn plane(&self, plane: Id<PlaneRec>) -> Result<Frame3, Refusal> {
+    pub(crate) fn plane(&self, plane: Id<PlaneRec>) -> Result<PlacedPlane, Refusal> {
         match self.datums.get(&AnyId::Plane(plane)) {
-            Some(DatumPlace::Plane(frame)) => Ok(*frame),
+            Some(DatumPlace::Plane(placed)) => Ok(*placed),
             Some(DatumPlace::Axis(_) | DatumPlace::Point(_)) | None => Err(self.unplaced(AnyId::Plane(plane))),
         }
     }

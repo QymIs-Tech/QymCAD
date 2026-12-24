@@ -14,7 +14,7 @@ use qymcad_doc::{
     StoreEdit, StoreKind, TopoRef, TriangleColours, UndoCap, Value, ValueKey, VertexName, Visibility, XyzValues,
     name_value,
 };
-use qymcad_math::{Placement, Point2, Point3, Unit3};
+use qymcad_math::{Placement, Point2, Point3, Unit3, Vec3};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_value::{Ident, NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 
@@ -345,7 +345,7 @@ fn build(edit: &mut Edit<'_>, root: Id<ComponentRec>) {
     let plane = PlaneRec {
         id: edit.new_id(),
         name: auto(NameKind::Plane),
-        def: PlaneDef::Manual { origin: Point3 { x: 0.0, y: 0.0, z: 0.0 }, normal: Unit3::Z },
+        def: PlaneDef::Manual { origin: Point3 { x: 0.0, y: 0.0, z: 0.0 }, normal: Unit3::Z, carried: Vec3::ZERO },
         turn: Value::literal(0.0),
     };
     let plane = edit.planes().insert(plane).expect("a plane");

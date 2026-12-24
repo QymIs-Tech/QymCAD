@@ -305,8 +305,8 @@ impl Frame3 {
     }
 
     /// THE SEAT ON THIS FRAME'S PLANE by `rule` ([`Frame3::seated`]), turned as this frame is turned from the default.
-    /// THE door for a sketch laid on a datum plane, by the rebuild that places it and the tool that shows where its
-    /// origin goes alike; seated [`SeatRule::FromOutside`], the sketch's axes are the datum's own.
+    /// A sketch on a datum plane is laid by it and carried with the plane's shift (`qymcad_ops::PlacedPlane::seat`);
+    /// seated [`SeatRule::FromOutside`], the sketch's axes are the datum's own.
     #[must_use]
     pub fn seat_turned(self, rule: SeatRule) -> Frame3 {
         Frame3::seated(self.plane(), self.turn_from_default(), rule)

@@ -567,8 +567,8 @@ pub struct RoundFace {
 /// Where a datum stands in world space ([`DerivedFacts::datum_at`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DatumAt {
-    /// A plane, with its in-plane axes.
-    Plane(Frame3),
+    /// A plane, with its in-plane axes and how far its shifts carried it.
+    Plane(crate::PlacedPlane),
     /// An axis.
     Axis(AxisLine),
     /// A point.

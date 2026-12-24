@@ -21,7 +21,7 @@
 //! - [`datum_base_refusal`]: whether body geometry picked can carry a datum (a flat face for a plane, a straight edge
 //!   or a round face for an axis), the one judge the datum tool asks at the pick and the check of a datum made asks;
 //!   [`offset_plane`]: where a datum plane offset from a base stands, the one rule the rebuild places it by and a
-//!   tool lays its handles by.
+//!   tool lays its handles by; [`PlacedPlane::seat`]: the frame a sketch on it is laid on, carried with its shift.
 //! - [`corner_pairs`]: the corners a set of picked sketch curves makes, paired in pick order, the one pairing a
 //!   corner tool shows and a corner request cuts; [`GeomClip::of`]: the copy of picked sketch geometry;
 //!   [`tangency`]: the constraints that make two curves of a sketch touch, by their kinds, an end that falls short held
@@ -83,8 +83,8 @@ pub use face_outline::{
 };
 pub use facts::*;
 pub use feature::{
-    DatumBase, DatumOn, OffsetBy, OffsetFrom, OffsetLaid, datum_base_refusal, datum_where_it_stands, manual_shape,
-    offset_plane, trial_place_of,
+    DatumBase, DatumOn, OffsetBy, OffsetFrom, OffsetLaid, PlacedPlane, datum_base_refusal, datum_where_it_stands,
+    face_base, manual_shape, offset_plane, trial_place_of,
 };
 pub use fields::*;
 pub use flat_edge::flat_edge;

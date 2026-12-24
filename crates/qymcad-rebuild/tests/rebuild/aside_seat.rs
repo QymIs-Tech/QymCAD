@@ -59,7 +59,7 @@ fn a_sketch_and_a_datum_on_a_support_not_built_stand_where_they_stood_marked_asi
         let height = |bench: &Bench| {
             let read = bench.derived();
             let plane_at = match read.datums().get(&AnyId::Plane(plane)) {
-                Some(DatumPlace::Plane(frame)) => Some(frame.origin.z),
+                Some(DatumPlace::Plane(qymcad_ops::PlacedPlane { frame, .. })) => Some(frame.origin.z),
                 Some(DatumPlace::Axis(_) | DatumPlace::Point(_)) | None => None,
             };
             let sketch_at = read.sketch(sketch).map(|s| s.seat.origin.z);

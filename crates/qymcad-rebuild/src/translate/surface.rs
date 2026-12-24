@@ -30,7 +30,7 @@ pub(super) fn feature_plane(
         FeaturePlane::World(base) => {
             Ok(PlaneRead { plane: Plane { origin: base.frame().origin, normal: base.across() }, found: Vec::new() })
         }
-        FeaturePlane::Datum(datum) => Ok(PlaneRead { plane: ctx.plane(*datum)?.plane(), found: Vec::new() }),
+        FeaturePlane::Datum(datum) => Ok(PlaneRead { plane: ctx.plane(*datum)?.frame.plane(), found: Vec::new() }),
         FeaturePlane::Face(face) => {
             let body = body()?;
             let one = ctx.resolve_one(face, body, what(key!("rebuild-what-cut-face")))?;

@@ -40,8 +40,8 @@ pub enum PlaneFrom {
     },
     /// Offset from a face of a body, or from another work plane.
     Face {
-        /// The name of the body that holds the face, or of the plane it is offset from (a body that is gone by the number
-        /// its file kept); `None` when the plane it is offset from is gone.
+        /// The name of the body that holds the face, or of the plane it is offset from (a body that is gone by the
+        /// number its file kept); `None` when the plane it is offset from is gone.
         of: Option<DisplayName>,
         /// The offset, mm.
         offset: CardNumber,
@@ -123,7 +123,8 @@ pub struct PointCard {
     pub at: Option<Point3>,
 }
 
-/// The operations that take the datum of `node`: the nodes reading it, sketches left out as the released card left them.
+/// The operations that take the datum of `node`: the nodes reading it, sketches left out as the released card left
+/// them.
 fn operations_reading(input: &TreeInput<'_>, derived: &Derived, node: &Node) -> Vec<DisplayName> {
     let doc = input.doc;
     let sketches: Vec<DisplayName> = doc
@@ -148,7 +149,7 @@ pub fn plane_card(input: &TreeInput<'_>, derived: &Derived, plane: Id<PlaneRec>)
     let node = qymcad_doc::node_holding(doc, AnyId::Plane(plane))?;
     let number = |field| datum_number(input, DatumRec::Plane(plane), field, "dist");
     let from = match &record.def {
-        PlaneDef::Manual { origin, normal } => PlaneFrom::Manual {
+        PlaneDef::Manual { origin, normal, carried: _ } => PlaneFrom::Manual {
             origin: *origin,
             normal: normal.get(),
             turn: datum_number(input, DatumRec::Plane(plane), DatumNumber::Turn, "turn"),
@@ -173,7 +174,9 @@ pub fn plane_card(input: &TreeInput<'_>, derived: &Derived, plane: Id<PlaneRec>)
         },
     };
     let at = match derived.datums().get(&AnyId::Plane(plane)) {
-        Some(DatumPlace::Plane(frame)) => Some(DatumAt { origin: frame.origin, direction: frame.normal().get() }),
+        Some(DatumPlace::Plane(placed)) => {
+            Some(DatumAt { origin: placed.frame.origin, direction: placed.frame.normal().get() })
+        }
         Some(DatumPlace::Axis(_) | DatumPlace::Point(_)) | None => None,
     };
     Some(PlaneCard {

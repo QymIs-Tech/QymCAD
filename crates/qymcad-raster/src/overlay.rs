@@ -275,8 +275,8 @@ impl Stroke {
     }
 }
 
-/// The dash of a construction line and of a datum axis, logical points: the view, the ghosts of the Sketch and the
-/// sample of the settings draw it alike.
+/// The dash of a construction line, logical points: the view, the ghosts of the Sketch and the sample of the settings
+/// draw it alike.
 pub const CONSTRUCTION_DASH: f64 = 6.0;
 
 /// Whether a line is dashed.

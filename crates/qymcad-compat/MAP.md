@@ -308,7 +308,7 @@ The datum planes, points and axes: each by its definition, every number it was t
 - `pub(crate) fn planes(cx: &mut Ctx<'_>) -> Result<BTreeMap<Id<PlaneRec>, PlaneRec>, UpgradeRefusal>` - THE DATUM PLANES of the old document.
 - `fn manual(plane: &WorkPlane) -> PlaneDef` - A plane given by its point and normal.
 - `fn plane_def(cx: &mut Ctx<'_>, plane: &WorkPlane) -> Result<PlaneDef, UpgradeRefusal>` - How a plane is placed.
-- `fn offset_def(cx: &mut Ctx<'_>, plane: &WorkPlane, from: OffsetBase, offset: Value) -> PlaneDef` - A plane offset from `from` by `offset`, tilted as the file kept it.
+- `fn offset_def(cx: &mut Ctx<'_>, plane: &WorkPlane, from: OffsetBase, offset: Value) -> PlaneDef` - A plane offset from `from` by `offset`, tilted as the file kept it; a plane of that schema has no shift.
 - `struct Kept` - What the side of an offset from a base plane is read from.
 - `fn side_kept(cx: &mut Ctx<'_>, n: u64, kept: &Kept<'_>) -> Value` - The offset of a plane from a base plane, on the side the file holds the plane: negated when the file holds it on the side opposite to the positive axis across the base (the side the offset goes to in schema 3).
 - `pub(crate) fn points(cx: &mut Ctx<'_>) -> Result<BTreeMap<Id<PointRec>, PointRec>, UpgradeRefusal>` - THE DATUM POINTS of the old document.

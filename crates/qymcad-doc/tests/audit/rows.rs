@@ -3,6 +3,7 @@
 //! breaking them can only be read from a file.
 
 use super::*;
+use qymcad_math::Vec3;
 
 use super::fixture::{cap_of, lit, node, picked};
 
@@ -193,7 +194,7 @@ fn free_contour_broken(edit: &mut Edit<'_>, _ids: &Ids) {
 }
 
 fn holder_nodes(edit: &mut Edit<'_>, _ids: &Ids) {
-    let def = PlaneDef::Manual { origin: Point3::default(), normal: fixture::x_axis() };
+    let def = PlaneDef::Manual { origin: Point3::default(), normal: fixture::x_axis(), carried: Vec3::ZERO };
     let unheld = PlaneRec { id: edit.new_id(), name: Name::Given("unheld".to_owned()), def, turn: lit(0.0) };
     edit.planes().insert(unheld).expect("a fresh plane id");
 }

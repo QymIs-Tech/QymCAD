@@ -16,7 +16,7 @@ use qymcad_doc::{
     PushFaceFeature, Refusal, RefusalCode, RefusalPlace, RollbackBar, StoreKind, StructureRefusal, TopoRef, Value,
     Visibility, from_file, to_file, to_ron,
 };
-use qymcad_math::{Placement, Point3, Unit3};
+use qymcad_math::{Placement, Point3, Unit3, Vec3};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 use qymcad_value::Ident;
 
@@ -298,7 +298,7 @@ fn a_datum_put_in_at_the_bar_stands_built_and_the_bar_never_stands_on_it() {
         let plane = PlaneRec {
             id: edit.new_id(),
             name: Name::Given("between".to_owned()),
-            def: PlaneDef::Manual { origin: Point3 { x: 0.0, y: 0.0, z: 5.0 }, normal: Unit3::Z },
+            def: PlaneDef::Manual { origin: Point3 { x: 0.0, y: 0.0, z: 5.0 }, normal: Unit3::Z, carried: Vec3::ZERO },
             turn: Value::literal(0.0),
         };
         let plane = edit.planes().insert(plane)?;
@@ -346,8 +346,8 @@ fn the_draft_view_reads_what_the_edit_wrote_and_the_base_does_not() {
     assert!(ran.is_ok(), "{ran:?}");
 }
 
-/// WHILE NOTHING IS WRITTEN THE EDIT SHOWS THE VERY DOCUMENT IT STARTED FROM, so what was worked out of it is read and not
-/// worked out again; after a write of any part of the document it shows its own draft.
+/// WHILE NOTHING IS WRITTEN THE EDIT SHOWS THE VERY DOCUMENT IT STARTED FROM, so what was worked out of it is read and
+/// not worked out again; after a write of any part of the document it shows its own draft.
 #[test]
 fn an_edit_shows_the_document_it_started_from_till_any_part_is_written() {
     let mut faults = Vec::new();

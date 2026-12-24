@@ -107,6 +107,7 @@ fn part(edit: &mut Edit<'_>, order: u32, values: PlaneValues) -> Result<Placed, 
         def: PlaneDef::Offset(Box::new(PlaneOffset {
             from: OffsetBase::World(BasePlane::Xy),
             offset: values.offset,
+            shift: qymcad_doc::PlaneShift { x: values.turn.clone(), y: Value::literal(0.0) },
             tilt: PlaneTilt { about_x: Value::literal(0.0), about_y: Value::literal(0.0) },
             body: qymcad_doc::DatumBody::OfPart,
         })),
@@ -163,13 +164,15 @@ fn host_of(taken: &[Ident]) -> History {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Numbers {
     offset: Option<f64>,
+    /// Reads what the turn reads.
+    shift: Option<f64>,
     turn: Option<f64>,
 }
 
 fn numbers(history: &History, plane: Id<PlaneRec>) -> Numbers {
     let evaluation = evaluate(&history.head().doc, &Wide);
     let number = |field| evaluation.number(&ValueKey::Datum(DatumValue::Plane { datum: plane, field })).ok();
-    Numbers { offset: number(DatumNumber::Offset), turn: number(DatumNumber::Turn) }
+    Numbers { offset: number(DatumNumber::Offset), shift: number(DatumNumber::ShiftX), turn: number(DatumNumber::Turn) }
 }
 
 /// The parameters of a document, and what each comes to.
@@ -336,6 +339,6 @@ fn a_name_the_source_does_not_know_is_not_the_name_of_the_host() {
     let root = host.head().view().root();
     let grafted = change(&mut host, |edit| graft(edit, piece.clone(), root, Origin::OtherDocument)).unwrap().applied;
     let there = numbers(&host, grafted.moved.get(reader.plane));
-    assert_eq!(there, Numbers { offset: None, turn: Some(3.0) });
+    assert_eq!(there, Numbers { offset: None, shift: Some(3.0), turn: Some(3.0) });
     assert_eq!(table(&host, None).params.len(), 1, "a variable of no number was put in");
 }

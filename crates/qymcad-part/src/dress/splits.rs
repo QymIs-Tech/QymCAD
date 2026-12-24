@@ -201,7 +201,13 @@ impl Recipe for Splitter {
             return Derived::default();
         };
         let offset = usual::field_number(state, &self.offset, read).unwrap_or(0.0);
-        let by = OffsetBy { offset, tilt_x: Angle::ZERO, tilt_y: Angle::ZERO, turn: Angle::ZERO };
+        let by = OffsetBy {
+            offset,
+            shift: qymcad_math::Vec2::ZERO,
+            tilt_x: Angle::ZERO,
+            tilt_y: Angle::ZERO,
+            turn: Angle::ZERO,
+        };
         let laid = qymcad_ops::offset_plane(from, by);
         let place = HandlePlace {
             item: qymcad_tool::HandleItem::Whole,

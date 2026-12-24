@@ -318,7 +318,7 @@ fn an_operation_moved_round_a_datum_on_it_leaves_the_datum_standing() {
             let node = bench.doc(|doc| qymcad_doc::node_holding(doc, AnyId::Plane(plane)).map(|n| n.id))?;
             (bench.state(node) == Some(NodeOutcome::Built)).then_some(())?;
             match bench.session.read().derived().datums().get(&AnyId::Plane(plane)) {
-                Some(qymcad_rebuild::DatumPlace::Plane(frame)) => Some(frame.origin.z),
+                Some(qymcad_rebuild::DatumPlace::Plane(qymcad_ops::PlacedPlane { frame, .. })) => Some(frame.origin.z),
                 Some(_) | None => None,
             }
         };

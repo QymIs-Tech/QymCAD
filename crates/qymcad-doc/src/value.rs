@@ -522,6 +522,10 @@ impl DatumValue {
 pub enum DatumNumber {
     /// The offset of a plane from its base.
     Offset,
+    /// The shift of a plane along the first axis of its base.
+    ShiftX,
+    /// The shift of a plane along the second axis of its base.
+    ShiftY,
     /// The tilt of a plane about its first axis.
     TiltX,
     /// The tilt of a plane about its second axis.

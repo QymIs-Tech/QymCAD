@@ -22,11 +22,11 @@ struct Cases {
     skips: Vec<Skip>,
 }
 
-/// The typical value of a field of a datum: the plane's offset of 10, tilts of 15 deg, a turn of 30 deg; a direction
-/// along Z; coordinates at the origin.
+/// The typical value of a field of a datum: the plane's offset and shifts of 10, tilts of 15 deg, a turn of 30 deg; a
+/// direction along Z; coordinates at the origin.
 fn typical(datum: Datum, field: &str) -> f64 {
     match (datum, field) {
-        (Datum::Plane, "offset") => OFFSET,
+        (Datum::Plane, "offset" | "shift-x" | "shift-y") => OFFSET,
         (Datum::Plane, "tilt-x" | "tilt-y") => 15.0,
         (Datum::Plane, _) => 30.0,
         (Datum::Axis, "dir-z") => 1.0,
@@ -109,10 +109,11 @@ fn follows(datum: Datum) -> FeatureCode {
 
 /// What the part makes once the datum changed, the node downstream laid: a sketch on the plane leaves the block as it
 /// is; the axis on its edge is reopened with no number to type, so the pattern about it stays the block and its copy,
-/// each a body of its own of 12 000 (the pattern lays its copies as new bodies unless told otherwise). A box of
-/// 20 x 20 x 20 about the point (its base on the point) is added to the block where it was placed: a primitive keeps its placement, not the point it was placed at, so it stands where the point stood
-/// when it was laid (its middle at the origin) whatever the point is changed to - 12 000 + 8 000 less the 10 x 10 x 10
-/// they share, x from -10 to 40, y from -10 to 30, z from 0 to 20.
+/// each a body of its own of 12 000 (the pattern lays its copies as new bodies unless told otherwise). A box of 20 x 20
+/// x 20 about the point (its base on the point) is added to the block where it was placed: a primitive keeps its
+/// placement, not the point it was placed at, so it stands where the point stood when it was laid (its middle at the
+/// origin) whatever the point is changed to - 12 000 + 8 000 less the 10 x 10 x 10 they share, x from -10 to 40, y from
+/// -10 to 30, z from 0 to 20.
 fn after_change(datum: Datum) -> Outcome {
     match datum {
         Datum::Plane => block(),

@@ -116,8 +116,8 @@ fn again_rows() -> Vec<Again> {
 
 /// A PICK CLICKED AGAIN IS LET GO, as the released Part let go every pick a second click landed on (`toggle_face`, the
 /// plane of a split and of a section, the body of a pattern, the plane of a mirror, the reference of an axis, the
-/// reference face of a chamfer, the sheets of a stitch): the slot is empty after the second click on the same
-/// face, edge, sheet or body. Reported behaviour: the plane of a split clicked again went to the body, the body of a pattern
+/// reference face of a chamfer, the sheets of a stitch): the slot is empty after the second click on the same face,
+/// edge, sheet or body. Reported behaviour: the plane of a split clicked again went to the body, the body of a pattern
 /// stood taken. The twelve tools run in two halves: one tool takes 7 to 15 s with a block built, and the twelve in one
 /// check took 96 s at a load of 18 and 137 to 144 s at a load of 31 to 36, near the cap of 150 s of a part of the gate.
 #[test]
@@ -188,11 +188,11 @@ pub(crate) fn choose(driver: &mut Driver, mode: &ModeIs) {
 /// second size opens at 1.5 for two distances and at 45 deg for a distance and an angle (`chose`: the second size reset
 /// with the mode); the counterbore of a hole brings a recess of twice the hole across, 4 deep (`sync_hole_params`); a
 /// draft with its faces and no neutral face is refused at Enter "Pick the neutral face ..." (`msg-pick-neutral`); a
-/// fillet with no edge stays in hand at Enter, saying what it asks for (`cmd_ready`); a custom thread on the cylinder of
-/// 20 opens its profile at 60 deg and 1.5 deep, the depth the thread would cut (`sync_custom_params`, the stand
-/// `thread_custom_depth`: 0.6 of the pitch 2.5), and its side clicked again lets the cylinder go (`thread_let_go`).
-/// THE SIDE AND THE NOTE OF A CHAMFER ARE OFFERED OFF THE SYMMETRIC CHAMFER ONLY, as the released bar had
-/// them (`chamfer_opts`: "Side" with its words under the pointer, the reference face, and "(asymmetry applies to the
+/// fillet with no edge stays in hand at Enter, saying what it asks for (`cmd_ready`); a custom thread on the cylinder
+/// of 20 opens its profile at 60 deg and 1.5 deep, the depth the thread would cut (`sync_custom_params`, the stand
+/// `thread_custom_depth`: 0.6 of the pitch 2.5), and its side clicked again lets the cylinder go (`thread_let_go`). THE
+/// SIDE AND THE NOTE OF A CHAMFER ARE OFFERED OFF THE SYMMETRIC CHAMFER ONLY, as the released bar had them
+/// (`chamfer_opts`: "Side" with its words under the pointer, the reference face, and "(asymmetry applies to the
 /// selected edges)" said): symmetric, the bar holds no "Side" and says no note; two distances, it holds "Side" and the
 /// note is said. The slot of the reference face holding none reads nothing in any mode: its condition is the spec's.
 #[test]
@@ -319,8 +319,8 @@ struct Opens {
 
 /// THE TOOLS OF A BODY OPEN ON THE RELEASED FIELDS: a hole placed by a click 5 right of and 5 behind the middle of the
 /// face stands shifted 5 and 5 (`place_hole_at`), the removal of a face has no field, a datum plane opens on an offset
-/// of 10 with its two tilts and its turn at 0, a linear pattern on 3 copies 25 apart, a circular one on 6 over a whole
-/// turn (`start_body_cmd`, `start_datum_cmd`, `start_array_cmd`). Coverage of an equal behaviour.
+/// of 10 with its two shifts, two tilts and turn at 0, a linear pattern on 3 copies 25 apart, a circular one on 6 over
+/// a whole turn (`start_body_cmd`, `start_datum_cmd`, `start_array_cmd`). Coverage of an equal behaviour.
 #[test]
 fn the_tools_of_a_body_open_on_the_released_fields() {
     let rows = [
@@ -333,7 +333,7 @@ fn the_tools_of_a_body_open_on_the_released_fields() {
         Opens {
             tool: code!("datum-plane"),
             picks: vec![Aim::Face(TOP)],
-            fields: vec!["offset=10", "tilt-x=0", "tilt-y=0", "turn=0"],
+            fields: vec!["offset=10", "shift-x=0", "shift-y=0", "tilt-x=0", "tilt-y=0", "turn=0"],
         },
         Opens { tool: code!("array-linear"), picks: vec![Aim::Face(TOP)], fields: vec!["copies=3", "step-x=25"] },
         Opens { tool: code!("array-circular"), picks: vec![Aim::Face(TOP)], fields: vec!["copies=6", "angle=360"] },
@@ -357,8 +357,8 @@ fn the_tools_of_a_body_open_on_the_released_fields() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// THE MEASURE STEPS BACK BY ESC: the first Esc lets go what it took and keeps the tool, the second puts it down, as the
-/// released measure did (`CommandTool::back` of the measure: the picks first, then the tool). Coverage of an equal
+/// THE MEASURE STEPS BACK BY ESC: the first Esc lets go what it took and keeps the tool, the second puts it down, as
+/// the released measure did (`CommandTool::back` of the measure: the picks first, then the tool). Coverage of an equal
 /// behaviour.
 #[test]
 fn the_measure_lets_go_what_it_took_then_is_put_down_by_esc() {
@@ -475,8 +475,8 @@ pub(crate) fn section_shown(driver: &mut Driver) -> Option<qymcad_math::Plane> {
     driver.view().ok().and_then(|view| view.scene.section()).map(|section| section.plane)
 }
 
-/// THE SECTION'S FLIP TURNS THE PLANE AND ITS OFFSET OVER, AND ENTER LEAVES THE SECTION ON WITH THE TOOL PUT DOWN, as the
-/// released section did (`section_flip`: the normal and the offset change sign; `PlaneTools::put_down`: the section
+/// THE SECTION'S FLIP TURNS THE PLANE AND ITS OFFSET OVER, AND ENTER LEAVES THE SECTION ON WITH THE TOOL PUT DOWN, as
+/// the released section did (`section_flip`: the normal and the offset change sign; `PlaneTools::put_down`: the section
 /// stays on, no longer in hand): the top of the block clicked and the offset typed 2 shows the plane at 12 facing up;
 /// "Flip" pressed shows the same plane facing down and the offset reading -2; Enter puts the tool down and the view
 /// still shows the plane facing down.
@@ -520,8 +520,8 @@ fn the_flip_of_a_section_turns_its_plane_and_offset_and_enter_leaves_it_on() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// ENTER WITH THE MEASURE IN HAND DOES NOTHING: the measure stays in hand with what it measures, as the released measure
-/// stayed (`PlaneTools::apply`: what is pointed at is not applied; its head `AfterApply::Stays`).
+/// ENTER WITH THE MEASURE IN HAND DOES NOTHING: the measure stays in hand with what it measures, as the released
+/// measure stayed (`PlaneTools::apply`: what is pointed at is not applied; its head `AfterApply::Stays`).
 #[test]
 fn enter_with_the_measure_in_hand_does_nothing() {
     let mut driver = start("measure-enter");
@@ -538,8 +538,9 @@ fn enter_with_the_measure_in_hand_does_nothing() {
     assert!(in_hand == Some(measure) && first == 1, "5.2.107: after Enter in hand {in_hand:?}, the top held {first}");
 }
 
-/// A PRIMITIVE MADE ON THE BLOCK GOES INTO THE ONE BODY OF THE PART, as the released primitive was merged into the part's
-/// single body (`apply_prim_cmd`: `finish_base_body`): the box placed on the top and applied leaves the part one body.
+/// A PRIMITIVE MADE ON THE BLOCK GOES INTO THE ONE BODY OF THE PART, as the released primitive was merged into the
+/// part's single body (`apply_prim_cmd`: `finish_base_body`): the box placed on the top and applied leaves the part one
+/// body.
 #[test]
 fn a_primitive_made_on_a_body_goes_into_the_one_body_of_the_part() {
     let mut driver = start("box-merges");
@@ -655,10 +656,10 @@ fn the_reference_face_of_a_chamfer_is_picked_by_its_button_and_let_go_clicked_ag
     assert_eq!(said, expected, "5.2.47: the words of the reference set and let go");
 }
 
-/// A CORNER CLICKED WITH THE FILLET IN HAND TAKES AN EDGE UNTIL AN EDGE IS PICKED, as the released `pick_edge_3d` did: a
-/// corner outranked an edge only among the ends of the edges selected (`fillet_vertex_at` answered nothing while no
-/// edge was selected), so the right end of the top front edge clicked first takes an edge there and no corner; with
-/// the top front edge picked, the same corner takes a radius of its own.
+/// A CORNER CLICKED WITH THE FILLET IN HAND TAKES AN EDGE UNTIL AN EDGE IS PICKED, as the released `pick_edge_3d` did:
+/// a corner outranked an edge only among the ends of the edges selected (`fillet_vertex_at` answered nothing while no
+/// edge was selected), so the right end of the top front edge clicked first takes an edge there and no corner; with the
+/// top front edge picked, the same corner takes a radius of its own.
 #[test]
 fn a_corner_clicked_with_the_fillet_takes_an_edge_until_an_edge_is_picked() {
     let corner = Aim::Vertex(Point3 { x: 40.0, y: 0.0, z: 10.0 });
@@ -685,8 +686,8 @@ fn a_corner_clicked_with_the_fillet_takes_an_edge_until_an_edge_is_picked() {
 
 /// THE SECTION HAS AN ARROW OF ITS OFFSET, AND DRAGGING IT SHIFTS THE PLANE, as the released section drew the normal
 /// arrow of its plane and dragged it (`draw_section_gizmo`, `section.drag`): the top of the block clicked, the arrow
-/// stands on the plane pointing up; dragged up, the offset reads more than zero and the plane shown stands over the top.
-/// Reported behaviour: the offset could only be typed, no arrow stood on the plane.
+/// stands on the plane pointing up; dragged up, the offset reads more than zero and the plane shown stands over the
+/// top. Reported behaviour: the offset could only be typed, no arrow stood on the plane.
 #[test]
 fn the_section_has_an_arrow_of_its_offset_and_dragging_it_shifts_the_plane() {
     let mut driver = start("section-arrow");
@@ -710,9 +711,10 @@ fn the_section_has_an_arrow_of_its_offset_and_dragging_it_shifts_the_plane() {
     assert!(shifted && over, "the arrow dragged up: the offset reads {offset:?}, the section stands {shown:?}");
 }
 
-/// THE MEASURE OF TWO VERTICES NAMES THEM AND SAYS THE RUN ALONG X, Y AND Z, as the released readout did (`measure_text`:
-/// "vertex - vertex", the distance, then "Δ dx / dy / dz"): the two ends of the front top edge of the block, 40 apart
-/// along X. Reported behaviour: the readout gave the distance alone, neither the names nor the run along each axis.
+/// THE MEASURE OF TWO VERTICES NAMES THEM AND SAYS THE RUN ALONG X, Y AND Z, as the released readout did
+/// (`measure_text`: "vertex - vertex", the distance, then the run "dx / dy / dz"): the two ends of the front top edge of
+/// the block, 40 apart along X. Reported behaviour: the readout gave the distance alone, neither the names nor the run
+/// along each axis.
 #[test]
 fn the_measure_of_two_vertices_names_them_and_says_the_run_along_each_axis() {
     use qymcad_phrase::{Arg, Phrase};

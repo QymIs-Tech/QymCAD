@@ -44,7 +44,7 @@ pub(crate) struct ScreenLine {
 }
 
 /// The pixels of a picture of `size`, within [`ALONG`] of `line` (a check's window has one pixel to the point).
-fn pixels_near(size: qymcad_raster::PixelSize, line: ScreenLine) -> Vec<PixelAt> {
+pub(crate) fn pixels_near(size: qymcad_raster::PixelSize, line: ScreenLine) -> Vec<PixelAt> {
     let ScreenLine { from, to } = line;
     let run = to - from;
     let off = |p: egui::Pos2| {

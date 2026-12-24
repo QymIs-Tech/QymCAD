@@ -9,7 +9,7 @@ use qymcad_doc::{
 use qymcad_math::{Placement, Point3, Vec3};
 use qymcad_phrase::{Phrase, key};
 
-use crate::{ChangeDatum, DatumAt, DatumShape, DerivedFacts, PlaneShape};
+use crate::{ChangeDatum, DatumAt, DatumShape, DerivedFacts, PlacedPlane, PlaneShape};
 
 /// The numbers of a point or a direction, written outright.
 fn xyz(at: Vec3) -> XyzValues {
@@ -19,13 +19,13 @@ fn xyz(at: Vec3) -> XyzValues {
 /// THE SHAPE OF A DATUM BY NUMBERS AT `at` - the one way a datum is given by numbers where it stands, for the answer to
 /// a support lost, a datum made "outright" or "by hand" in the tree, and a frozen axis of a reference in context -
 /// given in the frame the numbers are read in: a plane through the origin of the frame with its normal, turned so its X
-/// axis is the frame's ([`qymcad_math::Frame3::turn_from_default`]); an axis through its origin along its direction; a
-/// point at its place.
+/// axis is the frame's ([`qymcad_math::Frame3::turn_from_default`]), what is drawn on it staying where the
+/// shifts of the plane carried it; an axis through its origin along its direction; a point at its place.
 #[must_use]
 pub fn manual_shape(at: DatumAt) -> DatumShape {
     match at {
-        DatumAt::Plane(frame) => DatumShape::Plane(PlaneShape {
-            def: PlaneDef::Manual { origin: frame.origin, normal: frame.normal() },
+        DatumAt::Plane(PlacedPlane { frame, carried }) => DatumShape::Plane(PlaneShape {
+            def: PlaneDef::Manual { origin: frame.origin, normal: frame.normal(), carried },
             turn: Value::literal(frame.turn_from_default().to_degrees()),
         }),
         DatumAt::Axis(line) => DatumShape::Axis(AxisDef::Manual {
@@ -39,7 +39,7 @@ pub fn manual_shape(at: DatumAt) -> DatumShape {
 /// Where a datum stands, moved by `by`: from the world into the frame of its part.
 fn moved(at: DatumAt, by: Placement) -> DatumAt {
     match at {
-        DatumAt::Plane(frame) => DatumAt::Plane(frame.moved(by)),
+        DatumAt::Plane(plane) => DatumAt::Plane(plane.moved(by)),
         DatumAt::Axis(line) => DatumAt::Axis(line.moved(by)),
         DatumAt::Point(point) => DatumAt::Point(by.point(point)),
     }

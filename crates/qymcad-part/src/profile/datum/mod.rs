@@ -1,7 +1,7 @@
-//! The datums: a plane offset from a base plane, a datum plane or a flat face, then tilted and turned; an axis along an
-//! edge or a round face, through two datum points, or given by hand (its origin dragged by three arrows, its direction
-//! turned by three rings about X, Y and Z); a point at a vertex or at coordinates. The one job
-//! owned here: the datum tools' specs and hooks. What a tool's inputs make and what a datum reopened gives back
+//! The datums: a plane offset from a base plane, a datum plane or a flat face and shifted along its axes, then tilted
+//! and turned; an axis along an edge or a round face, through two datum points, or given by hand (its origin dragged by
+//! three arrows, its direction turned by three rings about X, Y and Z); a point at a vertex or at coordinates. The one
+//! job owned here: the datum tools' specs and hooks. What a tool's inputs make and what a datum reopened gives back
 //! (`shape`), where its handles stand (`handles`), what it draws before Enter (`drawn`) and its contract (`contract`)
 //! stand apart.
 //!
@@ -170,6 +170,11 @@ struct Keys {
     /// The offset of a plane, and its arrow.
     offset: FieldKey,
     offset_arrow: HandleKey,
+    /// The shifts of a plane along the axes of its base, and their arrows.
+    shift_x: FieldKey,
+    shift_x_arrow: HandleKey,
+    shift_y: FieldKey,
+    shift_y_arrow: HandleKey,
     /// The tilts and the turn of a plane, and their rings.
     tilt_x: FieldKey,
     tilt_x_ring: HandleKey,
@@ -199,6 +204,10 @@ impl Keys {
             at_vertex: ChoiceKey::new("vertex")?,
             offset: FieldKey::new("offset")?,
             offset_arrow: HandleKey::new("offset-arrow")?,
+            shift_x: FieldKey::new("shift-x")?,
+            shift_x_arrow: HandleKey::new("shift-x-arrow")?,
+            shift_y: FieldKey::new("shift-y")?,
+            shift_y_arrow: HandleKey::new("shift-y-arrow")?,
             tilt_x: FieldKey::new("tilt-x")?,
             tilt_x_ring: HandleKey::new("tilt-x-ring")?,
             tilt_y: FieldKey::new("tilt-y")?,
@@ -290,8 +299,9 @@ fn rings(direction: &Xyz) -> Vec<HandleSpec> {
 }
 
 /// The plane: its base - a base plane, a datum plane (also as its row) or a flat face of the part, the face behind the
-/// base plane among them - then its offset, its two tilts and its turn at the geometry, each with its handle: the
-/// offset an arrow along the normal, the tilts and the turn rings about the plane's axes and its normal.
+/// base plane among them - then its offset, its two shifts, its two tilts and its turn at the geometry, each with its
+/// handle: the offset an arrow along the normal, the shifts arrows along the axes of the base in the colours of those
+/// axes, the tilts and the turn rings about the plane's axes and its normal.
 fn plane_spec(base: ToolSpec, keys: &Keys) -> ToolSpec {
     let mut from = slot(
         keys.base.clone(),
@@ -302,16 +312,24 @@ fn plane_spec(base: ToolSpec, keys: &Keys) -> ToolSpec {
     let number = OpField::Datum;
     let handle =
         |key: &HandleKey, kind, drives: &FieldKey| HandleSpec::of_command(key, kind, Drives::Field(drives.clone()));
+    let along = |axis, key: &HandleKey, drives: &FieldKey| HandleSpec {
+        look: HandleLook::Axis(axis),
+        ..handle(key, HandleKind::Arrow, drives)
+    };
     ToolSpec {
         slots: vec![from],
         fields: vec![
             field(keys.offset.clone(), key!("f-offset"), number(DatumNumber::Offset), OFFSET),
+            field(keys.shift_x.clone(), key!("f-move-x"), number(DatumNumber::ShiftX), 0.0),
+            field(keys.shift_y.clone(), key!("f-move-y"), number(DatumNumber::ShiftY), 0.0),
             field(keys.tilt_x.clone(), key!("f-tilt-x"), number(DatumNumber::TiltX), 0.0),
             field(keys.tilt_y.clone(), key!("f-tilt-y"), number(DatumNumber::TiltY), 0.0),
             field(keys.turn.clone(), key!("f-turn"), number(DatumNumber::Turn), 0.0),
         ],
         handles: vec![
             handle(&keys.offset_arrow, HandleKind::Arrow, &keys.offset),
+            along(Axis3::X, &keys.shift_x_arrow, &keys.shift_x),
+            along(Axis3::Y, &keys.shift_y_arrow, &keys.shift_y),
             handle(&keys.tilt_x_ring, HandleKind::Ring, &keys.tilt_x),
             handle(&keys.tilt_y_ring, HandleKind::Ring, &keys.tilt_y),
             handle(&keys.turn_ring, HandleKind::Ring, &keys.turn),
@@ -420,8 +438,8 @@ fn point_spec(base: ToolSpec, keys: &Keys) -> ToolSpec {
         fields,
         handles: arrows(&keys.at),
         reopens: vec![Reopens::Node(FeatureCode::Point)],
-        // by its coordinates the box stands by the arrows of the point, clear of all of them; at a vertex by the vertex,
-        // as the released box stood by the point
+        // by its coordinates the box stands by the arrows of the point, clear of all of them; at a vertex by the
+        // vertex, as the released box stood by the point
         box_place: BoxPlace::ByHandle(keys.at.arrow(Axis3::X).clone()),
         layout: BoxLayout {
             sections: vec![BoxSection::plain(vec![xyz_row(&keys.at, key!("cmd-coordinates"))])],

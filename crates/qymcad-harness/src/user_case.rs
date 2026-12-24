@@ -241,9 +241,10 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     // meant for the face. The back is turned to first, as a person turns the view to click a face it hides.
     let back = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH, z: HOUSING_HEIGHT / 2.0 });
     let datum = driver.looking_from(StandardView::Back, |driver| {
-        part_tool(driver, code!("datum-plane"), vec![back], vec![Typed::number(code!("offset"), 10.0)])
+        let typed = vec![Typed::number(code!("offset"), 10.0), Typed::number(code!("shift-x"), 5.0)];
+        part_tool(driver, code!("datum-plane"), vec![back], typed)
     });
-    watch.step(driver, "a datum plane 10 off the back of the housing", datum);
+    watch.step(driver, "a datum plane 10 off the back of the housing, shifted 5 along it", datum);
     let left = driver.finish_open().map(|()| StepKind::Look);
     watch.step(driver, "the housing left", left);
     let _picture = driver.save_picture("user-case-housing");

@@ -8,9 +8,9 @@
 
 use qymcad_doc::{
     AnyId, Axis3, AxisDef, BasePlane, Combine, DatumNumber, DatumValue, FeatureKind, Id, NameId, OffsetBase, PointDef,
-    PointRec, PrimitiveFeature, PrimitiveShape, TopoRef, Value, ValueKey, VertexEnd, VertexName,
+    PointRec, PrimitiveFeature, PrimitiveShape, TopoRef, Value, ValueInput, ValueKey, VertexEnd, VertexName,
 };
-use qymcad_math::{Angle, Placement, Point3, Vec3};
+use qymcad_math::{Angle, Placement, Point3, Vec2, Vec3};
 use qymcad_ops::{DatumShape, OffsetBy, OffsetFrom, OpRequest, offset_plane};
 use qymcad_rebuild::DatumPlace;
 use qymcad_session::OpOutcome;
@@ -21,7 +21,13 @@ use crate::kit::{SAME, face_facing, formula, made_node, xyz};
 
 /// No tilt and no turn, `offset` mm off.
 fn straight(offset: f64) -> OffsetBy {
-    OffsetBy { offset, tilt_x: Angle::degrees(0.0), tilt_y: Angle::degrees(0.0), turn: Angle::degrees(0.0) }
+    OffsetBy {
+        offset,
+        shift: Vec2::ZERO,
+        tilt_x: Angle::degrees(0.0),
+        tilt_y: Angle::degrees(0.0),
+        turn: Angle::degrees(0.0),
+    }
 }
 
 /// A base plane and the place a plane 10 off it stands at.
@@ -51,6 +57,36 @@ fn a_plane_offset_from_a_base_plane_goes_to_the_positive_axis_across_it() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// A PLANE SHIFTED STANDS BESIDE ITS BASE BY THE NUMBERS TYPED, WHATEVER ITS TILT: each base plane with an offset of 10
+/// and a shift of 7 and -4 along its own axes stands at that point, straight and tilted 35 and 20 and turned 50 alike;
+/// the shift turns nothing, the axes and the normal of the plane being those of the same plane with no shift.
+#[test]
+fn a_plane_shifted_along_its_base_stands_there_whatever_its_tilt() {
+    let rows = [
+        Base { plane: BasePlane::Xy, at: Point3 { x: 7.0, y: -4.0, z: 10.0 } },
+        Base { plane: BasePlane::Xz, at: Point3 { x: 7.0, y: 10.0, z: -4.0 } },
+        Base { plane: BasePlane::Yz, at: Point3 { x: 10.0, y: 7.0, z: -4.0 } },
+    ];
+    let tilted = OffsetBy {
+        tilt_x: Angle::degrees(35.0),
+        tilt_y: Angle::degrees(20.0),
+        turn: Angle::degrees(50.0),
+        ..straight(10.0)
+    };
+    let mut faults = Vec::new();
+    for row in &rows {
+        for unshifted in [straight(10.0), tilted] {
+            let from = OffsetFrom::World(row.plane);
+            let laid = offset_plane(from, OffsetBy { shift: Vec2 { x: 7.0, y: -4.0 }, ..unshifted }).frame;
+            let base = offset_plane(from, unshifted).frame;
+            if laid.origin.distance(row.at) > SAME || laid.x != base.x || laid.y != base.y {
+                faults.push(format!("{:?}: {laid:?} by {unshifted:?}, not at {:?}", row.plane, row.at));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
 /// Where the datum a step made stands after the rebuild.
 fn placed(bench: &mut Bench, request: &OpRequest) -> Option<DatumPlace> {
     let made = bench.run(request);
@@ -61,7 +97,7 @@ fn placed(bench: &mut Bench, request: &OpRequest) -> Option<DatumPlace> {
 /// The height a datum plane stands at.
 fn height(place: Option<DatumPlace>) -> Option<f64> {
     match place {
-        Some(DatumPlace::Plane(frame)) => Some(frame.origin.z),
+        Some(DatumPlace::Plane(qymcad_ops::PlacedPlane { frame, .. })) => Some(frame.origin.z),
         _ => None,
     }
 }
@@ -170,6 +206,94 @@ fn an_extrude_on_a_datum_plane_stands_where_the_plane_stands() {
     let middle = mesh.bounds().centre().map(|c| c.z);
     assert!((mesh.volume() - 500.0).abs() < 1e-6, "the prism holds {}", mesh.volume());
     assert!(middle.is_some_and(|z| (z - 12.5).abs() < SAME), "the prism stands about {middle:?}, not 12.5");
+}
+
+/// WHAT IS DRAWN ON A PLANE GOES WITH IT WHEN IT IS SHIFTED: a square of 10 on a plane 10 off each base plane, extruded
+/// 5; the plane shifted 30 along the X of its base and -20 along its Y, the prism goes by exactly that and holds the
+/// same 500, and shifted back it stands where it stood. The same with the plane tilted and turned, and with the square
+/// drawn on a plane off the one shifted, shifted itself. Shifted, the plane given by numbers where it stands leaves the
+/// prism in its place.
+#[test]
+fn an_extrude_on_a_datum_plane_goes_with_the_plane_shifted() {
+    let mut faults = Vec::new();
+    for base in BasePlane::ALL {
+        for under in [Under::Straight, Under::Tilted, Under::PlaneOffIt] {
+            faults.extend(shifted_under(base, under));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// How the plane shifted stands and what the square is drawn on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Under {
+    /// The plane as it is laid.
+    Straight,
+    /// The plane tilted 25 about X and 40 about Y and turned 30.
+    Tilted,
+    /// A plane 3 off the plane shifted, shifted 7 along X itself.
+    PlaneOffIt,
+}
+
+/// The faults of the prism over a plane off `base` shifted and shifted back.
+fn shifted_under(base: BasePlane, under: Under) -> Vec<String> {
+    let mut bench = Bench::new("datum-shift-extrude");
+    let laid = bench.run(&datum(&bench, plane_from(OffsetBase::World(base), 10.0)));
+    let plane = plane_made(&laid).expect("a plane");
+    let set = |bench: &mut Bench, to: &[DatumSet]| {
+        for DatumSet { plane, field, number } in to {
+            let key = ValueKey::Datum(DatumValue::Plane { datum: *plane, field: *field });
+            assert!(matches!(bench.set(key, ValueInput::Literal(*number)), OpOutcome::Done { .. }), "{field:?} is set");
+        }
+        bench.settle();
+    };
+    let of_it = |field, number| DatumSet { plane, field, number };
+    let mut drawn_on = plane;
+    match under {
+        Under::Straight => {}
+        Under::Tilted => set(
+            &mut bench,
+            &[of_it(DatumNumber::TiltX, 25.0), of_it(DatumNumber::TiltY, 40.0), of_it(DatumNumber::Turn, 30.0)],
+        ),
+        Under::PlaneOffIt => {
+            let off = bench.run(&datum(&bench, plane_from(OffsetBase::Plane(plane), 3.0)));
+            drawn_on = plane_made(&off).expect("a plane off it");
+            set(&mut bench, &[DatumSet { plane: drawn_on, field: DatumNumber::ShiftX, number: 7.0 }]);
+        }
+    }
+    let sketch = bench.sketch_on(qymcad_ops::SketchSeat::Datum(drawn_on));
+    bench.square(sketch, 5.0);
+    let node = bench.extrude(sketch, 5.0);
+    let middle = |bench: &Bench| bench.body(node).built.mesh().bounds().centre().expect("a prism");
+    let stood = middle(&bench);
+    let along = base.frame();
+    let gone = along.x.get() * 30.0 - along.y.get() * 20.0;
+    let mut faults = Vec::new();
+    let mut held = |bench: &Bench, at: &str, want: Point3| {
+        let volume = bench.node_volume(node);
+        if (volume - 500.0).abs() > 1e-6 || middle(bench).distance(want) > SAME {
+            faults.push(format!("{base:?} {under:?} {at}: {volume} mm^3 about {:?}, not {want:?}", middle(bench)));
+        }
+    };
+    set(&mut bench, &[of_it(DatumNumber::ShiftX, 30.0), of_it(DatumNumber::ShiftY, -20.0)]);
+    held(&bench, "shifted", stood + gone);
+    set(&mut bench, &[of_it(DatumNumber::ShiftX, 0.0), of_it(DatumNumber::ShiftY, 0.0)]);
+    held(&bench, "shifted back", stood);
+    set(&mut bench, &[of_it(DatumNumber::ShiftX, 30.0), of_it(DatumNumber::ShiftY, -20.0)]);
+    let holder = bench.doc(|doc| qymcad_doc::node_holding(doc, AnyId::Plane(plane)).map(|node| node.id));
+    let here = qymcad_ops::FeatureOp::DatumWhereItStands(holder.expect("the node of the plane"));
+    let _made = bench.run(&OpRequest::Feature(here));
+    bench.settle();
+    held(&bench, "given by numbers where it stands", stood + gone);
+    faults
+}
+
+/// A number of a datum plane set.
+#[derive(Clone, Copy, Debug)]
+struct DatumSet {
+    plane: Id<qymcad_doc::PlaneRec>,
+    field: DatumNumber,
+    number: f64,
 }
 
 /// The datum place of `id` derived now.

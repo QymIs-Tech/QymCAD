@@ -11,7 +11,7 @@ use qymcad_doc::{
     AxisDef, AxisRec, BasePlane, BodyRef, BodySlot, Id, Name, NameKind, OffsetBase, PlaneDef, PlaneOffset, PlaneRec,
     PlaneTilt, PointDef, PointRec, Value, XyzValues,
 };
-use qymcad_math::Unit3;
+use qymcad_math::{Unit3, Vec3};
 
 use super::super::old::feature::{AxisDef as OldAxis, PlaneDef as OldPlane, PointDef as OldPoint, WorkPlane};
 use super::super::old::shape::Xyz;
@@ -51,7 +51,11 @@ pub(crate) fn planes(cx: &mut Ctx<'_>) -> Result<BTreeMap<Id<PlaneRec>, PlaneRec
 
 /// A plane given by its point and normal.
 fn manual(plane: &WorkPlane) -> PlaneDef {
-    PlaneDef::Manual { origin: point3(&plane.origin), normal: unit3(&plane.normal).unwrap_or(Unit3::Z) }
+    PlaneDef::Manual {
+        origin: point3(&plane.origin),
+        normal: unit3(&plane.normal).unwrap_or(Unit3::Z),
+        carried: Vec3::ZERO,
+    }
 }
 
 /// How a plane is placed.
@@ -90,14 +94,15 @@ fn plane_def(cx: &mut Ctx<'_>, plane: &WorkPlane) -> Result<PlaneDef, UpgradeRef
     Ok(offset_def(cx, plane, from, offset))
 }
 
-/// A plane offset from `from` by `offset`, tilted as the file kept it.
+/// A plane offset from `from` by `offset`, tilted as the file kept it; a plane of that schema has no shift.
 fn offset_def(cx: &mut Ctx<'_>, plane: &WorkPlane, from: OffsetBase, offset: Value) -> PlaneDef {
     let n = plane.id;
     let tilt = PlaneTilt {
         about_x: cx.value(n, "tilt_x", plane.tilt.about_x),
         about_y: cx.value(n, "tilt_y", plane.tilt.about_y),
     };
-    PlaneDef::Offset(Box::new(PlaneOffset { from, offset, tilt, body: qymcad_doc::DatumBody::OfPart }))
+    let shift = qymcad_doc::PlaneShift::default();
+    PlaneDef::Offset(Box::new(PlaneOffset { from, offset, shift, tilt, body: qymcad_doc::DatumBody::OfPart }))
 }
 
 /// What the side of an offset from a base plane is read from.

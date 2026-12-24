@@ -175,7 +175,7 @@ fn datum_stands(driver: &Driver, node: qymcad_doc::AnyId) -> Option<DatumStands>
             }?;
             let plane = read.doc().planes().get(id)?;
             let stood = match read.derived().datums().get(&qymcad_doc::AnyId::Plane(id)) {
-                Some(qymcad_rebuild::DatumPlace::Plane(frame)) => Some(*frame),
+                Some(qymcad_rebuild::DatumPlace::Plane(qymcad_ops::PlacedPlane { frame, .. })) => Some(*frame),
                 Some(_) | None => None,
             };
             Some(DatumStands {

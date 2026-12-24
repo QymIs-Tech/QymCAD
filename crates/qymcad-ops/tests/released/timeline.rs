@@ -345,9 +345,9 @@ fn a_sketch_past_the_bar_is_laid_and_an_extrusion_of_it_at_the_bar_moves_it_up_a
     assert!(laid(&bench, on_top), "the bar at the end, the top's sketch is laid again");
 }
 
-/// A SKETCH ON A ROLLED BACK FACE IS FIXED AT EVERY PLACE OF THE BAR, AND ONE THAT FOLLOWS A BODY BELOW IS REFUSED ALIKE
-/// BY THE CHECK AND THE RUN: the bored block and a sketch with a square on the top of the hole; the bar at the start,
-/// the square extruded 3 at the bar - made and built, the sketch fixed on its own datum plane above it; a second
+/// A SKETCH ON A ROLLED BACK FACE IS FIXED AT EVERY PLACE OF THE BAR, AND ONE THAT FOLLOWS A BODY BELOW IS REFUSED
+/// ALIKE BY THE CHECK AND THE RUN: the bored block and a sketch with a square on the top of the hole; the bar at the
+/// start, the square extruded 3 at the bar - made and built, the sketch fixed on its own datum plane above it; a second
 /// sketch on XY projecting the top of the hole as it follows it, the bar after the block - its extrusion at the bar is
 /// refused by the check and the run with the same refusal: it would still read the hole below.
 #[test]
@@ -384,12 +384,12 @@ fn a_sketch_on_a_rolled_back_face_is_fixed_at_any_bar_and_one_following_a_body_b
     let _refusal = bench.refused(&bench.create(spec));
 }
 
-/// A SKETCH ON A DATUM PLANE STANDING ON A ROLLED BACK FACE IS FIXED WHERE IT STANDS: the bored block, a datum plane
-/// 0 from the top of the hole - a face the hole makes, read by its name - and a sketch with a square on that plane; the
-/// bar after the block, the square extruded 3 at the bar - made and built, nothing refused, the sketch fixed on a datum
-/// plane of its own standing where it stood. Reported behaviour: the insert asked only a face seat
-/// whether the sketch reads from below, and a sketch on a datum plane on such a face was not fixed - its extrusion read
-/// round and went unbuilt.
+/// A SKETCH ON A DATUM PLANE STANDING ON A ROLLED BACK FACE IS FIXED WHERE IT STANDS: the bored block, a datum plane 0
+/// from the top of the hole, shifted 1 along it - a face the hole makes, read by its name - and a sketch with a square
+/// on that plane; the bar after the block, the square extruded 3 at the bar - made and built, nothing refused, the
+/// sketch fixed on a datum plane of its own standing where it stood. Reported behaviour: the insert asked only a face
+/// seat whether the sketch reads from below, and a sketch on a datum plane on such a face was not fixed - its extrusion
+/// read round and went unbuilt.
 #[test]
 fn a_sketch_on_a_datum_plane_on_a_rolled_back_face_is_fixed_where_it_stands() {
     let Bored { mut bench, block, hole } = bored("timeline-fixed-datum-on-face");
@@ -398,7 +398,12 @@ fn a_sketch_on_a_datum_plane_on_a_rolled_back_face_is_fixed_where_it_stands() {
     let plane = plane_made(&bench.run(&datum(&bench, plane_from(OffsetBase::Face(top), 0.0)))).expect("the plane");
     let on_plane = bench.sketch_on(SketchSeat::Datum(plane));
     bench.square(on_plane, 2.0);
+    let shift = qymcad_doc::DatumValue::Plane { datum: plane, field: qymcad_doc::DatumNumber::ShiftX };
+    let shifted = bench.set(qymcad_doc::ValueKey::Datum(shift), qymcad_doc::ValueInput::Literal(1.0));
+    assert!(matches!(shifted, qymcad_session::OpOutcome::Done { .. }), "the plane shifted");
     bench.settle();
+    let frame_of = |bench: &Bench| bench.derived().sketch(on_plane).map(|derived| derived.frame);
+    let stood = frame_of(&bench).expect("the sketch laid");
     bench.run(&timeline(TimelineOp::SetBar(BarAt::After(block))));
     bench.settle();
     let topped = bench.prism(on_plane, Extent::Length { value: Value::literal(3.0) }, Combine::NewBody);
@@ -407,6 +412,9 @@ fn a_sketch_on_a_datum_plane_on_a_rolled_back_face_is_fixed_where_it_stands() {
     let refixed = matches!(seat, Some(qymcad_doc::SketchPlane::Datum(other)) if other != plane);
     assert_eq!(bench.state(topped), Some(qymcad_rebuild::NodeOutcome::Built), "the extrusion at the bar builds");
     assert!(refixed, "the sketch fixed on a datum plane of its own: {seat:?}");
+    let stands = frame_of(&bench).expect("the sketch laid");
+    let same = stood.origin.distance(stands.origin) < 1e-6 && (stood.x.get() - stands.x.get()).length() < 1e-9;
+    assert!(same, "the sketch on a plane shifted by 1 moved: {stood:?} -> {stands:?}");
 }
 
 /// A sketch of the bored block an extrusion is made of, put in where the bar stands.

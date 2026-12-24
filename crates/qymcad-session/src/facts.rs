@@ -642,7 +642,7 @@ impl DerivedFacts for Facts {
         let place = self.derived.datums().get(&datum).copied()?;
         let world = world_by(&self.view(), ItemRef::Record(datum), self.derived.assembly()).ok()?;
         Some(match place {
-            DatumPlace::Plane(frame) => DatumAt::Plane(frame.moved(world)),
+            DatumPlace::Plane(stands) => DatumAt::Plane(stands.moved(world)),
             DatumPlace::Axis(line) => DatumAt::Axis(line.moved(world)),
             DatumPlace::Point(point) => DatumAt::Point(world.point(point)),
         })

@@ -45,6 +45,8 @@ fn numbers(shape: &DatumShape) -> Vec<DatumNumberOf<'_>> {
         DatumShape::Plane(PlaneShape { def, turn }) => {
             if let PlaneDef::Offset(offset) = def {
                 out.push(DatumNumberOf { field: DatumNumber::Offset, value: &offset.offset });
+                out.push(DatumNumberOf { field: DatumNumber::ShiftX, value: &offset.shift.x });
+                out.push(DatumNumberOf { field: DatumNumber::ShiftY, value: &offset.shift.y });
                 out.push(DatumNumberOf { field: DatumNumber::TiltX, value: &offset.tilt.about_x });
                 out.push(DatumNumberOf { field: DatumNumber::TiltY, value: &offset.tilt.about_y });
             }

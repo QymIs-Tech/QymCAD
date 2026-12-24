@@ -131,7 +131,7 @@ pub fn section_plane(base: Plane, by: SectionBy) -> Plane {
 #[must_use]
 pub fn slot_plane(value: &SlotValue, read: &ToolRead<'_>) -> Option<Plane> {
     let datum = |plane| match read.facts.datum_at(AnyId::Plane(plane))? {
-        DatumAt::Plane(frame) => Some(frame.plane()),
+        DatumAt::Plane(plane) => Some(plane.frame.plane()),
         DatumAt::Axis(_) | DatumAt::Point(_) => None,
     };
     match value {

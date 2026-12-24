@@ -181,6 +181,7 @@ fn build_timeline(edit: &mut Edit<'_>, part: Id<ComponentRec>) -> Result<Vec<Rep
         def: PlaneDef::Offset(Box::new(PlaneOffset {
             from: OffsetBase::World(BasePlane::Xy),
             offset: literal(5.0),
+            shift: qymcad_doc::PlaneShift::default(),
             tilt: PlaneTilt { about_x: literal(0.0), about_y: literal(0.0) },
             body: qymcad_doc::DatumBody::OfPart,
         })),

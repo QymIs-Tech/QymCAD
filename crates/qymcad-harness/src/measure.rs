@@ -258,7 +258,7 @@ fn last_datum(driver: &Driver) -> Option<DatumOutcome> {
             let id = held.datum.id();
             let level = doc.component(held.part)?.kind;
             let stands = match read.derived().datums().get(&id)? {
-                qymcad_rebuild::DatumPlace::Plane(frame) => DatumStands::Plane(frame.plane()),
+                qymcad_rebuild::DatumPlace::Plane(stands) => DatumStands::Plane(stands.frame.plane()),
                 qymcad_rebuild::DatumPlace::Axis(axis) => DatumStands::Axis(*axis),
                 qymcad_rebuild::DatumPlace::Point(point) => DatumStands::Point(*point),
             };
@@ -486,7 +486,8 @@ fn measure_item(item: &SceneItem) -> BodyMeasure {
     }
 }
 
-/// A BODY A KERNEL TRIAL WOULD LAND, measured as a shown body is: its volume, faces and edges, its box in its own frame.
+/// A BODY A KERNEL TRIAL WOULD LAND, measured as a shown body is: its volume, faces and edges, its box in its own
+/// frame.
 #[must_use]
 pub(crate) fn measure_built<T>(built: &Built<T>) -> BodyOutcome {
     let mesh = built.mesh();

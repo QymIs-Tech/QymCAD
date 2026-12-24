@@ -10,6 +10,7 @@ pub(super) fn other_cases() -> Vec<Case> {
         def: PlaneDef::Offset(Box::new(PlaneOffset {
             from,
             offset: v(),
+            shift: PlaneShift { x: v(), y: v() },
             tilt: PlaneTilt { about_x: v(), about_y: v() },
             body: DatumBody::OfPart,
         })),
@@ -54,7 +55,7 @@ pub(super) fn other_cases() -> Vec<Case> {
         case("manual plane", |m| PlaneRec {
             id: m.own(),
             name: named(),
-            def: PlaneDef::Manual { origin: Point3::default(), normal: up() },
+            def: PlaneDef::Manual { origin: Point3::default(), normal: up(), carried: Vec3 { x: 1.0, y: 2.0, z: 0.0 } },
             turn: v(),
         }),
         case("plane offset from a world plane", |m| offset_plane(m, OffsetBase::World(BasePlane::Yz))),

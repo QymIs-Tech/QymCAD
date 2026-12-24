@@ -382,7 +382,7 @@ THE OVERLAYS: what a tool, a workbench or the window draws over the scene, as a 
 - `pub fn free_words(text: &str) -> Phrase` - The phrase of a person's own words: the key `free-words` with the words as its text.
 - `impl Stroke`
   - `pub fn solid(width: f64) -> Stroke` - A solid line of `width` points hidden by what stands in front of it.
-- `pub const CONSTRUCTION_DASH: f64` - The dash of a construction line and of a datum axis, logical points: the view, the ghosts of the Sketch and the sample of the settings draw it alike.
+- `pub const CONSTRUCTION_DASH: f64` - The dash of a construction line, logical points: the view, the ghosts of the Sketch and the sample of the settings draw it alike.
 - `pub enum Dash` - Whether a line is dashed.
 - `pub enum OverDepth` - Whether an overlay in the model is hidden by the bodies in front of it.
 - `pub enum Cover` - How much of a face shows through its fill.

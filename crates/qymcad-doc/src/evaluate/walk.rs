@@ -345,6 +345,8 @@ macro_rules! walks {
                 PlaneDef::Manual { .. } => {}
                 PlaneDef::Offset(offset) => {
                     f(DatumNumber::Offset, & $($m)? offset.offset);
+                    f(DatumNumber::ShiftX, & $($m)? offset.shift.x);
+                    f(DatumNumber::ShiftY, & $($m)? offset.shift.y);
                     f(DatumNumber::TiltX, & $($m)? offset.tilt.about_x);
                     f(DatumNumber::TiltY, & $($m)? offset.tilt.about_y);
                 }

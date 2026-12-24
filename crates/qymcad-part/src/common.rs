@@ -12,7 +12,7 @@ use qymcad_doc::{
     AnyId, Axis3, BodyRef, ComponentRec, FeatureCode, FeatureKind, FeaturePlane, Id, ItemRef, NodePlace, Refusal,
     RefusalPlace, TopoKind, TopoQuery, TopoRef,
 };
-use qymcad_math::{Box3, Point3};
+use qymcad_math::{Box3, Plane, Point3};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 use qymcad_pick::{PickScope, PlaneRef, WantKind, Wants};
 use qymcad_select::{Picked, SubRef};
@@ -500,13 +500,14 @@ pub(crate) fn bare(name: qymcad_doc::NameId) -> TopoRef {
 }
 
 /// What a plane a slot value names is offset from, as the derived data places it: a base plane, a datum plane where
-/// the rebuild placed it, a flat face where it stood when last built. The one reading of a plane slot the handles of
-/// a datum plane and the section of the view are laid from ([`qymcad_ops::offset_plane`]). `None` while a datum or a
+/// the rebuild placed it, a flat face where it stood when last built. The one reading of a plane slot the section
+/// of the view is laid from ([`qymcad_ops::offset_plane`]), a face by its middle; a datum plane takes a face by the
+/// frame the rebuild lays it on ([`datum_from`]). `None` while a datum or a
 /// face has no built place, or for a value that names no plane.
 pub(crate) fn offset_from(value: &SlotValue, read: &ToolRead<'_>) -> Option<qymcad_ops::OffsetFrom> {
     use qymcad_ops::{DatumAt, OffsetFrom};
     let datum = |plane| match read.facts.datum_at(AnyId::Plane(plane))? {
-        DatumAt::Plane(frame) => Some(OffsetFrom::Frame(frame)),
+        DatumAt::Plane(plane) => Some(OffsetFrom::Frame(plane.frame)),
         DatumAt::Axis(_) | DatumAt::Point(_) => None,
     };
     match value {
@@ -522,6 +523,19 @@ pub(crate) fn offset_from(value: &SlotValue, read: &ToolRead<'_>) -> Option<qymc
             read.facts.face_place(element.body, &bare(element.sub.name())).map(|p| OffsetFrom::Frame(p.frame))
         }
     }
+}
+
+/// What a datum plane off the plane of a slot value is laid from: [`offset_from`], but a flat face by the frame the
+/// rebuild lays the datum on ([`qymcad_ops::face_base`]) in the part worked in, so its handles stand where Enter puts
+/// the plane.
+pub(crate) fn datum_from(value: &SlotValue, read: &ToolRead<'_>) -> Option<qymcad_ops::OffsetFrom> {
+    let Some(face) = element_of(value).filter(|e| e.sub.kind() == TopoKind::Face) else {
+        return offset_from(value, read);
+    };
+    let place = read.facts.face_place(face.body, &bare(face.sub.name()))?;
+    let world = read.worked_world();
+    let flat = Plane { origin: place.origin, normal: place.normal }.moved(world.inverse());
+    Some(qymcad_ops::OffsetFrom::Frame(qymcad_ops::face_base(flat).moved(world)))
 }
 
 /// A click on what the slot `slot` holds lets it go ([`usual::let_go_again`]), as the released Part let go a pick

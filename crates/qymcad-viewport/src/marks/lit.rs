@@ -7,7 +7,7 @@ use super::{
     EntityUse, GlyphPiece, GlyphShape, HOVERED_SKETCH_LINE, HitShape, Id, ItemRef, LIT_DOT, LIT_LINE, LineLook,
     OverDepth, Overlay, OverlayList, OverlayRole, PlaneRef, Point2, Point3, SELECTED_AXIS_LINE, SELECTED_SKETCH_LINE,
     Scene, SceneSketch, ScreenPoint, ScreenVec, SheetAxis, SketchHit, SketchPointRec, SketchPointRole, Space, Stroke,
-    SubRef, closed_outline, dot, lit_plane, on_sheet, sketch_stroke, snap, square,
+    SubRef, VeilLook, closed_outline, dot, lit_plane, on_sheet, plane_sheet, sketch_stroke, snap, square,
 };
 
 /// What lights, and in what meaning.
@@ -67,6 +67,21 @@ impl Lit<'_> {
         })
     }
 
+    /// A datum plane selected, by its row of the tree or in the view, or held by a tool as its record: filled over the
+    /// bodies in the colour of a plane with its outline in the colour of the selection, so it is found inside a body at
+    /// a glance and reads apart from a sketch selected, which is lines alone, and from a face selected, whose fill is
+    /// of the selection.
+    pub(super) fn plane_selected(&self, plane: Id<qymcad_doc::PlaneRec>) -> Vec<Overlay> {
+        let Some(drawn) = self.datum_square(plane) else { return Vec::new() };
+        let look = VeilLook {
+            fill: OverlayRole::PlaneFill,
+            cover: Cover::Plane,
+            outline: self.role,
+            width: SELECTED_SKETCH_LINE,
+        };
+        plane_sheet(drawn.corners(), look)
+    }
+
     /// A plane under the pointer of a pick, filled as [`lit_plane`] lays it.
     pub(super) fn plane(&self, plane: PlaneRef) -> Vec<Overlay> {
         match plane {
@@ -77,13 +92,16 @@ impl Lit<'_> {
                 .find(|p| p.plane == base)
                 .map(|shown| lit_plane(&shown.square, self.role))
                 .unwrap_or_default(),
-            PlaneRef::Datum(id) => {
-                let item = ItemRef::Record(AnyId::Plane(id));
-                match self.scene.datums().iter().find(|d| d.item == item).map(|d| d.shape) {
-                    Some(DatumShape::Square(drawn)) => lit_plane(&drawn, self.role),
-                    Some(DatumShape::Piece(_) | DatumShape::Dot(_)) | None => self.datum(item).into_iter().collect(),
-                }
-            }
+            PlaneRef::Datum(id) => self.datum_square(id).map(|drawn| lit_plane(&drawn, self.role)).unwrap_or_default(),
+        }
+    }
+
+    /// The square the datum plane `plane` is drawn as; `None` for one not shown.
+    fn datum_square(&self, plane: Id<qymcad_doc::PlaneRec>) -> Option<super::DrawnSquare> {
+        let item = ItemRef::Record(AnyId::Plane(plane));
+        match self.scene.datums().iter().find(|d| d.item == item)?.shape {
+            DatumShape::Square(drawn) => Some(drawn),
+            DatumShape::Piece(_) | DatumShape::Dot(_) => None,
         }
     }
 
@@ -223,12 +241,14 @@ impl Lit<'_> {
         // a point, a curve and a text light in the sketch that shows them alone
         let in_sketch = |hit: SketchHit| self.scene.sketches().iter().find_map(|s| self.sketch(s, hit));
         match id {
-            AnyId::Plane(_) | AnyId::Axis(_) | AnyId::Point(_) => self.datum(ItemRef::Record(id)),
+            AnyId::Axis(_) | AnyId::Point(_) => self.datum(ItemRef::Record(id)),
             AnyId::SketchPoint(p) => in_sketch(SketchHit::Point(p)).or_else(|| self.axis_of_guide(p)),
             AnyId::Entity(curve) => in_sketch(SketchHit::Curve { curve, at: Point2::ORIGIN }),
             AnyId::Text(t) => in_sketch(SketchHit::Text(t)),
             AnyId::Contour(c) => self.scene.sketches().iter().find_map(|s| self.contour(s, c)),
-            AnyId::Param(_)
+            // a datum plane is a fill and an outline ([`Lit::plane_selected`])
+            AnyId::Plane(_)
+            | AnyId::Param(_)
             | AnyId::Sketch(_)
             | AnyId::Constraint(_)
             | AnyId::Note(_)

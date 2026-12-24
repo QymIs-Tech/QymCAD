@@ -86,7 +86,7 @@ pub(super) fn fix(edit: &mut Edit<'_>, sketches: &[ToFix], place: NodePlace) -> 
     let mut fixed = Fixed { place, made: Vec::new(), removed: Vec::new() };
     for one in sketches {
         let stale = left_unread(edit, one.sketch);
-        let held = [HeldOn { sketch: one.sketch, x: one.frame.x }];
+        let held = [HeldOn { sketch: one.sketch, frame: one.frame }];
         let seat = DatumSeat {
             origin: one.frame.origin,
             normal: one.frame.normal(),
@@ -116,10 +116,10 @@ pub(super) struct Fixed {
     pub(super) removed: Vec<AnyId>,
 }
 
-/// ONE SKETCH FIXED ON A DATUM PLANE OF ITS OWN WHERE IT STANDS NOW ([`fix`]): the plane where its support last held it,
-/// its X and its origin kept - the answer to a sketch whose support is gone that keeps it where it is. The plane reads
-/// nothing, so its node stands first in the part: the rollback bar never hides it and nothing is moved for it. What was
-/// made and taken away.
+/// ONE SKETCH FIXED ON A DATUM PLANE OF ITS OWN WHERE IT STANDS NOW ([`fix`]): the plane where its support last held
+/// it, its X and its origin kept - the answer to a sketch whose support is gone that keeps it where it is. The plane
+/// reads nothing, so its node stands first in the part: the rollback bar never hides it and nothing is moved for it.
+/// What was made and taken away.
 ///
 /// # Errors
 ///

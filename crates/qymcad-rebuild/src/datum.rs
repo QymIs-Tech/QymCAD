@@ -7,8 +7,8 @@ use qymcad_doc::{
     AnyId, Axis3, AxisDef, AxisRec, BodyRef, DatumNumber, DatumRec, DatumValue, ExternalSource, Id, Node, OffsetBase,
     PlaneDef, PlaneRec, PointDef, PointRec, Refusal, ValueKey,
 };
-use qymcad_math::{Angle, AxisLine, Frame3, Placement, Plane, Point3, Vec3};
-use qymcad_ops::{OffsetBy, OffsetFrom, offset_plane};
+use qymcad_math::{Angle, AxisLine, Frame3, Placement, Plane, Point3, Vec2, Vec3};
+use qymcad_ops::{OffsetBy, OffsetFrom, PlacedPlane, face_base, offset_plane};
 use qymcad_phrase::key;
 
 use crate::axis::{edge_axis, face_axis};
@@ -93,34 +93,41 @@ pub(crate) fn place_plane(ctx: &Ctx<'_>, at: DatumAt<'_>, plane: &PlaneRec) -> R
     let number = |field: DatumNumber| datum_number(ctx, DatumRec::Plane(plane.id).value(field));
     let turn = Angle::degrees(number(DatumNumber::Turn)?);
     let mut found = Vec::new();
-    let frame = match &plane.def {
-        PlaneDef::Manual { origin, normal } => Frame3::from_normal(Plane { origin: *origin, normal: *normal }, turn),
+    let placed = match &plane.def {
+        PlaneDef::Manual { origin, normal, carried } => PlacedPlane {
+            frame: Frame3::from_normal(Plane { origin: *origin, normal: *normal }, turn),
+            carried: *carried,
+        },
         PlaneDef::Offset(offset) => {
+            let mut under_shift = Vec3::ZERO;
             let from = match &offset.from {
                 OffsetBase::World(base) => OffsetFrom::World(*base),
-                OffsetBase::Plane(other) => OffsetFrom::Frame(ctx.plane(*other)?),
+                OffsetBase::Plane(other) => {
+                    let under = ctx.plane(*other)?;
+                    under_shift = under.carried;
+                    OffsetFrom::Frame(under.frame)
+                }
                 OffsetBase::GoneBody(body) => return Err(body_gone(node, *body)),
                 OffsetBase::Face(face) => {
                     let on = read_on(ctx, at, plane.def.read_on())?;
                     let one = ctx.resolve_one(face, on.body, what(key!("rebuild-what-plane-face")))?;
                     found.extend(carried(&one.resolved));
                     let flat = ctx.face_plane(on.body, one.name)?.moved(on.carry);
-                    OffsetFrom::Frame(Frame3::from_normal(
-                        Plane { origin: flat.project(Point3::ORIGIN), normal: flat.normal },
-                        Angle::ZERO,
-                    ))
+                    OffsetFrom::Frame(face_base(flat))
                 }
             };
             let by = OffsetBy {
                 offset: number(DatumNumber::Offset)?,
+                shift: Vec2 { x: number(DatumNumber::ShiftX)?, y: number(DatumNumber::ShiftY)? },
                 tilt_x: Angle::degrees(number(DatumNumber::TiltX)?),
                 tilt_y: Angle::degrees(number(DatumNumber::TiltY)?),
                 turn,
             };
-            offset_plane(from, by).frame
+            let laid = offset_plane(from, by);
+            PlacedPlane { frame: laid.frame, carried: under_shift + laid.shifted }
         }
     };
-    Ok(DatumPlaced { place: DatumPlace::Plane(frame), found })
+    Ok(DatumPlaced { place: DatumPlace::Plane(placed), found })
 }
 
 /// Places a datum point held by `node`.

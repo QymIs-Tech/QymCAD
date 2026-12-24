@@ -1131,7 +1131,7 @@ The walks of the records of an assembly. The tree (a component's parent), the ow
 
 ## `qymcad_doc::record::datum`
 
-The walks of the datums, the parameters, the embedded sources and the free contours. A datum's definition (the plane it is offset
+The walks of the datums, the parameters, the embedded sources and the free contours. A datum's definition (the plane
 
 - `impl Walk for ParamRec`
   - `fn walk(&mut self, w: &mut dyn Walker)`
@@ -1524,6 +1524,9 @@ The datum records: planes, points and axes a person places to build on. Each hol
 - `pub struct PlaneOffset` - A datum plane offset from a base plane, a face or another datum plane.
 - `pub enum DatumBody` - THE BODY A DATUM'S FACE, EDGE OR VERTEX LIES ON: the body of the part the datum stands in, or a body of a part placed in the assembly the datum stands in, read in that part's place and carried into the assembly through an external reference.
 - `pub enum OffsetBase` - What a datum plane is offset from.
+- `pub struct PlaneShift` - The shift of an offset plane along the X and Y axes of what it is offset from, both read before the tilt: with the offset it says the point the plane stands at, the point it is tilted and turned about.
+- `impl Default for PlaneShift`
+  - `fn default() -> PlaneShift` - No shift.
 - `pub struct PlaneTilt` - The tilt of an offset plane: about the plane's own X axis first, then about its own Y axis, both axes of the plane before the tilt.
 - `pub struct PointRec` - A datum point.
 - `pub enum PointDef` - How a datum point is placed.

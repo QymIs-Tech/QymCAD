@@ -599,7 +599,7 @@ fn base_planes_of(rules: &Rules<'_>, half: Length) -> Vec<SceneBasePlane> {
 /// A datum's place, from the frame of its part into the world.
 fn placed_datum(place: DatumPlace, world: Placement) -> DatumPlace {
     match place {
-        DatumPlace::Plane(frame) => DatumPlace::Plane(frame.moved(world)),
+        DatumPlace::Plane(stands) => DatumPlace::Plane(stands.moved(world)),
         DatumPlace::Axis(axis) => DatumPlace::Axis(axis.moved(world)),
         DatumPlace::Point(point) => DatumPlace::Point(world.point(point)),
     }
@@ -677,7 +677,7 @@ pub fn scene_bounds(scene: &Scene, which: BoundsOf<'_>) -> Option<Span3> {
     let datums_frame = matches!(which, BoundsOf::Selected(_));
     for datum in scene.datums.iter().filter(|d| datums_frame && named(d.item)) {
         let at = match datum.place {
-            DatumPlace::Plane(frame) => frame.origin,
+            DatumPlace::Plane(plane) => plane.frame.origin,
             DatumPlace::Axis(axis) => axis.origin,
             DatumPlace::Point(point) => point,
         };

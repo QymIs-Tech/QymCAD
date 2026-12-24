@@ -158,6 +158,7 @@ fn plane(start: &mut Start) -> Id<Node> {
             def: PlaneDef::Offset(Box::new(PlaneOffset {
                 from: OffsetBase::World(BasePlane::Xy),
                 offset: Value::literal(5.0),
+                shift: qymcad_doc::PlaneShift::default(),
                 tilt: PlaneTilt { about_x: Value::literal(0.0), about_y: Value::literal(0.0) },
                 body: qymcad_doc::DatumBody::OfPart,
             })),

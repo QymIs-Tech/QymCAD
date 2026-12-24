@@ -37,7 +37,7 @@ fn a_datum_plane_is_tilted_by_its_angles_through_the_point_it_stands_at() {
     bench.settle();
     for pass in 0..2 {
         match place_of(&bench, AnyId::Plane(plane)) {
-            Some(DatumPlace::Plane(frame))
+            Some(DatumPlace::Plane(qymcad_ops::PlacedPlane { frame, .. }))
                 if (frame.normal().get() - Vec3 { x: 0.0, y: -1.0, z: 0.0 }).length() < SAME
                     && (frame.origin.z - 10.0).abs() < SAME => {}
             other => faults.push(format!("rebuild {pass}: tilted 90 about X the plane stands {other:?}")),
@@ -49,13 +49,13 @@ fn a_datum_plane_is_tilted_by_its_angles_through_the_point_it_stands_at() {
     let _about_y = bench.set(key(DatumNumber::TiltY), ValueInput::Literal(90.0));
     bench.settle();
     let unturned = match place_of(&bench, AnyId::Plane(plane)) {
-        Some(DatumPlace::Plane(frame)) => frame,
+        Some(DatumPlace::Plane(qymcad_ops::PlacedPlane { frame, .. })) => frame,
         other => panic!("the plane tilted about Y stands {other:?}"),
     };
     let _turn = bench.set(key(DatumNumber::Turn), ValueInput::Literal(30.0));
     bench.settle();
     match place_of(&bench, AnyId::Plane(plane)) {
-        Some(DatumPlace::Plane(frame)) => {
+        Some(DatumPlace::Plane(qymcad_ops::PlacedPlane { frame, .. })) => {
             let turned = frame.x.get().angle_to(unturned.x.get()).to_degrees();
             if (frame.normal().get() - Vec3 { x: 1.0, y: 0.0, z: 0.0 }).length() > SAME || (turned - 30.0).abs() > 1e-6
             {
@@ -274,7 +274,7 @@ fn a_cut_on_a_datum_plane_follows_the_parameter_both_read() {
         bench.set_param("t", 10.0);
         bench.settle();
         match place_of(&bench, AnyId::Plane(plane)) {
-            Some(DatumPlace::Plane(frame)) if (frame.origin.z - 10.0).abs() < SAME => {}
+            Some(DatumPlace::Plane(qymcad_ops::PlacedPlane { frame, .. })) if (frame.origin.z - 10.0).abs() < SAME => {}
             other => faults.push(format!("{workers} workers, t = 10: the plane stands {other:?}")),
         }
         if !floor_at(&bench, 7.0) {

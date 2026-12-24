@@ -7,7 +7,7 @@
 //! and what was built of them went with it.
 
 use qymcad_doc::{AnyId, Combine, FeatureKind, Id, ItemRef, MoveBy, Node, Target, Value, XyzValues, world_of};
-use qymcad_math::{Angle, Frame3, Placement, Plane, Point3, Rotation3, Unit3, Vec3};
+use qymcad_math::{Angle, Frame3, Placement, Plane, Point2, Point3, Rotation3, Unit3, Vec3};
 use qymcad_ops::{AssemblyOp, FeatureOp, MoveBody, OpRequest, PlaceComponent, SketchSeat};
 
 use crate::bench::{Bench, Block};
@@ -84,9 +84,9 @@ struct PartTurn {
 }
 
 /// A SKETCH MADE ON A FACE OF A PART TURNED IN ITS ASSEMBLY TAKES THE X OF THE PART'S OWN FACE, for parts standing
-/// turned every way: a part placed turned in the assembly, entered, a block in it turned 2 deg about Y and a sketch made
-/// on its top - the sketch's X, in the frame of the part, is the X a face of that normal is seen with from outside in
-/// the part, whatever way the part stands in the world.
+/// turned every way: a part placed turned in the assembly, entered, a block in it turned 2 deg about Y and a sketch
+/// made on its top - the sketch's X, in the frame of the part, is the X a face of that normal is seen with from outside
+/// in the part, whatever way the part stands in the world.
 #[test]
 fn a_sketch_on_a_face_of_a_turned_part_takes_the_x_of_the_face_in_the_part() {
     let turns = [
@@ -132,7 +132,8 @@ struct Stands {
 /// holds a block turned 2 deg about Y; a second part takes a sketch on the block's top - its X, in its own part, is the
 /// X the face carried there is seen with from outside, as the tool shows the new sketch; the block turned on to 3 deg
 /// (across the threshold of the rule from outside where the parts stand unturned), the X swings by no more than 1 deg;
-/// the first part turned 40 deg, the X turns with it as it stands; the reference broken, the X stays as it stood.
+/// the first part turned 40 deg, the X turns with it as it stands; the sketch shifted and turned on the face and
+/// the reference broken, its X and its origin stay as they stood.
 #[test]
 fn a_sketch_on_a_face_of_another_part_holds_its_x_and_turns_with_that_part() {
     let cases = [
@@ -188,11 +189,16 @@ fn foreign_case(stands: Stands) -> Vec<String> {
         let before = Placement { rotation: tilt, ..Placement::IDENTITY };
         at.rotation.inverse().after(was.rotation).after(before.rotation.inverse()).after(stands.consumer)
     });
+    let own = qymcad_ops::SketchOrigin { sketch, at: Point2 { x: 3.0, y: 4.0 }, turn: Angle::degrees(25.0) };
+    let _moved = bench.run(&OpRequest::Sketch(qymcad_ops::SketchOp::SetOrigin(own)));
+    bench.settle();
+    let frame_of = |bench: &Bench| bench.derived().sketch(sketch).map(|derived| derived.frame);
+    let stood = frame_of(&bench);
     let reference =
         bench.doc(|doc| doc.external_refs().iter().map(|r| r.id).next()).expect("the reference to the face");
     bench.run(&OpRequest::Assembly(AssemblyOp::BreakExternalRef(reference)));
     bench.settle();
-    let broken = x_of(&bench);
+    let broken = frame_of(&bench);
     let angle = |a: Vec3, b: Vec3| a.dot(b).clamp(-1.0, 1.0).acos().to_degrees();
     let mut faults = Vec::new();
     if !made.is_some_and(|x| (x - shown).length() < 1e-9) {
@@ -205,8 +211,11 @@ fn foreign_case(stands: Stands) -> Vec<String> {
     if !followed.zip(placed).is_some_and(|(want, got)| (want - got).length() < 1e-6) {
         faults.push(format!("the part turned 40 deg: {placed:?}, wanted {followed:?}"));
     }
-    if !placed.zip(broken).is_some_and(|(was, now)| (was - now).length() < 1e-6) {
-        faults.push(format!("the reference broken: {placed:?} -> {broken:?}"));
+    let same = |was: Frame3, now: Frame3| {
+        (was.x.get() - now.x.get()).length() < 1e-6 && was.origin.distance(now.origin) < 1e-6
+    };
+    if !stood.zip(broken).is_some_and(|(was, now)| same(was, now)) {
+        faults.push(format!("the reference broken: {stood:?} -> {broken:?}"));
     }
     faults
 }

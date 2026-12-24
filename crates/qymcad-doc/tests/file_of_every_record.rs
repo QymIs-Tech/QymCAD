@@ -213,3 +213,24 @@ fn a_layer_along_a_face_written_without_its_walls_reads_them_straight() {
     let text = ron::to_string(&normal).expect("the extent is written");
     assert_eq!(ron::from_str::<Extent>(&text).expect("the extent reads back"), normal);
 }
+
+/// A DATUM PLANE WRITTEN WITHOUT ITS SHIFT READS NONE, as it stood; written shifted it reads its shift back.
+#[test]
+fn a_datum_plane_written_without_its_shift_reads_none() {
+    let of = |shift: PlaneShift| PlaneOffset {
+        from: OffsetBase::World(BasePlane::Xy),
+        offset: Value::literal(5.0),
+        shift,
+        tilt: PlaneTilt { about_x: Value::literal(0.0), about_y: Value::literal(0.0) },
+        body: DatumBody::OfPart,
+    };
+    let straight = of(PlaneShift::default());
+    let written = ron::to_string(&straight).expect("the plane is written");
+    let shift = ron::to_string(&PlaneShift::default()).expect("the shift is written");
+    let old = written.replace(&format!("shift:{shift},"), "");
+    assert_ne!(old, written, "the shift is written under its name: {written}");
+    assert_eq!(ron::from_str::<PlaneOffset>(&old).expect("a plane with no shift reads"), straight);
+    let shifted = of(PlaneShift { x: Value::literal(7.0), y: Value::literal(-4.0) });
+    let text = ron::to_string(&shifted).expect("the plane is written");
+    assert_eq!(ron::from_str::<PlaneOffset>(&text).expect("the plane reads back"), shifted);
+}

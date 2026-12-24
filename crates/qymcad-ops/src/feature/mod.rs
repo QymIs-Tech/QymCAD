@@ -57,7 +57,7 @@ mod values;
 pub(crate) use apply::apply_feature;
 pub(crate) use datum::{Laid, lay, make as make_datum};
 pub use datum_base::{DatumBase, DatumOn, datum_base_refusal};
-pub use datum_frame::{OffsetBy, OffsetFrom, OffsetLaid, offset_plane};
+pub use datum_frame::{OffsetBy, OffsetFrom, OffsetLaid, PlacedPlane, face_base, offset_plane};
 pub use datum_here::datum_where_it_stands;
 pub use datum_here::manual_shape;
 pub(crate) use datum_reads::{PastReads, named_reads, past_its_reads};
