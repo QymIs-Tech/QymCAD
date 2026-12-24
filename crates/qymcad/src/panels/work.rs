@@ -45,7 +45,8 @@ const CARD_BORDER: f32 = 1.0;
 /// The size of the title of the card, points, as released.
 const TITLE_SIZE: f32 = 15.0;
 /// The logo on the card, the program's icon of 256 x 256 points.
-const LOGO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/icons/linux/256x256.png"));
+pub(crate) const LOGO: &[u8] =
+    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/icons/linux/256x256.png"));
 /// The width of the card, points, as released.
 const CARD_WIDTH: f32 = 300.0;
 /// The side of the logo on the card, points, as released.

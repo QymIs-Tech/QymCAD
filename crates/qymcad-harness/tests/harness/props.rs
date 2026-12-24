@@ -65,12 +65,7 @@ fn the_card_of_a_body_shows_the_name_its_row_shows_and_what_built_it() {
     driver.enter().expect("Enter");
     let renamed = row_of(&driver, "Housing");
     driver.click(renamed.center()).expect("the row is pressed");
-    let named = driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .any(|node| node.role == "TextInput" && node.value.as_deref() == Some("Housing"));
+    let named = driver.text_fields().any(|node| node.value.as_deref() == Some("Housing"));
     let built_on = !driver.widgets(&driver.say(key!("fp-built-on"))).is_empty();
     driver.quit();
     assert!(named, "the card of the body does not show the name its row shows");
@@ -612,9 +607,9 @@ fn the_number_of_a_card_is_judged_before_a_step_one_edit_one_step() {
     );
 }
 
-/// THE NUMBER OF A CARD IS LED BY THE MARK OF A FORMULA, as the released number of a card drew a faint "ƒ=" before its
+/// THE NUMBER OF A CARD IS LED BY THE MARK OF A FORMULA, as the released number of a card drew a faint "f=" before its
 /// field (`dim_expr_field_in`): the datum plane of the loft picked - left of the field of its offset, on its line,
-/// stands "ƒ=".
+/// stands "f=".
 #[test]
 fn the_number_of_a_card_is_led_by_the_mark_of_a_formula() {
     use qymcad_doc::AnyId;

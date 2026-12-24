@@ -1177,6 +1177,24 @@ The walk of a node of the timeline. The record a node holds its place for (a ske
 - `fn body_axis(w: &mut dyn Walker, along: &mut BodyAxis)` - Walks an axis taken from the geometry of a body.
 - `fn feature_plane(w: &mut dyn Walker, plane: &mut FeaturePlane)` - Walks a plane a node cuts, splits or mirrors by.
 
+## `qymcad_doc::record::graft::values`
+
+THE NAMES A SUBTREE TAKES WITH IT INTO ANOTHER DOCUMENT: the names given to its own values and the parameters its
+
+- `struct CarriedParam` - A parameter a subtree reads: it takes its id where it is put.
+- `pub(super) struct CarriedValues` - The names a subtree takes with it.
+- `pub(super) struct ReadFrom` - The document a subtree is read out of, with the number of every value of it.
+- `fn formula_of(value: &Value) -> Option<&Formula>` - The formula of a stored value, if it holds one.
+- `fn typed_under(view: DocView<'_>, key: &ValueKey) -> Option<Value>` - The value under `key` as it is typed; of a size a sketch leaves to its geometry, what its points measure.
+- `fn param_under(from: ReadFrom<'_>, name: &Ident) -> Option<CarriedParam>` - What stands under `name` in the document, as a parameter to take along.
+- `pub(super) fn carried_values(from: ReadFrom<'_>, graft: &Graft) -> CarriedValues` - THE NAMES THE SUBTREE `graft` READS OUT OF ITS DOCUMENT: a parameter no formula of it reads stays behind, and so does whatever stands under a name the document itself does not know: the name alone is kept, so that where the subtree is put it is not read as a name standing there.
+- `pub(super) fn rename_taken(view: DocView<'_>, piece: &mut Graft)` - THE NAMES OF `piece` TAKEN IN THE DOCUMENT IT IS PUT INTO, NUMBERED THERE, its formulas reading the new ones.
+- `impl CarriedValues`
+  - `fn names(&self) -> impl Iterator<Item = &Ident>` - Every name carried, and those the formulas read of nobody.
+  - `fn rename(&mut self, rename: &Rename)` - The name `rename.from` given anew; the formulas are the caller's.
+- `fn each_value(piece: &mut Graft, f: &mut dyn FnMut(&mut Value))` - Every value the piece holds, its parameters among them, handed to `f` to be changed.
+- `pub(super) fn put_values(edit: &mut Edit<'_>, values: CarriedValues, map: &IdMap) -> Result<(), Refusal>` - The names written into the document the records are put into, each on the id `map` gave its record.
+
 ## `qymcad_doc::record::graft`
 
 A subtree of components copied: within one document (a copy of a part), out of it (a part saved to the library)
@@ -1184,8 +1202,9 @@ A subtree of components copied: within one document (a copy of a part), out of i
 - `pub struct Graft` - A subtree of components read out of a document, ready to be put into an assembly by [`graft()`].
 - `impl Graft`
   - `pub fn root(&self) -> Id<ComponentRec>` - The top component of the subtree, by its id in the document it was read from.
+  - `pub fn root_name(&self) -> Option<&Name>` - The name of the top component, as the document it was read from gave it.
 - `pub enum Origin` - Where a graft is put, which decides what its references to records outside it mean.
-- `pub fn clone_subtree(view: &DocView<'_>, root: Id<ComponentRec>, names: &NameTable) -> Result<Graft, Refusal>` - Reads the subtree of `root` out of the document as a [`Graft`].
+- `pub fn clone_subtree(view: &DocView<'_>, root: Id<ComponentRec>, names: &NameTable, evaluation: &Evaluation) -> Result<Graft, Refusal>` - Reads the subtree of `root` out of the document as a [`Graft`].
 - `fn candidates(view: DocView<'_>, tree: &[Id<ComponentRec>], root: Id<ComponentRec>) -> Graft` - Every record that may be carried: the components, their nodes and what the nodes hold, the connectors they own, and every joint, mate, relation and external reference (pruned to the ones standing wholly inside).
 - `fn carried_ids(graft: &Graft) -> BTreeSet<AnyId>` - The ids of the records a graft carries, the items inside its sketches included.
 - `fn each_carried(graft: &Graft, f: &mut dyn FnMut(AnyId, &RefSet))` - Hands every record a graft carries to `f`, by its id and its references; the items inside its sketches included.
@@ -1213,7 +1232,23 @@ A subtree of components copied: within one document (a copy of a part), out of i
   - `fn spec(&self, view: DocView<'_>, key: &ValueKey) -> ValueSpec`
 - `impl Settle for AsCopied<'_>`
   - `fn settle(&self, _edit: &mut Edit<'_>) -> Result<(), Refusal>`
-- `pub fn subproject_of(view: &DocView<'_>, component: Id<ComponentRec>, names: &NameTable, specs: &dyn SpecSource) -> Result<Subproject, Refusal>` - The subtree of `component` as a document of its own: its root assembly holds a copy of the subtree.
+- `pub fn subproject_of(state: &DocState, component: Id<ComponentRec>, names: &NameTable, specs: &dyn SpecSource) -> Result<Subproject, Refusal>` - The subtree of `component` as a document of its own: its root assembly holds a copy of the subtree.
+
+## `qymcad_doc::record::leaves`
+
+A SKETCH, OR SOME OF ITS CURVES, OUT OF THE DOCUMENT IT WAS TAKEN FROM: a copy held past that document names planes,
+
+- `pub struct CurvesLeaving` - Curves of a sketch with what ties and shapes them, held apart from it.
+- `pub struct NoNumber` - Why a copy cannot stand by itself: a formula of it has no number.
+- `struct Numbered` - Formulas read as the numbers they stand at, and the first that has none.
+- `impl Numbered<'_>`
+  - `fn read(&mut self, value: &mut Value, key: ValueKey)` - The formula `value` holds under `key` made its number.
+  - `fn done(self) -> Result<(), NoNumber>` - Every value read, or the first that has no number.
+- `impl CurvesLeaving<'_>`
+  - `pub fn leave(self, evaluation: &Evaluation) -> Result<(), NoNumber>` - THE CURVES LEAVE THEIR DOCUMENT, the values of which stood at `evaluation`: every formula becomes its number and a reference forgets the formula it kept.
+- `impl SketchRec`
+  - `pub fn release_projections(&mut self, which: impl Fn(&ProjectionRec) -> bool)` - Lets go the projections `which` takes: their curves stay where they stand as plain geometry.
+  - `pub fn leave_document(&mut self, evaluation: &Evaluation) -> Result<(), NoNumber>` - THE SKETCH LEAVES ITS DOCUMENT, the values of which stood at `evaluation`: its numbers as of curves ([`CurvesLeaving::leave`]), its projections plain geometry, the file it came from forgotten; a plane that is a record or a face of that document is XY, the origin of the sketch at the origin there.
 
 ## `qymcad_doc::record::listing`
 
@@ -2224,6 +2259,8 @@ Every number a person can type: stored as a [`Value`] in exactly one record fiel
   - `pub fn input(&self) -> &ValueInput` - What was typed.
   - `pub(crate) fn set(&mut self, input: ValueInput)`
 - `pub enum ValueKey` - The address of one stored value.
+- `impl ValueKey`
+  - `pub fn moved(&self, map: &IdMap) -> ValueKey` - The address of the same value once its record and what holds it took the ids of `map`.
 - `pub struct DimensionValue` - A sketch dimension: the sketch that holds it and the constraint.
 - `pub struct FeatureValue` - A number of a timeline node: the node and the field.
 - `pub enum FeatureField` - Which number of a node.
@@ -2256,6 +2293,7 @@ Every number a person can type: stored as a [`Value`] in exactly one record fiel
 - `pub struct SketchItemValue` - A number of a sketch item other than a dimension.
 - `pub enum SketchItem` - Which number of which sketch item.
 - `impl SketchItem`
+  - `fn moved(self, map: &IdMap) -> SketchItem` - The same number of the item that took the id of `map`.
   - `pub fn kind(self) -> SketchItemKind` - Which number of which kind of item, without the item: what its spec is chosen by.
 - `pub enum SketchItemKind` - Which number of which kind of sketch item, by the kind alone: what the spec of the number is chosen by, so a check of an item not made yet (a polygon being drawn, a pattern being laid) needs no id for a record that does not exist.
 - `pub struct PatternNumber` - A number of a sketch pattern.
@@ -2272,11 +2310,11 @@ THE FORMULAS THAT READ A NAME, REWRITTEN WHEN THE NAME MOVES ([`super::rename`])
 - `impl Holder`
   - `fn of(key: &ValueKey) -> Holder`
 - `pub(super) fn rewrite_everywhere(edit: &mut Edit<'_>, rename: &Rename) -> Result<usize, Refusal>` - Rewrites every formula of the document that reads `rename.from` to read `rename.to`; how many were rewritten.
-- `fn kept_formulas(sketch: &SketchRec) -> impl Iterator<Item = &qymcad_value::Formula>` - The formulas the reference dimensions of `sketch` keep for when they drive again ([`crate::Dimension::kept`]).
-- `fn rewrite_kept(sketch: &mut SketchRec, rename: &Rename) -> usize` - Rewrites the formulas the reference dimensions of `sketch` keep that read `rename.from`; how many.
+- `pub(crate) fn kept_formulas(sketch: &SketchRec) -> impl Iterator<Item = &qymcad_value::Formula>` - The formulas the reference dimensions of `sketch` keep for when they drive again ([`crate::Dimension::kept`]).
+- `pub(crate) fn rewrite_kept(sketch: &mut SketchRec, rename: &Rename) -> usize` - Rewrites the formulas the reference dimensions of `sketch` keep that read `rename.from`; how many.
 - `fn rewrite_holder(edit: &mut Edit<'_>, holder: Holder, rename: &Rename) -> Result<usize, Refusal>` - Rewrites the formulas of one record.
 - `fn reads(value: &Value, name: &Ident) -> bool` - Whether a stored value is a formula reading `name`.
-- `fn rewrite(value: &mut Value, rename: &Rename) -> usize` - Rewrites one value if it reads `rename.from`; 1 when it did, 0 when it did not read the name.
+- `pub(crate) fn rewrite(value: &mut Value, rename: &Rename) -> usize` - Rewrites one value if it reads `rename.from`; 1 when it did, 0 when it did not read the name.
 
 ## `qymcad_doc::value_doors`
 
@@ -2343,6 +2381,7 @@ Where an item of the document stands in the world: the one door every reader of 
 - `impl LaidRef`
   - `pub fn new(code: &str, raw: u64) -> LaidRef` - The item `raw` of the section `code`.
   - `pub fn raw(&self) -> u64` - The workbench's own number of it.
+  - `pub fn whole(&self) -> u128` - The whole of it in one number, its section over its own: what tells it from every other item laid.
   - `pub fn kind(&self) -> LaidKind` - The kind of item it is: the section, or the tag, it is laid under.
 - `pub struct LaidKind` - THE KIND OF AN ITEM A WORKBENCH NAMES ([`LaidRef`]): the section, or the tag, it is laid under, without its number - what a tool says it reopens (the setups of a machining).
 - `impl LaidKind`

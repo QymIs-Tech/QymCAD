@@ -8,9 +8,12 @@
 //! joints, mates, relations and external references that stand wholly inside, the embedded files the copied records
 //! read, the colours of the copied parts, and the topological names the copied records stand on, read from the table
 //! of names the rebuild derived for the document. A record whose structure reaches outside the subtree (a joint to a
-//! part left behind) is not carried. [`graft()`] then puts the graft into an assembly inside an edit, with a fresh id
+//! part left behind) is not carried. The names its formulas read go with it into another document ([`values`]).
+//! [`graft()`] then puts the graft into an assembly inside an edit, with a fresh id
 //! for every carried record and the content hash of every name the copied nodes make taken again with the copy's
 //! node keys, so the copy's references stand on the names its own rebuild will give.
+
+mod values;
 
 use super::{
     AnyId, AxisRec, BTreeSet, CompPatternRec, ComponentRec, ConnectorRec, ExternalRefRec, Id, IdMap, JointRec, MateRec,
@@ -25,8 +28,8 @@ use qymcad_phrase::{Phrase, key};
 use super::topo::{carried_names, rename_carried};
 use crate::records::{Colours, ComponentKind, ConnectorLife, FaceColour, Grounding, NameTable, Visibility};
 use crate::{
-    AutoName, DocView, Document, Edit, History, Name, NameKind, NodePlace, OpName, Refusal, RefusalPlace, Settle,
-    SpecSource, StructureRefusal, UndoCap, ValueKey,
+    AutoName, DocState, DocView, Document, Edit, Evaluation, History, Name, NameKind, NodePlace, OpName, Refusal,
+    RefusalPlace, Settle, SpecSource, StructureRefusal, UndoCap, ValueKey,
 };
 use qymcad_value::ValueSpec;
 
@@ -50,6 +53,7 @@ pub struct Graft {
     sources: Vec<SourceRec>,
     colours: Colours,
     names: NameTable,
+    values: values::CarriedValues,
 }
 
 impl Graft {
@@ -57,6 +61,12 @@ impl Graft {
     #[must_use]
     pub fn root(&self) -> Id<ComponentRec> {
         self.root
+    }
+
+    /// The name of the top component, as the document it was read from gave it.
+    #[must_use]
+    pub fn root_name(&self) -> Option<&Name> {
+        self.components.iter().find(|component| component.id == self.root).map(|component| &component.name)
     }
 }
 
@@ -73,14 +83,20 @@ pub enum Origin {
 }
 
 /// Reads the subtree of `root` out of the document as a [`Graft`]. `names` is the table of topological names the
-/// rebuild derived for the document: the copy carries the names its records stand on from there.
+/// rebuild derived for the document: the copy carries the names its records stand on from there. `evaluation` is the
+/// numbers of the document's values: what a formula of the copy reads of a value left outside goes with it.
 ///
 /// # Errors
 ///
 /// [`StructureRefusal::Gone`] when `root` does not exist, [`StructureRefusal::Root`] when it is the root of the
 /// document (the root is not copied; its children are), and the refusal of the name table when two carried names
 /// clash.
-pub fn clone_subtree(view: &DocView<'_>, root: Id<ComponentRec>, names: &NameTable) -> Result<Graft, Refusal> {
+pub fn clone_subtree(
+    view: &DocView<'_>,
+    root: Id<ComponentRec>,
+    names: &NameTable,
+    evaluation: &Evaluation,
+) -> Result<Graft, Refusal> {
     let top = view.components().get(root).ok_or_else(|| Refusal::gone(AnyId::Component(root)))?;
     if top.parent.is_none() {
         return Err(Refusal::structure(StructureRefusal::Root, AnyId::Component(root)));
@@ -90,6 +106,7 @@ pub fn clone_subtree(view: &DocView<'_>, root: Id<ComponentRec>, names: &NameTab
     prune(&mut graft);
     carry_sources(*view, &mut graft);
     carry_colours(*view, &mut graft);
+    graft.values = values::carried_values(values::ReadFrom { view: *view, evaluation }, &graft);
     let nodes: BTreeSet<Id<Node>> = graft.nodes.iter().map(|n| n.id).collect();
     let read = names_read(&graft);
     graft.names = carried_names(names, &nodes, &read).map_err(|clash| Refusal::told(&clash, RefusalPlace::Whole))?;
@@ -125,6 +142,7 @@ fn candidates(view: DocView<'_>, tree: &[Id<ComponentRec>], root: Id<ComponentRe
         sources: Vec::new(),
         colours: Colours::default(),
         names: NameTable::default(),
+        values: values::CarriedValues::default(),
     }
 }
 
@@ -306,6 +324,8 @@ fn names_read(graft: &Graft) -> BTreeSet<NameId> {
 /// top component's parent becomes `into`. Returns the id of the copied top component and the carried names in the
 /// copy's form ([`Grafted`]): the rebuild of the copied nodes gives them, under the same hashes.
 ///
+/// Into another document the names its formulas read are put in too, a name taken there numbered.
+///
 /// The nodes go in at the rollback bar, in their order. The bodies are not copied: the rebuild builds them from the
 /// copied nodes.
 ///
@@ -336,6 +356,10 @@ pub fn graft(
         if component.id == root {
             component.parent = Some(into);
         }
+    }
+    if origin == Origin::OtherDocument {
+        values::rename_taken(edit.view().as_view(), &mut piece);
+        values::put_values(edit, core::mem::take(&mut piece.values), &map)?;
     }
     put(edit, piece, &renamed.map)?;
     Ok(Grafted { root, names: renamed.names, moved: map })
@@ -469,6 +493,7 @@ fn put(edit: &mut Edit<'_>, graft: Graft, names: &TopoMap) -> Result<(), Refusal
         sources,
         colours,
         names: _,
+        values: _,
     } = graft;
     insert_all(edit.sources(), sources)?;
     for record in components {
@@ -556,12 +581,12 @@ impl Settle for AsCopied<'_> {
 ///
 /// The refusals of [`clone_subtree`] and [`graft()`].
 pub fn subproject_of(
-    view: &DocView<'_>,
+    state: &DocState,
     component: Id<ComponentRec>,
     names: &NameTable,
     specs: &dyn SpecSource,
 ) -> Result<Subproject, Refusal> {
-    let piece = clone_subtree(view, component, names)?;
+    let piece = clone_subtree(&state.view(), component, names, &state.evaluation)?;
     let root_id = Id::from_raw(1);
     let root = ComponentRec {
         id: root_id,

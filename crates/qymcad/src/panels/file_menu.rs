@@ -27,7 +27,7 @@ use crate::program::{Program, World};
 /// export, the end.
 pub(crate) fn file_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>) {
     let words = &program.world.words;
-    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    qymcad_ui::menu_rows(ui);
     let new = |kind: NewKind| Ask::File(FileAsk::Request(FileRequest::New(kind)));
     item(ui, glyph_words(ph::FILE, &words.say_key(key!("start-new-part"))), new(NewKind::Part), asks);
     item(ui, glyph_words(ph::FILES, &words.say_key(key!("start-new-assembly"))), new(NewKind::Assembly), asks);
@@ -92,6 +92,7 @@ fn recent_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>) {
     let words = &program.world.words;
     let recent = program.world.store.machine().recent.files();
     let _recent = ui.menu_button(glyph_words(ph::CLOCK_COUNTER_CLOCKWISE, &words.say_key(key!("file-recent"))), |ui| {
+        qymcad_ui::menu_rows(ui);
         if recent.is_empty() {
             ui.weak(words.say_key(key!("file-recent-empty")));
         }
@@ -126,6 +127,7 @@ pub(crate) fn export_menu(ui: &mut egui::Ui, program: &Program, of: ExportOf, as
         Whole::Document => key!("file-export"),
     };
     let _export = ui.menu_button(glyph_words(ph::EXPORT, &words.say_key(title)), |ui| {
+        qymcad_ui::menu_rows(ui);
         for writes in [Writes::Exact, Writes::Mesh] {
             if writes == Writes::Mesh {
                 ui.separator();
@@ -246,6 +248,7 @@ const EXPORT_HINTS: [ExportHints; 8] = [
 pub(crate) fn panels_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>) {
     let words = &program.world.words;
     let _panels = ui.menu_button(glyph_words(ph::SIDEBAR, &words.say_key(key!("menu-panels"))), |ui| {
+        qymcad_ui::menu_rows(ui);
         panel_ticks(ui, program, &Ticked::Program, asks);
         ui.separator();
         asks.extend(layout_editing(ui, program));
@@ -375,7 +378,7 @@ pub(crate) fn panel_name(program: &Program, key: &PanelKey) -> String {
 /// THE WINDOWS OF THE PROGRAM.
 pub(crate) fn windows_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>) {
     let words = &program.world.words;
-    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    qymcad_ui::menu_rows(ui);
     item(ui, glyph_words(ph::GEAR, &words.say_key(key!("win-settings"))), Ask::Toggle(Opening::Settings), asks);
     item(ui, glyph_words(ph::PACKAGE, &words.say_key(key!("win-parts-library"))), Ask::Toggle(Opening::Library), asks);
     item(ui, glyph_words(ph::HOUSE, &words.say_key(key!("win-start"))), Ask::Open(Opening::Start), asks);

@@ -355,7 +355,10 @@ impl TreePanel {
                 }
             }
         }
-        let _menu = response.context_menu(|ui| menus::row_menu(ui, program, row, menu, asks));
+        let _menu = response.context_menu(|ui| {
+            qymcad_ui::menu_rows(ui);
+            menus::row_menu(ui, program, row, menu, asks);
+        });
         Some(response.rect)
     }
 
@@ -498,6 +501,7 @@ fn sources(ui: &mut egui::Ui, drawing: &mut Drawing<'_>, kept: &qymcad_tree::Sou
                     asked |= ui.small_button(ph::ARROW_CLOCKWISE).on_hover_text(again.as_str()).clicked();
                 });
                 let _menu = line.message.context_menu(|ui| {
+                    qymcad_ui::menu_rows(ui);
                     if ui.button(format!("{} {again}", ph::ARROW_CLOCKWISE)).clicked() {
                         asked = true;
                         ui.close();

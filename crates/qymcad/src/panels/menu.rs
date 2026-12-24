@@ -6,7 +6,7 @@ use egui_phosphor::regular as ph;
 use qymcad_ops::ClipHow;
 use qymcad_phrase::{Arg, Key, MessageKey, Phrase, key};
 use qymcad_shell::{Panel, PanelView};
-use qymcad_tool::{CommandId, CommandPlace, Live, MenuDoes, MenuItem, Origin};
+use qymcad_tool::{CommandId, CommandPlace, Live, MenuDoes, MenuEntry, MenuItem, Origin};
 use qymcad_ui::glyph_words;
 use qymcad_view::{CameraChange, StandardView, TURN_TIME};
 use qymcad_words::Words;
@@ -59,6 +59,7 @@ impl Panel<Ask> for MenuBar {
             for menu in placed {
                 let caption = words.say(&Phrase::of_key(menu.title));
                 let bench = ui.menu_button(caption, |ui| {
+                    qymcad_ui::menu_rows(ui);
                     for command in &menu.commands {
                         command_item(ui, program, command, &mut asks);
                     }
@@ -68,50 +69,7 @@ impl Panel<Ask> for MenuBar {
             let windows =
                 ui.menu_button(words.say_key(key!("menu-windows")), |ui| windows_menu(ui, program, &mut asks));
             titles.push(windows.response);
-            let help = ui.menu_button(words.say_key(key!("menu-help")), |ui| {
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                item(
-                    ui,
-                    glyph_words(ph::BOOK_OPEN, &words.say_key(key!("help-title"))),
-                    Ask::Open(Opening::Help),
-                    &mut asks,
-                );
-                ui.separator();
-                item(
-                    ui,
-                    glyph_words(ph::KEYBOARD, &words.say_key(key!("help-hotkeys"))),
-                    Ask::Open(Opening::Hotkeys),
-                    &mut asks,
-                );
-                // CHECK FOR UPDATES: by hand it asks always, even with the check at start switched off - pressing it
-                // is the asking. Absent where it cannot work: inside a Flatpak, and in a build with no release tag.
-                if program.world.updates.offered() {
-                    item(
-                        ui,
-                        glyph_words(ph::ARROW_CLOCKWISE, &words.say_key(key!("help-check-updates"))),
-                        Ask::Open(Opening::Updates),
-                        &mut asks,
-                    );
-                }
-                item(
-                    ui,
-                    glyph_words(ph::BUG, &words.say_key(key!("help-report"))),
-                    Ask::Open(Opening::Report),
-                    &mut asks,
-                );
-                item(
-                    ui,
-                    glyph_words(ph::INFO, &words.say_key(key!("help-about"))),
-                    Ask::Open(Opening::About),
-                    &mut asks,
-                );
-                item(
-                    ui,
-                    glyph_words(ph::HEART, &words.say_key(key!("help-support"))),
-                    Ask::Open(Opening::Support),
-                    &mut asks,
-                );
-            });
+            let help = ui.menu_button(words.say_key(key!("menu-help")), |ui| help_menu(ui, program, &mut asks));
             titles.push(help.response);
             // the file of the document at the right end of the bar, as the released bar named it
             let file = program
@@ -135,6 +93,28 @@ impl Panel<Ask> for MenuBar {
     }
 }
 
+/// The menu of the help: the help itself, the keys, the updates, the report of a fault and what the program is.
+fn help_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>) {
+    let words = &program.world.words;
+    qymcad_ui::menu_rows(ui);
+    item(ui, glyph_words(ph::BOOK_OPEN, &words.say_key(key!("help-title"))), Ask::Open(Opening::Help), asks);
+    ui.separator();
+    item(ui, glyph_words(ph::KEYBOARD, &words.say_key(key!("help-hotkeys"))), Ask::Open(Opening::Hotkeys), asks);
+    // CHECK FOR UPDATES: by hand it asks always, even with the check at start switched off - pressing it
+    // is the asking. Absent where it cannot work: inside a Flatpak, and in a build with no release tag.
+    if program.world.updates.offered() {
+        item(
+            ui,
+            glyph_words(ph::ARROW_CLOCKWISE, &words.say_key(key!("help-check-updates"))),
+            Ask::Open(Opening::Updates),
+            asks,
+        );
+    }
+    item(ui, glyph_words(ph::BUG, &words.say_key(key!("help-report"))), Ask::Open(Opening::Report), asks);
+    item(ui, glyph_words(ph::INFO, &words.say_key(key!("help-about"))), Ask::Open(Opening::About), asks);
+    item(ui, glyph_words(ph::HEART, &words.say_key(key!("help-support"))), Ask::Open(Opening::Support), asks);
+}
+
 /// The menu of the history and the clipboard: undo and redo name the step they take.
 fn edit_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>) {
     let words = &program.world.words;
@@ -146,7 +126,7 @@ fn edit_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>) {
     };
     let undo = step(&names.undo, key!("menu-undo"), key!("menu-undo-named"));
     let redo = step(&names.redo, key!("menu-redo"), key!("menu-redo-named"));
-    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    qymcad_ui::menu_rows(ui);
     let enabled = Enabled::from;
     let undo = KeyedItem {
         label: format!("{}  {undo}", ph::ARROW_COUNTER_CLOCKWISE),
@@ -201,7 +181,7 @@ fn edit_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>) {
 /// on, greyed: there is no flat view outside a sketch.
 fn view_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>) {
     let words = &program.world.words;
-    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    qymcad_ui::menu_rows(ui);
     let in_space = matches!(program.world.session.read().view().view, qymcad_view::View::Space(_));
     let sketch_open = program.world.sketch().is_some();
     let mut ticked = in_space || !sketch_open;
@@ -345,17 +325,20 @@ pub(crate) fn menu_at(ui: &egui::Ui, shown: MenuShown, fill: impl FnOnce(&mut eg
     let mut asks = Vec::new();
     let frame = ui.ctx().cumulative_frame_nr();
     ui.ctx().data_mut(|data| data.insert_temp(menu_slot(), frame));
-    let area = egui::Area::new(egui::Id::new(shown.id)).order(egui::Order::Foreground).fixed_pos(shown.at).show(
-        ui.ctx(),
-        |ui| {
+    let area = egui::Area::new(egui::Id::new(shown.id))
+        .order(egui::Order::Foreground)
+        .fixed_pos(shown.at)
+        // the size kept under the id is the size of the menu shown before
+        .sizing_pass(shown.age == MenuAge::OpenedNow)
+        .show(ui.ctx(), |ui| {
             // the style and the layout egui's own context menu gives its rows - buttons without a frame, each as wide
             // as the widest - as the released menu over the view was drawn
             egui::containers::menu::menu_style(ui.style_mut());
+            qymcad_ui::menu_rows(ui);
             egui::Frame::menu(ui.style()).show(ui, |ui| {
                 ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| fill(ui, &mut asks))
             })
-        },
-    );
+        });
     let elsewhere = shown.age == MenuAge::Standing && area.response.clicked_elsewhere();
     let menu = if !asks.is_empty() || elsewhere { MenuStays::Closes } else { MenuStays::Open };
     MenuAnswer { menu, asks }
@@ -389,32 +372,11 @@ pub(crate) fn bench_menu(program: &Program) -> Option<qymcad_tool::ViewMenu> {
 /// closes.
 pub(crate) fn bench_items(ui: &mut egui::Ui, program: &Program, items: &[MenuItem], asks: &mut Vec<Ask>) {
     let words = &program.world.words;
+    qymcad_ui::menu_rows(ui);
     for item in items {
         match item {
             MenuItem::Entry(entry) => {
-                let general = match &entry.does {
-                    MenuDoes::General(action) => GeneralAction::of(action.action.as_str()),
-                    MenuDoes::Command(_) | MenuDoes::Asks(_) => None,
-                };
-                let said = words.say(&entry.words);
-                let label = if general == Some(GeneralAction::Delete) { format!("{} {said}", ph::TRASH) } else { said };
-                let mut response = ui.add_enabled(entry.live == Live::Yes, egui::Button::new(label));
-                if let Some(tip) = &entry.tip {
-                    let tip = words.say(tip);
-                    response = response.on_hover_text(&tip).on_disabled_hover_text(&tip);
-                }
-                if !response.clicked() {
-                    continue;
-                }
-                let ask = match &entry.does {
-                    MenuDoes::Command(command) => {
-                        Some(Ask::Command(CommandAsk { command: command.clone(), origin: Origin::CanvasMenu }))
-                    }
-                    MenuDoes::General(_) => general.and_then(|action| action.ask(program)),
-                    MenuDoes::Asks(each) => Some(Ask::BenchAsks(each.clone())),
-                };
-                asks.extend(ask);
-                ui.close();
+                asks.extend(bench_entry(ui, program, entry));
             }
             MenuItem::Sub(sub) => {
                 let _shown = ui.menu_button(words.say(&sub.words), |ui| bench_items(ui, program, &sub.items, asks));
@@ -423,6 +385,34 @@ pub(crate) fn bench_items(ui: &mut egui::Ui, program: &Program, items: &[MenuIte
                 ui.separator();
             }
         }
+    }
+}
+
+/// The row of `entry`, and what it asks once chosen; `None` while it is not, or where it has nothing to do now.
+fn bench_entry(ui: &mut egui::Ui, program: &Program, entry: &MenuEntry) -> Option<Ask> {
+    let words = &program.world.words;
+    let general = match &entry.does {
+        MenuDoes::General(action) => GeneralAction::of(action.action.as_str()),
+        MenuDoes::Command(_) | MenuDoes::Asks(_) => None,
+    };
+    let said = words.say(&entry.words);
+    let label = if general == Some(GeneralAction::Delete) { format!("{} {said}", ph::TRASH) } else { said };
+    let mut response = ui.add_enabled(entry.live == Live::Yes, egui::Button::new(label));
+    if let Some(tip) = &entry.tip {
+        let tip = words.say(tip);
+        response = response.on_hover_text(&tip).on_disabled_hover_text(&tip);
+    }
+    if !response.clicked() {
+        return None;
+    }
+    // chosen, a row closes the menu whatever it asks
+    ui.close();
+    match &entry.does {
+        MenuDoes::Command(command) => {
+            Some(Ask::Command(CommandAsk { command: command.clone(), origin: Origin::CanvasMenu }))
+        }
+        MenuDoes::General(_) => general.and_then(|action| action.ask(program)),
+        MenuDoes::Asks(each) => Some(Ask::BenchAsks(each.clone())),
     }
 }
 

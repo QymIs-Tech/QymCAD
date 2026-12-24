@@ -180,11 +180,7 @@ fn the_help_shows_its_contents_follows_them_back_and_searches_inside_the_article
     assert!(!headed(&driver), "a second click on the same row went into the way back");
     let search = driver.say(key!("help-search"));
     let field = driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .filter(|node| node.role == "TextInput" && node.bounds.is_some_and(|rect| area.contains(rect.center())))
+        .text_fields_in(area)
         // the search of the tree may stand behind the window: each is named by its own words
         .filter(|node| node.label.as_deref() == Some(search.as_str()))
         .find_map(|node| node.bounds)

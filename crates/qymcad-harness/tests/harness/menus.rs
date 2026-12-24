@@ -2,9 +2,11 @@
 //! and once a menu is open the next title opens by hover alone, as menu bars behave everywhere (Reported behaviour: a
 //! menu opened by a click, the pointer led to the next title, and nothing opened).
 
-use qymcad_harness::{Driver, Wanted, words_of};
+use qymcad_harness::{CheckHome, Driver, Fixture, Machine, Wanted, words_of};
 use qymcad_io::{FORMATS, Writes};
+use qymcad_math::{Point2, Point3};
 use qymcad_phrase::{Arg, Key, Phrase, key};
+use qymcad_tool::Aim;
 
 use crate::start;
 
@@ -161,7 +163,7 @@ fn the_export_submenu_lists_the_exact_formats_first_and_the_meshes_under_them() 
 #[test]
 fn the_search_of_the_commands_marks_another_workbench_and_enter_takes_the_row_lit() {
     let mut driver = start("search-rows");
-    qymcad_harness::Fixture::Block.build(&mut driver).expect("the block");
+    Fixture::Block.build(&mut driver).expect("the block");
     let commands = driver.harness().commands();
     let sketch_names: Vec<String> =
         commands.iter().filter(|row| row.bench.as_str() == "sketch").map(|row| row.name.clone()).collect();
@@ -199,7 +201,7 @@ fn the_search_of_the_commands_marks_another_workbench_and_enter_takes_the_row_li
 #[test]
 fn the_search_of_the_commands_opens_by_space_and_by_ctrl_k_from_a_field() {
     let mut driver = start("search-keys");
-    qymcad_harness::Fixture::Block.build(&mut driver).expect("the block");
+    Fixture::Block.build(&mut driver).expect("the block");
     let hint = driver.say(key!("commands-search"));
     let shown = |driver: &Driver| !driver.widgets(&hint).is_empty();
     let mut faults = Vec::new();
@@ -232,7 +234,7 @@ fn the_search_of_the_commands_opens_by_space_and_by_ctrl_k_from_a_field() {
 #[test]
 fn undo_in_the_edit_menu_names_the_step_it_takes() {
     let mut driver = start("edit-menu-names-the-next-step");
-    qymcad_harness::Fixture::Block.build(&mut driver).expect("the block");
+    Fixture::Block.build(&mut driver).expect("the block");
     let steps = driver.harness().read(|view| view.names().undo.clone()).expect("the program runs");
     assert!(steps.len() > 1, "setup: the block is more than one step: {steps:?}");
     let next = crate::step_item(&driver, qymcad::harness::HistoryMove::Undo, 0);
@@ -264,4 +266,111 @@ fn a_click_outside_an_open_menu_ends_it() {
     driver.quit();
     assert!(!still, "the File menu stayed open after a click outside it");
     assert_eq!(after, steps, "the click outside the menu changed the document");
+}
+
+/// Where a menu of the view is opened in a check: what stands there and its place.
+struct MenuPlace {
+    what: &'static str,
+    aim: Aim,
+}
+
+/// The tallest and the widest item of the menu a right click at `place` opens, points, and the menu put away.
+fn menu_measured(driver: &mut Driver, place: &MenuPlace) -> egui::Vec2 {
+    let before = driver.harness().seen().nodes.clone();
+    let at = driver.aim(&place.aim).unwrap_or_else(|why| panic!("{}: {why:?}", place.what));
+    driver.click_with(at, qymcad_harness::Button::Secondary).expect("the right button");
+    driver.settle().expect("settled");
+    let items = driver.harness().seen().nodes.iter().filter(|node| node.role == "Button" && !before.contains(node));
+    let most = items.filter_map(|node| node.bounds).fold(egui::Vec2::ZERO, |most, rect| most.max(rect.size()));
+    driver.key(egui::Key::Escape).expect("Esc");
+    driver.clear_selection().expect("nothing selected");
+    driver.settle().expect("settled");
+    assert!(most.x > 0.0, "GUARD: {}: no menu opened", place.what);
+    most
+}
+
+/// A MENU OPENED AFTER ANY OTHER IS AS WIDE AS IT IS OPENED FIRST, every item of it on one line: over every pair of
+/// places of a part and of an open sketch, in English and in Russian. Reported behaviour: the menu of the right button
+/// stood squeezed to the width of a shorter menu opened before it, its words broken in the middle.
+#[test]
+fn a_menu_opened_after_any_other_keeps_every_item_on_one_line() {
+    let part = [
+        MenuPlace { what: "the empty view of a part", aim: Aim::Space(Point3 { x: -30.0, y: -30.0, z: 0.0 }) },
+        MenuPlace { what: "a face", aim: Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 }) },
+    ];
+    let sketch = [
+        MenuPlace { what: "a line", aim: Aim::Sheet(Point2 { x: 10.0, y: 0.0 }) },
+        MenuPlace { what: "the end of a line", aim: Aim::Sheet(Point2 { x: 20.0, y: 0.0 }) },
+        MenuPlace { what: "the empty sheet", aim: Aim::Sheet(Point2 { x: 12.0, y: 14.0 }) },
+    ];
+    let mut faults = Vec::new();
+    for locale in ["en", "ru"] {
+        for (fixture, places) in [(Fixture::Block, part.as_slice()), (Fixture::LineInSketch, sketch.as_slice())] {
+            let begun = || {
+                let home = CheckHome::under(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")), "menus-in-pairs");
+                let machine = Machine { locale: locale.to_owned(), ..Machine::of(home.expect("a home of the check")) };
+                let mut driver = Driver::start(machine).expect("the program starts");
+                fixture.build(&mut driver).expect("the fixture");
+                driver
+            };
+            let alone: Vec<egui::Vec2> = places
+                .iter()
+                .map(|place| {
+                    let mut driver = begun();
+                    let size = menu_measured(&mut driver, place);
+                    driver.quit();
+                    size
+                })
+                .collect();
+            let mut driver = begun();
+            for first in places {
+                for (second, wanted) in places.iter().zip(&alone) {
+                    let _before = menu_measured(&mut driver, first);
+                    let size = menu_measured(&mut driver, second);
+                    if (size - *wanted).abs().max_elem() > 1.0 {
+                        faults.push(format!(
+                            "{locale}: {} after {}: the items are up to {size:?}, opened first {wanted:?}",
+                            second.what, first.what
+                        ));
+                    }
+                }
+            }
+            driver.quit();
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// THE LIST OF THE "MORE" BUTTON OPENED AFTER A SHORTER ONE KEEPS EVERY ROW ON ONE LINE: over the bars of a sketch and
+/// of a part, in Russian, whose names are the longer, no row stands higher than the lowest by a half.
+#[test]
+fn the_more_list_of_a_bar_keeps_every_row_on_one_line() {
+    let home = CheckHome::under(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")), "menus-more");
+    let machine = Machine { locale: "ru".to_owned(), ..Machine::of(home.expect("a home of the check")) };
+    let mut driver = Driver::start(machine).expect("the program starts");
+    let mut faults = Vec::new();
+    let mut opened = 0;
+    for (what, fixture) in [("a sketch", Fixture::LineInSketch), ("a part", Fixture::Block)] {
+        fixture.build(&mut driver).expect("the fixture");
+        let before = driver.harness().seen().nodes.clone();
+        let Ok(more) = driver.place_of(&driver.say(key!("bar-more-hint"))) else { continue };
+        driver.click(more).expect("the More button");
+        let rows: Vec<f32> = driver
+            .harness()
+            .seen()
+            .nodes
+            .iter()
+            .filter(|node| node.role == "Button" && !before.contains(node))
+            .filter_map(|node| node.bounds.map(|rect| rect.height()))
+            .collect();
+        opened += usize::from(rows.len() > 1);
+        let least = rows.iter().copied().fold(f32::INFINITY, f32::min);
+        if rows.iter().any(|height| *height > 1.5 * least) {
+            faults.push(format!("{what}: rows of the heights {rows:?}"));
+        }
+        driver.click(more).expect("the list put away");
+    }
+    driver.quit();
+    assert!(opened > 0, "GUARD: no bar holds a More list");
+    assert!(faults.is_empty(), "{faults:#?}");
 }

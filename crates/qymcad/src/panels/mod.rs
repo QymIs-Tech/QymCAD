@@ -22,6 +22,7 @@ pub(crate) mod held;
 pub(crate) mod help;
 pub(crate) mod hotkeys;
 mod kept_marks;
+pub(crate) use kept_marks::{FrameMarks, KeptMarks, MarksOf};
 mod laid_sheet;
 pub(crate) mod landing;
 pub(crate) mod library;

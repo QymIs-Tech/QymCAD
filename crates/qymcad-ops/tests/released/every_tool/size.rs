@@ -40,6 +40,8 @@ impl Size {
             | WorkKind::Derived
             | WorkKind::LegsWeighed
             | WorkKind::CellSwept
+            | WorkKind::EdgeMeasured
+            | WorkKind::EdgeCrossed
             | WorkKind::TriangleTouched
             | WorkKind::SquareOpened
             | WorkKind::CornerTried
@@ -71,6 +73,8 @@ impl Size {
             | WorkKind::TextTraced
             | WorkKind::EdgeBanded
             | WorkKind::PathComputed
+            | WorkKind::StretchWalked
+            | WorkKind::TriangleBoxed
             | WorkKind::PointCarried
             | WorkKind::PathKeyed
             | WorkKind::PlanRowWalked

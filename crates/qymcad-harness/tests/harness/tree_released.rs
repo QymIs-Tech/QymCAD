@@ -101,7 +101,7 @@ fn ours(driver: &Driver) -> Vec<String> {
     let mut nodes: Vec<Placed> = seen
         .nodes
         .iter()
-        .filter(|node| node.role != "TextInput")
+        .filter(|node| node.role != qymcad_harness::TEXT_INPUT)
         .filter(|node| node.role != "TextRun")
         .filter_map(|node| Some(Placed { rect: node.bounds?, words: plain(words_of(node)?) }))
         .filter(|placed| !placed.words.is_empty() && placed.rect.top() >= top.top() && placed.rect.left() < TREE_RIGHT)

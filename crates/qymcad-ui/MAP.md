@@ -710,6 +710,12 @@ The drawing of a help article: the blocks [`qymcad_help::parse`] made, in the co
 - `fn table(ui: &mut Ui, head: Option<&TableRow>, rows: &[TableRow], table: &Table<'_>) -> Option<Link>` - A table, striped so the eye does not slide onto the neighbouring row.
 - `fn table_row(ui: &mut Ui, row: &TableRow, columns: usize, line: &Line<'_>) -> Option<Link>` - One row of a table, padded to `columns` cells.
 
+## `qymcad_ui::menu_rows`
+
+The rows of a menu. The one job owned here: [`menu_rows`], each row on one line however narrow the menu shown before
+
+- `pub fn menu_rows(ui: &mut egui::Ui)` - THE ROWS OF A MENU STAND ON ONE LINE EACH: called first in the filling of every menu and every submenu, a submenu being an area of its own that takes no style from the menu it opens from.
+
 ## `qymcad_ui::names`
 
 THE NAMES LISTED UNDER A FIELD: the names that hold what is typed, found as the tree finds a name

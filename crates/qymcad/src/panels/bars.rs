@@ -600,6 +600,7 @@ impl Panel<Ask> for BenchBar {
                     .min_size(egui::vec2(geometry.button, geometry.button))
                     .selected(lit);
                 let (response, _menu) = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
+                    qymcad_ui::menu_rows(ui);
                     for at in &plan.in_more {
                         if let Some(command) = commands.get(*at) {
                             super::menu::command_item(ui, program, command, &mut asks);

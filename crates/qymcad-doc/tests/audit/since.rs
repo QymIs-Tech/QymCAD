@@ -134,11 +134,12 @@ proptest! {
         let mut sound = sound();
         // one memory over the whole chain: steps refused leave it ahead of the head, steps undone too
         let kept = KeptReferrers::default();
-        let mut steps = 0_u32;
+        // the steps of its own making the document stand before the chain and are never undone
+        let made = sound.history.names().undo.len();
         for (at, act) in acts.iter().enumerate() {
             let ids = Pair { own: &sound.ids.sketch, other: &sound.ids.second };
             let mut wrong = None;
-            let landed = sound.history.run(step_name(), &Calm, &mut |edit| {
+            let _landed = sound.history.run(step_name(), &Calm, &mut |edit| {
                 applied(edit, *act, ids);
                 let was = Arc::clone(&edit.base().doc);
                 let now = edit.view().as_view().doc();
@@ -153,9 +154,7 @@ proptest! {
                 Ok(())
             });
             prop_assert!(wrong.is_none(), "{:?}", wrong);
-            steps += u32::from(landed.is_ok());
-            if at % 5 == 4 && steps > 0 {
-                steps -= 1;
+            if at % 5 == 4 && sound.history.names().undo.len() > made {
                 let _back = sound.history.undo();
             }
         }

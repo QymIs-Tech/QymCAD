@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc d9044f51234764e15c0964572921d1ed70617287f776b7d76160bb5f3f919e09 # shrinks to acts = [Nest(0), Nest(0), Nest(0), Nest(0), Nest(0), Move(0)]
+cc 664b407ef8b3981456a0330f79be2dd06907915b3a1bb2d51ec667191ed0d83b # shrinks to acts = [Nest(0), Nest(0), Contour, Nest(2), Nest(0), Nest(0), Nest(0), Nest(0), Nest(0), Nest(0), Move(0)]

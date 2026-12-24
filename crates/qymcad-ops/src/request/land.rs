@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use qymcad_curve2::Curve;
 use qymcad_doc::{
-    ComponentRec, ConstraintRec, EntityRec, FeatureKind, FigureRec, Graft, Id, SketchPointRec, SketchRec, SourceItem,
-    SourceRec, TriangleColours, ValueInput,
+    ComponentRec, ConstraintRec, EntityRec, FeatureKind, FigureRec, Graft, Id, Origin, SketchPointRec, SketchRec,
+    SourceItem, SourceRec, TriangleColours, ValueInput,
 };
 use qymcad_kernel_port::ExactTree;
 use qymcad_math::{Placement, Point2, Rgb};
@@ -168,6 +168,9 @@ pub struct PasteComponents {
     pub into: Id<ComponentRec>,
     /// Copied or cut.
     pub how: ClipHow,
+    /// The document they were read from: only in that one are the originals looked for, a record of the same id in
+    /// another being nothing of theirs.
+    pub from: Origin,
 }
 
 /// A sketch pasted onto a plane.
@@ -202,6 +205,9 @@ pub struct GeomClip {
     pub points: Vec<SketchPointRec>,
     /// The curves.
     pub entities: Vec<EntityRec>,
+    /// The curves as they were drawn when they were copied: what follows the pointer of a paste, whatever became of
+    /// their sketch.
+    pub drawn: Vec<Curve>,
     /// The constraints among them.
     pub constraints: Vec<ConstraintRec>,
     /// The figures every curve of which was copied: a rectangle copied is pasted a rectangle, its centre with it.

@@ -13,6 +13,7 @@ use qymcad_settings::{AdapterChoice, FieldId, HelpLanguageChoice, SettingRow, Se
 use qymcad_shell::{Dialog, DialogId, DialogOutcome, Modality, PanelView};
 use qymcad_ui::glyph_words;
 use qymcad_ui::{NoticeSize, SettingsHost, SettingsView, SettingsWindowState, settings_window};
+use qymcad_words::Words;
 
 use crate::ask::{Ask, ChooseFor, FileAsk, LookAsk, Opening};
 use crate::program::{BackToNormal, Program};
@@ -292,10 +293,8 @@ impl SettingsHost for SectionNames<'_> {
         let words = &self.program.world.words;
         match (&row.field, value) {
             (FieldId::Scheme, SettingValue::Resource(_)) => {
-                self.folder_button(
-                    ui,
-                    ResourceFolder { kind: ResourceKind::Scheme, words: key!("settings-open-schemes") },
-                );
+                let folder = ResourceFolder { kind: ResourceKind::Scheme, words: key!("settings-open-schemes") };
+                self.asks.extend(folder_button(ui, &self.program.world.words, folder));
                 let looks = &self.program.world.looks;
                 let schemes = looks.schemes();
                 let note = looks.scheme_note.as_ref();
@@ -312,7 +311,7 @@ impl SettingsHost for SectionNames<'_> {
                 let asked = qymcad_ui::icon_page(ui, &view, self.icons);
                 // under the page: over it the button moved the rows of the theme inspected
                 let folder = ResourceFolder { kind: ResourceKind::IconTheme, words: key!("settings-open-icon-themes") };
-                self.folder_button(ui, folder);
+                self.asks.extend(folder_button(ui, &self.program.world.words, folder));
                 match asked? {
                     qymcad_ui::IconPageAsk::Choice(choice) => Some(SettingValue::Icons(choice)),
                     qymcad_ui::IconPageAsk::Reload => {
@@ -380,21 +379,21 @@ impl SettingsHost for SectionNames<'_> {
 
 /// A button that shows the person's folder of a kind of resource: the kind and the words of the button.
 #[derive(Clone, Copy)]
-struct ResourceFolder {
-    kind: ResourceKind,
-    words: Key,
+pub(super) struct ResourceFolder {
+    /// What is kept in it.
+    pub(super) kind: ResourceKind,
+    /// The words of the button.
+    pub(super) words: Key,
+}
+
+/// The button that shows the person's `folder`, where a scheme, a theme or a part of their own is put: what it asks
+/// when pressed - the folder is made where it is missing and the system shows it.
+pub(super) fn folder_button(ui: &mut egui::Ui, words: &Words, folder: ResourceFolder) -> Option<Ask> {
+    let pressed = ui.button(glyph_words(ph::FOLDER_OPEN, &words.say_key(folder.words))).clicked();
+    pressed.then(|| Ask::Open(Opening::Resources(folder.kind)))
 }
 
 impl SectionNames<'_> {
-    /// The button beside a page of resources that shows the person's folder of them, where a scheme or a theme of their
-    /// own is put; pressed, the folder is made where it is missing and the system shows it.
-    fn folder_button(&mut self, ui: &mut egui::Ui, folder: ResourceFolder) {
-        let words = self.program.world.words.say_key(folder.words);
-        if ui.button(glyph_words(ph::FOLDER_OPEN, &words)).clicked() {
-            self.asks.push(Ask::Open(Opening::Resources(folder.kind)));
-        }
-    }
-
     /// WHAT DRAWS AND WHAT TO DRAW WITH: who draws the 3D view this run; the adapter for the starts to come, chosen by
     /// the program or named among those the machine offered, with the word that it takes effect at the next start;
     /// after a start that died drawing, the step the program took down and the way back to drawing as usual.

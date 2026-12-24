@@ -966,6 +966,7 @@ jp-defined = defined
 jp-underdefined = under-defined
 pl-title = Parts library
 pl-rescan = Rescan the folder
+pl-open-folder = Open the folder of my parts
 pl-search = search by name or tags
 pl-pick-category = Pick a category on the left.
 pl-empty = No parts.

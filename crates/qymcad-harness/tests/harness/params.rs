@@ -8,9 +8,6 @@ use qymcad_phrase::key;
 
 use crate::{start, undo_steps};
 
-/// The role the accessibility tree gives a field of text.
-pub(crate) const TEXT_INPUT: &str = "TextInput";
-
 /// The parameters of the document, by name and number.
 fn params(driver: &Driver) -> Vec<String> {
     driver
@@ -32,11 +29,8 @@ fn params(driver: &Driver) -> Vec<String> {
 /// The field of text showing `text`, lowest on screen: the row added last.
 fn field_showing(driver: &Driver, text: &str) -> Option<egui::Rect> {
     driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .filter(|node| node.role == TEXT_INPUT && node.value.as_deref() == Some(text))
+        .text_fields()
+        .filter(|node| node.value.as_deref() == Some(text))
         .filter_map(|node| node.bounds)
         .max_by(|a, b| a.top().total_cmp(&b.top()))
 }
@@ -51,13 +45,9 @@ struct Typing<'t> {
 fn type_into(driver: &mut Driver, typing: &Typing<'_>) -> Vec<String> {
     let Typing { shown, typed } = *typing;
     let at = field_showing(driver, shown).unwrap_or_else(|| panic!("a field shows {shown:?}"));
-    driver.click(at.center()).expect("the field takes the keyboard");
-    driver.replace_text(typed).expect("typed");
+    driver.type_over(at, typed).expect("typed");
     params(driver)
 }
-
-/// How far apart two fields stand and still count as one row of the table, points.
-const SAME_ROW: f32 = 2.0;
 
 /// The window of the parameters, on screen.
 fn params_window(driver: &Driver) -> Option<egui::Rect> {
@@ -65,23 +55,10 @@ fn params_window(driver: &Driver) -> Option<egui::Rect> {
     driver.window(&title)
 }
 
-/// The fields of text standing in the window of the parameters.
-fn window_fields(driver: &Driver) -> Vec<egui::Rect> {
-    let Some(window) = params_window(driver) else { return Vec::new() };
-    driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .filter(|node| node.role == TEXT_INPUT)
-        .filter_map(|node| node.bounds)
-        .filter(|rect| window.contains(rect.center()))
-        .collect()
-}
-
 /// The search of the window: its topmost field, after the magnifying glass; its words are the hint inside it.
 fn search_field(driver: &Driver) -> Option<egui::Rect> {
-    window_fields(driver).into_iter().min_by(|a, b| a.top().total_cmp(&b.top()))
+    let fields = driver.text_fields_in(params_window(driver)?).filter_map(|node| node.bounds);
+    fields.min_by(|a, b| a.top().total_cmp(&b.top()))
 }
 
 /// Which field of the new row is typed into first.
@@ -112,36 +89,6 @@ struct Order<'t> {
     then: Entry<'t>,
 }
 
-/// The two empty fields of the row Add opened: the one row of the window holding two empty fields, its name field
-/// left of its formula field.
-struct DraftFields {
-    name: egui::Rect,
-    formula: egui::Rect,
-}
-
-/// The fields of the row Add opened.
-fn draft_fields(driver: &Driver) -> Option<DraftFields> {
-    let window = params_window(driver)?;
-    let empty: Vec<egui::Rect> = driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .filter(|node| node.role == TEXT_INPUT && node.value.as_deref().is_none_or(str::is_empty))
-        .filter_map(|node| node.bounds)
-        .filter(|rect| window.contains(rect.center()))
-        .collect();
-    empty.iter().find_map(|one| {
-        let mut row: Vec<egui::Rect> =
-            empty.iter().copied().filter(|rect| (rect.center().y - one.center().y).abs() < SAME_ROW).collect();
-        row.sort_by(|a, b| a.left().total_cmp(&b.left()));
-        match row.as_slice() {
-            [name, formula] => Some(DraftFields { name: *name, formula: *formula }),
-            _ => None,
-        }
-    })
-}
-
 /// Add pressed and the new row filled in, in the order `row.first` says (the released row took either): nothing is
 /// written until both are in, and then one step.
 fn add_one(driver: &mut Driver, row: &NewRow<'_>, faults: &mut Vec<String>) {
@@ -151,7 +98,7 @@ fn add_one(driver: &mut Driver, row: &NewRow<'_>, faults: &mut Vec<String>) {
     if params(driver) != before || undo_steps(driver) != steps_before {
         faults.push(format!("Add wrote {:?} before a name and a value were typed", params(driver)));
     }
-    let Some(fields) = draft_fields(driver) else {
+    let Some(fields) = driver.param_draft() else {
         faults.push("Add opened no empty row of a name and a value".to_owned());
         return;
     };
@@ -174,8 +121,7 @@ fn add_one(driver: &mut Driver, row: &NewRow<'_>, faults: &mut Vec<String>) {
 
 /// `entry.text` typed into its field and given by Enter.
 fn type_entry(driver: &mut Driver, entry: &Entry<'_>) {
-    driver.click(entry.place.center()).expect("the field takes the keyboard");
-    driver.replace_text(entry.text).expect("typed");
+    driver.type_over(entry.place, entry.text).expect("typed");
     driver.enter().expect("Enter");
 }
 
@@ -211,7 +157,7 @@ fn the_parameters_window_names_values_and_follows_formulas_one_step_a_commit() {
     let before = params(&driver);
     let steps_before = undo_steps(&driver);
     driver.press(key!("win-add-param")).expect("Add a parameter");
-    if let Some(fields) = draft_fields(&driver) {
+    if let Some(fields) = driver.param_draft() {
         type_entry(&mut driver, &Entry { place: fields.name, text: "depth" });
         driver.click(fields.formula.center()).expect("the field takes the keyboard");
         driver.replace_text("nobody*2").expect("typed");
@@ -226,9 +172,7 @@ fn the_parameters_window_names_values_and_follows_formulas_one_step_a_commit() {
             .widgets(trash)
             .into_iter()
             .filter_map(|node| node.bounds)
-            .filter(|rect| {
-                window.contains(rect.center()) && (rect.center().y - fields.name.center().y).abs() < SAME_ROW
-            })
+            .filter(|rect| window.contains(rect.center()) && fields.on_row(*rect))
             .map(|rect| rect.center())
             .next();
         match dropped {
@@ -239,7 +183,7 @@ fn the_parameters_window_names_values_and_follows_formulas_one_step_a_commit() {
             faults.push(format!("the dropped row wrote {:?}", params(&driver)));
         }
         driver.press(key!("win-add-param")).expect("Add a parameter");
-        if draft_fields(&driver).is_none() {
+        if driver.param_draft().is_none() {
             faults.push("the next Add after a dropped row opened no empty row".to_owned());
         }
     } else {
@@ -288,7 +232,7 @@ fn the_name_of_a_constant_is_refused_under_its_field() {
     driver.press(key!("wb-params")).expect("the bar of the path holds Parameters");
     let steps = undo_steps(&driver);
     driver.press(key!("win-add-param")).expect("Add a parameter");
-    let fields = draft_fields(&driver).expect("Add opens an empty row of a name and a value");
+    let fields = driver.param_draft().expect("Add opens an empty row of a name and a value");
     type_entry(&mut driver, &Entry { place: fields.name, text: "e" });
     driver.settle().expect("the program comes to rest");
     let said = driver.harness().say(

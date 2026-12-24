@@ -81,12 +81,12 @@ pub(super) fn rewrite_everywhere(edit: &mut Edit<'_>, rename: &Rename) -> Result
 }
 
 /// The formulas the reference dimensions of `sketch` keep for when they drive again ([`crate::Dimension::kept`]).
-fn kept_formulas(sketch: &SketchRec) -> impl Iterator<Item = &qymcad_value::Formula> {
+pub(crate) fn kept_formulas(sketch: &SketchRec) -> impl Iterator<Item = &qymcad_value::Formula> {
     sketch.constraints.iter().filter_map(|c| c.dimension.as_ref()?.kept.as_ref())
 }
 
 /// Rewrites the formulas the reference dimensions of `sketch` keep that read `rename.from`; how many.
-fn rewrite_kept(sketch: &mut SketchRec, rename: &Rename) -> usize {
+pub(crate) fn rewrite_kept(sketch: &mut SketchRec, rename: &Rename) -> usize {
     let mut count = 0;
     for constraint in sketch.constraints.map_mut().values_mut() {
         if let Some(kept) = constraint.dimension.as_mut().and_then(|d| d.kept.as_mut())
@@ -170,7 +170,7 @@ fn reads(value: &Value, name: &Ident) -> bool {
 }
 
 /// Rewrites one value if it reads `rename.from`; 1 when it did, 0 when it did not read the name.
-fn rewrite(value: &mut Value, rename: &Rename) -> usize {
+pub(crate) fn rewrite(value: &mut Value, rename: &Rename) -> usize {
     let renamed = match value.input() {
         ValueInput::Formula(formula) if formula.mentions(&rename.from) => formula.renamed(rename),
         ValueInput::Formula(_) | ValueInput::Literal(_) => return 0,

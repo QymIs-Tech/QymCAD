@@ -13,8 +13,9 @@
 use std::collections::BTreeSet;
 
 use qymcad_doc::{
-    AnyId, ConstraintKind, ConstraintRec, DocView, Edit, EntityRec, FigureRec, Id, IdMap, IdMove, Name, Record, RefSet,
-    Refusal, RefusalPlace, SketchFrame, SketchPointRec, SketchRec, Store, StoreEdit, is_sketch_item,
+    AnyId, ConstraintKind, ConstraintRec, CurvesLeaving, DocView, Edit, EntityRec, Evaluation, FigureRec, Id, IdMap,
+    IdMove, Name, NoNumber, Record, RefSet, Refusal, RefusalPlace, SketchFrame, SketchPointRec, SketchRec, Store,
+    StoreEdit, is_sketch_item,
 };
 use qymcad_math::Point2;
 use qymcad_phrase::{Phrase, key};
@@ -235,7 +236,19 @@ impl GeomClip {
             })
             .cloned()
             .collect();
-        Ok(GeomClip { from: sketch.id, points, entities, constraints, figures, base })
+        let drawn = entities.iter().filter_map(|entity| sketch.curve(entity)).collect();
+        Ok(GeomClip { from: sketch.id, points, entities, drawn, constraints, figures, base })
+    }
+
+    /// The copy leaves the document it was taken from, the values of which stood at `evaluation`
+    /// ([`CurvesLeaving::leave`]): its numbers read no variable of another document.
+    ///
+    /// # Errors
+    ///
+    /// [`NoNumber`] for a formula with no number.
+    pub fn leave_document(&mut self, evaluation: &Evaluation) -> Result<(), NoNumber> {
+        let GeomClip { from, points: _, entities, drawn: _, constraints, figures, base: _ } = self;
+        CurvesLeaving { sketch: *from, entities, constraints, figures }.leave(evaluation)
     }
 }
 

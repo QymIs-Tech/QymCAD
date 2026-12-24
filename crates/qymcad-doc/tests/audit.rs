@@ -243,9 +243,9 @@ fn a_nested_item_stands_where_every_placement_up_the_tree_puts_it() {
     assert!(solved.is_ok_and(|p| near(Found { got: p, want: Point3 { x: 0.0, y: 5.0, z: 7.0 } })));
 }
 
-/// THE WORLD PLACEMENT OF A PART IS A WALK UP ITS PARENTS, not over the document: placing every part of a thousand costs
-/// what placing every part of a hundred ten times costs. A placement read by a walk over the whole document per part
-/// would cost ten times as much again, the ratio near 10; measured as it is, the ratio stands near 1.
+/// THE WORLD PLACEMENT OF A PART IS A WALK UP ITS PARENTS, not over the document: placing every part of a thousand
+/// costs what placing every part of a hundred ten times costs. A placement read by a walk over the whole document per
+/// part would cost ten times as much again, the ratio near 10; measured as it is, the ratio stands near 1.
 const MANY: usize = 1000;
 const FEW: usize = 100;
 const MOST_RATIO: f64 = 3.0;
@@ -408,7 +408,7 @@ fn a_copied_part_reads_its_own_faces_and_the_document_stays_sound() {
     let copy = sound
         .history
         .run(step_name(), &Calm, &mut |edit| {
-            let piece = clone_subtree(&edit.view(), part, names)?;
+            let piece = clone_subtree(&edit.view(), part, names, &edit.base().evaluation)?;
             graft(edit, piece, root, Origin::ThisDocument).map(|grafted| grafted.root)
         })
         .expect("a copy of a part is sound")
@@ -437,8 +437,9 @@ fn a_copied_part_reads_its_own_faces_and_the_document_stays_sound() {
 #[test]
 fn a_subproject_holds_the_part_under_a_root_of_its_own() {
     let sound = sound();
-    let view = sound.history.head().doc.view();
-    let sub = subproject_of(&view, sound.ids.part_a, &sound.names, &Wide).expect("a part makes a subproject").doc;
+    let sub = subproject_of(sound.history.head(), sound.ids.part_a, &sound.names, &Wide)
+        .expect("a part makes a subproject")
+        .doc;
     assert!(sub.audit().is_empty(), "{:?}", sub.audit());
     let inner = sub.view();
     let parts: Vec<&ComponentRec> = inner.components().children(inner.root()).collect();
@@ -449,8 +450,8 @@ fn a_subproject_holds_the_part_under_a_root_of_its_own() {
 #[test]
 fn the_root_is_not_copied() {
     let sound = sound();
-    let view = sound.history.head().doc.view();
-    let refused = clone_subtree(&view, sound.ids.root, &sound.names).map(|g| g.root());
+    let head = sound.history.head();
+    let refused = clone_subtree(&head.view(), sound.ids.root, &sound.names, &head.evaluation).map(|g| g.root());
     assert!(matches!(refused, Err(Refusal { cause: RefusalCode::Structure(StructureRefusal::Root), at: _ })));
 }
 

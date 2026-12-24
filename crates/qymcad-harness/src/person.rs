@@ -5,6 +5,7 @@
 
 mod box_sections;
 mod modes;
+mod params;
 mod rows;
 use std::path::Path;
 
@@ -16,14 +17,12 @@ use qymcad_tool::{
 };
 
 pub use modes::{KeyChoice, ListChoice, Reached};
+pub use params::{ParamFields, ParamTyped};
 pub use rows::{CHECK_BOX, RowButton, RowEntry};
 
 use crate::driver::{Driver, Entry};
 use crate::error::DriverError;
 use qymcad::harness::SeenNode;
-
-/// The role the accessibility tree gives a field of text.
-const TEXT_INPUT: &str = "TextInput";
 
 /// A TOOL USED AS A PERSON USES IT: taken by its command, its modes and switches set on its bar, its clicks in the
 /// order of its slots, its values typed into its fields, and ended.
@@ -247,18 +246,15 @@ impl Driver {
             self.fields_at_geometry(&words).into_iter().filter_map(|node| node.bounds).collect();
         let view = self.view().map(|view| view.clear).ok();
         let in_view = |rect: &egui::Rect| view.is_some_and(|view| view.contains(qymcad_ui::screen_of(rect.center())));
-        let mut others: Vec<egui::Rect> = self.text_fields().filter(|rect| !candidates.contains(rect)).collect();
+        let mut others: Vec<egui::Rect> =
+            self.text_fields().filter_map(|node| node.bounds).filter(|rect| !candidates.contains(rect)).collect();
         others.sort_by_key(|rect| !in_view(rect));
         candidates.extend(others);
         for at in candidates {
             self.click(at.center())?;
             if self.keyboard_in(field) {
                 let node = self
-                    .harness()
-                    .seen()
-                    .nodes
-                    .iter()
-                    .filter(|node| node.role == TEXT_INPUT)
+                    .text_fields()
                     .find(|node| node.bounds.is_some_and(|bounds| bounds.contains(at.center())))
                     .cloned();
                 return Ok(node);
@@ -275,8 +271,7 @@ impl Driver {
         let missing = || DriverError::NoField { field: field.clone() };
         let value = self.field_node(field)?.bounds.ok_or_else(missing)?;
         let row = self.name_beside(value).ok_or_else(missing)?;
-        self.click(row.center())?;
-        self.replace_text(name)
+        self.type_over(row, name)
     }
 
     /// GIVE A NUMBER OF A CARD A NAME: the text of `entry` typed into the name standing under the field of a panel
@@ -288,8 +283,7 @@ impl Driver {
         let missing = || DriverError::NoSuchWords { words: entry.caption.to_owned() };
         let value = self.field_in_panels(entry.caption).and_then(|node| node.bounds).ok_or_else(missing)?;
         let row = self.name_under(value).ok_or_else(missing)?;
-        self.click(row.center())?;
-        self.replace_text(entry.text)
+        self.type_over(row, entry.text)
     }
 
     /// The field of the name beside the field of a value at `value`: the nearest field on its line to its right. The
@@ -298,6 +292,7 @@ impl Driver {
     /// beside it.
     fn name_beside(&self, value: egui::Rect) -> Option<egui::Rect> {
         self.text_fields()
+            .filter_map(|node| node.bounds)
             .filter(|rect| rect.center().y >= value.top() && rect.center().y <= value.bottom())
             .filter(|rect| rect.left() >= value.right())
             .min_by(|a, b| a.left().total_cmp(&b.left()))
@@ -307,13 +302,9 @@ impl Driver {
     /// across meets the value's, as a card lays the name on a line of its own under the number.
     fn name_under(&self, value: egui::Rect) -> Option<egui::Rect> {
         self.text_fields()
+            .filter_map(|node| node.bounds)
             .filter(|rect| rect.top() >= value.bottom() && rect.left() <= value.right() && rect.right() >= value.left())
             .min_by(|a, b| a.top().total_cmp(&b.top()))
-    }
-
-    /// The places of every field of text shown.
-    fn text_fields(&self) -> impl Iterator<Item = egui::Rect> + '_ {
-        self.harness().seen().nodes.iter().filter(|node| node.role == TEXT_INPUT).filter_map(|node| node.bounds)
     }
 
     /// TYPE `text` INTO THE ROW OF ONE VALUE of a field of one number for each value of a slot: the row captioned by

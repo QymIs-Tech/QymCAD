@@ -9,8 +9,8 @@ use qymcad_math::Point3;
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, code};
 
-use crate::params::TEXT_INPUT;
 use crate::{row_rect, start, tree_shows, undo_steps};
+use qymcad_harness::TEXT_INPUT;
 
 /// The shown name of `id` in the language of the program, as its row in the tree writes it.
 fn name_of(driver: &Driver, id: AnyId) -> String {

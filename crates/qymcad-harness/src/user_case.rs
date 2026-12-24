@@ -15,7 +15,9 @@
 //!    following;
 //! 5. the document saved and opened again; the Machining switched on and the housing brought into it;
 //! 6. two drilled blocks brought into the Machining and set up together, the holes of both drilled by one command;
-//! 7. every tool of the registry a step of its own: its contract's fixture built, the tool taken, each of its
+//! 7. out of the Machining, in a new assembly, a block as high as a variable says, saved into the library and put into
+//!    another document: the variable comes with it, and changed there makes the block higher;
+//! 8. every tool of the registry a step of its own: its contract's fixture built, the tool taken, each of its
 //!    ordinary clicks made, applied ([`user_tour`], run in parts of the registry so each part fits the time a check
 //!    is given, each part on a program of its own).
 //!
@@ -31,10 +33,12 @@ use crate::check::{StepFault, StepKind, Watch};
 use crate::driver::Driver;
 use crate::error::DriverError;
 use crate::fixture::Fixture;
+use crate::fixture::machining::press_machining;
 use crate::fixture::steps::{ASSEMBLY, Corners, HoleSize, PART, extrude, hole, in_context, plane_xy, sketch_on};
 use crate::person::{End, NewDoc, ToolUse, Typed};
 
 mod cap;
+mod library;
 mod machining;
 mod patterns;
 mod shelled;
@@ -102,6 +106,9 @@ pub fn user_case(driver: &mut Driver) -> Result<CaseReport, DriverError> {
     let _picture = driver.save_picture("user-case");
     machining::holes_of_two_parts(driver, &mut watch);
     machining::sheet_cut_through(driver, &mut watch);
+    let left = press_machining(driver).map(|()| StepKind::Look);
+    watch.step(driver, "the Machining left for the parts", left);
+    library::part_of_a_variable(driver, &mut watch);
     let steps = watch.steps();
     Ok(CaseReport { steps, faults: watch.into_faults() })
 }

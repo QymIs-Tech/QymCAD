@@ -17,10 +17,17 @@ component").
 ## Your own products
 
 The right button on a part or a subassembly in the tree — **Save as a part…**: a **Name**, a **Category**, a **Description** and
-**Tags**, **Save**. From
-then on it stands in the library next to the built-in ones and is inserted the same way. Your products live in the
-user folder, as `.qpart` files (in a portable install, in `library/` beside the program), not in the project: they outlive the project and a reinstall of the program. The project root is not
-saved as a product — a part or a subassembly is.
+**Tags**, **Save**. From then on it stands in the library next to the built-in ones and is inserted the same way. Your
+products live in the user folder, as `.qpart` files (in a portable install, in `library/` beside the program), not in the
+project: they outlive the project and a reinstall of the program. The project root is not saved as a product — a part or
+a subassembly is.
+
+The variables the sizes of a product read go into the library with it and come into the project when it is inserted. If
+the project already has a variable of that name, the one that comes takes a number (`w` — `w_2`): an insertion changes
+no variable of the project.
+
+**Open the folder of my parts** in the library window shows that folder: a `.qpart` file put there appears in the list
+after **Refresh**.
 
 ## A product is an ordinary component
 
@@ -29,7 +36,7 @@ document, so editing the library source does not reach projects already assemble
 
 ## If it did not work
 
-- A product is not inserted and the program says it is missing — its file was renamed or deleted. **Rescan the
-  folder** in the library window updates the list.
+- A product is not inserted and the program says it is missing — its file was renamed or deleted. **Refresh**
+  in the library window reads the folder again.
 - You pressed **Insert** and nothing seems to appear - the product stands at the origin of the assembly, perhaps
   inside another part or out of the view: **View -> Fit the view**.

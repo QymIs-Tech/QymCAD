@@ -5,11 +5,14 @@
 
 use std::path::{Path, PathBuf};
 
-use qymcad_doc::{AnyId, BodyRef, BodySlot, ComponentKind, ComponentRec, FeatureKind, Id, Node, Picked, TopoRef};
+use qymcad_doc::{
+    AnyId, BodyRef, BodySlot, ComponentKind, ComponentRec, FeatureField, FeatureKind, FeatureValue, Id, Node, Picked,
+    TopoRef, ValueInput, ValueKey,
+};
 use qymcad_io::PartManifest;
 use qymcad_library::{CategoryPath, PartPlace};
 use qymcad_math::{Point2, Vec3};
-use qymcad_ops::{FaceRef, NewSketch, OpRequest, SketchOp, SketchSeat};
+use qymcad_ops::{FaceRef, NewParam, NewSketch, OpRequest, SketchOp, SketchSeat, ValueOp};
 use qymcad_rebuild::BodyKey;
 use qymcad_session::{FileRequest, InsertPartAsk, SavePartAsk};
 
@@ -239,4 +242,67 @@ fn part_files(folder: &Path) -> Vec<PathBuf> {
     }
     found.sort();
     found
+}
+
+/// The parameter `name` of the document of `bench`: its number, if there is one.
+fn number_of(bench: &Bench, name: &str) -> Option<f64> {
+    let name = qymcad_value::Ident::new(name).expect("a name");
+    bench.session.read().state().evaluation.number_of_name(&name).ok()
+}
+
+/// A PART BRINGS THE VARIABLES IT READS, AND KEEPS THEM ITS OWN: a block `h` high, `h` read through `w`, saved into the
+/// library with a variable it does not read, and put twice into a document with a `w` of its own - each insertion
+/// stands as high as it was drawn on variables of its own, numbered past the names taken; one of them changed changes
+/// one part; an insertion undone takes its variables with it and redone gives them back. Reported behaviour: the
+/// variables of a part did not go into the library, and the part put in read names nobody gave.
+#[test]
+fn a_part_brings_the_variables_it_reads_and_keeps_them_its_own() {
+    let mut bench = Bench::new("library-variables");
+    bench.param("w", 6.0);
+    bench.param("unread", 1.0);
+    let formula = |text: &str| ValueInput::Formula(qymcad_value::Formula::parse(text).expect("a formula"));
+    let h = NewParam { name: qymcad_value::Ident::new("h").expect("a name"), value: formula("w * 2") };
+    let _made = bench.run(&OpRequest::Value(ValueOp::AddParam(h)));
+    let block = bench.block(Vec3 { x: 20.0, y: 20.0, z: 10.0 });
+    let height = ValueKey::Feature(FeatureValue { node: block, field: FeatureField::Distance });
+    let _set = bench.set(height, formula("h"));
+    bench.settle();
+    let part = bench.part();
+    assert_eq!(height_of(&bench, part), Some(12.0), "GUARD: the block reads its variables");
+    let place = PartPlace { category: CategoryPath::top(), title: "block".to_owned() };
+    let manifest = PartManifest { name: "block".to_owned(), ..PartManifest::default() };
+    let _saved =
+        bench.session.file(FileRequest::SavePart(SavePartAsk { component: part, place, manifest, thumbnail: None }));
+    bench.settle();
+    let bundle = saved_part(bench.folder().parent().expect("the home"));
+
+    let mut next = bench.next_run();
+    next.param("w", 50.0);
+    let into = next.session.read().doc().root();
+    for _ in 0..2 {
+        let ask = InsertPartAsk { bundle: bundle.clone().into(), into };
+        let _read = next.session.file(FileRequest::InsertPart(ask));
+        next.settle();
+    }
+    let put: Vec<Id<ComponentRec>> = {
+        let read = next.session.read();
+        read.doc().components().children(into).map(|c| c.id).filter(|id| !prisms(&next, *id).is_empty()).collect()
+    };
+    let heights = |bench: &Bench| put.iter().map(|part| height_of(bench, *part)).collect::<Vec<_>>();
+    assert_eq!(heights(&next), [Some(12.0), Some(12.0)], "the two parts put in");
+    let numbers = |bench: &Bench| ["w", "w_2", "w_3", "h", "h_2", "unread"].map(|name| number_of(bench, name));
+    let both = [Some(50.0), Some(6.0), Some(6.0), Some(12.0), Some(12.0), None];
+    assert_eq!(numbers(&next), both, "the variables after both");
+
+    let _undone = next.session.undo();
+    next.settle();
+    assert_eq!(numbers(&next), [Some(50.0), Some(6.0), None, Some(12.0), None, None], "the second undone");
+    let _redone = next.session.redo();
+    next.settle();
+    assert_eq!(numbers(&next), both, "the second redone");
+    next.set_param("w_2", 4.0);
+    assert_eq!(heights(&next), [Some(8.0), Some(12.0)], "the variable of the first part changed");
+    next.set_param("w", 1.0);
+    assert_eq!(heights(&next), [Some(8.0), Some(12.0)], "the variable of the document changed");
+    assert!(next.failed_nodes().is_empty(), "nothing failed");
 }

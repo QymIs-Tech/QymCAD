@@ -393,6 +393,7 @@ fn add_on_commands(ui: &mut egui::Ui, program: &Program, row: &SeenRow, asks: &m
         }
         let name = world.words.say(&qymcad_phrase::Phrase::of_key(add_on.head.name.clone()));
         let _submenu = ui.menu_button(name, |ui| {
+            qymcad_ui::menu_rows(ui);
             for command in &commands {
                 let mut chosen = Vec::new();
                 super::super::menu::command_item(ui, program, command, &mut chosen);

@@ -6,15 +6,15 @@ use qymcad_ui::{FieldWidth, SearchField, glyph_words};
 use std::collections::BTreeMap;
 
 use qymcad_doc::{ComponentRec, Id};
-use qymcad_home::ResourceId;
+use qymcad_home::{ResourceId, ResourceKind};
 use qymcad_io::{PartManifest, PngBytes, ReadLimits, read_part_manifest, read_thumbnail};
-use qymcad_library::{CategoryNode, CategoryPath, Library, LibraryPart, PartEntry};
+use qymcad_library::{CategoryNode, CategoryPath, Library, LibraryPart, PartEntry, Tier};
 use qymcad_phrase::{Arg, DisplayName, Phrase, key};
 use qymcad_session::{FileRequest, InsertPartAsk};
 use qymcad_shell::{Dialog, DialogId, DialogOutcome, Modality, PanelView};
 use qymcad_words::Words;
 
-use super::dialogs::LIBRARY;
+use super::dialogs::{LIBRARY, ResourceFolder, folder_button};
 use crate::ask::{Ask, FileAsk};
 use crate::program::Program;
 
@@ -41,9 +41,17 @@ struct PartsLibrary {
     /// disk is decoded again after Refresh.
     reading: u32,
     /// The category picked.
-    picked: Option<CategoryPath>,
+    picked: Option<PickedCategory>,
     /// What is searched.
     search: String,
+}
+
+/// A CATEGORY PICKED: the tier its tree is of, and its place in it. Every tree has a top, and two may have folders of
+/// one name: the place alone names a category of each.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PickedCategory {
+    tier: Tier,
+    path: CategoryPath,
 }
 
 /// What the window read of a part's bundle without opening it.
@@ -94,6 +102,7 @@ impl Dialog<Ask> for PartsLibrary {
         let words = &world.words;
         let read = world.session.read();
         let home = read.home();
+        let mut asks = Vec::new();
         let _top = ui.horizontal(|ui| {
             let refresh = glyph_words(ph::ARROWS_CLOCKWISE, &words.say_key(key!("win-refresh")));
             if ui.button(refresh).on_hover_text(words.say_key(key!("pl-rescan"))).clicked() {
@@ -102,6 +111,8 @@ impl Dialog<Ask> for PartsLibrary {
                 self.picked = None;
                 self.reading = self.reading.wrapping_add(1);
             }
+            let folder = ResourceFolder { kind: ResourceKind::LibraryPart, words: key!("pl-open-folder") };
+            asks.extend(folder_button(ui, words, folder));
             ui.separator();
             let width = FieldWidth::Points(SEARCH_WIDTH);
             let id = egui::Id::new("library-search-field");
@@ -110,12 +121,11 @@ impl Dialog<Ask> for PartsLibrary {
         ui.separator();
         let library = self.library.get_or_insert_with(|| Library::load(home));
         let trees = library.trees(home);
-        let mut asks = Vec::new();
         let _columns = ui.horizontal_top(|ui| {
             let _list = ui.vertical(|ui| {
                 ui.set_width(CATEGORIES_WIDTH);
                 for tree in &trees {
-                    category(ui, words, &tree.root, &mut self.picked);
+                    category(ui, words, OfTier { tier: tree.tier, node: &tree.root }, &mut self.picked);
                 }
             });
             ui.separator();
@@ -140,8 +150,10 @@ impl Dialog<Ask> for PartsLibrary {
                     ui.weak(words.say(&Phrase::new(key!("pl-found-n")).with("n", Arg::count(matching.len()))));
                     matching
                 } else {
-                    let picked =
-                        self.picked.as_ref().and_then(|path| trees.iter().find_map(|tree| find(&tree.root, path)));
+                    let picked = self.picked.as_ref().and_then(|picked| {
+                        let mut own = trees.iter().filter(|tree| tree.tier == picked.tier);
+                        own.find_map(|tree| find(&tree.root, &picked.path))
+                    });
                     let Some(node) = picked else {
                         ui.weak(words.say_key(key!("pl-pick-category")));
                         return;
@@ -278,26 +290,36 @@ fn find<'a>(node: &'a CategoryNode, path: &CategoryPath) -> Option<&'a CategoryN
     node.children.iter().find_map(|child| find(child, path))
 }
 
+/// A category of the tree of a tier.
+#[derive(Clone, Copy)]
+struct OfTier<'a> {
+    tier: Tier,
+    node: &'a CategoryNode,
+}
+
 /// One category of the list: a folder with its count, opened to its sub-categories when it has any.
-fn category(ui: &mut egui::Ui, words: &Words, node: &CategoryNode, picked: &mut Option<CategoryPath>) {
+fn category(ui: &mut egui::Ui, words: &Words, shown: OfTier<'_>, picked: &mut Option<PickedCategory>) {
+    let OfTier { tier, node } = shown;
     let caption = format!("{} {} ({})", ph::FOLDER_OPEN, words.name(&node.category.title), count(node));
-    let here = picked.as_ref() == Some(&node.category.path);
+    let own = PickedCategory { tier, path: node.category.path.clone() };
+    let here = picked.as_ref() == Some(&own);
+    // by its place and not by its caption: the caption holds the count, and a folder folded stays so as parts come
+    let id = ui.make_persistent_id(format!("{own:?}"));
     if node.children.is_empty() {
         if ui.selectable_label(here, caption).clicked() {
-            *picked = Some(node.category.path.clone());
+            *picked = Some(own);
         }
         return;
     }
-    let id = ui.make_persistent_id(&caption);
     let _header = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true)
         .show_header(ui, |ui| {
-            if ui.selectable_label(here, caption.clone()).clicked() {
-                *picked = Some(node.category.path.clone());
+            if ui.selectable_label(here, caption).clicked() {
+                *picked = Some(own);
             }
         })
         .body(|ui| {
             for child in &node.children {
-                category(ui, words, child, picked);
+                category(ui, words, OfTier { tier, node: child }, picked);
             }
         });
 }

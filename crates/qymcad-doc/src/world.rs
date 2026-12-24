@@ -87,6 +87,12 @@ impl LaidRef {
         self.raw
     }
 
+    /// The whole of it in one number, its section over its own: what tells it from every other item laid.
+    #[must_use]
+    pub fn whole(&self) -> u128 {
+        (u128::from(self.section) << 64) | u128::from(self.raw)
+    }
+
     /// The kind of item it is: the section, or the tag, it is laid under.
     #[must_use]
     pub fn kind(&self) -> LaidKind {

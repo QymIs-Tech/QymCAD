@@ -17,7 +17,7 @@ use qymcad_curve2::{
     TaggedEdge, Winding,
 };
 use qymcad_math::work::{WorkKind, did};
-use qymcad_math::{Angle, Point2, tol};
+use qymcad_math::{Angle, Point2, each_once, tol};
 
 use crate::StoreEdit;
 
@@ -150,14 +150,11 @@ impl SketchRec {
     /// loop is the text's, not curves of the sketch.
     #[must_use]
     pub fn contour_curves(&self, contour: &ContourRec, laid: LaidCurves<'_>) -> Vec<TaggedCurve<Id<EntityRec>>> {
-        let mut seen = BTreeSet::new();
-        contour
-            .boundary
-            .iter()
-            .filter(|id| seen.insert(**id))
+        each_once(contour.boundary.iter().copied())
+            .into_iter()
             .filter_map(|id| {
-                let entity = self.entities.get(*id)?;
-                self.curve_as_laid(entity, laid).map(|curve| TaggedCurve { curve, tag: *id })
+                let entity = self.entities.get(id)?;
+                self.curve_as_laid(entity, laid).map(|curve| TaggedCurve { curve, tag: id })
             })
             .collect()
     }

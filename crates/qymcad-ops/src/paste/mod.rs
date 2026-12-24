@@ -13,9 +13,9 @@
 //!   (`sketch`).
 
 use qymcad_doc::{
-    AnyId, ComponentRec, DocView, Edit, FaceCopyFeature, FeatureKind, Graft, HoleFeature, HolePlace, Id, Name,
-    NodePlace, OffsetSurfaceFeature, OpName, Origin, PushFaceFeature, Refusal, RefusalPlace, RemoveFaceFeature,
-    ThickenFeature, ThickenJoin, apart, graft,
+    AnyId, ComponentRec, DocView, Edit, FaceCopyFeature, FeatureKind, Graft, Grafted, HoleFeature, HolePlace, Id,
+    IdMap, Name, NameGiven, NodePlace, OffsetSurfaceFeature, OpName, Origin, PushFaceFeature, Refusal, RefusalPlace,
+    RemoveFaceFeature, ThickenFeature, ThickenJoin, apart, graft, name_value,
 };
 use qymcad_math::{Box3, Placement};
 use qymcad_phrase::{Arg, Phrase, key};
@@ -143,14 +143,17 @@ fn paste_components(
     let mut applied = Applied::in_place();
     let mut originals = Vec::new();
     let mut placed = Vec::new();
+    let mut carried = Vec::new();
     for clip in &paste.grafts {
         let into = beside_itself(edit.view().as_view(), paste, clip);
-        let pasted = Pasted { clip, into, how: paste.how };
+        let pasted = Pasted { clip, into, how: paste.how, from: paste.from };
         let copy = paste_one(edit, &pasted, facts, &mut placed)?;
-        applied.made.push(AnyId::Component(copy));
-        let original = clip.root();
-        if paste.how == ClipHow::Move && edit.view().component(original).is_some() {
-            originals.push(AnyId::Component(original));
+        applied.made.push(AnyId::Component(copy.root));
+        if paste.how == ClipHow::Move
+            && let Some(original) = pasted.original(edit.view().as_view())
+        {
+            originals.push(AnyId::Component(original.id));
+            carried.extend(names_moved(edit.view().as_view(), &copy.moved));
         }
     }
     if !originals.is_empty() {
@@ -158,12 +161,23 @@ fn paste_components(
         remove_all(edit, &doomed)?;
         applied.removed = doomed.into_iter().collect();
     }
+    // one name names one value: the values of a part moved take theirs back once the originals are out
+    for NameGiven { name, key } in carried {
+        name_value(edit, key, name)?;
+    }
     Ok(applied)
+}
+
+/// The names given to the values of the records `moved` took to new ids, each on the value of the copy.
+fn names_moved(view: DocView<'_>, moved: &IdMap) -> Vec<NameGiven> {
+    let given = view.names().given().iter();
+    let on_copy = given.map(|one| NameGiven { name: one.name.clone(), key: one.key.moved(moved) });
+    on_copy.filter(|one| view.names().key_of(&one.name) != Some(&one.key)).collect()
 }
 
 /// Whether the paste goes into the component `clip` copied or into one inside it.
 fn into_itself(view: DocView<'_>, paste: &PasteComponents, clip: &Graft) -> bool {
-    view.components().ancestry(paste.into).contains(&clip.root())
+    paste.from == Origin::ThisDocument && view.components().ancestry(paste.into).contains(&clip.root())
 }
 
 /// THE ASSEMBLY A COPY GOES INTO: the one the paste names, unless that is the original copied or stands inside it -
@@ -177,12 +191,23 @@ fn beside_itself(view: DocView<'_>, paste: &PasteComponents, clip: &Graft) -> Id
     }
 }
 
-/// One component of a paste: its subtree, the assembly it goes into, copied or cut.
+/// One component of a paste: its subtree, the assembly it goes into, copied or cut, and the document it was read from.
 #[derive(Clone, Copy)]
 struct Pasted<'p> {
     clip: &'p Graft,
     into: Id<ComponentRec>,
     how: ClipHow,
+    from: Origin,
+}
+
+impl Pasted<'_> {
+    /// The component it was read from, where `view` is of its document and still holds it.
+    fn original<'v>(&self, view: DocView<'v>) -> Option<&'v ComponentRec> {
+        match self.from {
+            Origin::ThisDocument => view.component(self.clip.root()),
+            Origin::OtherDocument => None,
+        }
+    }
 }
 
 /// Grafts one component of a paste in, placed and named, and answers the copy. `placed` holds the world boxes of the
@@ -192,28 +217,31 @@ fn paste_one(
     pasted: &Pasted<'_>,
     facts: &dyn DerivedFacts,
     placed: &mut Vec<Box3>,
-) -> Result<Id<ComponentRec>, Refusal> {
+) -> Result<Grafted, Refusal> {
     let placement = pasted_place(edit.view().as_view(), facts, pasted, placed)?;
     let renamed = renamed(edit.view().as_view(), pasted);
-    let copy = graft(edit, pasted.clip.clone(), pasted.into, Origin::ThisDocument)?.root;
+    let copy = graft(edit, pasted.clip.clone(), pasted.into, pasted.from)?;
     if let Some(placement) = placement {
-        edit.components().set_placement(copy, placement)?;
+        edit.components().set_placement(copy.root, placement)?;
     }
     if let Some(name) = renamed {
-        edit.components().set_name(copy, name)?;
+        edit.components().set_name(copy.root, name)?;
     }
     Ok(copy)
 }
 
-/// The name a pasted copy takes, told from its original still in the document (a second "Part 1" would be told
-/// apart in the tree by nothing): a copy of a component with a made name gets a made name of its own, by the one
-/// numbering rule; one with a typed name the typed name numbered, "Housing (2)", as the released program named a
-/// copy; a cut keeps the name of what it moves. The copies of one paste are numbered one after another: each is named
+/// The name a pasted copy takes where a component of the document goes by the one it was copied with - its original, or
+/// one of its own in another document (a second "Part 1" would be told apart in the tree by nothing): a copy of a
+/// component with a made name gets a made name of its own, by the one numbering rule; one with a typed name the typed
+/// name numbered, "Housing (2)", as the released program named a copy; a cut keeps the name of what it moves. The copies of one paste are numbered one after another: each is named
 /// against the draft that holds the copies before it.
 fn renamed(view: DocView<'_>, pasted: &Pasted<'_>) -> Option<Name> {
-    let original = view.component(pasted.clip.root())?;
-    match (&original.name, pasted.how) {
-        (Name::Auto(made), ClipHow::Copy) => Some(auto_name(view, made.kind)),
+    let name = pasted.clip.root_name()?;
+    match (name, pasted.how) {
+        (Name::Auto(made), ClipHow::Copy) => {
+            let met = view.components().store().iter().any(|component| component.name == *name);
+            met.then(|| auto_name(view, made.kind))
+        }
         (Name::Given(text), ClipHow::Copy) => Some(Name::Given(apart::apart(text, &mut apart::taken(view)))),
         (Name::Auto(_) | Name::Given(_), ClipHow::Move) => None,
     }
@@ -233,10 +261,7 @@ fn pasted_place(
     pasted: &Pasted<'_>,
     placed: &mut Vec<Box3>,
 ) -> Result<Option<Placement>, Refusal> {
-    let original = pasted.clip.root();
-    if view.component(original).is_none() {
-        return Ok(None);
-    }
+    let Some(original) = pasted.original(view).map(|component| component.id) else { return Ok(None) };
     let world = |id: Id<ComponentRec>| seen_world(view, facts, AnyId::Component(id));
     let was = world(original)?;
     let stands = match pasted.how {

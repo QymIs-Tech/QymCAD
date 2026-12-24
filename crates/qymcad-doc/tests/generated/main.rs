@@ -1,6 +1,7 @@
 //! GENERATED INPUTS over the document (ARCHITECTURE section 6, kind 4): tables of parameters in any row order with
 //! chains and circles among them, trees of components with rigid placements of any size, the same records written in
-//! different orders, and chains of edits through the document's own doors (parameters added, set, renamed and removed,
+//! different orders, parts put into another document with the parameters they read, and chains of edits through the
+//! document's own doors (parameters added, set, renamed and removed,
 //! components added, moved, placed and taken out, undo, redo, save and open). Each is checked by the invariants after
 //! every step (the audit, one undo step per run, a refusal changes nothing, no id given out twice, the evaluation
 //! as a reading of the formulas by the test finds it) and by round trips (undo and redo of every step, evaluate twice,
@@ -13,6 +14,7 @@
 
 mod chains;
 mod evaluate;
+mod graft_values;
 mod key;
 mod strategies;
 mod tree;

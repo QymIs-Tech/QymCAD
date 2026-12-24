@@ -676,6 +676,7 @@ fn item_button(
     let mut chosen = None;
     let _menu = ui
         .menu_button(glyph_of(button.glyph), |ui| {
+            crate::menu_rows(ui);
             for entry in &button.menu {
                 let mut shown = ui.button(words.say(&entry.words));
                 if let Some(hint) = &entry.hint {

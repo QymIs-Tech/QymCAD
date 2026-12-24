@@ -187,6 +187,8 @@ struct MenuOpen {
     at: egui::Pos2,
     /// The frame it was drawn in last: a place not drawn since let its menu go.
     drawn: u64,
+    /// Whether it is yet to be drawn for the first time.
+    age: MenuAge,
 }
 
 impl ItemMenu {
@@ -203,7 +205,7 @@ impl ItemMenu {
             asks.extend(self.laid(ui, program, frame));
             return asks;
         };
-        self.open = Some(MenuOpen { at: menu.at, drawn: frame });
+        self.open = Some(MenuOpen { at: menu.at, drawn: frame, age: MenuAge::OpenedNow });
         ui.ctx().request_repaint();
         let item = Picked::whole(ItemRef::Laid(menu.item));
         if !program.world.session.read().selection().contains(&item) {
@@ -219,10 +221,10 @@ impl ItemMenu {
             return Vec::new();
         };
         let Some(menu) = bench_menu(program) else { return Vec::new() };
-        let shown = MenuShown { id: "item-menu", at: open.at, age: MenuAge::Standing };
+        let shown = MenuShown { id: "item-menu", at: open.at, age: open.age };
         let answer = menu_at(ui, shown, |ui, asks| bench_items(ui, program, &menu.items, asks));
         if answer.menu == MenuStays::Open {
-            self.open = Some(MenuOpen { drawn: frame, ..open });
+            self.open = Some(MenuOpen { drawn: frame, age: MenuAge::Standing, ..open });
         }
         answer.asks
     }

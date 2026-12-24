@@ -15,8 +15,9 @@
 //! geometry) is emptied by [`clear_value`].
 //!
 //! Every door that can refuse has a check door beside it ([`check_value`], [`check_name`], [`check_rename`],
-//! [`check_unname`], [`check_add_param`], [`check_clear`]; [`check_values`] for several inputs judged together): the same checks without the write, answering the same [`Refusal`], so an
-//! operation answers before Enter what Apply would answer. Each writing door runs the same checks first.
+//! [`check_unname`], [`check_add_param`], [`check_clear`]; [`check_values`] for several inputs judged together): the
+//! same checks without the write, answering the same [`Refusal`], so an operation answers before Enter what Apply would
+//! answer. Each writing door runs the same checks first.
 //!
 //! Every door writes through [`Edit`], so a door runs only inside an operation and its change is one undo step with
 //! the rest of that operation.
@@ -32,7 +33,7 @@ use crate::{
     ValueInput, ValueKey, ValueRefusal,
 };
 
-mod rewrite;
+pub(crate) mod rewrite;
 
 use rewrite::rewrite_everywhere;
 

@@ -250,7 +250,7 @@ picture-not-written = The picture of { $width } x { $height } pixels could not b
 picture-nothing-shown = Nothing is shown, so there is nothing to picture. Show a body first
 picture-unfinished = Drawing stopped part way, so the picture was not finished. Try again
 picture-not-drawn = No frame of { $width } x { $height } pixels has been drawn yet to take the picture from
-picture-card-lost = The graphics card stopped drawing, so the picture was not made. Restart the program
+picture-card-lost = The graphics card stopped drawing: the processor draws the view now. Restart the program to draw with the card again
 picture-card-faulted = The graphics card failed while drawing the picture. Try again; if it happens again, update the graphics driver
 free-words = { $text }
 

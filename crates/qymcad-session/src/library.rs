@@ -11,8 +11,8 @@
 use std::sync::Arc;
 
 use qymcad_doc::{
-    ComponentRec, Graft, History, Id, NameTable, Producer, Refusal, Subproject, UndoCap, clone_subtree, subproject_of,
-    to_file,
+    ComponentRec, Graft, History, Id, NameTable, Producer, Refusal, Subproject, UndoCap, clone_subtree, evaluate,
+    subproject_of, to_file,
 };
 use qymcad_home::Home;
 use qymcad_io::{
@@ -106,7 +106,7 @@ fn read_part(bytes: &[u8], settle: &OpsSettle, into: Id<ComponentRec>) -> Result
     let root = view.root();
     let gone = FileTrouble::Document(Refusal::gone_whole());
     let top = view.components().children(root).next().map(|c| c.id).ok_or(gone)?;
-    let graft = clone_subtree(&view, top, &names).map_err(FileTrouble::Document)?;
+    let graft = clone_subtree(&view, top, &names, &evaluate(&doc, settle)).map_err(FileTrouble::Document)?;
     Ok(PartRead { graft, into })
 }
 
@@ -124,8 +124,8 @@ fn read_part_job(bytes: Arc<[u8]>, settle: OpsSettle, into: Id<ComponentRec>) ->
 fn part_bundle(session: &Session, ask: SavePartAsk, producer: &Producer) -> Result<Bundle, FileTrouble> {
     let host = &session.host;
     let state = host.history.head();
-    let Subproject { doc, names } = subproject_of(&state.view(), ask.component, host.derived.names(), &session.settle)
-        .map_err(FileTrouble::Document)?;
+    let Subproject { doc, names } =
+        subproject_of(state, ask.component, host.derived.names(), &session.settle).map_err(FileTrouble::Document)?;
     let history = History::new(doc, UndoCap::FACTORY, &session.settle);
     let document = to_file(&history.head().doc, producer, history.ids());
     Ok(Bundle {

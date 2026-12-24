@@ -13,7 +13,7 @@ use crate::records::{
     AxisRec, CompPatternRec, ConnectorRec, ConstraintRec, EntityRec, FigureRec, JointRec, Node, ParamRec, PatternRec,
     PlaneRec, PointRec, RelationRec, SketchRec, TextRec,
 };
-use crate::{Id, ValueRefusal};
+use crate::{Id, IdMap, ValueRefusal};
 
 /// What a person typed into a field: a plain number or a formula.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -67,8 +67,9 @@ impl ValueInput {
     }
 
     /// THE NUMBER THE INPUT STANDS FOR: a literal as it is, a formula worked out over the names of `scope` (the
-    /// document's evaluation, or a scope a check builds over it): the number of a value stored, its units judged when it
-    /// was stored. A field reads the number typed into it through [`ValueInput::number_for`] or [`ValueInput::judged`].
+    /// document's evaluation, or a scope a check builds over it): the number of a value stored, its units judged when
+    /// it was stored. A field reads the number typed into it through [`ValueInput::number_for`] or
+    /// [`ValueInput::judged`].
     ///
     /// # Errors
     ///
@@ -81,8 +82,8 @@ impl ValueInput {
     }
 
     /// THE NUMBER THE INPUT GIVES A FIELD THAT MEASURES `quantity`: every unit of a formula judged against the quantity
-    /// first ([`Formula::units_fit`]: `1in` typed for an angle is refused, not read as 25.4 deg), then the number worked
-    /// out over `scope`. The one way a field reads the number typed into it.
+    /// first ([`Formula::units_fit`]: `1in` typed for an angle is refused, not read as 25.4 deg), then the number
+    /// worked out over `scope`. The one way a field reads the number typed into it.
     ///
     /// # Errors
     ///
@@ -197,6 +198,36 @@ pub enum ValueKey {
     SketchItem(SketchItemValue),
     /// A number of a pattern of components.
     CompPattern(CompPatternValue),
+}
+
+impl ValueKey {
+    /// The address of the same value once its record and what holds it took the ids of `map`.
+    #[must_use]
+    pub fn moved(&self, map: &IdMap) -> ValueKey {
+        match self.clone() {
+            ValueKey::Param(id) => ValueKey::Param(map.get(id)),
+            ValueKey::Dimension(at) => {
+                ValueKey::Dimension(DimensionValue { sketch: map.get(at.sketch), constraint: map.get(at.constraint) })
+            }
+            ValueKey::Feature(at) => ValueKey::Feature(FeatureValue { node: map.get(at.node), ..at }),
+            ValueKey::Datum(DatumValue::Plane { datum, field }) => {
+                ValueKey::Datum(DatumValue::Plane { datum: map.get(datum), field })
+            }
+            ValueKey::Datum(DatumValue::Point { datum, field }) => {
+                ValueKey::Datum(DatumValue::Point { datum: map.get(datum), field })
+            }
+            ValueKey::Datum(DatumValue::Axis { datum, field }) => {
+                ValueKey::Datum(DatumValue::Axis { datum: map.get(datum), field })
+            }
+            ValueKey::Joint(at) => ValueKey::Joint(JointValue { joint: map.get(at.joint), ..at }),
+            ValueKey::Connector(at) => ValueKey::Connector(ConnectorValue { connector: map.get(at.connector), ..at }),
+            ValueKey::Relation(id) => ValueKey::Relation(map.get(id)),
+            ValueKey::SketchItem(at) => {
+                ValueKey::SketchItem(SketchItemValue { sketch: map.get(at.sketch), item: at.item.moved(map) })
+            }
+            ValueKey::CompPattern(at) => ValueKey::CompPattern(CompPatternValue { pattern: map.get(at.pattern), ..at }),
+        }
+    }
 }
 
 /// A sketch dimension: the sketch that holds it and the constraint. The sketch is part of the key so a dimension is
@@ -605,6 +636,21 @@ pub enum SketchItem {
 }
 
 impl SketchItem {
+    /// The same number of the item that took the id of `map`.
+    fn moved(self, map: &IdMap) -> SketchItem {
+        match self {
+            SketchItem::Pattern(number) => {
+                SketchItem::Pattern(PatternNumber { pattern: map.get(number.pattern), ..number })
+            }
+            SketchItem::TextHeight(text) => SketchItem::TextHeight(map.get(text)),
+            SketchItem::PolygonSides(figure) => SketchItem::PolygonSides(map.get(figure)),
+            SketchItem::PolygonTurn(figure) => SketchItem::PolygonTurn(map.get(figure)),
+            SketchItem::EllipseWidth(entity) => SketchItem::EllipseWidth(map.get(entity)),
+            SketchItem::EllipseHeight(entity) => SketchItem::EllipseHeight(map.get(entity)),
+            SketchItem::EllipseTurn(entity) => SketchItem::EllipseTurn(map.get(entity)),
+        }
+    }
+
     /// Which number of which kind of item, without the item: what its spec is chosen by.
     #[must_use]
     pub fn kind(self) -> SketchItemKind {

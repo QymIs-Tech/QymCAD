@@ -307,8 +307,8 @@ fn a_copy_of_nothing_in_a_sketch_says_what_to_pick() {
     assert!(told, "Ctrl+C with nothing selected did not say {words:?}");
 }
 
-/// A SKETCH COPIED IS PASTED ONTO THE FACE PICKED AT THE PASTE, as a sketch is pasted onto a plane or a face selected in
-/// the pro-CAD programs: the block's sketch on XY selected by its row, Ctrl+C, the top face of the block clicked,
+/// A SKETCH COPIED IS PASTED ONTO THE FACE PICKED AT THE PASTE, as a sketch is pasted onto a plane or a face selected
+/// in the pro-CAD programs: the block's sketch on XY selected by its row, Ctrl+C, the top face of the block clicked,
 /// Ctrl+V - the new sketch lies on that face. Reported behaviour: a sketch could not be pasted onto another plane.
 #[test]
 fn a_sketch_copied_is_pasted_onto_the_face_picked_at_the_paste() {
@@ -367,6 +367,7 @@ fn clip_drawn(driver: &mut Driver, at: Point2) -> ClipDrawn {
                     | Overlay::Glyph { .. }
                     | Overlay::Text { .. }
                     | Overlay::Layout { .. }
+                    | Overlay::Kept(_)
                     | Overlay::Curves { .. }
                     | Overlay::ScreenLines { .. } => {}
                 }
@@ -378,8 +379,9 @@ fn clip_drawn(driver: &mut Driver, at: Point2) -> ClipDrawn {
 
 /// A COPY SHOWS WHAT IT HOLDS AND WHERE ITS BASE POINT GOES, AND AN INSERT WHERE IT LAYS IT, in the colour of the
 /// clipboard: the line picked and Ctrl+C, the pointer by the end (0, 20) of the upright line - the line drawn over
-/// itself and a cross at that end, snapped as a click of the base point snaps; the line copied and Insert from the Edit menu, the pointer over (50, 0) - the line laid there and a dot at
-/// its base point.
+/// itself and a cross at that end, snapped as a click of the base point snaps; the line copied and Insert from the Edit
+/// menu, the pointer over (50, 0) - the line laid there and a dot at its base point, in its document and in a sketch of
+/// another one.
 /// Reported behaviour: a copy waiting for its base point showed nothing, and an insert drew its ghost as a line of the
 /// sketch with no point.
 #[test]
@@ -396,17 +398,23 @@ fn a_copy_shows_what_it_holds_and_an_insert_where_it_lays_it() {
     {
         faults.push(format!("the copy waiting for its base point drew {held:?}"));
     }
-    let mut driver = start("insert-shows-where-it-lays");
-    Fixture::LineAndAxisCopied.build(&mut driver).expect("a line copied");
-    // the fixture copied by the tool, not by the keys: the windowing layer gives no paste key without text to paste
-    give(&mut driver, Clip::Paste, By::Menu);
-    let laid = clip_drawn(&mut driver, Point2 { x: 50.0, y: 0.0 });
-    driver.quit();
-    if laid.lines != 1
-        || laid.marks.len() != 1
-        || laid.marks.iter().any(|at| at.distance(Point2 { x: 50.0, y: 0.0 }) > 1e-6)
-    {
-        faults.push(format!("the insert following the pointer drew {laid:?}"));
+    for origin in [qymcad_doc::Origin::ThisDocument, qymcad_doc::Origin::OtherDocument] {
+        let mut driver = start("insert-shows-where-it-lays");
+        Fixture::LineAndAxisCopied.build(&mut driver).expect("a line copied");
+        if origin == qymcad_doc::Origin::OtherDocument {
+            driver.new_document(qymcad_harness::NewDoc::Part).expect("another document");
+            qymcad_harness::sketch_on(&mut driver, qymcad_harness::plane_xy()).expect("a sketch of it");
+        }
+        // the fixture copied by the tool, not by the keys: the windowing layer gives no paste key without text to paste
+        give(&mut driver, Clip::Paste, By::Menu);
+        let laid = clip_drawn(&mut driver, Point2 { x: 50.0, y: 0.0 });
+        driver.quit();
+        if laid.lines != 1
+            || laid.marks.len() != 1
+            || laid.marks.iter().any(|at| at.distance(Point2 { x: 50.0, y: 0.0 }) > 1e-6)
+        {
+            faults.push(format!("{origin:?}: the insert following the pointer drew {laid:?}"));
+        }
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }

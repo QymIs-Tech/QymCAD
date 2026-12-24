@@ -40,6 +40,7 @@ mod list_heads;
 mod list_rows;
 mod look;
 mod markdown;
+mod menu_rows;
 mod names;
 mod number;
 mod profile_row;
@@ -82,6 +83,7 @@ pub use icon_tools::{FolderAsk, FolderNote, FolderTool, PackageAsk, PackagerForm
 pub use list_rows::{glyph_of, tick_box};
 pub use look::{INTERFACE_ROLES, Look, colour, left_out, look_of, tone_colour_in, visuals_of, work_look};
 pub use markdown::{MarkdownView, Pictures, markdown};
+pub use menu_rows::menu_rows;
 pub use names::{Listed, NamedRow, names_matching, names_under};
 pub use number::{NumberEvent, NumberGiven, NumberView, Step, number_field};
 pub use rebuild_sign::{

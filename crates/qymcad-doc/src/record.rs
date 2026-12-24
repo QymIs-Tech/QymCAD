@@ -29,12 +29,14 @@ mod assembly;
 mod datum;
 mod feature;
 mod graft;
+mod leaves;
 mod listing;
 mod node_reads;
 mod sketch;
 mod topo;
 
 pub use graft::*;
+pub use leaves::{CurvesLeaving, NoNumber};
 
 pub use feature::{SketchReads, held_refs, sketches_read};
 pub use feature::{foreign_sketches, held_by, node_holding};
