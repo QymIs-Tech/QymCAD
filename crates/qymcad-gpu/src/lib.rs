@@ -34,6 +34,7 @@ mod overlays;
 mod pipelines;
 mod refused;
 mod renderer;
+mod seen;
 mod targets;
 mod upload;
 

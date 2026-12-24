@@ -498,7 +498,7 @@ impl CachedBody {
             lines: drawn.lines,
             vertices: drawn.vertices,
             lighter: drawn.lighter,
-            boxes: drawn.boxes,
+            boxes: BoxMemo::default(),
         };
         Some(BodyRead { key: self.key.key(), derived })
     }
@@ -626,7 +626,6 @@ impl CachedDrawn {
             lines: Arc::new(lines),
             vertices: Arc::new(self.vertices.into_iter().map(CachedVertex::read).collect()),
             lighter: LighterMemo::default(),
-            boxes: BoxMemo::default(),
         })
     }
 }
@@ -641,7 +640,6 @@ pub(super) struct Drawn {
     lines: Arc<Vec<EdgeLine>>,
     vertices: Arc<Vec<BodyVertex>>,
     lighter: LighterMemo,
-    boxes: BoxMemo,
 }
 
 /// A body read back.

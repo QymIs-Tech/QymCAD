@@ -114,7 +114,7 @@ pub(crate) fn mesh_file(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> Result<
 
 /// The writing of the copy of `of` let go where its job ended with nothing: asked again, another job writes it.
 pub(crate) fn forget_unwritten(of: MeshCopied<'_>, facts: &Facts) {
-    facts.forget_unfinished(written_key(of, facts));
+    facts.forget_failed(written_key(of, facts));
 }
 
 /// The key the copy of the mesh `of` is written under: the address of the mesh, which names it as long as the value is

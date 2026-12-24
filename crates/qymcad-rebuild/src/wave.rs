@@ -8,10 +8,11 @@
 //! [`RebuildRefusal::ParcelLost`] and the bodies it held are reported lost, so the next run builds them again instead
 //! of reading shapes the session no longer has.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{Id, Node};
 use qymcad_kernel_port::{BodyKey as KernelKey, KernelSession, Parcel, ParcelAsk, ParcelPlan, Stop, Work};
+use qymcad_math::work::{WorkKind, did};
 use qymcad_threads::ThreadBudget;
 
 use crate::RebuildRefusal;
@@ -22,8 +23,8 @@ use crate::build::{NodeBuilt, NodeJob, build};
 pub(crate) struct WaveDone {
     pub(crate) built: Vec<NodeBuilt>,
     pub(crate) parcels: Option<u32>,
-    pub(crate) lost: Vec<KernelKey>,
-    pub(crate) lost_nodes: Vec<Id<Node>>,
+    pub(crate) lost: BTreeSet<KernelKey>,
+    pub(crate) lost_nodes: BTreeSet<Id<Node>>,
 }
 
 /// The nodes one parcel runs.
@@ -93,6 +94,15 @@ pub(crate) fn run_wave(
     WaveDone { built, ..done }
 }
 
+/// The place of the parcel holding every body `job` reads; `None` where no one parcel holds them all. A body stands in
+/// one parcel, so the first body read tells it and the rest are held against it.
+fn parcel_of(job: &NodeJob, at: &BTreeMap<KernelKey, usize>) -> Option<usize> {
+    did(WorkKind::BodySought, job.reads.len());
+    let mut places = job.reads.iter().map(|body| at.get(body).copied());
+    let first = places.next()??;
+    places.all(|place| place == Some(first)).then_some(first)
+}
+
 /// Runs jobs that read nothing of each other side by side. A wave of one node, and every wave on a budget of one
 /// thread, runs on the document's session itself: split into parcels its nodes would only run one after another on
 /// copies of the bodies they read.
@@ -104,28 +114,32 @@ fn side_by_side(
 ) -> WaveDone {
     if jobs.len() < 2 || threads.threads().get() < 2 {
         let built = jobs.iter().map(|job| build(kernel, job, stop)).collect();
-        return WaveDone { built, parcels: None, lost: Vec::new(), lost_nodes: Vec::new() };
+        return WaveDone { built, parcels: None, lost: BTreeSet::new(), lost_nodes: BTreeSet::new() };
     }
     let plan = ParcelPlan { parcels: jobs.iter().map(|j| ParcelAsk { bodies: j.reads.clone() }).collect() };
     let parcels = kernel.split(&plan);
     if parcels.is_empty() {
         let built = jobs.iter().map(|job| build(kernel, job, stop)).collect();
-        return WaveDone { built, parcels: None, lost: Vec::new(), lost_nodes: Vec::new() };
+        return WaveDone { built, parcels: None, lost: BTreeSet::new(), lost_nodes: BTreeSet::new() };
     }
     let parcels_run = u32::try_from(parcels.len()).unwrap_or(u32::MAX);
     let mut assigned: Vec<Assigned> =
         parcels.iter().map(|p| Assigned { held: p.bodies().to_vec(), jobs: Vec::new() }).collect();
+    let mut at: BTreeMap<KernelKey, usize> = BTreeMap::new();
+    for (place, parcel) in assigned.iter().enumerate() {
+        at.extend(parcel.held.iter().map(|body| (*body, place)));
+    }
     let mut on_main: Vec<NodeJob> = Vec::new();
     let mut empty_turn = 0_usize;
     for job in jobs {
         let home = if job.reads.is_empty() {
-            let at = empty_turn % assigned.len();
+            let place = empty_turn % assigned.len();
             empty_turn += 1;
-            Some(at)
+            Some(place)
         } else {
-            assigned.iter().position(|a| job.reads.iter().all(|r| a.held.contains(r)))
+            parcel_of(&job, &at)
         };
-        match home.and_then(|at| assigned.get_mut(at)) {
+        match home.and_then(|place| assigned.get_mut(place)) {
             Some(slot) => slot.jobs.push(job),
             None => on_main.push(job),
         }
@@ -141,8 +155,8 @@ fn side_by_side(
     });
     let mut back = Vec::new();
     let mut built = Vec::new();
-    let mut lost = Vec::new();
-    let mut lost_nodes = Vec::new();
+    let mut lost = BTreeSet::new();
+    let mut lost_nodes = BTreeSet::new();
     for (answer, a) in answers.into_iter().zip(assigned) {
         if let Ok(done) = answer {
             back.push(done.parcel);

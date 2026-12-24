@@ -27,9 +27,9 @@ pub(crate) struct Again {
 
 impl Pass<'_> {
     /// THE BODY `again.from` STANDING UNDER `again.into` TOO, the source of node `again.into.node`: its exact shape
-    /// held under both keys, everything derived of it shared; owned and consumed as its source is until the caller says
-    /// otherwise. A body with no exact shape in the session (a bare mesh, a shape left in the file) stands with none,
-    /// as its source does.
+    /// held under both keys, everything derived of it but its boxes shared; owned and consumed as its source is until
+    /// the caller says otherwise. A body with no exact shape in the session (a bare mesh, a shape left in the file)
+    /// stands with none, as its source does.
     pub(crate) fn stand_again(
         &self,
         again: Again,
@@ -51,7 +51,7 @@ impl Pass<'_> {
             }
             ShapeHeld::BlobOnly | ShapeHeld::None => ShapeHeld::None,
         };
-        Ok(BodyDerived { shape, consumed_by: None, ..body.clone() })
+        Ok(BodyDerived { shape, consumed_by: None, boxes: crate::derived::BoxMemo::default(), ..body.clone() })
     }
 
     /// THE BODY A NODE PASSES THROUGH: its first consumed body, built in this pass. `None` for a node that consumes no
@@ -147,11 +147,7 @@ pub(crate) fn load(kernel: &mut dyn KernelSession, loads: impl IntoIterator<Item
             }
             loaded
         });
-        if held {
-            shapes.held.push(body);
-        } else {
-            shapes.lost.push(body);
-        }
+        let _new = if held { &mut shapes.held } else { &mut shapes.lost }.insert(body);
     }
     shapes
 }

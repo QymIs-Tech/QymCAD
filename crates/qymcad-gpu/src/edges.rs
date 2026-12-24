@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use qymcad_doc::ItemRef;
 use qymcad_math::{Placement, Point3};
 use qymcad_raster::{EdgeLook, VIEW_NUMBERS};
 use qymcad_scene::{EdgeKey, EdgeSource, Emphasis, Scene, SegmentBudget, edge_budget};
@@ -54,6 +55,13 @@ pub(crate) struct EdgeRun {
     pub(crate) count: u32,
     /// The first edge of the run: the item whose body they are drawn on is its item.
     first_edge: EdgeKey,
+}
+
+impl EdgeRun {
+    /// The item whose body the edges of the run are drawn on.
+    pub(crate) fn item(&self) -> ItemRef {
+        self.first_edge.item
+    }
 }
 
 /// What the edges of a frame are made from.

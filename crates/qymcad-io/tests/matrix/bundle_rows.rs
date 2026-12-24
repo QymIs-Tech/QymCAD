@@ -1,7 +1,5 @@
 //! The bundle rows: a project and a library part written and read back whole, and bytes that are no bundle.
 
-use std::sync::Arc;
-
 use qymcad_doc::{
     ComponentKind, ComponentRec, Document, DocumentFile, Grounding, IdAlloc, Name, Producer, SourceEntry, SourceRec,
     Visibility, to_file,
@@ -32,7 +30,7 @@ pub(crate) fn document() -> DocumentFile {
     let source = ids.fresh::<SourceRec>();
     let doc = Document::new(root).expect("a root assembly");
     let mut file = to_file(&doc, &Producer { build: "QymCAD test build".to_owned() }, &ids);
-    let bytes: Arc<[u8]> = Arc::from(b"0\nEOF\n".to_vec());
+    let bytes = b"0\nEOF\n".to_vec().into();
     file.sources.insert(
         source,
         SourceEntry { file_name: "frame.dxf".to_owned(), extension: "dxf".to_owned(), bytes, side: Vec::new() },

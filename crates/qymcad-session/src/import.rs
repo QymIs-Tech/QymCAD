@@ -292,7 +292,7 @@ fn read_import(work: ImportWork, stop: &dyn Stop) -> Result<ImportRead, FileTrou
             let OffDisk::Whole(bytes) = read else { return Err(FileTrouble::Exchange(ExchangeError::Stopped)) };
             let beside = path.parent().map_or(Beside::Kept, |folder| Beside::Folder(FolderSide::new(folder.into())));
             let file_name = file_name_of(&path);
-            Opened { source: SourceFile { file_name, extension, bytes: Arc::from(bytes), side: Vec::new() }, beside }
+            Opened { source: SourceFile { file_name, extension, bytes: bytes.into(), side: Vec::new() }, beside }
         }
         ImportBytes::Embedded(source) => Opened { source, beside: Beside::Kept },
     };
@@ -310,7 +310,8 @@ fn read_import(work: ImportWork, stop: &dyn Stop) -> Result<ImportRead, FileTrou
                 Beside::Kept => &embedded,
             };
             let kept = KeptSide::new(from);
-            let tree = read_mesh(&source.bytes, format.id, &limits, &kept).map_err(FileTrouble::reading(format.id))?;
+            let tree =
+                read_mesh(source.bytes.bytes(), format.id, &limits, &kept).map_err(FileTrouble::reading(format.id))?;
             source.side = kept.into_read();
             mesh_content(&tree)
         }
@@ -333,7 +334,7 @@ struct ExactRead<'a> {
 fn exact(read: ExactRead<'_>) -> Result<ImportContent, FileTrouble> {
     let ExactRead { kernel, source, format, stop } = read;
     let exact = ExactFormat::try_from(format).map_err(FileTrouble::reading(format))?;
-    let file = ExchangeSource::Bytes { bytes: Arc::clone(&source.bytes) };
+    let file = ExchangeSource::Bytes { bytes: Arc::clone(source.bytes.bytes()) };
     match kernel.with(|session| session.read(&file, exact, stop)) {
         Ok(tree) => {
             let size = exact_size(&tree);
@@ -355,7 +356,8 @@ fn exact(read: ExactRead<'_>) -> Result<ImportContent, FileTrouble> {
 
 /// The curves of a drawing.
 fn drawing(source: &SourceFile, format: FormatId) -> Result<ImportContent, FileTrouble> {
-    let read = read_drawing(&source.bytes, format, &ReadLimits::STANDARD).map_err(FileTrouble::reading(format))?;
+    let read =
+        read_drawing(source.bytes.bytes(), format, &ReadLimits::STANDARD).map_err(FileTrouble::reading(format))?;
     Ok(ImportContent::Drawing {
         curves: DrawingCurves { curves: read.curves },
         left_out: read.left_out,
@@ -487,7 +489,7 @@ impl Session {
                 ImportBytes::Embedded(SourceFile {
                     file_name: source.file_name.clone(),
                     extension: source.extension.clone(),
-                    bytes: Arc::clone(&source.bytes),
+                    bytes: source.bytes.clone(),
                     side: source.side.clone(),
                 })
             }
@@ -711,7 +713,7 @@ impl Session {
             (&outcome, &request, format)
             && let Imported::Exact(tree) = &land.imported
         {
-            self.host.rebuilder.read_already(&land.source.bytes, format, tree);
+            self.host.rebuilder.read_already(land.source.bytes.bytes(), format, tree);
         }
         if model && let OpOutcome::Done { made, .. } = &outcome {
             self.see_landing(into, made);

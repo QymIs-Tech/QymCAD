@@ -2,7 +2,7 @@
 //! screen point, which side of a face the eye sees, the depth the depth buffer holds. The pick, the CPU raster, the
 //! graphics card and the highlight fills all read these, so they cannot disagree.
 
-use qymcad_math::{Angle, Box3, Placement, Point3, Unit3, Vec3, tol};
+use qymcad_math::{Angle, Box3, Placement, Point3, Span3, Unit3, Vec3, tol};
 use qymcad_mesh::Triangle3;
 
 use crate::{Depth, Scale, ScreenPoint, ScreenRect};
@@ -396,10 +396,34 @@ impl Lens {
         let side = rel.dot(self.basis.right.get());
         let height = rel.dot(self.basis.up.get());
         let depth = rel.dot(self.basis.forward.get());
-        let shrink = 1.0 / (1.0 + depth * self.inv_d_eye).max(PERSPECTIVE_FLOOR);
-        let k = shrink * self.px_per_mm;
+        let k = self.px_per_mm_at(p);
         let screen = ScreenPoint { x: self.centre.x + side * k, y: self.centre.y - height * k };
         Projected { screen, depth: Depth { mm: depth } }
+    }
+
+    /// THE RECTANGLE OF THE SCREEN `span` LIES IN: that of its eight corners, which holds the picture of every point of
+    /// it, a projection from an eye in front of a box keeping it convex. `None` for a box reaching behind the eye or
+    /// nearer to it than the projection divides by ([`PERSPECTIVE_FLOOR`]): what it covers is not told by its corners.
+    #[must_use]
+    pub fn box_on_screen(&self, span: Span3) -> Option<ScreenRect> {
+        let corners = span.corners().map(|corner| self.project(corner));
+        if corners.iter().any(|corner| 1.0 + corner.depth.mm * self.inv_d_eye <= PERSPECTIVE_FLOOR) {
+            return None;
+        }
+        let along = |of: fn(ScreenPoint) -> f64, pick: fn(f64, f64) -> f64| {
+            corners.iter().map(|corner| of(corner.screen)).reduce(pick)
+        };
+        Some(ScreenRect {
+            min: ScreenPoint { x: along(|p| p.x, f64::min)?, y: along(|p| p.y, f64::min)? },
+            max: ScreenPoint { x: along(|p| p.x, f64::max)?, y: along(|p| p.y, f64::max)? },
+        })
+    }
+
+    /// How many points of the screen a millimetre square to the line of sight takes at the depth of `p`.
+    #[must_use]
+    pub fn px_per_mm_at(&self, p: Point3) -> f64 {
+        let depth = (p - self.target).dot(self.basis.forward.get());
+        self.px_per_mm / (1.0 + depth * self.inv_d_eye).max(PERSPECTIVE_FLOOR)
     }
 
     /// The back-face rule of [`Camera::facing_triangle`].

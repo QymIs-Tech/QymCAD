@@ -4,7 +4,9 @@
 //! bodies four times a frame, the view only turning.
 //!
 //! The boxes are kept with the body ([`BoxMemo`]), shared by every copy of its record as the lighter meshes are: the
-//! next revision takes a body it does not build again as a copy of the last one, and finds the box laid there.
+//! next revision takes a body it does not build again as a copy of the last one, and finds the box laid there. A body
+//! standing again under another key starts with none of its own: the bodies of one shape stand at as many places as
+//! there are of them, and one memo between them would let go of a place at every body.
 
 use std::sync::{Arc, Mutex, PoisonError};
 

@@ -8,7 +8,7 @@ The one job owned here is "a body that IS the body of another": an instance of a
 
 - `pub(crate) struct Again` - A body to stand a second time.
 - `impl Pass<'_>`
-  - `pub(crate) fn stand_again(&self, again: Again, kernel: &mut dyn KernelSession) -> Result<BodyDerived, qymcad_doc::Refusal>` - THE BODY `again.from` STANDING UNDER `again.into` TOO, the source of node `again.into.node`: its exact shape held under both keys, everything derived of it shared; owned and consumed as its source is until the caller says otherwise.
+  - `pub(crate) fn stand_again(&self, again: Again, kernel: &mut dyn KernelSession) -> Result<BodyDerived, qymcad_doc::Refusal>` - THE BODY `again.from` STANDING UNDER `again.into` TOO, the source of node `again.into.node`: its exact shape held under both keys, everything derived of it but its boxes shared; owned and consumed as its source is until the caller says otherwise.
   - `pub(crate) fn passed_through(&self, id: Id<Node>) -> Option<BodyKey>` - THE BODY A NODE PASSES THROUGH: its first consumed body, built in this pass.
   - `pub(crate) fn settle_as(&mut self, node: &Node, stands: StandsAs, kernel: &mut dyn KernelSession) -> Result<(), qymcad_doc::Refusal>` - NODE `node` STANDS WITH THE BODY `source` AS ITS ONE BODY ([`Pass::stand_again`]), settled as `outcome`.
   - `pub(crate) fn let_go(&mut self, id: Id<Node>, outputs: &BTreeSet<BodyKey>, kernel: &mut dyn KernelSession)` - The bodies node `id` had after its last run and has no more, let go of by the session and by the pass; `outputs` are the ones it has now.
@@ -354,10 +354,15 @@ The bodies of the timeline as the document states them, before anything is built
 - `fn kind_bodies(view: DocView<'_>, kind: &FeatureKind, part: Id<ComponentRec>) -> KindBodies` - What `kind` does with bodies: THE consumed rule.
 - `fn makes_sheet(kind: &FeatureKind) -> bool` - Whether a kind of node makes a sheet: faces copied out or moved off, a patch, a loft as a surface, a sheet trimmed.
 - `pub(crate) fn pass_through(link: &Link) -> Option<BodyKey>` - The source body a switched-off node passes through: its first consumed body.
+- `struct LiveBodies` - The bodies standing in a part, in the order they were made: one a later node consumes is taken out where it stands, not looked for among all of them - a part of thousands of bodies has as many nodes that consume one.
+- `impl LiveBodies`
+  - `fn push(&mut self, body: BodyKey)` - `body` made after the others.
+  - `fn take_out(&mut self, body: BodyKey)` - `body` no longer standing.
+  - `fn in_order(&self) -> impl DoubleEndedIterator<Item = BodyKey> + '_` - The bodies in the order they were made.
 - `impl Chain`
   - `pub(crate) fn of(view: DocView<'_>) -> Chain` - The chain of the document `view` shows.
   - `fn walked(view: DocView<'_>, bars: BarsAt) -> Chain` - The chain of the document walked with the rollback bars read as `bars`.
-  - `fn link(&mut self, view: DocView<'_>, node: &Node, live: &mut BTreeMap<Id<ComponentRec>, Vec<BodyKey>>) -> Link` - The link of one node, updating the live bodies of the parts.
+  - `fn link(&mut self, view: DocView<'_>, node: &Node, live: &mut BTreeMap<Id<ComponentRec>, LiveBodies>) -> Link` - The link of one node, updating the live bodies of the parts.
   - `pub(crate) fn stand(&self, node: Id<Node>) -> Stand` - Where a node stands; a node the chain does not know stands past the bar.
   - `pub(crate) fn link_of(&self, node: Id<Node>) -> Option<&Link>` - What the chain says about a node.
   - `pub(crate) fn feature_bodies(&self, feature: Id<Node>) -> FeatureBodies` - THE BODIES A FEATURE A PATTERN REPEATS STANDS BETWEEN: the body it passed on from (its first consumed; none for a feature that read no body) and the body it made.
@@ -373,6 +378,8 @@ The bodies of the timeline as the document states them, before anything is built
 What a translation reads: the revision, its evaluated values, the bodies of the timeline as the document states
 
 - `pub(crate) struct ImportOf` - One solid of an embedded file, as the kernel read it.
+- `impl ImportOf`
+  - `pub(crate) fn all_of(source: Id<SourceRec>) -> core::ops::RangeInclusive<ImportOf>` - Every solid of the file `source`, as a range of the solids read: they stand by their file, then their place.
 - `pub(crate) struct Ctx` - Everything a translation reads.
 - `pub(crate) struct WitnessDesk` - The witnesses a translation reads, and where a pass writes the faces its references find by name ([`crate::derived::Witnesses`]).
 - `impl<'a> WitnessDesk<'a>`
@@ -583,7 +590,6 @@ What a rebuild derives from one revision of the document: the state of every nod
 - `pub enum DatumPlace` - Where a datum stands, in the frame of its part.
 - `pub struct SketchDerived` - The derived data of a sketch.
 - `pub struct ToLay` - A projection whose curves are not all laid, with the curves its source gives now.
-- `pub(crate) struct SourceDigest` - The digest of an embedded file, kept with the bytes it was taken of so it is taken once per file.
 - `impl Derived`
   - `pub fn empty() -> Derived` - The derived data of nothing: what the first rebuild of a document, and "rebuild everything", start from.
   - `pub(crate) fn names_only(&self) -> Derived` - Nothing derived but the table of names of this one: what a run that builds everything starts from.
@@ -615,7 +621,6 @@ What a rebuild derives from one revision of the document: the state of every nod
   - `pub fn whole(&self) -> bool` - Whether every node was built for the revision: false for a revision built with the nodes an open sketch does not stand on held at the memo ([`Settle::Held`]), whose bodies are of before the change.
   - `pub(crate) fn bound_to(&self, state: &DocState) -> Derived` - The same derived data bound to the revision `state` of the document: what the scheduler takes a document opened from its bundle with (of the key it was derived from), so opening does not rebuild, and what stands for a head moved in what no node reads ([`crate::Rebuilder::moved`], [`crate::Moved::Unread`]).
   - `pub(crate) fn with_shapes(&self, shapes: &ShapesNow) -> Derived` - The same derived data with the shapes of `held` loaded into the session and the shapes of `lost` known to be in none: what a run starts from after loading the blobs of the bodies wanted, so the nodes of a body whose blob did not load are built again.
-  - `pub(crate) fn sources(&self) -> &BTreeMap<Id<SourceRec>, SourceDigest>`
   - `pub(crate) fn names_shared(&self) -> Arc<NameTable>`
   - `pub(crate) fn sketches(&self) -> &BTreeMap<Id<SketchRec>, SketchDerived>`
   - `pub(crate) fn part_bodies(&self) -> &BTreeMap<Id<ComponentRec>, BodyKey>`
@@ -663,11 +668,10 @@ Who reads whom in the timeline, and the recipe key of every node. The one job ow
 - `fn feed_held(recipe: &mut Recipe, view: DocView<'_>, kind: &FeatureKind)` - Feeds the record a node holds its place for, without its name.
 - `fn feed_sketch(recipe: &mut Recipe, sketch: &SketchRec)` - Feeds a sketch without its name: its plane, frame, embedded file and every store of items.
 - `impl Graph`
-  - `pub(crate) fn of(state: &DocState, memo: &Derived, quality: GeomQuality) -> Graph` - The graph of the revision `state`; `memo` lends the digests of embedded files it already took.
-  - `fn recipes_of(&mut self, state: &DocState, memo: &Derived, quality: GeomQuality)` - The recipe key of every node, in the order of building, each after the keys of what it reads, and the quality its meshes are laid at: a memo or a saved cache built at another density is built again.
+  - `pub(crate) fn of(state: &DocState, memo: &Derived, quality: GeomQuality) -> Graph` - The graph of the revision `state`; `memo` lends the solve sketches on faces of other components are seated by.
+  - `fn recipes_of(&mut self, state: &DocState, quality: GeomQuality)` - The recipe key of every node, in the order of building, each after the keys of what it reads, and the quality its meshes are laid at: a memo or a saved cache built at another density is built again.
   - `fn feed_values(&self, recipe: &mut Recipe, state: &DocState, id: Id<Node>)` - Feeds `recipe` the values the node `id` owns, each by its key and its number or the fault of its formula.
   - `fn feed_reads(&self, recipe: &mut Recipe, id: Id<Node>)` - Feeds `recipe` what the node `id` reads: the key of each node read that has one already, else its id.
-  - `fn digest(&mut self, view: DocView<'_>, memo: &Derived, source: Id<SourceRec>)` - Takes the digest of an embedded file once: reused from the memo while the bytes are the same shared value.
   - `pub(crate) fn work(&self, memo: &Derived) -> BTreeSet<Id<Node>>` - The nodes that need work against `memo`: a recipe that differs, an outcome that does not stand, an exact body whose shape is neither in the session nor in a blob, and, closing over these, the makers of every body such a node reads whose shape the kernel does not hold.
   - `pub(crate) fn blob_reads(&self, memo: &Derived) -> Vec<BodyKey>` - The bodies only in a blob that a node needing work reads: what a pass loads from the bundle before it builds, instead of building their nodes again.
   - `pub(crate) fn work_with(&self, memo: &Derived, blobs: BlobRule) -> BTreeSet<Id<Node>>` - The nodes that need work, the makers of a body only in a blob closed over or not as `blobs` says.
@@ -751,10 +755,9 @@ The recipe key of a node: one number that changes exactly when something the nod
   - `pub(crate) fn record<T: Serialize + ?Sized>(&mut self, record: &T)` - Feeds a record by the digest of its serialization ([`qymcad_doc::record_digest`]), no text made.
   - `pub(crate) fn number(&mut self, number: f64)` - Feeds an evaluated number by its bits, so `-0` and `0` and every distinct number differ.
   - `pub(crate) fn input(&mut self, key: RecipeKey)` - Feeds the key of an input.
-  - `pub(crate) fn digested(&mut self, digest: RecipeKey)` - Feeds the digest of embedded bytes ([`digest_of`]).
+  - `pub(crate) fn digested(&mut self, digest: u128)` - Feeds the digest of embedded bytes ([`qymcad_doc::FileBytes::digest`]).
   - `pub(crate) fn count(&mut self, count: usize)` - Feeds a count.
   - `pub(crate) fn finish(self) -> RecipeKey` - The key so far.
-- `pub(crate) fn digest_of(bytes: &[u8]) -> RecipeKey` - The digest of a run of bytes, as [`Recipe::digest`] feeds it.
 
 ## `qymcad_rebuild::land`
 
@@ -929,7 +932,7 @@ The state of one rebuild pass while it runs: the derived data filled node by nod
 - `pub(crate) struct PassSolve` - What the nodes of a pass are prepared with: the threads, the stop, and the sketches the settles left standing solved.
 - `enum Ready` - What preparing a node gave: a job for the kernel, or the node already derived.
 - `impl<'a> Pass<'a>`
-  - `pub(crate) fn start(state: &'a DocState, memo: &'a Derived, graph: &'a Graph, work: &std::collections::BTreeSet<Id<Node>>, solve: PassSolve<'a>) -> Pass<'a>` - A pass over `graph`, every node outside `work` taken from `memo` as it stands.
+  - `pub(crate) fn start(state: &'a DocState, memo: &'a Derived, graph: &'a Graph, work: &BTreeSet<Id<Node>>, solve: PassSolve<'a>) -> Pass<'a>` - A pass over `graph`, every node outside `work` taken from `memo` as it stands.
   - `pub(crate) fn view(&self) -> DocView<'a>`
   - `pub(crate) fn stop(&mut self, id: Id<Node>)` - A node a stopped run did not finish, not reached or stopped in the kernel: it keeps what the memo holds of it, or stands unbuilt, so the next run builds it.
   - `pub(crate) fn keep(&mut self, id: Id<Node>)` - Takes a node's derived data from the memo as it stands: its state, its bodies, its sketch plane or datum.
@@ -937,7 +940,7 @@ The state of one rebuild pass while it runs: the derived data filled node by nod
   - `pub(crate) fn recipe(&self, id: Id<Node>) -> RecipeKey` - The recipe of a node, as the graph made it.
   - `pub(crate) fn settle(&mut self, id: Id<Node>, outcome: NodeOutcome, found: Vec<Found>)` - Records the derived state of a node with no body of its own.
   - `pub(crate) fn wave(&mut self, ids: &[Id<Node>], kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>)` - Derives the nodes of one wave.
-  - `fn lose(&mut self, lost: &[KernelKey])` - The bodies lost with a thread hold no shape any more.
+  - `fn lose(&mut self, lost: &BTreeSet<KernelKey>)` - The bodies lost with a thread hold no shape any more.
   - `fn suppressed(&mut self, node: &Node, kernel: &mut dyn KernelSession)` - A switched-off node passes its source body through as its own, so the nodes below keep building.
   - `fn repeated(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready>` - A node that repeats ONE body as it is - an instance of a part of one body, a piece made a part - stands with that very body ([`Pass::settle_as`]): a body is not parted by standing again, and its faces keep their names.
   - `fn unbuilt_cause(&self, id: Id<Node>) -> Option<UnbuiltCause>` - Why an active node cannot build: a body it reads was not built, or a node it reads stands put aside by the bar.
@@ -1476,4 +1479,5 @@ One wave of a rebuild run on the threads of the one budget: the nodes of the wav
 - `fn parted_by_weight(jobs: Vec<NodeJob>, threads: usize) -> Parted` - THE JOBS OF A WAVE PARTED INTO those heavier than [`HEAVY_BODY`] and than a thread's fair share of the whole, which run one after another with the kernel's pool working on the faces of each, and the rest, the heaviest first.
 - `struct Parted` - The jobs of a wave parted by [`parted_by_weight`].
 - `pub(crate) fn run_wave(kernel: &mut dyn KernelSession, jobs: Vec<NodeJob>, threads: &ThreadBudget, stop: &dyn Stop) -> WaveDone` - Runs the jobs of one wave, their answers in the order of the jobs: the ones heavier than a thread's share alone on the document's session, the rest side by side ([`side_by_side`]).
+- `fn parcel_of(job: &NodeJob, at: &BTreeMap<KernelKey, usize>) -> Option<usize>` - The place of the parcel holding every body `job` reads; `None` where no one parcel holds them all.
 - `fn side_by_side(kernel: &mut dyn KernelSession, jobs: Vec<NodeJob>, threads: &ThreadBudget, stop: &dyn Stop) -> WaveDone` - Runs jobs that read nothing of each other side by side.

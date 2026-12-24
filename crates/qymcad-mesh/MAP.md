@@ -283,6 +283,7 @@ The triangle mesh and its one job: hold vertices and triangles whose every index
   - `fn try_from(parts: MeshParts) -> Result<Mesh, MeshRefusal>`
 - `impl From<Mesh> for MeshParts`
   - `fn from(mesh: Mesh) -> MeshParts`
+- `pub struct MeshIdentity` - The lists a mesh holds, told by where they stand in memory ([`Mesh::identity`]).
 - `impl Mesh`
   - `pub fn new(verts: Vec<Point3>, triangles: Vec<Triangle>) -> Result<Mesh, MeshRefusal>` - The mesh of `verts` and `triangles`, without normals.
   - `pub fn cuboid(span: qymcad_math::Span3) -> Result<Mesh, MeshRefusal>` - THE BOX `span` as a closed mesh: its eight corners and two triangles a side, each counter-clockwise seen from outside - a plate a view lays under what stands on it, with no kernel behind it.
@@ -293,6 +294,7 @@ The triangle mesh and its one job: hold vertices and triangles whose every index
   - `pub fn triangles(&self) -> &[Triangle]` - The triangles; every corner is a place of [`Mesh::vertices`].
   - `pub fn normals(&self) -> &[PackedDirection]` - The surface's own normals, one per vertex, or none (see [`Mesh::with_normals`]).
   - `pub fn shares(&self, other: &Mesh) -> bool` - Whether the two meshes hold the very same lists, told by their place in memory: what was made of one stands for the other.
+  - `pub fn identity(&self) -> MeshIdentity` - What tells the mesh among meshes standing at once: two with one identity hold the very same lists ([`Mesh::shares`]).
   - `pub fn is_empty(&self) -> bool` - True when the mesh has no triangle.
   - `pub fn triangle_indices(&self) -> impl Iterator<Item = TriangleIndex> + '_` - The places of every triangle, in order.
   - `pub fn placed(&self, at: TriangleIndex) -> Option<Triangle3>` - The triangle at `at` placed in space, or `None` when the mesh has no such triangle.

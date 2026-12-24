@@ -13,7 +13,7 @@ use qymcad_doc::{AnyId, Id, ItemRef, SketchRec};
 use qymcad_math::Point3;
 use qymcad_pick::{EmptyPlace, Hit, HitLayout, PickScope, PlaceKind as PickPlace, SketchKind, WantKind, Wants};
 use qymcad_raster::{EdgeLook, FaceLook, FloorLook, LaidMark, LayAsk, MarksAsked, lay_overlays};
-use qymcad_scene::{AxisGuides, BoundsOf, Scene, SceneCache, SegmentBudget, scene_bounds};
+use qymcad_scene::{AxisGuides, BoundsOf, LeftOut, Scene, SceneCache, SegmentBudget, scene_bounds};
 use qymcad_select::{Picked, PlaceKind, SelectionChange, SelectionOp, selection_op};
 use qymcad_shell::{Panel, PanelView};
 use qymcad_threads::ThreadBudget;
@@ -37,7 +37,7 @@ use tool_box::{FrameSpotsOf, ShownTool};
 
 use crate::ask::{Ask, ToolAsk};
 use crate::program::Program;
-use crate::scene::{OverScene, camera_of, open_freedom, scene_now};
+use crate::scene::{OverScene, camera_of, open_freedom, scene_drawn};
 use crate::start::{Canvas, CardCanvas};
 
 mod canvas;
@@ -110,7 +110,7 @@ impl Panel<Ask> for ViewPanel {
         let world = &program.world;
         let faces = faces_seen(program, ui.ctx());
         let hand = crate::scene::HeldAsk { faces, ..crate::scene::held_ask(program) };
-        let scene = scene_now(world, &hand, &mut self.cache);
+        let scene = scene_drawn(world, &hand, &mut self.cache);
         let read = world.session.read();
         let shown = &read.view().view;
         let camera = pointer_remembered(ui, shown, &scene, camera_of(shown, &scene));
@@ -157,7 +157,11 @@ impl Panel<Ask> for ViewPanel {
             part_centre: box_spot_now(program, &self.frame, ui.ctx()),
             clear: qymcad_ui::screen_rect_of(qymcad_shell::clear_view_of(ui).unwrap_or_else(|| ui.max_rect())),
             room: read.view().clear,
-            framing: read.view().framing,
+            // the view is framed on the document whole, not on what of it is laid so far
+            framing: match self.cache.leaves_out() {
+                LeftOut::Bodies => qymcad_view::FirstFraming::Done,
+                LeftOut::Nothing => read.view().framing,
+            },
             look: look_of(world, settings, &self.canvas),
         };
         let canvas = self.canvas.told_to(&world.lifecycle);

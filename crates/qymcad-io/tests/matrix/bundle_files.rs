@@ -5,7 +5,6 @@
 
 use std::io::{Cursor, Read};
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use qymcad_doc::{
     ComponentKind, ComponentRec, Document, DocumentFile, Grounding, IdAlloc, Name, Producer, SideEntry, SourceEntry,
@@ -35,9 +34,10 @@ fn document(bytes: Vec<u8>, side: Vec<SideEntry>) -> DocumentFile {
     let source = ids.fresh::<SourceRec>();
     let doc = Document::new(root).expect("a root assembly");
     let mut file = to_file(&doc, &Producer { build: "QymCAD test build".to_owned() }, &ids);
-    let bytes: Arc<[u8]> = Arc::from(bytes);
-    file.sources
-        .insert(source, SourceEntry { file_name: "big.stp".to_owned(), extension: "stp".to_owned(), bytes, side });
+    file.sources.insert(
+        source,
+        SourceEntry { file_name: "big.stp".to_owned(), extension: "stp".to_owned(), bytes: bytes.into(), side },
+    );
     file
 }
 

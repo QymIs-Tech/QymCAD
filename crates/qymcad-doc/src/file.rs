@@ -27,7 +27,6 @@ pub(crate) use probe::all_finite;
 pub use error::*;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -35,8 +34,8 @@ use qymcad_value::{Code, Limits};
 
 use crate::document::{DocFields, DocParts, NameGiven, Names};
 use crate::records::{
-    AxisRec, Colours, CompPatternRec, ComponentRec, ConnectorRec, ExternalRefRec, FreeContourRec, JointRec, MateRec,
-    Node, ParamRec, PartBar, PlaneRec, PointRec, RelationRec, RollbackBar, SideRec, SketchRec, SourceRec,
+    AxisRec, Colours, CompPatternRec, ComponentRec, ConnectorRec, ExternalRefRec, FileBytes, FreeContourRec, JointRec,
+    MateRec, Node, ParamRec, PartBar, PlaneRec, PointRec, RelationRec, RollbackBar, SideRec, SketchRec, SourceRec,
 };
 use crate::{
     BodyMarks, ComponentTree, DocMeta, DocSettings, DocView, Document, Id, IdAlloc, Sections, SpecSource, Store,
@@ -215,7 +214,7 @@ pub struct SourceEntry {
     /// The bytes of the file. Not written into the document text: a drawing of megabytes would make the text
     /// unreadable and every save a rewrite of it. Empty after [`from_ron`] until the bundle puts them back.
     #[serde(skip)]
-    pub bytes: Arc<[u8]>,
+    pub bytes: FileBytes,
     /// The files it read beside itself ([`SourceRec::side`]), their bytes beside the text as the original's are.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub side: Vec<SideEntry>,
@@ -229,7 +228,7 @@ pub struct SideEntry {
     pub name: String,
     /// The bytes. Not written into the document text; empty after [`from_ron`] until the bundle puts them back.
     #[serde(skip)]
-    pub bytes: Arc<[u8]>,
+    pub bytes: FileBytes,
 }
 
 /// A document read from a file, with what the file says beside it.
@@ -280,11 +279,11 @@ pub fn to_file(doc: &Document, producer: &Producer, ids: &IdAlloc) -> DocumentFi
         let entry = SourceEntry {
             file_name: source.file_name.clone(),
             extension: source.extension.clone(),
-            bytes: Arc::clone(&source.bytes),
+            bytes: source.bytes.clone(),
             side: source
                 .side
                 .iter()
-                .map(|side| SideEntry { name: side.name.clone(), bytes: Arc::clone(&side.bytes) })
+                .map(|side| SideEntry { name: side.name.clone(), bytes: side.bytes.clone() })
                 .collect(),
         };
         embedded.insert(source.id, entry);

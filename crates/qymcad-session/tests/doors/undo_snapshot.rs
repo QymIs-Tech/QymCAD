@@ -27,7 +27,7 @@ fn import_block(bench: &mut Bench) {
 /// The buffer of the one embedded original of the head.
 fn source_bytes(bench: &Bench) -> Arc<[u8]> {
     let read = bench.session.read();
-    let source = read.doc().sources().iter().next().map(|s| Arc::clone(&s.bytes));
+    let source = read.doc().sources().iter().next().map(|s| Arc::clone(s.bytes.bytes()));
     source.expect("the original embedded")
 }
 

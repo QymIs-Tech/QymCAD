@@ -30,6 +30,8 @@ qymcad-settings.workspace = true
 proptest.workspace = true
 qymcad-jobs.workspace = true
 qymcad-home.workspace = true
+# the unit of the mesh brought in (tests/scene/ahead.rs)
+qymcad-io.workspace = true
 qymcad-occt.workspace = true
 # the pick over a scene (tests/scene/outlines.rs)
 qymcad-pick.workspace = true

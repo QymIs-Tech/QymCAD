@@ -76,8 +76,8 @@ impl SceneBuffers {
         uploaded
     }
 
-    /// Writes one piece into the chunk that holds it, whole: its vertices at one offset, its indices at another, the
-    /// indices local to the piece and its first vertex the base vertex of the draw.
+    /// Writes one piece into the chunk that holds it, whole: its vertices at one offset, its indices and then its
+    /// coarse ones at another, the indices local to the piece and its first vertex the base vertex of the draw.
     fn write_piece(&self, gpu: &GpuDevice, piece: &qymcad_scene::GpuPiece) {
         let Some(chunk) = usize::try_from(piece.place.chunk).ok().and_then(|c| self.chunks.get(c)) else {
             return;
@@ -90,8 +90,9 @@ impl SceneBuffers {
             vertices.u32(v.slot);
             vertices.u32(v.normal.bits);
         }
-        let mut indices = Bytes::with_capacity(piece.indices.len().saturating_mul(4));
-        for i in piece.indices.iter() {
+        let mut indices =
+            Bytes::with_capacity(piece.indices.len().saturating_add(piece.coarse.len()).saturating_mul(4));
+        for i in piece.indices.iter().chain(piece.coarse.iter()) {
             indices.u32(*i);
         }
         let queue = gpu.queue();

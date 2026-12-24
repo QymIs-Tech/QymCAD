@@ -207,7 +207,6 @@ impl Derived {
             assembly: file.assembly.read(),
             names: Arc::new(file.names),
             meshed_at: file.meshed_at,
-            sources: BTreeMap::new(),
             report: RebuildReport { ended: RebuildEnd::Done, ..RebuildReport::default() },
             settle: match file.owed {
                 Owed::Nothing => Settle::Settled,

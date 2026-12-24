@@ -37,7 +37,7 @@ fn the_origin_offers_a_sketch_on_each_base_plane_and_the_kept_files_are_listed()
             id: edit.new_id(),
             file_name: String::from(name),
             extension: String::from("dxf"),
-            bytes: std::sync::Arc::from(vec![0_u8; 2048]),
+            bytes: vec![0_u8; 2048].into(),
             side: Vec::new(),
         };
         edit.sources().insert(source).map_err(Refusal::from)

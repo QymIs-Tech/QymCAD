@@ -287,6 +287,38 @@ pub(crate) fn pass_through(link: &Link) -> Option<BodyKey> {
     link.consumes.first().copied()
 }
 
+/// The bodies standing in a part, in the order they were made: one a later node consumes is taken out where it stands,
+/// not looked for among all of them - a part of thousands of bodies has as many nodes that consume one.
+#[derive(Default)]
+struct LiveBodies {
+    /// The bodies by the turn each was made in.
+    by_turn: BTreeMap<usize, BodyKey>,
+    /// The turn of each.
+    turns: BTreeMap<BodyKey, usize>,
+}
+
+impl LiveBodies {
+    /// `body` made after the others.
+    fn push(&mut self, body: BodyKey) {
+        let turn = self.by_turn.last_key_value().map_or(0, |(last, _)| last.saturating_add(1));
+        self.by_turn.insert(turn, body);
+        self.turns.insert(body, turn);
+    }
+
+    /// `body` no longer standing.
+    fn take_out(&mut self, body: BodyKey) {
+        qymcad_math::work::did(qymcad_math::work::WorkKind::BodySought, 1);
+        if let Some(turn) = self.turns.remove(&body) {
+            self.by_turn.remove(&turn);
+        }
+    }
+
+    /// The bodies in the order they were made.
+    fn in_order(&self) -> impl DoubleEndedIterator<Item = BodyKey> + '_ {
+        self.by_turn.values().copied()
+    }
+}
+
 impl Chain {
     /// The chain of the document `view` shows.
     pub(crate) fn of(view: DocView<'_>) -> Chain {
@@ -297,7 +329,7 @@ impl Chain {
     fn walked(view: DocView<'_>, bars: BarsAt) -> Chain {
         let timeline = view.timeline();
         let mut chain = Chain::default();
-        let mut live: BTreeMap<Id<ComponentRec>, Vec<BodyKey>> = BTreeMap::new();
+        let mut live: BTreeMap<Id<ComponentRec>, LiveBodies> = BTreeMap::new();
         // the nodes the bars put aside, in one walk ([`qymcad_doc::Timeline::put_aside_by`])
         let aside = timeline.put_aside_by(bars);
         for node in timeline.in_order() {
@@ -319,18 +351,17 @@ impl Chain {
             chain.links.insert(node.id, link);
         }
         for (part, bodies) in live {
-            if let Some(last) = bodies.iter().rev().find(|body| !chain.sheets.contains(body)) {
-                chain.part_bodies.insert(part, *last);
+            if let Some(last) = bodies.in_order().rev().find(|body| !chain.sheets.contains(body)) {
+                chain.part_bodies.insert(part, last);
             }
         }
         chain
     }
 
     /// The link of one node, updating the live bodies of the parts.
-    fn link(&mut self, view: DocView<'_>, node: &Node, live: &mut BTreeMap<Id<ComponentRec>, Vec<BodyKey>>) -> Link {
+    fn link(&mut self, view: DocView<'_>, node: &Node, live: &mut BTreeMap<Id<ComponentRec>, LiveBodies>) -> Link {
         let bodies = kind_bodies(view, &node.kind, node.part);
-        let part_body =
-            live.get(&node.part).and_then(|l| l.iter().rev().find(|body| !self.sheets.contains(body)).copied());
+        let part_body = live.get(&node.part).and_then(|l| l.in_order().rev().find(|body| !self.sheets.contains(body)));
         let target = match bodies.target {
             Some(Target::PartBody) => part_body,
             Some(Target::Piece(piece)) => Some(BodyKey::from(piece)),
@@ -342,8 +373,8 @@ impl Chain {
             .other
             .and_then(|part| live.get(&part))
             .map(|l| {
-                let solids: Vec<BodyKey> = l.iter().filter(|body| !self.sheets.contains(body)).copied().collect();
-                if solids.is_empty() { l.last().copied().into_iter().collect() } else { solids }
+                let solids: Vec<BodyKey> = l.in_order().filter(|body| !self.sheets.contains(body)).collect();
+                if solids.is_empty() { l.in_order().next_back().into_iter().collect() } else { solids }
             })
             .unwrap_or_default();
         let mut consumes: Vec<BodyKey> = bodies.consumes.into_iter().map(BodyKey::from).collect();
@@ -354,8 +385,10 @@ impl Chain {
         }
         for body in &consumes {
             self.consumed.entry(*body).or_insert(node.id);
-            for bodies in live.values_mut() {
-                bodies.retain(|b| b != body);
+            // a body lives in the part of the node that made it and in no other
+            let maker = view.node(body.node).map(|maker| maker.part);
+            if let Some(bodies) = maker.and_then(|part| live.get_mut(&part)) {
+                bodies.take_out(*body);
             }
         }
         if bodies.makes == Makes::Body {

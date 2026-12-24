@@ -8,8 +8,8 @@
 //! The records go in through their own serialization (`feed`), so a field added to a record is in the key without
 //! anyone remembering it. The key is computed once per commit by [`crate::History`], never per frame. A commit reuses
 //! the part of the key of every store the edit did not touch (the store is still the same shared value), so the cost
-//! of a key is the cost of the stores that changed: an embedded original of tens of megabytes is hashed when it is
-//! added, not on every edit after it.
+//! of a key is the cost of the stores that changed: the digest of an embedded original of hundreds of megabytes comes
+//! with its bytes ([`crate::FileBytes`]), so the commit that adds it passes over none of them.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -19,11 +19,12 @@ use serde::Serialize;
 use crate::document::{DocFields, Timeline};
 use crate::records::{
     AxisRec, Colours, CompPatternRec, ComponentRec, ConnectorRec, ExternalRefRec, FreeContourRec, JointRec, MateRec,
-    ParamRec, PlaneRec, PointRec, RelationRec, SketchRec, SourceRec,
+    ParamRec, PlaneRec, PointRec, RelationRec, SketchRec,
 };
 use crate::{BodyMarks, DocMeta, DocSettings, Document, Id, Names, Sections, Store, StoreKind};
 
 mod feed;
+mod sources;
 mod sums;
 #[cfg(test)]
 mod tests;
@@ -205,7 +206,12 @@ fn part_key(fields: &DocFields<'_>, kind: StoreKind, sums: &BTreeMap<Id<SketchRe
         StoreKind::Relations => store::<RelationRec>(relations, &mut h),
         StoreKind::CompPatterns => store::<CompPatternRec>(comp_patterns, &mut h),
         StoreKind::ExternalRefs => store::<ExternalRefRec>(external_refs, &mut h),
-        StoreKind::Sources => store::<SourceRec>(sources, &mut h),
+        StoreKind::Sources => {
+            for source in sources.iter() {
+                sources::feed_source(source, &mut h);
+            }
+            h.count(sources.len());
+        }
         StoreKind::FreeContours => store::<FreeContourRec>(free_contours, &mut h),
         StoreKind::Colours => feed::<Colours>(colours, &mut h),
         StoreKind::BodyMarks => feed::<BodyMarks>(body_marks, &mut h),

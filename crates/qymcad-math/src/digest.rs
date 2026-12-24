@@ -5,6 +5,8 @@
 //! same on every machine and every release. The one job owned here: the two FNV-1a hashes, and the digest of a whole
 //! file ([`digest_of_file`]), which takes sixteen bytes at a step where the others take one.
 
+use crate::work::{WorkKind, did};
+
 /// The FNV-1a 64-bit offset basis.
 const OFFSET_64: u64 = 0xcbf2_9ce4_8422_2325;
 /// The FNV-1a 64-bit prime.
@@ -106,6 +108,7 @@ const WORD: usize = 16;
 /// first step. Written into saved files as part of a key, so its steps never change.
 #[must_use]
 pub fn digest_of_file(bytes: &[u8]) -> u128 {
+    did(WorkKind::ByteDigested, bytes.len());
     let length = u128::from(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
     let mut state = spread(OFFSET_128 ^ length);
     let (words, rest) = bytes.as_chunks::<WORD>();

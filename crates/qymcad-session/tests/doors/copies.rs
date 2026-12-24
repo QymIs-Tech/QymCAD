@@ -207,6 +207,51 @@ fn a_heavy_mesh_is_copied_by_a_job_and_the_asking_writes_nothing() {
     assert_eq!(bench.session.read().copy_shapes(&asked).as_ref(), Ok(&landed), "asked again it is another copy");
 }
 
+/// EXACT BODIES OF MANY FACES ARE COPIED BY A JOB, all by one, and the asking saves nothing: at the first asking the
+/// copies wait, once landed they are the bytes the kernel saves of each body, in the order asked, and an asking of them
+/// again saves nothing either; a few of the same bodies are copied at once, the same bytes. Reported behaviour: bringing
+/// the bodies of an engine into the machining stopped the window.
+#[test]
+fn exact_bodies_of_many_faces_are_copied_by_one_job_and_the_asking_saves_nothing() {
+    let mut bench = Bench::with_jobs("copies-exact-heavy", Jobs::OnWorkers);
+    let step = crate::import_grows_with_its_file::solids(&bench.folder(), 170);
+    crate::import_sources::land(&mut bench, ImportFrom::File(step));
+    let exact = bodies(&bench, Sheetness::Solid);
+    assert_eq!(exact.len(), 170, "GUARD: every block is an exact body");
+    let asked = of_bodies(&exact);
+    let first = counted(|| bench.session.read().copy_shapes(&asked));
+    assert_eq!(first.answer, Err(CopyRefused::Waiting), "the copies are not left to a job");
+    assert_eq!(first.work.of(WorkKind::ShapeSaved), 0, "the asking saved shapes");
+    let written = crate::bench::work_of(|| bench.settle());
+    assert_eq!(written.of(WorkKind::Derived), 1, "one job writes them all");
+    let landed = counted(|| bench.session.read().copy_shapes(&asked));
+    assert_eq!(landed.work.of(WorkKind::ShapeSaved), 0, "the copies landed were saved again");
+    let landed = landed.answer.expect("the copies landed");
+    assert_eq!(landed.iter().map(|copy| copy.of).collect::<Vec<_>>(), asked, "in the order asked");
+    let few = bench.session.read().copy_shapes(&asked[..3]).expect("few faces are copied at once");
+    assert_eq!(few[..], landed[..3], "a body copied by the job is another copy");
+}
+
+/// TWO HEAVY RUNS OF BODIES ARE COPIED EACH BY ITS JOB AND BOTH KEPT: asked for in turn, neither lets go of the copies of
+/// the other, and once both landed both are given with no job more.
+#[test]
+fn two_heavy_runs_of_exact_bodies_do_not_let_go_of_each_others_copies() {
+    let mut bench = Bench::with_jobs("copies-exact-two-runs", Jobs::OnWorkers);
+    let step = crate::import_grows_with_its_file::solids(&bench.folder(), 170);
+    crate::import_sources::land(&mut bench, ImportFrom::File(step));
+    let one = of_bodies(&bodies(&bench, Sheetness::Solid));
+    let other: Vec<ShapeOf> = one.iter().rev().copied().collect();
+    for asked in [&one, &other] {
+        assert_eq!(bench.session.read().copy_shapes(asked), Err(CopyRefused::Waiting), "GUARD: a job writes them");
+    }
+    let written = crate::bench::work_of(|| bench.settle());
+    assert_eq!(written.of(WorkKind::Derived), 2, "a job a run");
+    for asked in [&one, &other] {
+        let copies = bench.session.read().copy_shapes(asked);
+        assert_eq!(copies.map(|copies| copies.len()), Ok(asked.len()), "the copies of one run let go of the other's");
+    }
+}
+
 /// A HEAVY MESH WHOSE WRITING ENDED WITH NOTHING - the threads it waited for ended - is said not written, the asking
 /// writing nothing itself; asked again, another job writes it, and the copy is given.
 #[test]

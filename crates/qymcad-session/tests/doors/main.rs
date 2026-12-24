@@ -71,6 +71,7 @@ mod pool;
 mod prism_matrix;
 mod real_edits;
 mod rebuild;
+mod rebuild_grows_with_its_bodies;
 mod recognise_deleted;
 mod redrawn_profile;
 mod remembered;

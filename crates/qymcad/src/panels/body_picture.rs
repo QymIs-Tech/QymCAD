@@ -202,7 +202,7 @@ impl LaidPictures for LaidPictured<'_> {
             DerivedAnswer::Waiting => LaidPictureSeen::Waiting,
             DerivedAnswer::Unfinished => {
                 // told once: asked again it is drawn anew
-                facts.forget_unfinished(key);
+                facts.forget_failed(key);
                 LaidPictureSeen::Refused(PictureRefused::Unfinished.phrase())
             }
         }

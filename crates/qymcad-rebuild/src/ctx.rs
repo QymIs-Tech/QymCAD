@@ -31,6 +31,13 @@ pub(crate) struct ImportOf {
     pub(crate) solid: u32,
 }
 
+impl ImportOf {
+    /// Every solid of the file `source`, as a range of the solids read: they stand by their file, then their place.
+    pub(crate) fn all_of(source: Id<SourceRec>) -> core::ops::RangeInclusive<ImportOf> {
+        ImportOf { source, solid: 0 }..=ImportOf { source, solid: u32::MAX }
+    }
+}
+
 /// Everything a translation reads.
 pub(crate) struct Ctx<'a> {
     pub(crate) view: DocView<'a>,

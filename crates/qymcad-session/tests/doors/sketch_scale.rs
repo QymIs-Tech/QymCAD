@@ -9,7 +9,6 @@
 //! contours of the copies of a copy step; a pattern laid across a pattern; a drawing of 40 000 segments landed; a line
 //! of a connected grid dragged and moved; a spline of 30 nodes and a large spline with its offset dragged.
 
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use qymcad_math::work::WorkDone;
@@ -505,7 +504,7 @@ pub(crate) fn landed(name: &str, drawn: Vec<Curve>) -> Landed {
         source: SourceFile {
             file_name: "drawing.dxf".to_owned(),
             extension: "dxf".to_owned(),
-            bytes: Arc::from(Vec::new()),
+            bytes: Vec::new().into(),
             side: Vec::new(),
         },
         seat: SketchSeat::World(BasePlane::Xy),

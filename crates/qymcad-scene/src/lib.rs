@@ -37,6 +37,7 @@
 mod block;
 mod cache;
 mod cast;
+mod coarse;
 mod datum;
 mod edges;
 mod free;
@@ -54,8 +55,9 @@ mod sketch;
 mod vertex;
 
 pub use block::{BlockTriangle, Clipped, tree_of};
-pub use cache::{Answer, LaidWeight, ReadyBlock, SceneCache, SceneKey, SceneStats, ViewDigest};
+pub use cache::{Answer, BlocksAhead, LaidWeight, LeftOut, ReadyBlock, SceneCache, SceneKey, SceneStats, ViewDigest};
 pub use cast::{Cast, ConeReach, EdgeNear, EdgeProbe, EdgesNear, RayStart, SceneRay, SurfaceHit};
+pub use coarse::coarse_within;
 pub use datum::{AXIS_HALF, DatumShape, DrawnPiece, DrawnSquare, PlaneMet, SceneBasePlane, plane_met};
 pub use edges::{DrawnEdge, EdgeClosure, EdgeDraw, EdgeKey, Emphasis, SceneEdge, SegmentBudget, edge_budget};
 pub use free::SceneFreeContour;
@@ -71,7 +73,7 @@ pub use laid::{LaidBody, LaidLook, LaidPlate, Pickable, PlateFramed};
 pub use look::{FaceColours, Fill, Look, LookRow, Paint, Pass};
 pub use qymcad_mesh::Visited;
 pub use region::RegionPiece;
-pub use scene::{BoundsOf, EdgeSource, Scene, SceneDatum, SceneItem, part_scene, scene_bounds, scene_of};
+pub use scene::{BoundsOf, EdgeSource, Scene, SceneDatum, SceneItem, blocks_ahead, part_scene, scene_bounds, scene_of};
 pub use section::{CapMesh, section_caps};
 pub use sent::{HeldPieces, Sending};
 pub use shown::{HiddenBecause, Shown, SketchTicks, SketchesMadeOf, Standing, hand_tick, shown};

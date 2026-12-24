@@ -2,20 +2,25 @@
 //! shown and its derived data, the context, what is being edited, the section a tool asked for, the palette. The
 //! picture of the 3D view a check reads is drawn from the same scene by the raster's one door ([`picture_of_view`]).
 
+use std::any::Any;
 use std::collections::HashSet;
 use std::sync::Arc;
 
 use qymcad_doc::{AnyId, Id, ItemRef, Node, SketchRec};
-use qymcad_ops::OpRequest;
+use qymcad_kernel_port::Stop;
+use qymcad_math::Fnv128;
+use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, DerivedFacts, Keeps, OpRequest};
+use qymcad_phrase::Phrase;
 use qymcad_raster::{
     EdgeLook, FaceLook, FloorLook, FrameInput, NoLetters, Overlay, OverlayList, Picture, PictureRefused, PixelSize,
     picture_of_view,
 };
 use qymcad_scene::{
-    BasePlaneRule, DocCurves, Editing, ItemLook, LookAsk, Neighbours, Scene, SceneCache, SceneInput, SegmentBudget,
-    ShowRules, UsedSketches, scene_of,
+    BasePlaneRule, DocCurves, Editing, ItemLook, LookAsk, Neighbours, ReadyBlock, Scene, SceneCache, SceneInput,
+    SegmentBudget, ShowRules, UsedSketches, blocks_ahead, scene_of,
 };
 use qymcad_settings::{SettingValue, Switched};
+use qymcad_threads::ThreadBudget;
 use qymcad_tool::{HIDE_SKETCH_SETTING, IN_CONTEXT_SWITCH, Lit, OpenFreedom, PathSwitchRef, SwitchKey};
 use qymcad_view::{Camera, SceneExtent, View};
 use qymcad_viewport::{Argue, BasePlanes, MarksAsk, MarksView, PointsJudged, picked_overlays};
@@ -254,6 +259,87 @@ pub(crate) fn scene_cut(
     cache: &mut SceneCache,
     section: Option<qymcad_scene::SectionPlane>,
 ) -> Arc<Scene> {
+    under(world, hand, section, |input| {
+        take_laid(world, input, cache);
+        scene_of(input, cache)
+    })
+}
+
+/// THE SCENE THE WINDOW DRAWS NOW: as [`scene_now`] makes it, but the heavy blocks of bodies shown for the first time
+/// are laid by a job, and until they are the bodies are left out of the scene, drawn and picked alike. A document not
+/// framed yet has nothing on the screen, and the bodies of the one before it are forgotten.
+pub(crate) fn scene_drawn(world: &World, hand: &HeldAsk, cache: &mut SceneCache) -> Arc<Scene> {
+    if world.session.read().view().framing == qymcad_view::FirstFraming::Waiting {
+        cache.forget_bodies();
+    }
+    under(world, hand, world.section, |input| {
+        take_laid(world, input, cache);
+        let ahead = blocks_ahead(input, cache);
+        let waits = ahead.filter(|ahead| lay_ahead(&world.session.read().facts(), ahead, cache) == Laying::Waits);
+        cache.leave_out(waits.as_ref());
+        scene_of(input, cache)
+    })
+}
+
+/// The name the blocks laid ahead are kept under, till those of another scene are asked.
+const BLOCKS_AHEAD: &str = "scene-blocks";
+
+/// What became of blocks asked of a job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Laying {
+    /// They are being laid.
+    Waits,
+    /// The scene has them, or lays them itself.
+    Settled,
+}
+
+/// The blocks to be laid by a job.
+struct BlocksLaid {
+    ahead: qymcad_scene::BlocksAhead,
+    threads: Option<ThreadBudget>,
+}
+
+impl Derive for BlocksLaid {
+    fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        // a job nobody waits for ends with no block, and no scene asks for it
+        let laid = self.ahead.laid(self.threads.as_ref(), &|| stop.asked()).unwrap_or_default();
+        Ok(Arc::new(laid))
+    }
+}
+
+/// The blocks of `ahead` asked of a job, and taken into `cache` once it laid them.
+fn lay_ahead(facts: &dyn DerivedFacts, ahead: &qymcad_scene::BlocksAhead, cache: &mut SceneCache) -> Laying {
+    let mut hash = Fnv128::new();
+    hash.bytes(BLOCKS_AHEAD.as_bytes());
+    hash.bytes(&ahead.digest().to_le_bytes());
+    let make =
+        || -> Arc<dyn Derive> { Arc::new(BlocksLaid { ahead: ahead.clone(), threads: facts.threads().cloned() }) };
+    match facts.derived(&DeriveAsk { key: hash.value(), make: &make, keeps: Keeps::Last(BLOCKS_AHEAD) }) {
+        DerivedAnswer::Waiting => return Laying::Waits,
+        DerivedAnswer::Ready(value) => {
+            if let Ok(blocks) = value.downcast::<Vec<ReadyBlock>>() {
+                blocks.iter().for_each(|ready| cache.take(ready));
+            }
+        }
+        DerivedAnswer::Refused(_) | DerivedAnswer::Unfinished => {}
+    }
+    Laying::Settled
+}
+
+/// The blocks of what the add-ons lay, made by a job, taken where no section cuts the view.
+fn take_laid(world: &World, input: &SceneInput<'_>, cache: &mut SceneCache) {
+    if input.section.is_none() {
+        world.laid.ready.iter().for_each(|ready| cache.take(ready));
+    }
+}
+
+/// `read_input` over what the scene of the view is made from, cut by `section`.
+fn under<R>(
+    world: &World,
+    hand: &HeldAsk,
+    section: Option<qymcad_scene::SectionPlane>,
+    read_input: impl FnOnce(&SceneInput<'_>) -> R,
+) -> R {
     let mut all: Vec<ItemLook> = world.with_bench(&hand.records, |view| world.registry.looks(view));
     all.extend(
         hand.sketches
@@ -300,10 +386,7 @@ pub(crate) fn scene_cut(
         laid: &world.laid.bodies,
         plate: world.laid.stand.map(|stand| stand.plate),
     };
-    if section.is_none() {
-        world.laid.ready.iter().for_each(|ready| cache.take(ready));
-    }
-    scene_of(&input, cache)
+    read_input(&input)
 }
 
 /// Whether a sketch an operation is made of is hidden while the person has not ticked it: as the setting "Hide the

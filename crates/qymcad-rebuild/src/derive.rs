@@ -285,7 +285,6 @@ fn finish(mut pass: Pass<'_>, kernel: &mut dyn KernelSession, watch: &RebuildWat
         part_bodies,
         assembly,
         names: pass.names,
-        sources: pass.graph.digests.clone(),
         report,
         settle,
         witnesses: Arc::new(pass.memo.witnesses().with(pass.witnessed.into_inner())),

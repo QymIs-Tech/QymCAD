@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use qymcad_kernel_port::Stop;
 use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, DerivedFacts, Keeps, LastOf};
-use qymcad_phrase::Phrase;
+use qymcad_phrase::{Phrase, key};
 
 use crate::bench::{Bench, Jobs};
 
@@ -110,6 +110,41 @@ fn a_value_let_go_while_its_job_runs_is_dropped_as_it_lands_and_answers_when_ask
         );
         assert_eq!(told.times.load(Ordering::SeqCst), 1, "{back}: a value let go before its job started is computed");
     }
+}
+
+/// A derivation that refuses, each of its times counted.
+struct Refusing {
+    told: Arc<Told>,
+}
+
+impl Derive for Refusing {
+    fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        self.told.times.fetch_add(1, Ordering::SeqCst);
+        Err(Phrase::new(key!("session-copy-kernel-refused")))
+    }
+}
+
+/// A VALUE REFUSED IS TOLD REFUSED UNTIL IT IS LET GO, and computed anew after: a refusal of a moment does not stand
+/// for good. One computed is not let go by it.
+#[test]
+fn a_value_refused_is_computed_anew_once_it_is_let_go_and_a_value_computed_stands() {
+    let mut bench = Bench::new("derived-refused");
+    let told = Arc::new(Told::default());
+    let make = || -> Arc<dyn Derive> { Arc::new(Refusing { told: Arc::clone(&told) }) };
+    let ask = |bench: &Bench| {
+        let asked = DeriveAsk { key: 1, make: &make, keeps: Keeps::Document };
+        bench.session.read().facts().derived(&asked)
+    };
+    for times in 1..=2 {
+        assert!(matches!(ask(&bench), DerivedAnswer::Waiting), "{times}: it is not computed anew");
+        bench.settle();
+        assert!(matches!(ask(&bench), DerivedAnswer::Refused(_)), "{times}: the refusal is not told");
+        assert_eq!(told.times.load(Ordering::SeqCst), times);
+        bench.session.read().facts().forget_failed(1);
+    }
+    let _value = landed(&mut bench, 2, Keeps::Document, &told);
+    bench.session.read().facts().forget_failed(2);
+    assert!(matches!(asked(&bench, 2, Keeps::Document, &told), DerivedAnswer::Ready(_)), "a value computed is let go");
 }
 
 /// How long a derivation waits to be told to stop, and a check for it to start.

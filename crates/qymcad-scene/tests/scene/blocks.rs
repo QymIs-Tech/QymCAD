@@ -115,7 +115,7 @@ fn pieces_pack_without_crossing_a_seam_and_give_back_the_triangles_of_the_scene(
                     failures.push(format!("{at}: piece {n} does not start where the one before it ends"));
                 }
                 vertices += u64::try_from(piece.vertices.len()).unwrap_or(u64::MAX);
-                indices += u64::try_from(piece.indices.len()).unwrap_or(u64::MAX);
+                indices += u64::try_from(piece.indices.len() + piece.coarse.len()).unwrap_or(u64::MAX);
                 if !alone && (vertices > room_vertices || indices > room_indices) {
                     failures.push(format!("{at}: buffer {chunk} holds {vertices} vertices and {indices} indices"));
                 }

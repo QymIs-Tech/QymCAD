@@ -10,8 +10,8 @@ use qymcad_doc::{AnyId, ComponentRec, Id, ItemRef, Node, Visibility};
 use qymcad_math::Placement;
 use qymcad_ops::{AssemblyOp, ContextPath, NewComponent, OpRequest, PlaceComponent, SetVisibility, VisibilityTarget};
 use qymcad_scene::{
-    DocCurves, Editing, HandShown, ItemLook, Scene, SceneCache, SceneInput, SectionPlane, ShowRules, Shown, scene_of,
-    shown,
+    BlocksAhead, DocCurves, Editing, HandShown, ItemLook, Scene, SceneCache, SceneInput, SectionPlane, ShowRules,
+    Shown, blocks_ahead, scene_of, shown,
 };
 use qymcad_scheme::Palette;
 use qymcad_session::{ContextChange, Navigated};
@@ -23,7 +23,7 @@ use qymcad_session::{ContextChange, Navigated};
 #[path = "../../../qymcad-session/tests/common/bench.rs"]
 mod bench;
 
-pub(crate) use bench::{Bench, Circle, Rect, datum_in, plane_from, plane_made};
+pub(crate) use bench::{Bench, Circle, Rect, datum_in, import_of, plane_from, plane_made};
 
 /// What kind of component a new one is.
 #[derive(Clone, Copy, Debug)]
@@ -129,6 +129,11 @@ impl Bench {
     /// THE SCENE the viewport makes now under `ask`, by the one producer, from `cache`.
     pub(crate) fn scene(&self, ask: &ViewAsk, cache: &mut SceneCache) -> Arc<Scene> {
         self.under(ask, |input| scene_of(input, cache))
+    }
+
+    /// The blocks the scene under `ask` has a job lay before `cache` shows its bodies.
+    pub(crate) fn ahead(&self, ask: &ViewAsk, cache: &SceneCache) -> Option<BlocksAhead> {
+        self.under(ask, |input| blocks_ahead(input, cache))
     }
 
     /// THE VISIBILITY RULE for `item` under `ask`.

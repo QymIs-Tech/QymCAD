@@ -34,7 +34,7 @@ use qymcad_rebuild::{CacheRefusal, Derived, KeptShape, KernelHost, ShownBody, sh
 use qymcad_threads::ThreadBudget;
 
 use crate::autosave::{AutosaveManifest, RecoveryOffer, RunsSeen, manifest_in, newer_than, scan};
-use crate::copies::{ShapesFrom, exact_shapes};
+use crate::copies::{KernelAsk, ShapesFrom, exact_shapes};
 use crate::output::{FileFailed, FileWhat, JobOut};
 use crate::trouble::FileTrouble;
 
@@ -239,7 +239,7 @@ fn cache_of(state: &DocState, work: &CacheWork) -> Option<BundleCache> {
     // stop), leaves them out of the cache: the cache says the bodies are in the bundle, the open finds no blob for
     // them, and their nodes are built again, which is slower and never wrong. A save never waits on the kernel.
     let from = ShapesFrom { derived, kernel, opened };
-    let blobs = exact_shapes(&from, derived.bodies().keys().copied()).blobs;
+    let blobs = exact_shapes(&from, derived.bodies().keys().copied(), KernelAsk::IfFree).blobs;
     Some(BundleCache { derived: CacheBytes { bytes }, blobs })
 }
 

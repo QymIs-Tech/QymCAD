@@ -58,6 +58,10 @@ from stands) and `BlockCache` are owned by the viewport and passed by `&mut`. A 
 - `Scene::edge_source`, `EdgeSource` - what the edges of a scene are laid from: the blocks shown that have edges, the sheet of a sketch open; the same, the edges in the frames of their bodies are the same wherever the bodies stand
 - `edge_budget`, `SegmentBudget`, `SegmentBudget::FRAME`, `EdgeDraw`, `DrawnEdge` (each edge in the frame of its body with where the body stands), `Emphasis` - the edges a frame draws: every picked one first, the rest within the budget of segments
 - `Look`, `Paint`, `Pass`, `Fill`, `LookRow` - how an item looks, which pass draws it, and a row of the look table the card and the raster read
+- `blocks_ahead`, `BlocksAhead`, `BlocksAhead::laid`, `SceneCache::leave_out`, `SceneCache::leaves_out`, `LeftOut`,
+  `SceneCache::forget_bodies` - the heavy blocks of bodies shown for the first time, laid by a job: what is to be laid,
+  the bodies left out of the scene until it is, and the bodies of a document closed forgotten
+- `coarse_within` - how far a corner of the coarse triangles of a piece, drawn where it is small, stands from its own
 - `gpu_blocks`, `BlockCache`, `BlockCache::on` (its blocks laid on threads), `BlockAsk`, `BufferLimits`, `GpuBlocks` - THE blocks of the scene for the graphics card, as plain data, each item's block in the frame of its body, reused wherever the body stands or made again, the bodies of one mesh in one look laid once
 - `HeldPieces`, `HeldPieces::of`, `HeldPieces::sending`, `Sending`, `PieceMade` - what the card holds of the pieces and what of a frame's blocks it must be sent: only the pieces it does not hold where they lie, all when a buffer is made longer or shorter
 - `GpuPiece`, `GpuPiece::world`, `PieceOf`, `ChunkPlace`, `ChunkRoom`, `GpuBlocks::rooms`, `GpuVertex`, `GpuPoint`, `VERTEX_BYTES`, `INDEX_BYTES`, `GeometryKey`, `BlockStats` - the pieces of the card's buffers, where they lie from call to call and how long the buffers are, a vertex as the card takes it, the key the card uploads again on, and what was made again

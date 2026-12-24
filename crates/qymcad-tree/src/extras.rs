@@ -114,7 +114,7 @@ pub fn source_rows(doc: DocView<'_>, worked: Id<ComponentRec>) -> Option<SourceR
     let rows = kept
         .iter()
         .map(|source| {
-            let bytes = qymcad_value::real(source.bytes.len());
+            let bytes = qymcad_value::real(source.bytes.bytes().len());
             let kb = Measure { value: KILO_PER_BYTE * bytes, precision: Precision::Tenths };
             let words = Phrase::new(key!("tree-source-size"))
                 .with("name", Arg::Text(source.file_name.clone()))

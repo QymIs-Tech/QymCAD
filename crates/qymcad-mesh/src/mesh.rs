@@ -352,6 +352,14 @@ impl From<Mesh> for MeshParts {
     }
 }
 
+/// The lists a mesh holds, told by where they stand in memory ([`Mesh::identity`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MeshIdentity {
+    verts: usize,
+    tris: usize,
+    normals: usize,
+}
+
 impl Mesh {
     /// The mesh of `verts` and `triangles`, without normals.
     ///
@@ -468,9 +476,18 @@ impl Mesh {
     /// the other. Two equal meshes made apart are not told alike here until a [`crate::MeshShelf`] shares them.
     #[must_use]
     pub fn shares(&self, other: &Mesh) -> bool {
-        Arc::ptr_eq(&self.verts, &other.verts)
-            && Arc::ptr_eq(&self.tris, &other.tris)
-            && Arc::ptr_eq(&self.normals, &other.normals)
+        self.identity() == other.identity()
+    }
+
+    /// What tells the mesh among meshes standing at once: two with one identity hold the very same lists
+    /// ([`Mesh::shares`]). It names the mesh as long as something holds it, so a table keyed by it holds the mesh beside.
+    #[must_use]
+    pub fn identity(&self) -> MeshIdentity {
+        MeshIdentity {
+            verts: Arc::as_ptr(&self.verts).cast::<u8>().addr(),
+            tris: Arc::as_ptr(&self.tris).cast::<u8>().addr(),
+            normals: Arc::as_ptr(&self.normals).cast::<u8>().addr(),
+        }
     }
 
     /// True when the mesh has no triangle.

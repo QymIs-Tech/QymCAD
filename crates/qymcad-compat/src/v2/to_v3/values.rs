@@ -3,7 +3,6 @@
 //! schema 3 keeps nowhere.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 use qymcad_doc::{
     ArrayDirection, ArrayStep, AutoName, Axis3, BodyMarks, Colours, CompPatternField, CompPatternValue, ConnectorField,
@@ -492,7 +491,7 @@ pub(crate) fn sources(old: &OldDocument) -> Result<BTreeMap<Id<SourceRec>, Sourc
         let entry = SourceEntry {
             file_name: source.name.clone(),
             extension: source.ext.clone(),
-            bytes: Arc::from(Vec::new()),
+            bytes: qymcad_doc::FileBytes::default(),
             side: Vec::new(),
         };
         out.insert(id(source.id)?, entry);

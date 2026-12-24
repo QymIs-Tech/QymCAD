@@ -67,6 +67,8 @@ impl Size {
             | WorkKind::RowRead
             | WorkKind::VertexPlaced
             | WorkKind::MarkLaid
+            | WorkKind::ByteDigested
+            | WorkKind::BodySought
             | WorkKind::TrianglePlaced
             | WorkKind::VertexWritten
             | WorkKind::RecordAudited

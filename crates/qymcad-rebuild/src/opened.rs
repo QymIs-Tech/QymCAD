@@ -118,7 +118,6 @@ impl Derived {
             part_bodies,
             assembly: AssemblyDerived::default(),
             names: Arc::new(names),
-            sources: BTreeMap::new(),
             report: RebuildReport { ended: RebuildEnd::Done, ..RebuildReport::default() },
             // bound to the head it was laid out for, it is of the head's revision; owed a run, the scheduler runs
             // that revision once from it, and every node, derived by none, is built

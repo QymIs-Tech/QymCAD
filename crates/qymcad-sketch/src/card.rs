@@ -180,7 +180,7 @@ pub(crate) fn head(view: &BenchView<'_>, sketch: &SketchRec, name: &RowCode, lin
         Phrase::new(key!("sk-contours-n")).with("n", Arg::count(sketch.usable_contours(ContourAsked::Region).count())),
     ));
     if let Some(source) = sketch.source.and_then(|id| view.doc.source(id)) {
-        let bytes = qymcad_value::count32(source.bytes.len());
+        let bytes = qymcad_value::count32(source.bytes.bytes().len());
         let kb = Measure { value: f64::from(bytes) / 1024.0, precision: Precision::Tenths };
         rows.push(UiRow::Note(
             Phrase::new(key!("sk-source"))

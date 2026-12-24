@@ -100,10 +100,10 @@ impl Recipe {
         self.bytes(&key.bits.to_le_bytes());
     }
 
-    /// Feeds the digest of embedded bytes ([`digest_of`]).
-    pub(crate) fn digested(&mut self, digest: RecipeKey) {
+    /// Feeds the digest of embedded bytes ([`qymcad_doc::FileBytes::digest`]).
+    pub(crate) fn digested(&mut self, digest: u128) {
         self.tag(Part::Digest);
-        self.bytes(&digest.bits.to_le_bytes());
+        self.bytes(&digest.to_le_bytes());
     }
 
     /// Feeds a count.
@@ -116,9 +116,4 @@ impl Recipe {
     pub(crate) fn finish(self) -> RecipeKey {
         RecipeKey { bits: self.state.value() }
     }
-}
-
-/// The digest of a run of bytes, as [`Recipe::digest`] feeds it.
-pub(crate) fn digest_of(bytes: &[u8]) -> RecipeKey {
-    RecipeKey { bits: qymcad_math::digest_of_file(bytes) }
 }

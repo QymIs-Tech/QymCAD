@@ -6,13 +6,13 @@
 //! The fields are private: a [`Derived`] is made only by [`crate::derive()`], so a reader cannot be handed one whose
 //! bodies, nodes and names disagree.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use qymcad_curve2::Curve;
 use qymcad_doc::{
     AnyId, BodyRef, BodySlot, ComponentRec, DocKey, DocRev, DocState, DocView, EntityRec, Id, ItemRef, NameId,
-    NameTable, Node, PlaceHint, ProjectionRec, Refusal, SketchRec, SourceRec,
+    NameTable, Node, PlaceHint, ProjectionRec, Refusal, SketchRec,
 };
 use qymcad_kernel_port::{BodyVertex, EdgeLine, FaceKinds, GeomQuality};
 use qymcad_math::{AxisLine, Frame3, Plane, Point3, Rgb, Unit3};
@@ -77,7 +77,6 @@ pub struct Derived {
     part_bodies: Arc<BTreeMap<Id<ComponentRec>, BodyKey>>,
     assembly: AssemblyDerived,
     names: Arc<NameTable>,
-    sources: Arc<BTreeMap<Id<SourceRec>, SourceDigest>>,
     report: RebuildReport,
     settle: Settle,
     witnesses: Arc<Witnesses>,
@@ -464,13 +463,6 @@ pub struct ToLay {
     pub edges: Vec<ProjectedEdge>,
 }
 
-/// The digest of an embedded file, kept with the bytes it was taken of so it is taken once per file.
-#[derive(Clone, Debug)]
-pub(crate) struct SourceDigest {
-    pub(crate) bytes: Arc<[u8]>,
-    pub(crate) digest: RecipeKey,
-}
-
 impl Derived {
     /// The derived data of nothing: what the first rebuild of a document, and "rebuild everything", start from.
     #[must_use]
@@ -664,7 +656,6 @@ pub(crate) struct DerivedParts {
     pub(crate) part_bodies: BTreeMap<Id<ComponentRec>, BodyKey>,
     pub(crate) assembly: AssemblyDerived,
     pub(crate) names: Arc<NameTable>,
-    pub(crate) sources: BTreeMap<Id<SourceRec>, SourceDigest>,
     pub(crate) report: RebuildReport,
     pub(crate) settle: Settle,
     pub(crate) witnesses: Arc<Witnesses>,
@@ -684,7 +675,6 @@ impl Derived {
             part_bodies,
             assembly,
             names,
-            sources,
             report,
             settle,
             witnesses,
@@ -701,7 +691,6 @@ impl Derived {
             part_bodies: Arc::new(part_bodies),
             assembly,
             names,
-            sources: Arc::new(sources),
             report,
             settle,
             witnesses,
@@ -724,7 +713,6 @@ impl Derived {
             part_bodies: Arc::clone(&self.part_bodies),
             assembly,
             names: Arc::clone(&self.names),
-            sources: Arc::clone(&self.sources),
             report: self.report.clone(),
             settle,
             witnesses: Arc::clone(&self.witnesses),
@@ -769,10 +757,6 @@ impl Derived {
         out
     }
 
-    pub(crate) fn sources(&self) -> &BTreeMap<Id<SourceRec>, SourceDigest> {
-        &self.sources
-    }
-
     pub(crate) fn names_shared(&self) -> Arc<NameTable> {
         Arc::clone(&self.names)
     }
@@ -790,7 +774,7 @@ impl Derived {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ShapesNow {
     /// Loaded from their blobs.
-    pub(crate) held: Vec<BodyKey>,
+    pub(crate) held: BTreeSet<BodyKey>,
     /// In no blob that loads, nor in the session.
-    pub(crate) lost: Vec<BodyKey>,
+    pub(crate) lost: BTreeSet<BodyKey>,
 }

@@ -19,6 +19,7 @@ use crate::kept::{KEPT_STRIDE, KeptAsk, KeptBuffers, KeptDrawnOf};
 use crate::numbers::{FrameAsk, frame_bytes};
 use crate::overlays::{MARK_FILL_STRIDE, MARK_LINE_STRIDE, MarkAsk, MarkBuffers, MarkCount};
 use crate::pipelines::{COLOUR_FORMAT, DEPTH_FORMAT, EDGE_STRIDE, Pipelines};
+use crate::seen::{Seen, SeenItems};
 use crate::targets::Targets;
 use crate::upload::{SceneBuffers, TableAsk, Tables};
 use crate::{GpuDevice, GpuFault, GpuRefused, Health};
@@ -61,6 +62,8 @@ pub struct GpuRenderer {
 pub(crate) struct Work<'a> {
     /// The blocks of the scene.
     pub(crate) blocks: &'a GpuBlocks,
+    /// What of them the camera sees.
+    pub(crate) seen: &'a SeenItems,
     /// The camera.
     pub(crate) camera: &'a Camera,
     /// The colours.
@@ -83,6 +86,13 @@ pub(crate) struct Work<'a> {
     pub(crate) marks: MarkCount,
     /// The fills under a kept list written for this frame.
     pub(crate) under: MarkCount,
+}
+
+/// The indices a piece is drawn by: the first in its buffer, and how many.
+#[derive(Clone, Copy)]
+struct Drawn {
+    first: u32,
+    count: u32,
 }
 
 /// The colour attachment of a frame: where the pass draws, and what it is resolved into.
@@ -276,7 +286,7 @@ impl GpuRenderer {
             multiview_mask: None,
         });
         pass.set_bind_group(0, self.tables.frame_group(), &[]);
-        stats.solid = self.pieces(&mut pass, work.blocks, Pass::Solid, &self.pipes.solid);
+        stats.solid = self.pieces(&mut pass, work, Pass::Solid, &self.pipes.solid);
         if work.grid == Grid::Shown {
             pass.set_pipeline(&self.pipes.floor);
             pass.draw(0..3, 0..1);
@@ -288,6 +298,9 @@ impl GpuRenderer {
             pass.set_pipeline(&self.pipes.edges);
             pass.set_vertex_buffer(0, instances.slice(..u64::from(work.segments) * EDGE_STRIDE));
             for (at, run) in self.edges.runs().iter().enumerate() {
+                if work.seen.item(run.item()) == Seen::Out {
+                    continue;
+                }
                 let Some(offset) = self.tables.piece_offset(work.blocks.pieces.len().saturating_add(at)) else {
                     continue;
                 };
@@ -304,8 +317,8 @@ impl GpuRenderer {
             pass.draw(0..6, 0..work.marks.lines);
         }
         self.kept_lists(&mut pass, work, OverDepth::Hidden);
-        let _depth = self.pieces(&mut pass, work.blocks, Pass::Ghost, &self.pipes.ghost_depth);
-        stats.ghosts = self.pieces(&mut pass, work.blocks, Pass::Ghost, &self.pipes.ghost_colour);
+        let _depth = self.pieces(&mut pass, work, Pass::Ghost, &self.pipes.ghost_depth);
+        stats.ghosts = self.pieces(&mut pass, work, Pass::Ghost, &self.pipes.ghost_colour);
         self.fills(&mut pass, &self.under, work.under);
         self.kept_lists(&mut pass, work, OverDepth::OnTop);
     }
@@ -338,15 +351,17 @@ impl GpuRenderer {
         }
     }
 
-    /// Draws every piece of `pass` with `pipeline`; answers the triangles drawn.
+    /// Draws every piece of `pass` the camera sees with `pipeline`, a small one by its coarse triangles; answers the
+    /// triangles drawn.
     fn pieces(
         &self,
         render: &mut wgpu::RenderPass<'_>,
-        blocks: &GpuBlocks,
+        work: &Work<'_>,
         pass: Pass,
         pipeline: &wgpu::RenderPipeline,
     ) -> u32 {
         render.set_pipeline(pipeline);
+        let blocks = work.blocks;
         let mut triangles = 0_u32;
         for (index, piece) in blocks.pieces.iter().enumerate() {
             let of_pass = match piece.of {
@@ -356,14 +371,21 @@ impl GpuRenderer {
                     row.map_or(Pass::Solid, |r| r.pass)
                 }
             };
-            if of_pass != pass {
+            let seen = work.seen.piece(piece.of);
+            if of_pass != pass || seen == Seen::Out {
                 continue;
             }
             let Some(chunk) = self.scene.chunk(piece.place.chunk) else { continue };
             let Some(offset) = self.tables.piece_offset(index) else { continue };
             let Ok(base) = i32::try_from(piece.place.first_vertex) else { continue };
-            let count = qymcad_value::count32(piece.indices.len());
-            let first = piece.place.first_index;
+            let whole = qymcad_value::count32(piece.indices.len());
+            // the coarse indices lie after the whole ones, over the same vertices
+            let Drawn { first, count } = if seen == Seen::Small && !piece.coarse.is_empty() {
+                let first = piece.place.first_index.saturating_add(whole);
+                Drawn { first, count: qymcad_value::count32(piece.coarse.len()) }
+            } else {
+                Drawn { first: piece.place.first_index, count: whole }
+            };
             render.set_bind_group(1, self.tables.piece_group(), &[offset]);
             render.set_vertex_buffer(0, chunk.vertices.slice(..));
             render.set_index_buffer(chunk.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -490,8 +512,10 @@ impl Renderer for GpuRenderer {
         let marks = self.marks.write(&self.gpu, &hidden);
         let filled = lay_overlays(&LayAsk { marks: MarksAsked::UnderKept, ..ask });
         let under = self.under.write(&self.gpu, &MarkAsk { laid: &filled, over: OverDepth::OnTop, ..hidden });
+        let seen = SeenItems::of(input.scene, input.camera, grid);
         let work = Work {
             blocks: &blocks,
+            seen: &seen,
             camera: input.camera,
             palette: input.palette,
             grid: input.floor.grid,

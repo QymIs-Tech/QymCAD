@@ -3,14 +3,15 @@
 //! reason, the body it works on passed through where it has one source, nothing standing for it otherwise. The one
 //! job owned here is "land one node".
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use qymcad_doc::{
     FeatureField, FeatureKind, FeatureValue, Id, MeshPieceFeature, NameId, NameTable, Node, Refusal, RefusalCode,
     ValueKey,
 };
-use qymcad_kernel_port::{FaceKinds, FaceRole, KernelSession, LandingNote, NameSource, RefusalReason};
+use qymcad_kernel_port::{FaceIndex, FaceKinds, FaceRole, KernelSession, LandingNote, NameSource, RefusalReason};
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Affine3, Rgb};
 use qymcad_mesh::{Built, Mesh};
 
@@ -249,9 +250,16 @@ impl Pass<'_> {
         let live: Vec<NameId> = body.landed.built.faces().iter().map(|f| f.name).collect();
         let mut colours = BTreeMap::new();
         if let Some(FeatureKind::Import(import)) = self.view().node(id).map(|n| &n.kind) {
+            let named: HashMap<FaceIndex, NameId> = if import.face_colours.is_empty() {
+                HashMap::new()
+            } else {
+                // a face read twice keeps the first name it landed under
+                body.landed.read_faces.iter().rev().map(|read| (read.face, read.name)).collect()
+            };
             for given in &import.face_colours {
-                if let Some(read) = body.landed.read_faces.iter().find(|r| r.face == given.face) {
-                    colours.insert(read.name, given.colour);
+                did(WorkKind::BodySought, 1);
+                if let Some(name) = named.get(&given.face) {
+                    colours.insert(*name, given.colour);
                 }
             }
         } else {

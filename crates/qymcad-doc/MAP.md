@@ -898,6 +898,7 @@ A value fed to the key hasher through its own serialization: every field the fil
   - `pub(crate) fn bytes(&mut self, bytes: &[u8])` - Feeds bytes.
   - `pub(crate) fn number(&mut self, number: u128)` - Feeds a number as its sixteen bytes.
   - `pub(crate) fn count(&mut self, count: usize)` - Feeds a count.
+  - `pub(crate) fn digested(&mut self, len: usize, digest: u128)` - Feeds the bytes of a file of `len` bytes by their digest ([`qymcad_math::digest_of_file`]).
   - `pub(crate) fn finish(self) -> u128` - The hash so far.
 - `pub(crate) fn feed<T: Serialize + ?Sized>(value: &T, hasher: &mut KeyHasher)` - Feeds `value` to `hasher` as its serialization describes it.
 - `enum Tag` - The kind of an item fed, written before it.
@@ -926,6 +927,7 @@ A value fed to the key hasher through its own serialization: every field the fil
   - `fn end(self, hasher: &mut KeyHasher)`
 - `fn entry_of<K: Serialize, V: Serialize>(key: &K, value: &V) -> KeyHasher` - The hash of an entry of a map: its key, then its value.
 - `pub(crate) fn open_struct(hasher: &mut KeyHasher)` - The mark a structure of named fields opens with, and the count of its fields it closes with, for a record whose stores are fed by their sums.
+- `pub(crate) fn open_sequence(hasher: &mut KeyHasher)` - Opens a sequence as a serialization opens one; its count closes it.
 - `impl<'a> ser::Serializer for Feed<'a>`
   - `type Ok`
   - `type Error`
@@ -951,7 +953,7 @@ A value fed to the key hasher through its own serialization: every field the fil
   - `fn serialize_f64(mut self, v: f64) -> Result<(), FeedFailed>`
   - `fn serialize_char(mut self, v: char) -> Result<(), FeedFailed>`
   - `fn serialize_str(mut self, v: &str) -> Result<(), FeedFailed>`
-  - `fn serialize_bytes(mut self, v: &[u8]) -> Result<(), FeedFailed>`
+  - `fn serialize_bytes(self, v: &[u8]) -> Result<(), FeedFailed>`
   - `fn serialize_none(mut self) -> Result<(), FeedFailed>`
   - `fn serialize_some<T: Serialize + ?Sized>(mut self, value: &T) -> Result<(), FeedFailed>`
   - `fn serialize_unit(mut self) -> Result<(), FeedFailed>`
@@ -1005,6 +1007,15 @@ A value fed to the key hasher through its own serialization: every field the fil
   - `fn serialize_key<T: Serialize + ?Sized>(&mut self, key: &T) -> Result<(), FeedFailed>`
   - `fn serialize_value<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), FeedFailed>`
   - `fn end(self) -> Result<(), FeedFailed>`
+
+## `qymcad_doc::key::sources`
+
+The embedded originals in the key of a document: a source fed exactly as its serialization feeds it, but for its
+
+- `pub(super) fn feed_source(source: &SourceRec, h: &mut KeyHasher)` - Feeds `source`.
+- `const SOURCE_FIELDS: usize` - The fields of a source, the count its structure closes with.
+- `const SIDE_FIELDS: usize` - The fields of a side file.
+- `fn feed_bytes(bytes: &FileBytes, h: &mut KeyHasher)`
 
 ## `qymcad_doc::key::sums`
 
@@ -1985,11 +1996,24 @@ The records of a sketch: the sketch itself, its points, curves, constraints and 
 
 ## `qymcad_doc::records::source`
 
-What a document keeps of the files a person brought in: the embedded originals of imports, and the colours the
+What a document keeps of the files a person brought in: the embedded originals of imports, their bytes with a digest
 
+- `pub struct FileBytes` - THE BYTES OF A FILE AND THEIR DIGEST ([`digest_of_file`]), taken once, when the file is read: the job that reads a file makes this value, and the key of the document and the recipe of the node that reads the file take the digest as it stands.
+- `impl FileBytes`
+  - `pub fn new(bytes: Arc<[u8]>) -> FileBytes` - The bytes of a file, their digest taken.
+  - `pub fn bytes(&self) -> &Arc<[u8]>` - The bytes, shared: a reader that remembers what it read knows the same file by their address.
+  - `pub fn digest(&self) -> u128` - The digest of the bytes.
+  - `pub fn shares(&self, other: &FileBytes) -> bool` - Whether both are the one buffer: the same file, not another of equal content.
+- `impl Default for FileBytes`
+  - `fn default() -> FileBytes`
+- `impl From<Vec<u8>> for FileBytes`
+  - `fn from(bytes: Vec<u8>) -> FileBytes`
+- `impl Serialize for FileBytes`
+  - `fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error>`
+- `impl<'de> Deserialize<'de> for FileBytes`
+  - `fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<FileBytes, D::Error>`
 - `pub struct SourceRec` - The embedded original of an imported file (a drawing, an exact model, a mesh).
 - `pub struct SideRec` - A file an embedded original reads beside itself - a glTF's buffers and pictures, an OBJ's materials - under the name the original gives it, so the original reads again with no folder beside it.
-- `fn file_bytes<S: Serializer>(bytes: &Arc<[u8]>, serializer: S) -> Result<S::Ok, S::Error>` - The bytes of a file as one run of bytes, not as a sequence of numbers: the key of the document digests them whole (`key/feed.rs`).
 - `pub struct Colours` - The colours files gave.
 - `pub const PART_COLOURS: [Rgb; 8]` - The colours parts take in turn when neither a file nor a person gave one: steel, brass, green, lilac, olive, light blue, terracotta, grey.
 - `impl Colours`
@@ -2001,7 +2025,7 @@ What a document keeps of the files a person brought in: the embedded originals o
 - `pub struct FaceColour` - The colour of one face, by its topological name, so it follows the face through rebuilds above it.
 - `pub const MAX_PALETTE: usize` - The most colours a triangle palette holds: the place of a colour is one byte, and the view keeps one value free for "the body's own colour". A mesh of more colours is cut to this many by [`TriangleColours::of_triangles`].
 - `pub struct TriangleColours` - The colours of the triangles of a mesh: the distinct colours, and for every triangle the place of its colour among them.
-- `fn place_bytes<S: Serializer>(places: &[u8], serializer: S) -> Result<S::Ok, S::Error>` - The places of the colours as one run of bytes, by the rule of [`file_bytes`]: a mesh of a million triangles holds a million of them.
+- `fn place_bytes<S: Serializer>(places: &[u8], serializer: S) -> Result<S::Ok, S::Error>` - The places of the colours as one run of bytes, by the rule of [`FileBytes`]: a mesh of a million triangles holds a million of them.
 - `impl TriangleColours`
   - `pub fn new(palette: Vec<Rgb>, places: Vec<u8>) -> Option<TriangleColours>` - The colours of a mesh, when every place stands in `palette` and the palette holds at most [`MAX_PALETTE`].
   - `pub fn is_sound(&self) -> bool` - Whether every place stands in the palette and the palette fits [`MAX_PALETTE`].

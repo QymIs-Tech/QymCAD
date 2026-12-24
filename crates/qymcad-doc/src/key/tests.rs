@@ -5,10 +5,11 @@ use qymcad_math::{Length, Point2};
 
 use super::feed::KeyHasher;
 use super::record_digest;
+use super::sources::feed_source;
 use super::sums::{SketchSums, Summed};
 use crate::records::{
-    BasePlane, ContourClosure, ContourRec, EntityKind, EntityRec, EntityUse, FrameShift, LinePoints, NoteRec,
-    SketchFrame, SketchPlane, SketchPointRec, SketchRec,
+    BasePlane, ContourClosure, ContourRec, EntityKind, EntityRec, EntityUse, FrameShift, LinePoints, NoteRec, SideRec,
+    SketchFrame, SketchPlane, SketchPointRec, SketchRec, SourceRec,
 };
 use crate::{Id, Name, RememberedRegions, Store, StoreEdit};
 
@@ -115,4 +116,32 @@ fn a_sketch_fed_by_its_sums_is_fed_as_its_serialization_whatever_was_written() {
     keys.sort_unstable();
     keys.dedup();
     assert_eq!(keys.len(), 8, "GUARD: every write made another sketch");
+}
+
+/// A SOURCE FED BY ITS DIGESTS IS THE KEY OF ITS SERIALIZATION, bit for bit, over every number of side files and every
+/// length of bytes about the step of the digest; and feeding it passes over no bytes. The value is stamped into saved
+/// files: another one would rebuild every document that embeds a file.
+#[test]
+fn a_source_fed_by_its_digests_is_the_key_of_its_serialization() {
+    use qymcad_math::work::{WorkKind, counted};
+
+    let run = |len: usize| (0..len).map(|k| u8::try_from(k % 251).unwrap_or(0)).collect::<Vec<u8>>();
+    for len in [0, 1, 15, 16, 17, 4096] {
+        for files in 0..3_usize {
+            let side = (0..files)
+                .map(|k| SideRec { name: format!("side-{k}.bin"), bytes: run(len + k).into() })
+                .collect::<Vec<SideRec>>();
+            let source = SourceRec {
+                id: Id::from_raw(7),
+                file_name: "engine.step".to_owned(),
+                extension: "step".to_owned(),
+                bytes: run(len).into(),
+                side,
+            };
+            let mut hasher = KeyHasher::start();
+            let fed = counted(|| feed_source(&source, &mut hasher));
+            assert_eq!(hasher.finish(), record_digest(&source), "{len} bytes with {files} side files");
+            assert_eq!(fed.work.of(WorkKind::ByteDigested), 0, "{len} bytes with {files} side files");
+        }
+    }
 }

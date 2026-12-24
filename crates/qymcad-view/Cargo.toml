@@ -16,5 +16,8 @@ qymcad-mesh.workspace = true
 qymcad-phrase.workspace = true
 qymcad-settings.workspace = true
 
+[dev-dependencies]
+proptest.workspace = true
+
 [lints]
 workspace = true

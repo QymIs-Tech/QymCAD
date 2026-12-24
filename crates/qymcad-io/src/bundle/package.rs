@@ -113,9 +113,13 @@ struct Packed<'s> {
 
 /// The entries of an embedded original: the original first, then every file it reads beside itself.
 fn packed(id: u64, source: &SourceEntry) -> Vec<Packed<'_>> {
-    let mut entries = vec![Packed { name: source_entry(id, &source.extension), bytes: &source.bytes }];
+    let mut entries = vec![Packed { name: source_entry(id, &source.extension), bytes: source.bytes.bytes() }];
     entries.extend(
-        source.side.iter().enumerate().map(|(place, side)| Packed { name: side_entry(id, place), bytes: &side.bytes }),
+        source
+            .side
+            .iter()
+            .enumerate()
+            .map(|(place, side)| Packed { name: side_entry(id, place), bytes: side.bytes.bytes() }),
     );
     entries
 }
@@ -616,10 +620,10 @@ pub fn read_bundle(bytes: &[u8], limits: &ReadLimits) -> Result<Bundle, FileRefu
     for (id, source) in &mut document.sources {
         let name = source_entry(id.raw(), &source.extension);
         let bytes = package.entry(&name)?.ok_or(broken(kind, &name))?;
-        source.bytes = Arc::from(bytes);
+        source.bytes = bytes.into();
         for (place, side) in source.side.iter_mut().enumerate() {
             let name = side_entry(id.raw(), place);
-            side.bytes = Arc::from(package.entry(&name)?.ok_or(broken(kind, &name))?);
+            side.bytes = package.entry(&name)?.ok_or(broken(kind, &name))?.into();
         }
     }
     document.sections = package.sections()?;

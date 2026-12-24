@@ -136,6 +136,10 @@ pub enum WorkKind {
     EdgeMeasured,
     /// An edge of a loop tried against the line through a place, for whether the place is inside.
     EdgeCrossed,
+    /// A byte of a file, or of another long run of bytes, passed over for its digest.
+    ByteDigested,
+    /// A body, a node, a face or a mesh looked for among those of a pass or of a scene: an entry read on the way to it.
+    BodySought,
 }
 
 impl WorkKind {
@@ -201,6 +205,8 @@ impl WorkKind {
         WorkKind::EdgeCrossed,
         WorkKind::CellRead,
         WorkKind::BoxAsked,
+        WorkKind::ByteDigested,
+        WorkKind::BodySought,
     ];
 
     fn place(self) -> usize {
@@ -265,12 +271,14 @@ impl WorkKind {
             WorkKind::EdgeCrossed => 57,
             WorkKind::CellRead => 58,
             WorkKind::BoxAsked => 59,
+            WorkKind::ByteDigested => 60,
+            WorkKind::BodySought => 61,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 60;
+const KINDS: usize = 62;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

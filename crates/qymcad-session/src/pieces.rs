@@ -34,18 +34,18 @@ impl FilePieces {
     /// The pieces of `source` read before, if they were kept.
     fn kept(&self, source: &SourceRec) -> Option<Arc<[Mesh]>> {
         let read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
-        read.iter().find(|r| Arc::ptr_eq(&r.bytes, &source.bytes)).map(|r| Arc::clone(&r.pieces))
+        read.iter().find(|r| Arc::ptr_eq(&r.bytes, source.bytes.bytes())).map(|r| Arc::clone(&r.pieces))
     }
 
     /// The pieces of `source`, read now and kept.
     fn read(&self, source: &SourceRec) -> Option<Arc<[Mesh]>> {
         let format = format_of_extension(&source.extension)?;
         let side = EmbeddedSide { files: &source.side };
-        let tree = read_mesh(&source.bytes, format.id, &ReadLimits::STANDARD, &side).ok()?;
+        let tree = read_mesh(source.bytes.bytes(), format.id, &ReadLimits::STANDARD, &side).ok()?;
         let pieces: Arc<[Mesh]> = tree.numbered_pieces().into_iter().map(|found| found.piece.mesh.clone()).collect();
         let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
-        read.retain(|r| Arc::strong_count(&r.bytes) > 1 && !Arc::ptr_eq(&r.bytes, &source.bytes));
-        read.push(ReadFile { bytes: Arc::clone(&source.bytes), pieces: Arc::clone(&pieces) });
+        read.retain(|r| Arc::strong_count(&r.bytes) > 1 && !Arc::ptr_eq(&r.bytes, source.bytes.bytes()));
+        read.push(ReadFile { bytes: Arc::clone(source.bytes.bytes()), pieces: Arc::clone(&pieces) });
         Some(pieces)
     }
 }

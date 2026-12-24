@@ -32,6 +32,12 @@ impl ShapeBytes {
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
+
+    /// The bytes, shared: a copy kept elsewhere is the same buffer.
+    #[must_use]
+    pub fn shared(&self) -> &Arc<[u8]> {
+        &self.bytes
+    }
 }
 
 /// One saved body: its key and its shape.

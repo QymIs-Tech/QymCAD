@@ -14,21 +14,19 @@
 //! the memo's solve, and the scheduler runs a revision once more when its own solve moved that carry.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 use serde::Serialize;
 
 use qymcad_doc::{
     AxisRec, BuildTurn, CompPatternRec, ComponentRec, DocState, DocView, FeatureKind, Id, Node, NodeReads, NodeState,
-    PlaneRec, PointRec, Record, RecordNodes, RefSet, SketchRec, SourceRec, ValueKey, value_keys,
+    PlaneRec, PointRec, Record, RecordNodes, RefSet, SketchRec, ValueKey, value_keys,
 };
 
 use qymcad_kernel_port::GeomQuality;
 use qymcad_phrase::Said;
 
 use crate::chain::{Chain, Stand};
-use crate::derived::SourceDigest;
-use crate::key::{Recipe, digest_of};
+use crate::key::Recipe;
 use crate::sketch::{ForeignSeat, foreign_seat};
 use crate::{BodyKey, Derived, RecipeKey};
 
@@ -58,8 +56,6 @@ pub(crate) struct Graph {
     pub(crate) values: BTreeMap<Id<Node>, Vec<ValueKey>>,
     /// Every node's recipe key.
     pub(crate) recipes: BTreeMap<Id<Node>, RecipeKey>,
-    /// The digest of every embedded file read by a node.
-    pub(crate) digests: BTreeMap<Id<SourceRec>, SourceDigest>,
     /// Every node holding a sketch on a face of another component, with where that component stands in the sketch's
     /// own by the placements of the memo's solve: the one carry the recipe keys and the pass places the sketch by.
     pub(crate) seats: BTreeMap<Id<Node>, ForeignSeat>,
@@ -171,7 +167,8 @@ fn feed_sketch(recipe: &mut Recipe, sketch: &SketchRec) {
 }
 
 impl Graph {
-    /// The graph of the revision `state`; `memo` lends the digests of embedded files it already took.
+    /// The graph of the revision `state`; `memo` lends the solve sketches on faces of other components are
+    /// seated by.
     pub(crate) fn of(state: &DocState, memo: &Derived, quality: GeomQuality) -> Graph {
         let view = state.view();
         let nodes = RecordNodes::of(view);
@@ -231,15 +228,14 @@ impl Graph {
         let BuildTurn { mut turn, round } = reads.turn(view.timeline().order());
         turn.extend(round);
         let order = turn;
-        let mut graph =
-            Graph { order, chain, reads, bodies, values, recipes: BTreeMap::new(), digests: BTreeMap::new(), seats };
-        graph.recipes_of(state, memo, quality);
+        let mut graph = Graph { order, chain, reads, bodies, values, recipes: BTreeMap::new(), seats };
+        graph.recipes_of(state, quality);
         graph
     }
 
     /// The recipe key of every node, in the order of building, each after the keys of what it reads, and the quality
     /// its meshes are laid at: a memo or a saved cache built at another density is built again.
-    fn recipes_of(&mut self, state: &DocState, memo: &Derived, quality: GeomQuality) {
+    fn recipes_of(&mut self, state: &DocState, quality: GeomQuality) {
         let view = state.view();
         for id in self.order.clone() {
             let Some(node) = view.node(id) else { continue };
@@ -260,9 +256,8 @@ impl Graph {
             self.feed_values(&mut recipe, state, id);
             self.feed_reads(&mut recipe, id);
             if let Some(source) = node.kind.source() {
-                self.digest(view, memo, source);
-                match self.digests.get(&source) {
-                    Some(found) => recipe.digested(found.digest),
+                match view.source(source) {
+                    Some(file) => recipe.digested(file.bytes.digest()),
                     None => recipe.count(0),
                 }
             }
@@ -294,19 +289,6 @@ impl Graph {
                 None => recipe.record(&input),
             }
         }
-    }
-
-    /// Takes the digest of an embedded file once: reused from the memo while the bytes are the same shared value.
-    fn digest(&mut self, view: DocView<'_>, memo: &Derived, source: Id<SourceRec>) {
-        if self.digests.contains_key(&source) {
-            return;
-        }
-        let Some(record) = view.source(source) else { return };
-        let digest = match memo.sources().get(&source) {
-            Some(kept) if Arc::ptr_eq(&kept.bytes, &record.bytes) => kept.digest,
-            Some(_) | None => digest_of(&record.bytes),
-        };
-        self.digests.insert(source, SourceDigest { bytes: Arc::clone(&record.bytes), digest });
     }
 
     /// The nodes that need work against `memo`: a recipe that differs, an outcome that does not stand, an exact body

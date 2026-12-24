@@ -25,6 +25,7 @@ What crosses the port in and out of files: the shape bytes of a body (one blob v
 - `impl ShapeBytes`
   - `pub fn new(bytes: Vec<u8>) -> ShapeBytes` - Bytes the kernel wrote.
   - `pub fn bytes(&self) -> &[u8]` - The bytes.
+  - `pub fn shared(&self) -> &Arc<[u8]>` - The bytes, shared: a copy kept elsewhere is the same buffer.
 - `pub struct BodyBlob` - One saved body: its key and its shape.
 - `pub struct BodyBlobs` - The saved bodies of a document, as the bundle stores them.
 - `pub enum ExactFormat` - The exact formats: files that carry faces and edges rather than triangles.

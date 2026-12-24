@@ -8,18 +8,19 @@
 //! the same is taken ready-made wherever the body now stands, and a drag of a whole assembly sends the card no
 //! vertex.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use qymcad_doc::ItemRef;
 use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Angle, PackedDirection, Placement, Point3, Unit3, Vec3, pack_direction};
-use qymcad_mesh::Triangle3;
+use qymcad_mesh::{Bvh, Triangle3};
 use qymcad_settings::FaceShading;
 use qymcad_threads::{ThreadBudget, map_on};
 
 use crate::block::{BodyBlock, Clipped};
+use crate::coarse::coarse_of;
 use crate::places::Places;
 use crate::{Fill, LookRow, Paint, Pass, Scene, SceneItem, SectionPlane, section_caps};
 
@@ -118,7 +119,7 @@ impl ChunkRoom {
     pub(crate) fn needed_by(piece: &GpuPiece) -> ChunkRoom {
         ChunkRoom {
             vertices: qymcad_value::count32(piece.vertices.len()),
-            indices: qymcad_value::count32(piece.indices.len()),
+            indices: qymcad_value::count32(piece.indices.len().saturating_add(piece.coarse.len())),
         }
     }
 
@@ -165,6 +166,9 @@ pub struct GpuPiece {
     pub vertices: Arc<[GpuVertex]>,
     /// The triangles, as indices into the vertices.
     pub indices: Arc<[u32]>,
+    /// The triangles it is drawn by where it is small on the screen ([`crate::coarse_within`]): indices into the same
+    /// vertices, laid on the card after [`GpuPiece::indices`]. Empty where the piece is light enough whole.
+    pub coarse: Arc<[u32]>,
     /// The first row of the look table its vertices read.
     pub first_row: u32,
     /// How many rows from the first.
@@ -272,6 +276,7 @@ struct CapsEntry {
 struct Part {
     vertices: Arc<[GpuVertex]>,
     indices: Arc<[u32]>,
+    coarse: Arc<[u32]>,
 }
 
 /// A point for the card.
@@ -304,6 +309,7 @@ pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBl
                 of: PieceOf::Item(item.item()),
                 vertices: Arc::clone(&part.vertices),
                 indices: Arc::clone(&part.indices),
+                coarse: Arc::clone(&part.coarse),
                 first_row,
                 rows,
                 place: ChunkPlace { chunk: 0, first_vertex: 0, first_index: 0 },
@@ -325,6 +331,7 @@ pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBl
                 of: PieceOf::Caps,
                 vertices: caps.vertices,
                 indices: caps.indices,
+                coarse: caps.coarse,
                 first_row,
                 rows: 1,
                 place: ChunkPlace { chunk: 0, first_vertex: 0, first_index: 0 },
@@ -369,16 +376,22 @@ impl Making {
 fn entries_of(scene: &Scene, making: &mut Making, cache: &mut BlockCache) -> BTreeMap<ItemRef, Entry> {
     let mut live: BTreeMap<ItemRef, Entry> = BTreeMap::new();
     let mut missing: Vec<Missing<'_>> = Vec::new();
+    // the places among them of the items over one hierarchy: the looks of the faces of one mesh are few
+    let mut over: HashMap<*const Bvh, Vec<usize>> = HashMap::new();
     for item in scene.items() {
-        match cache.entries.remove(&item.item()).filter(|old| stands(old, item, making.shading)) {
-            Some(old) => {
-                making.stats.reused = making.stats.reused.saturating_add(1);
-                live.insert(item.item(), old);
-            }
-            None => match missing.iter_mut().find(|one| one.first.same_contents(item)) {
-                Some(one) => one.more.push(item),
-                None => missing.push(Missing { first: item, more: Vec::new() }),
-            },
+        if let Some(old) = cache.entries.remove(&item.item()).filter(|old| stands(old, item, making.shading)) {
+            making.stats.reused = making.stats.reused.saturating_add(1);
+            live.insert(item.item(), old);
+            continue;
+        }
+        let places = over.entry(Arc::as_ptr(&item.block().tree)).or_default();
+        did(WorkKind::BodySought, places.len());
+        let same = |at: &usize| missing.get(*at).is_some_and(|one| one.first.same_contents(item));
+        if let Some(one) = places.iter().copied().find(same).and_then(|at| missing.get_mut(at)) {
+            one.more.push(item);
+        } else {
+            places.push(missing.len());
+            missing.push(Missing { first: item, more: Vec::new() });
         }
     }
     let shading = making.shading;
@@ -480,7 +493,7 @@ fn parts_of(item: &SceneItem, laying: &Laying<'_>) -> Vec<Part> {
         if qymcad_value::count32(filling.vertices.len()).saturating_add(3) > room.vertices
             || qymcad_value::count32(filling.indices.len()).saturating_add(3) > room.indices
         {
-            parts.push(close(&mut filling));
+            parts.push(close(&mut filling, room));
         }
         let index = usize::try_from(triangle.from.get()).unwrap_or(usize::MAX);
         let slot = u32::from(item.colours().slot(index));
@@ -522,7 +535,7 @@ fn parts_of(item: &SceneItem, laying: &Laying<'_>) -> Vec<Part> {
         }
     }
     if !filling.indices.is_empty() {
-        parts.push(close(&mut filling));
+        parts.push(close(&mut filling, room));
     }
     parts
 }
@@ -546,13 +559,16 @@ fn blended(triangle: &Triangle3, p: Point3, normal_at: &dyn Fn(usize) -> Option<
     sum.unit().or_else(|| normal_at(0))
 }
 
-/// The part filled so far, and a new one begun: its vertices are its own.
-fn close(filling: &mut Filling) -> Part {
+/// The part filled so far, and a new one begun: its vertices are its own. It has coarse triangles where a buffer of
+/// `room` holds them beside its own.
+fn close(filling: &mut Filling, room: ChunkRoom) -> Part {
     filling.written.iter_mut().for_each(|w| *w = None);
-    Part {
-        vertices: std::mem::take(&mut filling.vertices).into(),
-        indices: std::mem::take(&mut filling.indices).into(),
-    }
+    let vertices = std::mem::take(&mut filling.vertices);
+    let indices = std::mem::take(&mut filling.indices);
+    let coarse = coarse_of(&vertices, &indices);
+    let both = qymcad_value::count32(indices.len().saturating_add(coarse.len()));
+    let coarse = if both <= room.indices { coarse } else { Vec::new() };
+    Part { vertices: vertices.into(), indices: indices.into(), coarse: coarse.into() }
 }
 
 /// The caps of the section as one part: every triangle of a cap wound both ways, so the cut is seen from either side,
@@ -580,7 +596,7 @@ fn caps_part(scene: &Scene, section: SectionPlane, cache: &mut BlockCache) -> Ma
         }
     }
     let indices: Vec<u32> = (0..qymcad_value::count32(vertices.len())).collect();
-    let part = Part { vertices: vertices.into(), indices: indices.into() };
+    let part = Part { vertices: vertices.into(), indices: indices.into(), coarse: Arc::default() };
     cache.made = cache.made.saturating_add(1);
     cache.caps = Some(CapsEntry { blocks, worlds, passes, section, part: part.clone(), made: cache.made });
     MadePart { part, made: cache.made }

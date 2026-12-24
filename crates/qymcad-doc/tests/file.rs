@@ -4,8 +4,6 @@
 
 mod fixture;
 
-use std::sync::Arc;
-
 use fixture::{KindWrite, Plain, start, step, writes};
 use qymcad_doc::{
     AnyId, CompPatternField, CompPatternLayout, CompPatternRec, CompPatternValue, ComponentRec, ConnectorRec, DocView,
@@ -100,12 +98,12 @@ fn a_document_reads_back_from_its_file_and_from_its_text_unchanged() {
                 continue;
             }
         };
-        if read.sources.values().any(|entry| !entry.bytes.is_empty()) {
+        if read.sources.values().any(|entry| !entry.bytes.bytes().is_empty()) {
             faults.push(format!("{what}: bytes came out of the text"));
         }
         for (id, entry) in &file.sources {
             if let Some(back) = read.sources.get_mut(id) {
-                back.bytes = Arc::clone(&entry.bytes);
+                back.bytes = entry.bytes.clone();
             }
         }
         if !read.sections.is_empty() {

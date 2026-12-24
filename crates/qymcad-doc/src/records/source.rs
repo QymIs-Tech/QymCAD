@@ -1,16 +1,85 @@
-//! What a document keeps of the files a person brought in: the embedded originals of imports, and the colours the
-//! files gave to parts, faces and mesh triangles. Authored data only: the meshes, the faces of a body as last built,
-//! whether a body is a sheet, are derived by the rebuild (and cached in the bundle for opening without a rebuild).
+//! What a document keeps of the files a person brought in: the embedded originals of imports, their bytes with a digest
+//! taken once ([`FileBytes`]), and the colours the files gave to parts, faces and mesh triangles. Authored data only:
+//! the meshes, the faces of a body as last built, whether a body is a sheet, are derived by the rebuild (and cached in
+//! the bundle for opening without a rebuild).
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use qymcad_math::Rgb;
+use qymcad_math::{Rgb, digest_of_file};
 
 use crate::Id;
 use crate::records::{ComponentRec, NameId};
+
+/// THE BYTES OF A FILE AND THEIR DIGEST ([`digest_of_file`]), taken once, when the file is read: the job that reads a
+/// file makes this value, and the key of the document and the recipe of the node that reads the file take the digest as
+/// it stands. Taken anew by each of them, a STEP of 374 MB was passed over at its landing, at the tick after it and
+/// again by the job, two of the three in a frame of the window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileBytes {
+    bytes: Arc<[u8]>,
+    digest: u128,
+}
+
+impl FileBytes {
+    /// The bytes of a file, their digest taken.
+    #[must_use]
+    pub fn new(bytes: Arc<[u8]>) -> FileBytes {
+        let digest = digest_of_file(&bytes);
+        FileBytes { bytes, digest }
+    }
+
+    /// The bytes, shared: a reader that remembers what it read knows the same file by their address.
+    #[must_use]
+    pub fn bytes(&self) -> &Arc<[u8]> {
+        &self.bytes
+    }
+
+    /// The digest of the bytes.
+    #[must_use]
+    pub fn digest(&self) -> u128 {
+        self.digest
+    }
+
+    /// Whether both are the one buffer: the same file, not another of equal content.
+    #[must_use]
+    pub fn shares(&self, other: &FileBytes) -> bool {
+        Arc::ptr_eq(&self.bytes, &other.bytes)
+    }
+}
+
+/// No bytes: what an entry of a file holds until its bundle puts its bytes in.
+impl Default for FileBytes {
+    fn default() -> FileBytes {
+        FileBytes::new(Arc::default())
+    }
+}
+
+impl From<Vec<u8>> for FileBytes {
+    fn from(bytes: Vec<u8>) -> FileBytes {
+        FileBytes::new(Arc::from(bytes))
+    }
+}
+
+/// As one run of bytes, not as a sequence of numbers. A text form keeps the sequence, which is what its reader takes.
+/// The key of a document does not come here: it is fed the digest (`key/sources.rs`).
+impl Serialize for FileBytes {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if serializer.is_human_readable() {
+            self.bytes.serialize(serializer)
+        } else {
+            serializer.serialize_bytes(&self.bytes)
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for FileBytes {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<FileBytes, D::Error> {
+        Vec::<u8>::deserialize(deserializer).map(FileBytes::from)
+    }
+}
 
 /// The embedded original of an imported file (a drawing, an exact model, a mesh). An import node and a sketch made
 /// from a file name it, so the file can be read again and a reopened document does not depend on a path that may be
@@ -27,8 +96,7 @@ pub struct SourceRec {
     /// The bytes of the file as read. Shared, so an undo step, a copy of the document and the file schema hold the
     /// one buffer of an embedded original of tens of megabytes instead of copying it. The file schema writes them to
     /// the bundle beside the document, not into the document text.
-    #[serde(serialize_with = "file_bytes")]
-    pub bytes: Arc<[u8]>,
+    pub bytes: FileBytes,
     /// The files it read beside itself when it came in, in the order read; none for a file that reads alone.
     #[serde(default)]
     pub side: Vec<SideRec>,
@@ -41,14 +109,7 @@ pub struct SideRec {
     /// The name the original gives it, relative to the original: `scene.bin`, `textures/wood.png`.
     pub name: String,
     /// The bytes, shared as the original's are.
-    #[serde(serialize_with = "file_bytes")]
-    pub bytes: Arc<[u8]>,
-}
-
-/// The bytes of a file as one run of bytes, not as a sequence of numbers: the key of the document digests them whole
-/// (`key/feed.rs`). A text form keeps the sequence, which is what its reader takes.
-fn file_bytes<S: Serializer>(bytes: &Arc<[u8]>, serializer: S) -> Result<S::Ok, S::Error> {
-    if serializer.is_human_readable() { bytes.serialize(serializer) } else { serializer.serialize_bytes(bytes) }
+    pub bytes: FileBytes,
 }
 
 /// The colours files gave. Keyed by the part, because a colour belongs to the part, not to a mesh or a body made by
@@ -79,8 +140,8 @@ pub const PART_COLOURS: [Rgb; 8] = [
 ];
 
 impl Colours {
-    /// THE COLOUR OF A PART: the one kept for it (a file's, a person's, or the one of its turn kept when a part before it
-    /// was deleted), else the colour of its turn among the parts of `parts`, in the order they were made.
+    /// THE COLOUR OF A PART: the one kept for it (a file's, a person's, or the one of its turn kept when a part before
+    /// it was deleted), else the colour of its turn among the parts of `parts`, in the order they were made.
     #[must_use]
     pub fn of_part(&self, part: Id<ComponentRec>, parts: &crate::ComponentTree) -> Rgb {
         self.parts.get(&part).copied().unwrap_or_else(|| turn_colour(part, parts))
@@ -158,7 +219,7 @@ pub struct TriangleColours {
     places: Vec<u8>,
 }
 
-/// The places of the colours as one run of bytes, by the rule of [`file_bytes`]: a mesh of a million triangles holds a
+/// The places of the colours as one run of bytes, by the rule of [`FileBytes`]: a mesh of a million triangles holds a
 /// million of them.
 fn place_bytes<S: Serializer>(places: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
     if serializer.is_human_readable() { places.serialize(serializer) } else { serializer.serialize_bytes(places) }

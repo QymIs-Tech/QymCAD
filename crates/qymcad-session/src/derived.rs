@@ -119,9 +119,12 @@ impl DerivedSeat {
         self.seat.settle(id, DerivedAnswer::Unfinished)
     }
 
-    /// The value of `key` let go where its job ended with nothing: asked again, it is computed anew.
-    pub(crate) fn forget_unfinished(&mut self, key: u128) {
-        self.seat.forget_lost(&key, |answer| matches!(answer, DerivedAnswer::Unfinished));
+    /// The value of `key` let go where its job refused it or ended with nothing: asked again, it is computed anew.
+    pub(crate) fn forget_failed(&mut self, key: u128) {
+        self.seat.forget_lost(&key, |answer| match answer {
+            DerivedAnswer::Refused(_) | DerivedAnswer::Unfinished => true,
+            DerivedAnswer::Ready(_) | DerivedAnswer::Waiting => false,
+        });
     }
 }
 

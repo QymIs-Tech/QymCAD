@@ -34,6 +34,7 @@ use qymcad_view::{Camera, Projection, Scale, SceneExtent, ScreenPoint, ScreenRec
 use crate::overlays::MarkCount;
 use crate::pipelines::{COLOUR_FORMAT, DEPTH_FORMAT};
 use crate::renderer::Work;
+use crate::seen::SeenItems;
 use crate::{GpuDevice, GpuRefused, GpuRenderer};
 
 /// The side of the picture a self-test draws, pixels: small, so a test on the processor costs little.
@@ -391,8 +392,10 @@ fn square_covered(adapter: &wgpu::Adapter, offer: &AdapterOffer, samples: Sample
     let blocks = square_blocks();
     let camera = square_camera();
     let palette = qymcad_scheme::dark();
+    let seen = SeenItems::default();
     let work = Work {
         blocks: &blocks,
+        seen: &seen,
         camera: &camera,
         palette: &palette,
         grid: Grid::Hidden,
@@ -438,6 +441,7 @@ fn square_blocks() -> GpuBlocks {
         of: PieceOf::Caps,
         vertices,
         indices,
+        coarse: Arc::default(),
         first_row: 0,
         rows: 1,
         place: ChunkPlace { chunk: 0, first_vertex: 0, first_index: 0 },

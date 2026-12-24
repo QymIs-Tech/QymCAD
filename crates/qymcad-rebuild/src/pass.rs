@@ -6,7 +6,7 @@
 mod kept;
 mod standing;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use qymcad_doc::{
@@ -14,6 +14,7 @@ use qymcad_doc::{
 };
 use qymcad_kernel_port::{BodyKey as KernelKey, ExchangeSource, KernelSession, ShapeBytes};
 use qymcad_math::Frame3;
+use qymcad_math::work::{WorkKind, did};
 use qymcad_mesh::MeshShelf;
 
 use crate::again::StandsAs;
@@ -87,7 +88,7 @@ impl<'a> Pass<'a> {
         state: &'a DocState,
         memo: &'a Derived,
         graph: &'a Graph,
-        work: &std::collections::BTreeSet<Id<Node>>,
+        work: &BTreeSet<Id<Node>>,
         solve: PassSolve<'a>,
     ) -> Pass<'a> {
         let mut pass = Pass {
@@ -266,7 +267,10 @@ impl<'a> Pass<'a> {
     }
 
     /// The bodies lost with a thread hold no shape any more.
-    fn lose(&mut self, lost: &[KernelKey]) {
+    fn lose(&mut self, lost: &BTreeSet<KernelKey>) {
+        if lost.is_empty() {
+            return;
+        }
         for body in self.bodies.iter_mut().filter(|(key, _)| key.kernel().is_ok_and(|k| lost.contains(&k))) {
             body.1.shape = ShapeHeld::None;
         }
@@ -536,18 +540,19 @@ impl<'a> Pass<'a> {
         watch: &RebuildWatch<'_>,
     ) -> Result<(), Refusal> {
         let reads = watch.imports;
-        if !self.imports.keys().any(|k| k.source == f.source) {
+        did(WorkKind::BodySought, 1);
+        if self.imports.range(ImportOf::all_of(f.source)).next().is_none() {
             let source = self.view().source(f.source).ok_or_else(|| crate::ctx::gone(AnyId::Source(f.source)))?;
             let format = watch
                 .files
                 .exact_format(source)
                 .ok_or_else(|| RebuildRefusal::ImportFormat { source: f.source }.of_node(id))?;
-            let file = ImportFile { bytes: &source.bytes, format };
+            let file = ImportFile { bytes: source.bytes.bytes(), format };
             let solids = if let Some(solids) = reads.kept(file) {
                 solids
             } else {
                 let tree = kernel
-                    .read(&ExchangeSource::Bytes { bytes: Arc::clone(&source.bytes) }, format, watch.stop)
+                    .read(&ExchangeSource::Bytes { bytes: Arc::clone(source.bytes.bytes()) }, format, watch.stop)
                     .map_err(|error| RebuildRefusal::ImportUnread(error).of_node(id))?;
                 let solids: Arc<[ShapeBytes]> = tree.solids.into_iter().map(|solid| solid.shape).collect();
                 reads.keep(file, Arc::clone(&solids));
@@ -558,10 +563,10 @@ impl<'a> Pass<'a> {
                 self.imports.insert(of, shape.clone());
             }
         }
-        let solids = self.imports.keys().filter(|k| k.source == f.source).count();
         if self.imports.contains_key(&ImportOf { source: f.source, solid: f.solid.index }) {
             Ok(())
         } else {
+            let solids = self.imports.range(ImportOf::all_of(f.source)).count();
             Err(RebuildRefusal::SolidNotInFile { solid: f.solid.index, solids }.of_node(id))
         }
     }

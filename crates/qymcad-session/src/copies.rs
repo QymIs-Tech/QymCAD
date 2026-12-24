@@ -1,18 +1,26 @@
 //! The exact shapes of bodies, and of plates cut by sketches, as the kernel saves them. The one job owned here: the
 //! shapes of the exact bodies asked, saved by the kernel for those it holds - without waiting on it - and taken over
 //! from the bundle the document was opened from for those not loaded since; a body with no shape has none, and a bare
-//! mesh is copied by its triangles ([`crate::mesh_copy`]).
+//! mesh is copied by its triangles ([`crate::mesh_copy`]). Bodies of many faces are saved by a job, which waits for the
+//! kernel where the window never does.
 //! The save of a file writes them into its cache; an add-on keeps the copy of a body it works on (the part a machining
 //! works on), or of a plate built for it of a sketch.
 
+use std::any::Any;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use qymcad_doc::{AnyId, BodyRef, Refusal, RefusalCode, RefusalPlace, SideFile};
-use qymcad_kernel_port::{BodyBlobs, BodyKey as KernelKey, KernelRefusal, NeverStop};
-use qymcad_ops::{DerivedFacts, PlateAsk, ShapeCopy, ShapeDrawn, ShapeOf};
+use qymcad_kernel_port::{BodyBlobs, BodyKey as KernelKey, KernelRefusal, NeverStop, Stop};
+use qymcad_math::Fnv128;
+use qymcad_ops::{
+    Derive, DeriveAsk, DerivedAnswer, DerivedFacts, Keeps, LastOf, PlateAsk, ShapeCopy, ShapeDrawn, ShapeOf,
+};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_rebuild::{BodyKey, Derived, KernelHost, SaveTry, ShapeHeld, Sheetness, plate_operation};
 
+use crate::facts::Facts;
+use crate::filejobs::CacheWork;
 use crate::mesh_copy::{MeshCopied, forget_unwritten, mesh_file};
 use crate::view::SessionView;
 
@@ -25,6 +33,16 @@ pub(crate) struct ShapesFrom<'a> {
     pub(crate) kernel: &'a KernelHost,
     /// The shapes of the bundle opened.
     pub(crate) opened: &'a BodyBlobs,
+}
+
+/// How the kernel is asked to save while a job may hold it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum KernelAsk {
+    /// Without waiting: a frame of the window, and the save of a file, which a kernel step that does not hear its stop
+    /// would hold back.
+    IfFree,
+    /// Once it is free: a job nobody but its asker waits for.
+    OnceFree,
 }
 
 /// What the kernel did with the shapes it was asked to save.
@@ -47,22 +65,27 @@ pub(crate) struct Shapes {
 }
 
 /// THE EXACT SHAPES of the bodies `asked`: a mesh and a body with no shape left out.
-pub(crate) fn exact_shapes(from: &ShapesFrom<'_>, asked: impl IntoIterator<Item = BodyKey>) -> Shapes {
+pub(crate) fn exact_shapes(from: &ShapesFrom<'_>, asked: impl IntoIterator<Item = BodyKey>, ask: KernelAsk) -> Shapes {
     let mut held: Vec<KernelKey> = Vec::new();
-    let mut waiting: Vec<KernelKey> = Vec::new();
+    let mut waiting: BTreeSet<KernelKey> = BTreeSet::new();
     for key in asked {
         let Some(body) = from.derived.body(key).filter(|body| body.sheet != Sheetness::Mesh) else { continue };
         let Ok(kernel) = key.kernel() else { continue };
         match body.shape {
             ShapeHeld::InKernel => held.push(kernel),
-            ShapeHeld::BlobOnly => waiting.push(kernel),
+            ShapeHeld::BlobOnly => {
+                let _new = waiting.insert(kernel);
+            }
             ShapeHeld::None => {}
         }
     }
     // nothing held by the kernel asks nothing of it: a busy kernel does not stop shapes the bundle has
     qymcad_math::work::did(qymcad_math::work::WorkKind::ShapeSaved, held.len());
-    let saved =
-        if held.is_empty() { SaveTry::Saved(Ok(BodyBlobs::default())) } else { from.kernel.save_bodies_if_free(&held) };
+    let saved = match ask {
+        _ if held.is_empty() => SaveTry::Saved(Ok(BodyBlobs::default())),
+        KernelAsk::IfFree => from.kernel.save_bodies_if_free(&held),
+        KernelAsk::OnceFree => SaveTry::Saved(from.kernel.with(|session| session.save_bodies(&held))),
+    };
     let mut shapes = match saved {
         SaveTry::Saved(Ok(blobs)) => Shapes { blobs, kernel: KernelSaved::Saved },
         SaveTry::Saved(Err(_)) => Shapes { blobs: BodyBlobs::default(), kernel: KernelSaved::Refused },
@@ -70,6 +93,81 @@ pub(crate) fn exact_shapes(from: &ShapesFrom<'_>, asked: impl IntoIterator<Item 
     };
     shapes.blobs.blobs.extend(from.opened.blobs.iter().filter(|blob| waiting.contains(&blob.body)).cloned());
     shapes
+}
+
+/// Bodies of so many faces together are saved by a job: the kernel writes a shape face by face, and 248 bodies of
+/// 39 159 faces written on the thread of the window held it.
+const HEAVY_FACES: usize = 1_000;
+/// What tells the exact copies of a run of bodies apart from another value derived under its digest.
+const EXACT_TAG: &str = "exact-copies";
+
+/// The files of the exact copies of the bodies asked, and what the kernel did.
+#[derive(Clone)]
+struct ExactFiles {
+    files: BTreeMap<KernelKey, SideFile>,
+    kernel: KernelSaved,
+}
+
+impl ExactFiles {
+    /// The files of `bodies`, their digests taken: a body with no shape has none.
+    fn of(from: &ShapesFrom<'_>, bodies: &[BodyKey], ask: KernelAsk) -> ExactFiles {
+        let Shapes { blobs, kernel } = exact_shapes(from, bodies.iter().copied(), ask);
+        let files =
+            blobs.blobs.into_iter().map(|blob| (blob.body, SideFile::new(Arc::clone(blob.shape.shared())))).collect();
+        ExactFiles { files, kernel }
+    }
+
+    /// The file of `body`.
+    fn file(&self, body: BodyKey) -> Option<SideFile> {
+        body.kernel().ok().and_then(|kernel| self.files.get(&kernel)).cloned()
+    }
+}
+
+/// Bodies whose exact copies a job is to write.
+struct ExactWrite {
+    from: CacheWork,
+    bodies: Vec<BodyKey>,
+}
+
+impl Derive for ExactWrite {
+    fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        let CacheWork { derived, kernel, blobs } = &self.from;
+        let from = ShapesFrom { derived, kernel, opened: blobs };
+        let files = ExactFiles::of(&from, &self.bodies, KernelAsk::OnceFree);
+        // a refusal is no copy: told as one it is let go and asked of the kernel again, kept as one it stood for good
+        match files.kernel {
+            KernelSaved::Saved => Ok(Arc::new(files)),
+            KernelSaved::Busy => Err(CopyRefused::Busy.phrase()),
+            KernelSaved::Refused => Err(CopyRefused::KernelRefused.phrase()),
+        }
+    }
+}
+
+/// What the exact copies of a run of bodies are kept by.
+struct ExactKept {
+    /// The key they are written under: every body with its recipe, so a body built again is another copy and one that
+    /// stands is the one written.
+    key: u128,
+    /// The bodies whatever their recipes: the copies of one run are kept until it is built anew, whatever other run is
+    /// asked for. Kept as the last of all, two heavy parts asked for in turn let each other's copies go for ever.
+    of: u128,
+}
+
+impl ExactKept {
+    /// What the copies of `bodies` as `facts` hold them are kept by.
+    fn of(bodies: &[BodyKey], facts: &Facts) -> ExactKept {
+        let (mut key, mut of) = (Fnv128::new(), Fnv128::new());
+        key.bytes(EXACT_TAG.as_bytes());
+        for body in bodies {
+            for hash in [&mut key, &mut of] {
+                hash.bytes(&body.node.raw().to_le_bytes());
+                hash.bytes(&body.slot.index.to_le_bytes());
+            }
+            let recipe = facts.body_recipe(BodyRef::from(*body)).map_or(0, qymcad_math::Bits128::get);
+            key.bytes(&recipe.to_le_bytes());
+        }
+        ExactKept { key: key.value(), of: of.value() }
+    }
 }
 
 /// Why the copies of bodies and plates were not taken.
@@ -85,7 +183,7 @@ pub enum CopyRefused {
         /// The body.
         body: BodyRef,
     },
-    /// The copy of a mesh is being written or drawn by a job: asked again, it is given once ready.
+    /// The copy of a heavy body is being written, or one is being drawn, by a job: asked again, it is given once ready.
     Waiting,
     /// The kernel is busy with a job: the copy is taken again in a moment.
     Busy,
@@ -126,38 +224,66 @@ impl SessionView<'_> {
     ///
     /// # Errors
     ///
-    /// [`CopyRefused::Waiting`] while a heavy mesh is written, the kernel not asked meanwhile;
+    /// [`CopyRefused::Waiting`] while a job writes a heavy mesh, or exact bodies of many faces;
     /// [`CopyRefused::NotWritten`] when its writing ended with nothing;
     /// [`CopyRefused::Busy`] when the kernel is held; [`CopyRefused::KernelRefused`] when it did not save;
     /// [`CopyRefused::NoShape`] for the first body with no shape (not built, its shape lost);
     /// [`CopyRefused::NoPlate`] for a plate the sketch does not give.
     pub fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, CopyRefused> {
         let meshes = self.mesh_files(asked)?;
-        let host = &self.session().host;
-        let from = ShapesFrom { derived: self.derived(), kernel: &host.kernel, opened: &host.blobs };
-        let bodies = asked.iter().filter_map(|of| match of {
-            ShapeOf::Body(body) => Some(BodyKey::from(*body)),
-            ShapeOf::Plate(_) => None,
-        });
-        let shapes = exact_shapes(&from, bodies);
-        match shapes.kernel {
+        let bodies: Vec<BodyKey> = asked
+            .iter()
+            .filter_map(|of| match of {
+                ShapeOf::Body(body) => Some(BodyKey::from(*body)),
+                ShapeOf::Plate(_) => None,
+            })
+            .collect();
+        let exact = self.exact_files(&bodies)?;
+        match exact.kernel {
             KernelSaved::Saved => {}
             KernelSaved::Busy => return Err(CopyRefused::Busy),
             KernelSaved::Refused => return Err(CopyRefused::KernelRefused),
         }
-        let bytes = |of: &ShapeOf| match of {
-            ShapeOf::Body(body) => {
-                let kernel = BodyKey::from(*body).kernel().ok();
-                let blob = shapes.blobs.blobs.iter().find(|blob| Some(blob.body) == kernel);
-                blob.map(|blob| Arc::from(blob.shape.bytes())).ok_or(CopyRefused::NoShape { body: *body })
-            }
-            ShapeOf::Plate(plate) => self.plate_bytes(*plate),
+        let file = |of: &ShapeOf| match of {
+            ShapeOf::Body(body) => exact.file(BodyKey::from(*body)).ok_or(CopyRefused::NoShape { body: *body }),
+            ShapeOf::Plate(plate) => self.plate_bytes(*plate).map(SideFile::new),
         };
         let copy = |of: &ShapeOf, mesh: Option<SideFile>| {
-            let file = mesh.map_or_else(|| bytes(of).map(SideFile::new), Ok)?;
+            let file = mesh.map_or_else(|| file(of), Ok)?;
             Ok(ShapeCopy { of: *of, file })
         };
         asked.iter().zip(meshes).map(|(of, mesh)| copy(of, mesh)).collect()
+    }
+
+    /// THE EXACT COPIES OF `bodies`: of few faces saved at once by a kernel that is free, of [`HEAVY_FACES`] or more by
+    /// a job, one for all of them, kept until one of these is built anew ([`ExactKept`]).
+    ///
+    /// # Errors
+    ///
+    /// [`CopyRefused::Waiting`] while the job writes them; [`CopyRefused::KernelRefused`] where the kernel refused them
+    /// or the job ended with nothing, forgotten as it is told: asked again, another job writes them.
+    fn exact_files(self, bodies: &[BodyKey]) -> Result<ExactFiles, CopyRefused> {
+        let host = &self.session().host;
+        let exact = |body: &BodyKey| self.derived().body(*body).filter(|held| held.sheet != Sheetness::Mesh);
+        let face_count: usize = bodies.iter().filter_map(exact).map(|held| held.built.faces().len()).sum();
+        if face_count < HEAVY_FACES {
+            let from = ShapesFrom { derived: self.derived(), kernel: &host.kernel, opened: &host.blobs };
+            return Ok(ExactFiles::of(&from, bodies, KernelAsk::IfFree));
+        }
+        let facts = self.facts();
+        let ExactKept { key, of } = ExactKept::of(bodies, &facts);
+        let keeps = Keeps::LastOf(LastOf { name: EXACT_TAG, of });
+        let make = || -> Arc<dyn Derive> { Arc::new(ExactWrite { from: host.cache_work(), bodies: bodies.to_vec() }) };
+        match facts.derived(&DeriveAsk { key, make: &make, keeps }) {
+            DerivedAnswer::Ready(value) => {
+                value.downcast_ref::<ExactFiles>().cloned().ok_or(CopyRefused::KernelRefused)
+            }
+            DerivedAnswer::Waiting => Err(CopyRefused::Waiting),
+            DerivedAnswer::Refused(_) | DerivedAnswer::Unfinished => {
+                facts.forget_failed(key);
+                Err(CopyRefused::KernelRefused)
+            }
+        }
     }
 
     /// The files of the bare meshes among `asked`, each in the place of its shape; `None` for any other.

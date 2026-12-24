@@ -7,7 +7,6 @@
 
 use std::cell::RefCell;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use qymcad_doc::SideRec;
 
@@ -139,7 +138,7 @@ impl SideFiles for EmbeddedSide<'_> {
         self.files
             .iter()
             .find(|file| file.name == written)
-            .map(|file| file.bytes.to_vec())
+            .map(|file| file.bytes.bytes().to_vec())
             .ok_or(FileRefusal::SideFile { name: written, why: SideWhy::Missing })
     }
 }
@@ -172,7 +171,7 @@ impl SideFiles for KeptSide<'_> {
         let written = name.written();
         let mut read = self.read.borrow_mut();
         if !read.iter().any(|file| file.name == written) {
-            read.push(SideRec { name: written, bytes: Arc::from(bytes.as_slice()) });
+            read.push(SideRec { name: written, bytes: bytes.clone().into() });
         }
         Ok(bytes)
     }

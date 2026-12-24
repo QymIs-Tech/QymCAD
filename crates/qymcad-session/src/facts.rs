@@ -92,10 +92,11 @@ pub(crate) struct Seat {
 }
 
 impl Facts {
-    /// The value of `key` let go where its job ended with nothing ([`crate::derived::DerivedSeat::forget_unfinished`]).
-    pub fn forget_unfinished(&self, key: u128) {
+    /// The value of `key` let go where its job refused it or ended with nothing
+    /// ([`crate::derived::DerivedSeat::forget_failed`]).
+    pub fn forget_failed(&self, key: u128) {
         if let Some(seat) = &self.seat {
-            seat.add_on_values.lock().unwrap_or_else(PoisonError::into_inner).forget_unfinished(key);
+            seat.add_on_values.lock().unwrap_or_else(PoisonError::into_inner).forget_failed(key);
         }
     }
 

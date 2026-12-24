@@ -43,6 +43,13 @@ impl KeyHasher {
         self.number(u128::from(u64::try_from(count).unwrap_or(u64::MAX)));
     }
 
+    /// Feeds the bytes of a file of `len` bytes by their digest ([`qymcad_math::digest_of_file`]).
+    pub(crate) fn digested(&mut self, len: usize, digest: u128) {
+        self.bytes(&[Tag::Bytes.byte()]);
+        self.count(len);
+        self.number(digest);
+    }
+
     /// The hash so far.
     pub(crate) fn finish(self) -> u128 {
         self.state.value()
@@ -210,6 +217,11 @@ pub(crate) fn open_struct(hasher: &mut KeyHasher) {
     hasher.bytes(&[Tag::Struct.byte()]);
 }
 
+/// Opens a sequence as a serialization opens one; its count closes it.
+pub(crate) fn open_sequence(hasher: &mut KeyHasher) {
+    hasher.bytes(&[Tag::Sequence.byte()]);
+}
+
 impl<'a> ser::Serializer for Feed<'a> {
     type Ok = ();
     type Error = FeedFailed;
@@ -294,10 +306,8 @@ impl<'a> ser::Serializer for Feed<'a> {
         Ok(())
     }
 
-    fn serialize_bytes(mut self, v: &[u8]) -> Result<(), FeedFailed> {
-        self.tagged(Tag::Bytes);
-        self.hasher.count(v.len());
-        self.hasher.number(qymcad_math::digest_of_file(v));
+    fn serialize_bytes(self, v: &[u8]) -> Result<(), FeedFailed> {
+        self.hasher.digested(v.len(), qymcad_math::digest_of_file(v));
         Ok(())
     }
 

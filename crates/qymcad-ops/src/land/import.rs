@@ -21,7 +21,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::Path;
-use std::sync::Arc;
 
 use qymcad_doc::{
     AnyId, ComponentKind, ComponentRec, DocView, Edit, FeatureCode, FeatureField, FeatureKind, FeatureValue, Grounding,
@@ -158,7 +157,7 @@ impl Embedded {
 ///
 /// [`qymcad_doc::IdTaken`] as a refusal, a fault of the id allocator.
 pub(super) fn embed(edit: &mut Edit<'_>, file: &SourceFile) -> Result<Embedded, Refusal> {
-    if let Some(kept) = edit.view().sources().iter().find(|kept| Arc::ptr_eq(&kept.bytes, &file.bytes)) {
+    if let Some(kept) = edit.view().sources().iter().find(|kept| kept.bytes.shares(&file.bytes)) {
         return Ok(Embedded { source: kept.id, made: Made::Kept });
     }
     let record = SourceRec {

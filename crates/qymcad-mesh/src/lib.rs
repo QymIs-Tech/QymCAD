@@ -52,7 +52,7 @@ pub use faces::{MeshFace, Outline};
 pub use halves::{HalvesTogether, MeshHalves, MeshSplitRefusal};
 pub use heights::{Floors, HeightField};
 pub use lit::HeightsAbout;
-pub use mesh::{Facet, Mesh, MeshRefusal, Triangle, Triangle3, TriangleIndex, VertexIndex};
+pub use mesh::{Facet, Mesh, MeshIdentity, MeshRefusal, Triangle, Triangle3, TriangleIndex, VertexIndex};
 pub use section::{CapRegion, SectionCap};
 pub use shelf::MeshShelf;
 pub use simplify::Simplifying;

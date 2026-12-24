@@ -1,8 +1,6 @@
 //! The requests that bring something from outside into the document: files read by the file formats, parts of a
 //! library, and what the clipboard holds.
 
-use std::sync::Arc;
-
 use qymcad_curve2::Curve;
 use qymcad_doc::{
     ComponentRec, ConstraintRec, EntityRec, FeatureKind, FigureRec, Graft, Id, Origin, SketchPointRec, SketchRec,
@@ -35,8 +33,8 @@ pub struct SourceFile {
     pub file_name: String,
     /// The extension the bytes are stored under.
     pub extension: String,
-    /// The bytes.
-    pub bytes: Arc<[u8]>,
+    /// The bytes, with the digest the reading took.
+    pub bytes: qymcad_doc::FileBytes,
     /// The files it read beside itself when it was read, kept with it ([`qymcad_doc::SourceRec::side`]).
     pub side: Vec<qymcad_doc::SideRec>,
 }

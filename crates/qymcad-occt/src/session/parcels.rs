@@ -2,8 +2,8 @@
 //! they would share a shape, so two threads never touch one shape. A body asked in two groups joins them; two bodies
 //! sharing a sub-shape (a face, an edge, a vertex of one OCCT shape) join their groups too.
 
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 
 use qymcad_kernel_port::{BodyKey, ParcelPlan};
 
@@ -52,6 +52,8 @@ pub(super) fn groups(cx: &Context, shapes: &HashMap<BodyKey, Shape>, plan: &Parc
     }
     let mut merged: Vec<Vec<BodyKey>> = Vec::new();
     let mut place_of: HashMap<usize, usize> = HashMap::new();
+    // every group asking one body is merged into one, so a body once laid down stands where it belongs
+    let mut laid: HashSet<BodyKey> = HashSet::new();
     for (group, bodies) in asked.into_iter().enumerate() {
         let top = roots.group(group);
         let place = *place_of.entry(top).or_insert_with(|| {
@@ -59,11 +61,7 @@ pub(super) fn groups(cx: &Context, shapes: &HashMap<BodyKey, Shape>, plan: &Parc
             merged.len() - 1
         });
         if let Some(slot) = merged.get_mut(place) {
-            for body in bodies {
-                if !slot.contains(&body) {
-                    slot.push(body);
-                }
-            }
+            slot.extend(bodies.into_iter().filter(|body| laid.insert(*body)));
         }
     }
     merged

@@ -19,7 +19,7 @@ use qymcad_rebuild::{DatumPlace, Sheetness};
 use qymcad_scheme::Role;
 
 use crate::block::{BlockSource, BlockTriangle, BodyBlock};
-use crate::cache::FacesSource;
+use crate::cache::{FacesSource, HEAVY_MESH, ShownBody};
 use crate::datum::{DATUM_PLANE_HALF, DatumShape, DrawnSquare, SceneBasePlane, plane_half, shape_of};
 use crate::free::{SceneFreeContour, free_contours_of};
 use crate::laid::Pickable;
@@ -28,8 +28,8 @@ use crate::shown::{DrawnMesh, Rules};
 use crate::sketch::{SceneSketch, SketchPointRole, sketches_of};
 use crate::vertex::SceneVertex;
 use crate::{
-    Answer, EdgeKey, Editing, Look, Paint, Pass, SceneCache, SceneEdge, SceneInput, SceneKey, SceneStats, SectionPlane,
-    Shown, Standing,
+    Answer, BlocksAhead, EdgeKey, Editing, LeftOut, Look, Paint, Pass, SceneCache, SceneEdge, SceneInput, SceneKey,
+    SceneStats, SectionPlane, Shown, Standing,
 };
 
 /// What is shown.
@@ -374,7 +374,7 @@ impl Scene {
 /// whose body, place and section are the same taken from `cache`.
 #[must_use]
 pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
-    let key = SceneKey::of(input);
+    let key = cache.key_of(input);
     if let Some(last) = cache.last.as_ref().filter(|last| last.key == key) {
         let last = Arc::clone(last);
         cache.stats = SceneStats { answer: Answer::Cached, built: 0, reused: 0 };
@@ -399,7 +399,8 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
     let sketches = sketches_of(&rules);
     let free_contours = free_contours_of(&rules);
     let datums = datums_of(&rules);
-    let base_planes = if base_planes_stand(input, &items) { base_planes_of(&rules, half) } else { Vec::new() };
+    let planes_stand = base_planes_stand(input, &items, cache.leaves_out());
+    let base_planes = if planes_stand { base_planes_of(&rules, half) } else { Vec::new() };
     let cap = Look { tint: input.palette.colour(Role::CutLine), paint: Paint::Plain, pass: Pass::Solid };
     let sheet = match input.editing {
         Editing::Sketch(open) => sketches.iter().find(|shown| shown.sketch == open).map(|shown| shown.frame),
@@ -423,18 +424,46 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
     scene
 }
 
-/// The bodies shown and what the add-ons laid beside them, each on its block of `cache`.
-fn items_shown(rules: &Rules<'_>, input: &SceneInput<'_>, cache: &mut SceneCache) -> Vec<SceneItem> {
-    let mut items: Vec<SceneItem> = Vec::new();
-    let candidates: Vec<ItemRef> =
-        input.derived.bodies().keys().map(|key| ItemRef::Body(BodyRef::from(*key))).collect();
-    let shown: Vec<ShownItem> = candidates
-        .into_iter()
+/// THE BLOCKS OF THE SCENE OF `input` A JOB IS TO LAY before the bodies are shown: those of the bodies `cache` holds no
+/// block of, where they are heavy together; `None` where the frame lays them itself. A file of hundreds of bodies
+/// brought in, or opened, held the window for as long as their hierarchies were grown. A view cut by a section lays
+/// blocks of that cut alone, another at every step of its plane, in the frame.
+#[must_use]
+pub fn blocks_ahead(input: &SceneInput<'_>, cache: &SceneCache) -> Option<BlocksAhead> {
+    let stands = |last: &Arc<Scene>| last.key == SceneKey::of(input);
+    if input.section.is_some() || cache.last.as_ref().is_some_and(stands) {
+        return None;
+    }
+    // told before the rule is asked of any body: a drag makes the scene anew at every step
+    let bare = input.derived.bodies().iter().filter(|(key, _)| cache.has_none(ItemRef::Body(BodyRef::from(**key))));
+    if bare.map(|(_, body)| body.built.mesh().triangles().len()).sum::<usize>() < HEAVY_MESH {
+        return None;
+    }
+    let rules = Rules::of(input);
+    let shown = bodies_shown(&rules, input).into_iter();
+    let bodies = shown.filter_map(|ShownItem { item, .. }| {
+        let drawn = rules.drawn_mesh(item)?;
+        Some(ShownBody { source: block_source(&rules, item, &drawn), body: drawn.derived })
+    });
+    cache.ahead_of(bodies.collect())
+}
+
+/// The bodies of the document the rule shows, each as it stands.
+fn bodies_shown(rules: &Rules<'_>, input: &SceneInput<'_>) -> Vec<ShownItem> {
+    let candidates = input.derived.bodies().keys().map(|key| ItemRef::Body(BodyRef::from(*key)));
+    candidates
         .filter_map(|item| match rules.item(item) {
             Shown::Yes(standing) => Some(ShownItem { item, standing }),
             Shown::No(_) => None,
         })
-        .collect();
+        .collect()
+}
+
+/// The bodies shown and what the add-ons laid beside them, each on its block of `cache`, but those it leaves out.
+fn items_shown(rules: &Rules<'_>, input: &SceneInput<'_>, cache: &mut SceneCache) -> Vec<SceneItem> {
+    let mut items: Vec<SceneItem> = Vec::new();
+    let mut shown = bodies_shown(rules, input);
+    shown.retain(|one| !cache.waits(one.item));
     let bodies = shown.iter().filter_map(|one| Some(block_source(rules, one.item, &rules.drawn_mesh(one.item)?)));
     // what an add-on lays is laid side by side with them: the hierarchy of a heavy copy is grown on every thread
     cache.prepare(bodies.chain(input.laid.iter().map(|laid| crate::laid::source_of(rules, laid))).collect());
@@ -451,15 +480,16 @@ fn items_shown(rules: &Rules<'_>, input: &SceneInput<'_>, cache: &mut SceneCache
     items
 }
 
-/// Whether the base planes stand in the scene of `items`. At rest only in an empty view, where they are what a first
-/// sketch is laid on; beside a body they hide it behind three squares and the faces of the body take a sketch instead -
-/// unless the tool in hand takes a plane, when they stand beside the body to be clicked clear of it. A sketch open is
-/// drawn on its own sheet, where the square of its plane is no drawing: the sheet shows its axes and its grid instead.
-/// The CAD aside for an add-on worked in takes its base planes with it.
-fn base_planes_stand(input: &SceneInput<'_>, items: &[SceneItem]) -> bool {
+/// Whether the base planes stand in the scene of `items`, with bodies left out of it or not. At rest only in an empty
+/// view, where they are what a first sketch is laid on; beside a body they hide it behind three squares and the faces
+/// of the body take a sketch instead - unless the tool in hand takes a plane, when they stand beside the body to be
+/// clicked clear of it. A sketch open is drawn on its own sheet, where the square of its plane is no drawing: the sheet
+/// shows its axes and its grid instead. The CAD aside for an add-on worked in takes its base planes with it.
+fn base_planes_stand(input: &SceneInput<'_>, items: &[SceneItem], left: LeftOut) -> bool {
     let open_sketch = matches!(input.editing, Editing::Sketch(_));
     let asked = input.show.base_planes == crate::BasePlaneRule::Asked;
-    (items.is_empty() || asked) && !open_sketch && input.show.cad == crate::CadBodies::Shown
+    let empty = items.is_empty() && left == LeftOut::Nothing;
+    (empty || asked) && !open_sketch && input.show.cad == crate::CadBodies::Shown
 }
 
 /// THE SCENE OF ONE COMPONENT of `scene`: the bodies of `component` and of everything inside it, as they stand in the

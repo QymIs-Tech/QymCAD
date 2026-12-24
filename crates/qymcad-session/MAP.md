@@ -84,15 +84,29 @@ THE CLIPBOARD: what a copy or a cut takes, kept by the session and put back by a
 The exact shapes of bodies, and of plates cut by sketches, as the kernel saves them. The one job owned here: the
 
 - `pub(crate) struct ShapesFrom` - Where the exact shapes are read from: the derived data that says where each shape is, the document's kernel, and the shapes the bundle the document was opened from saved.
+- `pub(crate) enum KernelAsk` - How the kernel is asked to save while a job may hold it.
 - `pub(crate) enum KernelSaved` - What the kernel did with the shapes it was asked to save.
 - `pub(crate) struct Shapes` - The shapes found, and what the kernel did.
-- `pub(crate) fn exact_shapes(from: &ShapesFrom<'_>, asked: impl IntoIterator<Item = BodyKey>) -> Shapes` - THE EXACT SHAPES of the bodies `asked`: a mesh and a body with no shape left out.
+- `pub(crate) fn exact_shapes(from: &ShapesFrom<'_>, asked: impl IntoIterator<Item = BodyKey>, ask: KernelAsk) -> Shapes` - THE EXACT SHAPES of the bodies `asked`: a mesh and a body with no shape left out.
+- `const HEAVY_FACES: usize` - Bodies of so many faces together are saved by a job: the kernel writes a shape face by face, and 248 bodies of 39 159 faces written on the thread of the window held it.
+- `const EXACT_TAG: &str` - What tells the exact copies of a run of bodies apart from another value derived under its digest.
+- `struct ExactFiles` - The files of the exact copies of the bodies asked, and what the kernel did.
+- `impl ExactFiles`
+  - `fn of(from: &ShapesFrom<'_>, bodies: &[BodyKey], ask: KernelAsk) -> ExactFiles` - The files of `bodies`, their digests taken: a body with no shape has none.
+  - `fn file(&self, body: BodyKey) -> Option<SideFile>` - The file of `body`.
+- `struct ExactWrite` - Bodies whose exact copies a job is to write.
+- `impl Derive for ExactWrite`
+  - `fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
+- `struct ExactKept` - What the exact copies of a run of bodies are kept by.
+- `impl ExactKept`
+  - `fn of(bodies: &[BodyKey], facts: &Facts) -> ExactKept` - What the copies of `bodies` as `facts` hold them are kept by.
 - `pub enum CopyRefused` - Why the copies of bodies and plates were not taken.
 - `impl Said for CopyRefused`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `impl SessionView<'_>`
   - `pub fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, CopyRefused>` - THE COPIES OF THE SHAPES `asked` as the kernel saves them, in their order, of the latest derived data installed, what a person sees and picks: a body as the kernel of the document holds it ([`exact_shapes`]), a bare mesh by its triangles, a plate built by a kernel session of its own, which holds no body and takes no lock of the document.
+  - `fn exact_files(self, bodies: &[BodyKey]) -> Result<ExactFiles, CopyRefused>` - THE EXACT COPIES OF `bodies`: of few faces saved at once by a kernel that is free, of [`HEAVY_FACES`] or more by a job, one for all of them, kept until one of these is built anew ([`ExactKept`]).
   - `fn mesh_files(self, asked: &[ShapeOf]) -> Result<Vec<Option<SideFile>>, CopyRefused>` - The files of the bare meshes among `asked`, each in the place of its shape; `None` for any other.
   - `pub fn copies_drawn(&self, bodies: &[BodyRef]) -> Result<(), CopyRefused>` - WHETHER THE COPIES OF `bodies` ARE DRAWN, each as [`DerivedFacts::body_drawn`] gives it: a step that carries what was picked onto a copy about to be reads it so.
   - `fn plate_bytes(self, asked: PlateAsk) -> Result<Arc<[u8]>, CopyRefused>` - The bytes of the plate `asked` ([`plate_operation`]).
@@ -116,7 +130,7 @@ The seat of the values the add-ons derive off the window's thread: the path of a
   - `pub(crate) fn wants_any(&self) -> bool` - Whether a value waits to be started.
   - `pub(crate) fn landed(&mut self, id: JobId, landed: DerivedLanded) -> JobOf` - A value landed as the job `id`; [`JobOf::Other`] when no value of the seat runs as that job.
   - `pub(crate) fn ended(&mut self, id: JobId) -> JobOf` - The job `id` ended without an answer; [`JobOf::Other`] when no value of the seat runs as that job.
-  - `pub(crate) fn forget_unfinished(&mut self, key: u128)` - The value of `key` let go where its job ended with nothing: asked again, it is computed anew.
+  - `pub(crate) fn forget_failed(&mut self, key: u128)` - The value of `key` let go where its job refused it or ended with nothing: asked again, it is computed anew.
 - `pub(crate) fn derive_spec() -> JobSpec` - The spec of a derivation: quiet, and stopped once its value is let go: what it computes knows no document, so an edit made meanwhile asks another key and waits for nothing of this one, and nobody reads what this one gives.
 - `fn derive_job(make: Arc<dyn Derive>) -> Box<dyn Job<JobOut>>` - The job computing `make`, counted as [`qymcad_math::work::WorkKind::Derived`] on the thread that computes it; one let go before it started computes nothing.
 
@@ -252,7 +266,7 @@ The facts of the latest derived data, as the checks and the writes of the operat
 - `pub struct Facts` - The facts of one derived data, read against the revision of the document it is asked about: what the checks of the operations read, and what the program hands the read view of a tool.
 - `pub(crate) struct Seat` - What the facts ask the kernel and the solver with beyond the derived data: the clashes of an assembly measured by the kernel and remembered by revision, a pull solved over the one thread budget.
 - `impl Facts`
-  - `pub fn forget_unfinished(&self, key: u128)` - The value of `key` let go where its job ended with nothing ([`crate::derived::DerivedSeat::forget_unfinished`]).
+  - `pub fn forget_failed(&self, key: u128)` - The value of `key` let go where its job refused it or ended with nothing ([`crate::derived::DerivedSeat::forget_failed`]).
   - `pub(crate) fn forget_undrawn(&self, body: BodyRef)` - The drawing of the copy of the bare mesh `body` let go where its job ended with nothing ([`crate::drawings::DrawingsSeat::forget_unfinished`]).
   - `pub(crate) fn new(derived: Arc<Derived>, state: DocState) -> Facts` - The facts of `derived`, read against `state`.
   - `pub(crate) fn seated(derived: Arc<Derived>, state: DocState, seat: Seat) -> Facts` - The facts of `derived`, read against `state`, asking the kernel and the solver through `seat`.

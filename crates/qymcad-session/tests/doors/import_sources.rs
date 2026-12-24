@@ -322,3 +322,33 @@ fn a_rescaled_import_holds_its_names_through_opening() {
     assert!(bench.derived().report().failed.is_empty(), "something refused after opening at the new scale");
     assert!(rounded_near(&bench, rounding, twice), "after opening at twice the scale the rounding left its edge");
 }
+
+/// THE BYTES OF A FILE ARE PASSED OVER FOR THEIR DIGEST ONCE, by the job that reads them: from the reading of a STEP
+/// through its landing, its rebuild, an edit after it and a rebuild of everything the file is digested once, and once
+/// more by the reading of the saved document, whatever a tick, a commit or a pass of the rebuild asks of it. A
+/// file of 374 MB passed over by the landing, the tick or the pass holds a frame of the window each time.
+#[test]
+fn the_bytes_of_a_file_are_digested_once_from_its_reading_on() {
+    use qymcad_math::work::WorkKind;
+
+    let mut bench = Bench::new("file-digested-once");
+    let file = crate::import_grows_with_its_file::solids(&bench.folder(), 2);
+    let whole = std::fs::metadata(&file).expect("the file written").len();
+    let brought = crate::bench::work_of(|| {
+        let made = land(&mut bench, ImportFrom::File(file));
+        assert!(!made.is_empty(), "GUARD: the file lands");
+        bench.param("after", 1.0);
+        bench.settle();
+        bench.built_anew();
+    });
+    assert_eq!(brought.of(WorkKind::ByteDigested), whole, "from its reading to a rebuild of everything");
+    let saved = bench.folder().join("digested.qcad");
+    assert!(matches!(bench.session.file(FileRequest::SaveAs(saved.clone())), FileOutcome::Started(_)), "saved");
+    bench.settle();
+    let opened = crate::bench::work_of(|| {
+        assert!(matches!(bench.session.file(FileRequest::Open(saved)), FileOutcome::Started(_)), "opened");
+        bench.settle();
+    });
+    assert_eq!(bench.session.read().doc().sources().len(), 1, "GUARD: the document holds the file");
+    assert_eq!(opened.of(WorkKind::ByteDigested), whole, "from the opening of the document to its rebuild");
+}

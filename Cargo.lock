@@ -4731,6 +4731,7 @@ dependencies = [
  "qymcad-curve2",
  "qymcad-doc",
  "qymcad-home",
+ "qymcad-io",
  "qymcad-jobs",
  "qymcad-kernel-port",
  "qymcad-math",
@@ -5014,6 +5015,7 @@ dependencies = [
 name = "qymcad-view"
 version = "0.2.1"
 dependencies = [
+ "proptest",
  "qymcad-math",
  "qymcad-mesh",
  "qymcad-phrase",

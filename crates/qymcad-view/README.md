@@ -24,12 +24,15 @@ unprojects, moves the camera or reads the mouse as navigation comes here.
 - `Camera`, `Orbit`, `Orbit::basis`, `Orbit::towards_eye`, `Basis`, `Projection`, `Camera::basis` - the camera of the 3D view: its angles, centre, scale, projection, viewport and the frame of the level its angles are read in, and its own three directions in the world
 - `Camera::seat_in` - the camera seated in the frame of another level: a part stepped into is seen as at its zero
 - `Camera::in_level` - the camera read in the frame of its level, the same picture: the floor of the view is drawn through it
-- `Camera::moved` - the camera moved in the world: what it sees stands as if moved the other way
+- `Camera::on_placed` - the camera that shows a thing unmoved as this one shows it placed: a thing drawn placed keeps
+  its lists
 - `Camera::project`, `Projected` - THE projection: where a model point lands on screen and how deep it lies
 - `Camera::points_per_mm`, `Camera::screen_arrow`, `ArrowAt`, `ScreenArrow` - THE arrow of a constant size on the
   screen at a point of the world, foreshortened as it turns to the eye and not laid along the sight: the handles of a
   tool, the zero of a setup; the scale of the screen at the depth of a point
 - `Camera::lens`, `Lens`, `Lens::project`, `Lens::facing_triangle`, `Lens::depth_ndc`, `Lens::forward`, `Lens::eye` - the camera worked out once for projecting many points (a mesh, the overlays): the same projection, depth number and back-face rule
+- `Lens::box_on_screen`, `Lens::px_per_mm_at` - the rectangle of the screen a box lies in (none for one about the eye),
+  and how many points a millimetre takes at the depth of a point: whether a thing is seen, and how large
 - `Camera::ray`, `Ray`, `Ray::at`, `Camera::on_ray_at_depth` - the ray of sight under a screen point, and the point at a depth along it
 - `Camera::facing_triangle`, `Facing` - THE back-face rule the pick, the CPU raster and the graphics card all follow
 - `Camera::depth_ndc`, `Camera::near`, `Camera::eye`, `Camera::inv_d_eye` - the reversed depth number, the near plane, where the eye stands and its inverse distance

@@ -15,6 +15,7 @@ license.workspace = true
 [dependencies]
 qymcad-math.workspace = true
 qymcad-mesh.workspace = true
+qymcad-doc.workspace = true
 qymcad-phrase.workspace = true
 qymcad-value.workspace = true
 qymcad-home.workspace = true
@@ -30,7 +31,6 @@ pollster.workspace = true
 
 [dev-dependencies]
 qymcad-curve2.workspace = true
-qymcad-doc.workspace = true
 qymcad-jobs.workspace = true
 qymcad-kernel-port.workspace = true
 qymcad-ops.workspace = true

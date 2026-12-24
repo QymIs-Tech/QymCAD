@@ -60,6 +60,8 @@ THE camera of the 3D view and all of its projection math: where a model point la
   - `pub fn forward(&self) -> Unit3` - Into the screen, from the eye to the centre.
   - `pub fn depth_ndc(&self, depth: Depth) -> f32` - The number the depth buffer holds for `depth`: [`Camera::depth_ndc`].
   - `pub fn project(&self, p: Point3) -> Projected` - Where a model point lands on screen and how deep it lies: the projection of [`Camera::project`].
+  - `pub fn box_on_screen(&self, span: Span3) -> Option<ScreenRect>` - THE RECTANGLE OF THE SCREEN `span` LIES IN: that of its eight corners, which holds the picture of every point of it, a projection from an eye in front of a box keeping it convex.
+  - `pub fn px_per_mm_at(&self, p: Point3) -> f64` - How many points of the screen a millimetre square to the line of sight takes at the depth of `p`.
   - `pub fn facing_triangle(&self, triangle: Triangle3) -> Facing` - The back-face rule of [`Camera::facing_triangle`].
 
 ## `qymcad_view::cube`

@@ -2,14 +2,16 @@
 //! `&mut`, never shared through a cell. The one job owned here is "make again only what changed": a scene whose inputs
 //! are all the same is the last one, and a block whose body, place and section are the same is the one built before.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use qymcad_doc::{DocKey, DocRev, ItemRef, NameId};
+use qymcad_kernel_port::{BodyVertex, EdgeLine};
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Placement, Rgb};
-use qymcad_mesh::{Built, Bvh, Mesh};
-use qymcad_rebuild::DerivedRev;
+use qymcad_mesh::{Built, Bvh, Mesh, MeshIdentity};
+use qymcad_rebuild::{BodyDerived, DerivedRev};
 
 use qymcad_scheme::Palette;
 use qymcad_threads::{ThreadBudget, map_on};
@@ -129,8 +131,10 @@ pub struct SceneCache {
     threads: Option<ThreadBudget>,
     /// The items whose blocks [`SceneCache::prepare`] built for the scene being made, not taken by it yet.
     fresh: BTreeSet<ItemRef>,
+    /// The items the scene leaves out: their blocks are being laid by a job ([`SceneCache::leave_out`]).
+    left_out: BTreeSet<ItemRef>,
     /// The hierarchies of the meshes shown whole, one a mesh however many bodies share it ([`Mesh::shares`]).
-    trees: Vec<KeptTree>,
+    trees: HashMap<MeshIdentity, KeptTree>,
 }
 
 /// The colours of the faces of an item and what they were laid from: the body's mesh, the colours the rebuild
@@ -169,7 +173,7 @@ fn build_in_body(source: &BlockSource<'_>, tree: Option<Arc<Bvh>>) -> BodyBlock 
 
 /// A mesh of so many triangles has its hierarchy grown on every thread, before those of the lighter ones are grown one
 /// a thread: beside them it would hold the frame for as long as it takes one thread.
-const HEAVY_MESH: usize = 100_000;
+pub(crate) const HEAVY_MESH: usize = 100_000;
 
 /// THE BLOCK OF A LAID BODY MADE BEFORE THE FRAME THAT SHOWS IT, with nothing cut away: by a job, so the frame takes it
 /// ([`SceneCache::take`]) instead of laying a million triangles.
@@ -178,6 +182,60 @@ pub struct ReadyBlock {
     item: ItemRef,
     shape: Arc<Built<NameId>>,
     block: Arc<BodyBlock>,
+}
+
+/// A body shown whose block is to be laid by a job.
+#[derive(Clone, Debug)]
+struct AheadOf {
+    item: ItemRef,
+    built: Arc<Built<NameId>>,
+    lines: Arc<Vec<EdgeLine>>,
+    vertices: Arc<Vec<BodyVertex>>,
+}
+
+/// THE BLOCKS OF THE BODIES OF A DOCUMENT TO BE LAID BY A JOB, one a shape ([`crate::blocks_ahead`]).
+#[derive(Clone, Debug)]
+pub struct BlocksAhead {
+    bodies: Vec<AheadOf>,
+    /// Every item that waits for them, those of one shape with another among them.
+    waiting: BTreeSet<ItemRef>,
+}
+
+impl BlocksAhead {
+    /// What tells them apart: the meshes they lay, named by their addresses while something holds them - as this does,
+    /// and the blocks made of it.
+    #[must_use]
+    pub fn digest(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        for body in &self.bodies {
+            body.item.hash(&mut hasher);
+            std::ptr::hash(Arc::as_ptr(&body.built), &mut hasher);
+        }
+        hasher.finish()
+    }
+
+    /// The blocks laid now, on `threads` where there are any; `None` once `stopped` says nobody waits for them.
+    #[must_use]
+    pub fn laid(&self, threads: Option<&ThreadBudget>, stopped: &(dyn Fn() -> bool + Sync)) -> Option<Vec<ReadyBlock>> {
+        let lay = |body: &AheadOf| {
+            if stopped() {
+                return None;
+            }
+            let mesh = body.built.mesh();
+            let source = BlockSource {
+                item: body.item,
+                built: &body.built,
+                lines: &body.lines,
+                vertices: &body.vertices,
+                world: Placement::IDENTITY,
+                section: None,
+            };
+            let own = threads.filter(|_| mesh.triangles().len() >= HEAVY_MESH);
+            let block = Arc::new(build_in_body(&source, Some(Arc::new(tree_of(mesh, own)))));
+            Some(ReadyBlock { item: body.item, shape: Arc::clone(&body.built), block })
+        };
+        map_on(threads, &self.bodies, 1, lay).into_iter().collect()
+    }
 }
 
 /// How long the block of a laid body holds the frame that lays it.
@@ -206,7 +264,22 @@ impl LaidBody {
     }
 }
 
-/// The hierarchy of the triangles of a mesh, whole.
+/// Whether a scene leaves out bodies whose blocks are being laid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeftOut {
+    /// Every body shown is in it.
+    Nothing,
+    /// Bodies are.
+    Bodies,
+}
+
+/// A body of the document shown, and what its block is laid from.
+pub(crate) struct ShownBody<'a> {
+    pub(crate) source: BlockSource<'a>,
+    pub(crate) body: &'a BodyDerived,
+}
+
+/// The hierarchy of the triangles of a mesh, whole, with the mesh held: its identity stays a fact while it is kept.
 #[derive(Debug)]
 struct KeptTree {
     mesh: Mesh,
@@ -262,11 +335,79 @@ impl SceneCache {
             return;
         }
         let mesh = ready.shape.mesh();
-        if !self.trees.iter().any(|kept| kept.mesh.shares(mesh)) {
-            self.trees.push(KeptTree { mesh: mesh.clone(), tree: Arc::clone(&ready.block.tree) });
-        }
+        let tree = || KeptTree { mesh: mesh.clone(), tree: Arc::clone(&ready.block.tree) };
+        let _held = self.trees.entry(mesh.identity()).or_insert_with(tree);
         let (shape, block) = (Arc::clone(&ready.shape), Arc::clone(&ready.block));
         self.blocks.insert(ready.item, CachedBlock { shape, section: None, block });
+    }
+
+    /// THE ITEMS OF `ahead` LEFT OUT OF THE SCENE until their blocks are taken; none are where it is `None`. An item
+    /// left out is neither drawn nor picked.
+    pub fn leave_out(&mut self, ahead: Option<&BlocksAhead>) {
+        self.left_out = ahead.map(|ahead| ahead.waiting.clone()).unwrap_or_default();
+    }
+
+    /// Whether bodies of the document are left out of the scene.
+    #[must_use]
+    pub fn leaves_out(&self) -> LeftOut {
+        if self.left_out.is_empty() { LeftOut::Nothing } else { LeftOut::Bodies }
+    }
+
+    /// THE BODIES OF THE DOCUMENT FORGOTTEN: another document is shown, and nothing of the one before stays on the
+    /// screen, so its own heavy bodies are laid by a job like those of the first ([`crate::blocks_ahead`]).
+    pub fn forget_bodies(&mut self) {
+        self.blocks.retain(|item, _| !matches!(item, ItemRef::Body(_)));
+    }
+
+    /// Whether no block of `item` is here, of any mesh.
+    pub(crate) fn has_none(&self, item: ItemRef) -> bool {
+        !self.blocks.contains_key(&item)
+    }
+
+    /// Whether `item` is left out.
+    pub(crate) fn waits(&self, item: ItemRef) -> bool {
+        self.left_out.contains(&item)
+    }
+
+    /// The key of the scene of `input` made from this cache: that of the input, and of what is left out of it.
+    pub(crate) fn key_of(&self, input: &SceneInput<'_>) -> SceneKey {
+        let key = SceneKey::of(input);
+        if self.left_out.is_empty() {
+            return key;
+        }
+        let mut hasher = DefaultHasher::new();
+        key.view.bits.hash(&mut hasher);
+        self.left_out.hash(&mut hasher);
+        SceneKey { view: ViewDigest { bits: hasher.finish() }, ..key }
+    }
+
+    /// THE BLOCKS OF `bodies` TO BE LAID BY A JOB: of those with no block of any mesh here, one a shape, where they
+    /// come to [`HEAVY_MESH`] triangles together; `None` where the frame lays them itself. A body edited has the block
+    /// of its mesh before and is laid by the frame: left out, it would vanish from under the tool that edits it. So is
+    /// a body that comes in the place of another - a feature laid on it, or taken back by an undo - told by a body
+    /// whose block is here and which is shown no more. A heavy body hidden holds no block, and shown again it waits for
+    /// its job like one shown for the first time.
+    pub(crate) fn ahead_of(&self, bodies: Vec<ShownBody<'_>>) -> Option<BlocksAhead> {
+        let shown: HashSet<ItemRef> = bodies.iter().map(|body| body.source.item).collect();
+        if self.blocks.keys().any(|item| matches!(item, ItemRef::Body(_)) && !shown.contains(item)) {
+            return None;
+        }
+        let mut ahead = BlocksAhead { bodies: Vec::new(), waiting: BTreeSet::new() };
+        let mut shapes: HashSet<ShapeKey> = HashSet::new();
+        // a shape some item stands on already is taken from it
+        let held: HashSet<*const Built<NameId>> = self.blocks.values().map(|one| Arc::as_ptr(&one.shape)).collect();
+        for ShownBody { source, body } in bodies {
+            if self.blocks.contains_key(&source.item) || held.contains(&Arc::as_ptr(source.built)) {
+                continue;
+            }
+            ahead.waiting.insert(source.item);
+            if shapes.insert(source.shape()) {
+                let (built, lines) = (Arc::clone(&body.built), Arc::clone(&body.lines));
+                ahead.bodies.push(AheadOf { item: source.item, built, lines, vertices: Arc::clone(&body.vertices) });
+            }
+        }
+        let triangles: usize = ahead.bodies.iter().map(|body| body.built.mesh().triangles().len()).sum();
+        (triangles >= HEAVY_MESH).then_some(ahead)
     }
 
     /// The block cached for `source` standing as the scene reads it, or `None`: what it was built from has changed.
@@ -328,26 +469,27 @@ impl SceneCache {
     fn grow_trees(&mut self, missing: &[BlockSource<'_>], threads: &ThreadBudget) {
         let mut heavy: Vec<Mesh> = Vec::new();
         let mut light: Vec<Mesh> = Vec::new();
+        let mut met: HashSet<MeshIdentity> = HashSet::new();
         for source in missing.iter().filter(|source| source.section.is_none()) {
             let mesh = source.built.mesh();
-            if self.tree(source).is_none() && !heavy.iter().chain(&light).any(|held| held.shares(mesh)) {
+            if self.tree(source).is_none() && met.insert(mesh.identity()) {
                 let lot = if mesh.triangles().len() >= HEAVY_MESH { &mut heavy } else { &mut light };
                 lot.push(mesh.clone());
             }
         }
         for mesh in heavy {
             let tree = Arc::new(tree_of(&mesh, Some(threads)));
-            self.trees.push(KeptTree { mesh, tree });
+            let _none = self.trees.insert(mesh.identity(), KeptTree { mesh, tree });
         }
         let grown = map_on(Some(threads), &light, 1, |mesh| Arc::new(tree_of(mesh, None)));
-        self.trees.extend(light.into_iter().zip(grown).map(|(mesh, tree)| KeptTree { mesh, tree }));
+        self.trees.extend(light.into_iter().zip(grown).map(|(mesh, tree)| (mesh.identity(), KeptTree { mesh, tree })));
     }
 
     /// The hierarchy of the mesh of `source` held, where no section cuts it.
     fn tree(&self, source: &BlockSource<'_>) -> Option<Arc<Bvh>> {
-        let mesh = source.built.mesh();
-        let whole = source.section.is_none();
-        self.trees.iter().find(|kept| whole && kept.mesh.shares(mesh)).map(|kept| Arc::clone(&kept.tree))
+        did(WorkKind::BodySought, 1);
+        let kept = if source.section.is_none() { self.trees.get(&source.built.mesh().identity()) } else { None };
+        kept.filter(|kept| kept.mesh.shares(source.built.mesh())).map(|kept| Arc::clone(&kept.tree))
     }
 
     /// `block` kept as the one of `source`.
@@ -412,7 +554,7 @@ impl SceneCache {
     pub(crate) fn keep_only(&mut self, live: &BTreeSet<ItemRef>) {
         self.blocks.retain(|item, _| live.contains(item));
         // held by this list alone, no block stands on it any more
-        self.trees.retain(|kept| Arc::strong_count(&kept.tree) > 1);
+        self.trees.retain(|_, kept| Arc::strong_count(&kept.tree) > 1);
         self.faces.retain(|item, _| live.contains(item));
     }
 }

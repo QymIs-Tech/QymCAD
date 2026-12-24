@@ -65,7 +65,7 @@ fn shapes(folder: &Path, pieces: usize) -> PathBuf {
 }
 
 /// `pieces` blocks, no two of one size, as a STEP.
-fn solids(folder: &Path, pieces: usize) -> PathBuf {
+pub(crate) fn solids(folder: &Path, pieces: usize) -> PathBuf {
     let mut bench = Bench::new(&format!("grows-step-source-{pieces}"));
     for piece in 0..pieces {
         let _block = bench.box_primitive(Block {

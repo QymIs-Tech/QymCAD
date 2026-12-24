@@ -81,6 +81,8 @@ THE EDGES OF A FRAME ON THE CARD: the scene's edges within the budget ([`edge_bu
 - `pub(crate) struct EdgeCount` - The edges a frame drew and left out.
 - `pub(crate) struct EdgeBuffer` - The instances of the edges on the card.
 - `pub(crate) struct EdgeRun` - The instances of the edges of one body, one after another: the first, how many, and the body.
+- `impl EdgeRun`
+  - `pub(crate) fn item(&self) -> ItemRef` - The item whose body the edges of the run are drawn on.
 - `pub(crate) struct EdgeAsk` - What the edges of a frame are made from.
 - `struct Ends` - The two ends of a straight piece of an edge.
 - `fn segment(out: &mut Bytes, ends: Ends, pen: Pen)` - One straight piece of an edge, written as an instance.
@@ -235,6 +237,7 @@ THE RENDERER OF THE CARD: a [`FrameInput`] drawn into an offscreen picture by th
 - `enum Told` - Whether the journal was told the device was lost.
 - `pub struct GpuRenderer` - THE RENDERER OF THE GRAPHICS CARD. Made once from a device and the plan of the run, whose samples every pipeline bakes in; owned by its taker; it keeps the blocks of the scene, the geometry on the card and the last frame drawn.
 - `pub(crate) struct Work` - What one frame on the card is drawn from, once the blocks and the edges are made.
+- `struct Drawn` - The indices a piece is drawn by: the first in its buffer, and how many.
 - `struct Attachment` - The colour attachment of a frame: where the pass draws, and what it is resolved into.
 - `fn samples_drawn(device: &wgpu::Device, samples: Samples) -> bool` - Whether the samples of a plan are drawn on `device`: the counts every device guarantees, and beyond them the counts the adapter reported when the device was opened with the adapter's own format features.
 - `fn popped(scope: wgpu::ErrorScopeGuard) -> Option<GpuFault>` - The fault an error scope caught, if any.
@@ -250,12 +253,28 @@ THE RENDERER OF THE CARD: a [`FrameInput`] drawn into an offscreen picture by th
   - `fn encode(&self, encoder: &mut wgpu::CommandEncoder, targets: &Targets, work: &Work<'_>, stats: &mut DrawStats)` - The passes of a frame, in the raster's order: solid, floor, edges, the overlays a body may hide, the depth of the ghosts, their colour, the kept lists over everything.
   - `fn fills(&self, pass: &mut wgpu::RenderPass<'_>, marks: &MarkBuffers, count: MarkCount)` - The fills of `marks`, `count` of them written for this frame.
   - `fn kept_lists(&self, pass: &mut wgpu::RenderPass<'_>, work: &Work<'_>, over: OverDepth)` - The marks of the depth `over` of the kept lists, each list where the frame draws it moved to: its place after the pieces' and the edges'.
-  - `fn pieces(&self, render: &mut wgpu::RenderPass<'_>, blocks: &GpuBlocks, pass: Pass, pipeline: &wgpu::RenderPipeline) -> u32` - Draws every piece of `pass` with `pipeline`; answers the triangles drawn.
+  - `fn pieces(&self, render: &mut wgpu::RenderPass<'_>, work: &Work<'_>, pass: Pass, pipeline: &wgpu::RenderPipeline) -> u32` - Draws every piece of `pass` the camera sees with `pipeline`, a small one by its coarse triangles; answers the triangles drawn.
   - `fn read_colour(&self, size: PixelSize) -> Option<Picture>` - The pixels of the colour of the last frame, read off the card.
 - `fn canvas(work: &Work<'_>) -> wgpu::Color` - The colour the frame is cleared to: what lies under everything, premultiplied.
 - `impl Renderer for GpuRenderer`
   - `fn draw(&mut self, input: &FrameInput<'_>) -> DrawResult`
   - `fn read_back(&mut self, size: PixelSize) -> Option<Picture>`
+
+## `qymcad_gpu::seen`
+
+WHAT OF THE SCENE A CAMERA SEES, item by item. The one job owned here: an item whose box lies past the picture is
+
+- `const MARGIN: f64` - How far past the picture a box still counts as in it, points: an edge is drawn half its width past the box of its body, and the card rounds a corner to a single.
+- `const COARSE_PIXELS: f64` - The most a corner of a coarse triangle may stand from where it stood, pixels.
+- `pub(crate) enum Seen` - How an item is seen.
+- `pub(crate) struct SeenItems` - How each item of a scene is seen.
+- `struct Sight` - The picture items are looked for in.
+- `impl Sight`
+  - `fn of(&self, span: Span3) -> Seen` - How the box `span` is seen.
+- `impl SeenItems`
+  - `pub(crate) fn of(scene: &Scene, camera: &Camera, grid: PixelGrid) -> SeenItems` - How `camera` sees the items of `scene` in a picture of `grid`.
+  - `pub(crate) fn item(&self, item: ItemRef) -> Seen` - How `item` is seen.
+  - `pub(crate) fn piece(&self, of: PieceOf) -> Seen` - How the piece of `of` is seen: the caps of a section are few and always drawn.
 
 ## `qymcad_gpu::targets`
 
@@ -278,7 +297,7 @@ WHAT THE CARD HOLDS BETWEEN FRAMES: the buffers of the scene's blocks, the look 
 - `pub(crate) struct SceneBuffers` - The buffers of the scene, laid as the blocks place their pieces.
 - `impl SceneBuffers`
   - `pub(crate) fn upload(&mut self, gpu: &GpuDevice, blocks: &GpuBlocks) -> Uploaded` - Uploads of the geometry of `blocks` what the card does not hold.
-  - `fn write_piece(&self, gpu: &GpuDevice, piece: &qymcad_scene::GpuPiece)` - Writes one piece into the chunk that holds it, whole: its vertices at one offset, its indices at another, the indices local to the piece and its first vertex the base vertex of the draw.
+  - `fn write_piece(&self, gpu: &GpuDevice, piece: &qymcad_scene::GpuPiece)` - Writes one piece into the chunk that holds it, whole: its vertices at one offset, its indices and then its coarse ones at another, the indices local to the piece and its first vertex the base vertex of the draw.
   - `pub(crate) fn chunk(&self, chunk: u32) -> Option<&Chunk>` - The chunk `chunk`.
 - `fn chunk_of(device: &wgpu::Device, room: ChunkRoom) -> Chunk` - The buffers of a chunk of `room`.
 - `pub(crate) enum Uploaded` - Whether a frame sent the geometry to the card.
