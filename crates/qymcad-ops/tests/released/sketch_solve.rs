@@ -11,10 +11,10 @@ use qymcad_doc::{
     ValueKey,
 };
 use qymcad_math::Point2;
-use qymcad_ops::{ArcBy, EllipseBy, HeldSize, HeldTie, OpRequest, Shape, Spot};
+use qymcad_ops::{ArcBy, EllipseBy, HeldSize, HeldTie, ItemTransform, OpRequest, Shape, Spot};
 
 use crate::bench::{Bench, curves, points};
-use crate::kit::{Leg, ends, freedom, lines};
+use crate::kit::{Leg, ends, freedom, lines, transformed};
 use crate::ties::{constrain, dimension};
 
 /// A tie laid on `sketch`, refused when the sketch holds it already.
@@ -85,6 +85,35 @@ fn an_ellipse_is_five_freedoms_its_axes_square_and_its_turn_kept_by_its_sizes() 
     );
     let turned = |a: &Axes| a.major.heading().to_radians();
     assert!((turned(&after) - turned(&before)).abs() < 1e-6, "the sizes typed turned the ellipse");
+}
+
+/// AN ELLIPSE SCALED TAKES THE SIZES TYPED FOR IT ALONG: one typed 40 wide and 16 high, drawn on the origin and scaled
+/// by 1.5 about a point off it, is 60 by 24 with its centre where the scale takes it, let go of the origin. Reported
+/// behaviour: its sizes kept the numbers typed and the solve pulled the scaled curve back to them.
+#[test]
+fn an_ellipse_scaled_takes_its_typed_sizes_along_and_leaves_what_it_was_tied_to() {
+    let mut bench = Bench::new("ported-scale-ellipse");
+    let sketch = bench.sketch();
+    // a centre of its own would share the change of a size with the ends of the axes
+    let centre = Spot::On(bench.sketch_held(sketch).frame.origin);
+    let (major, through) = (Point2 { x: 10.0, y: 0.0 }, Point2 { x: 0.0, y: 4.0 });
+    let made = bench.draw(sketch, Shape::Ellipse(EllipseBy { centre, major, through }));
+    let ellipse = curves(&made)[0];
+    let key = |item| ValueKey::SketchItem(SketchItemValue { sketch, item });
+    let _wide = bench.set(key(SketchItem::EllipseWidth(ellipse)), ValueInput::Literal(40.0));
+    let _high = bench.set(key(SketchItem::EllipseHeight(ellipse)), ValueInput::Literal(16.0));
+    let how = ItemTransform::Scale { about: Point2 { x: -20.0, y: 30.0 }, factor: ValueInput::Literal(1.5) };
+    bench.run(&transformed(sketch, vec![ellipse], how));
+    let held = bench.sketch_held(sketch);
+    let Some(EntityKind::Ellipse { frame, .. }) = held.entities.get(ellipse).map(|e| e.kind.clone()) else {
+        panic!("the ellipse drawn")
+    };
+    let at = |id| held.point_at(id).expect("a point of the ellipse");
+    let (wide, high) =
+        (2.0 * at(frame.major).distance(at(frame.centre)), 2.0 * at(frame.minor).distance(at(frame.centre)));
+    assert!((wide - 60.0).abs() < 1e-6 && (high - 24.0).abs() < 1e-6, "scaled, the ellipse is {wide} by {high}");
+    let far = at(frame.centre).distance(Point2 { x: 10.0, y: -15.0 });
+    assert!(far < 1e-6, "its centre stands {far} mm from where the scale takes it");
 }
 
 /// The semi-axes of an ellipse from its centre.

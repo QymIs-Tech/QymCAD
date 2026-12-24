@@ -47,6 +47,7 @@ from stands) and `BlockCache` are owned by the viewport and passed by `&mut`. A 
 - `SceneCurve`, `CurveSource`, `ScenePoint`, `SketchPointRole`, `PointStands`, `SceneContour`, `ContourEdge`, `SceneText` - the curves (with the points each stands on, drawn by the person or laid by a projection that follows its body), points (standing alone or on a curve), closed contours and texts of a sketch shown
 - `SceneSketch::region`, `RegionPiece` - the triangles of a contour less the contours directly inside it, cut once for a sag
 - `AxisGuides`, `AxisGuides::of` - the guide points the axes of a sketch's sheet run through, held as the selection of an axis
+- `Scene::grown` - the scene with what a scale typed in a sketch holds of it taken to its size, nothing written yet
 - `Scene::free_contours`, `SceneFreeContour` - the free contours shown, on the XY plane of the world
 - `Scene::datums`, `SceneDatum`, `DatumShape`, `Scene::base_planes`, `SceneBasePlane` - the datums shown with the shape each is drawn as, and the base planes of the component worked in
 - `DrawnSquare`, `DrawnSquare::corners`, `DrawnSquare::meet`, `DrawnPiece`, `PlaneMet`, `plane_met`, `AXIS_HALF` - the one size of a drawn plane or axis, which the pick takes and the drawing lays, and where a line meets it

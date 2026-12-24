@@ -220,6 +220,16 @@ The blocks the graphics card takes, as plain data: indexed vertices per item, th
 - `fn caps_part(scene: &Scene, section: SectionPlane, cache: &mut BlockCache) -> MadePart` - The caps of the section as one part: every triangle of a cap wound both ways, so the cut is seen from either side, not indexed (a cap shares nothing).
 - `struct MadePart` - A part and the number it was made under.
 
+## `qymcad_scene::grown`
+
+A SCENE WITH WHAT A SCALE CARRIES OF A SKETCH TAKEN TO ITS SIZE. The one job owned here: the curves, the points and
+
+- `impl Scene`
+  - `pub fn grown(&self, carried: &CarriedSketch) -> Scene` - THE SCENE WITH WHAT `carried` HOLDS OF ITS SKETCH TAKEN TO ITS SIZE ([`CarriedSketch::grown`]) about the zero of the sheet; where it goes from there ([`CarriedSketch::by`]) is left to who draws it.
+- `impl SceneSketch`
+  - `fn grow(&mut self, carried: &CarriedSketch)` - The curves, the points and the contours `carried` takes, at the size it takes them to.
+  - `fn contour_grown(&self, contour: SceneContour, carried: &CarriedSketch) -> SceneContour` - `contour` at the size `carried` takes it to, when every curve it runs along goes; else as it stands.
+
 ## `qymcad_scene::input`
 
 What a scene is made from: the revision of the document and its derived data, and the state of the view that

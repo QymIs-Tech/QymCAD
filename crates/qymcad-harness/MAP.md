@@ -1376,7 +1376,9 @@ THE SKETCHES OF THE CHAIN OF REAL USE: a sized rectangle as a person makes it; a
 - `const HOLE_RADIUS: f64` - Its radius.
 - `const RING_AT: Point2` - A circle beside the line, laid along it by the pattern along a path.
 - `const PLATE: Corners` - A rectangle beside the row, every corner of it rounded at once.
+- `const DISC_AT: Point2` - A circle below that rectangle, scaled about its centre.
 - `pub(super) fn row_along_a_line(driver: &mut Driver, watch: &mut Watch)` - A ROW OF CIRCLES ALONG A LINE: a sketch on XY, a line at 45 deg and a circle drawn in it, the circle selected, the linear pattern taken, measured from the line picked in the sketch, three copies 10 apart typed and Enter; a circle drawn beside the line and laid three times over it by the pattern along a path; a rectangle drawn beside and its four corners rounded 1 by the fillet with "All corners" ticked; the sketch finished.
+- `fn disc_scaled(driver: &mut Driver) -> Result<StepKind, DriverError>` - The circle below the rectangle selected, Scale taken, its centre clicked, 2.5 typed and Enter.
 - `fn ring_along_the_line(driver: &mut Driver) -> Result<StepKind, DriverError>` - The circle beside the line selected, the pattern along a path taken, the line clicked as the path, three copies over its whole length typed and Enter.
 - `fn plate_rounded(driver: &mut Driver) -> Result<StepKind, DriverError>` - The fillet taken, "All corners" ticked, a side of the rectangle clicked, 1 typed and Enter.
 - `fn row_laid(driver: &mut Driver) -> Result<StepKind, DriverError>` - The circle selected, the pattern measured from the line, three copies 10 apart, Enter.

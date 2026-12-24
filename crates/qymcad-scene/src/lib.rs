@@ -42,6 +42,7 @@ mod datum;
 mod edges;
 mod free;
 mod gpu;
+mod grown;
 mod input;
 mod laid;
 mod look;

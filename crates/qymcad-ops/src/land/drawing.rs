@@ -7,22 +7,24 @@
 //! sketch's Hermite spline through the ends of its cubic pieces. The ends of the curves are welded within
 //! [`tol::WELD`] into shared points, so a chain of the file is a chain of the sketch whose contours close. The contours
 //! are found by the settle of the same step, as for every sketch an edit made or changed ([`crate::OpsSettle`]), so
-//! the landed sketch holds its closed regions with ids before any node reads it.
+//! the landed sketch holds its closed regions with ids before any node reads it. The first pass over the curves is made
+//! by the job that reads the file ([`drawn_ahead`]), and the landed sketch takes over what it found.
 
 use std::collections::BTreeSet;
 
 use qymcad_curve2::weld::Grid;
 use qymcad_curve2::{Arc2, BSpline, Closure, Curve, EllipseArc2, Map2, Segment2, Sweep};
 use qymcad_doc::{
-    ArcPoints, ArriveTangent, Edit, EllipseFrame, EllipseSpan, EllipseValues, EntityKind, EntityRec, EntityUse, Id,
-    LeaveTangent, LinePoints, Refusal, RefusalPlace, SketchPointRec, SketchRec, SplineEnds, SplineNode, StoreEdit,
-    Turning,
+    ArcPoints, ArriveTangent, AutoName, BasePlane, Edit, EllipseFrame, EllipseSpan, EllipseValues, EntityKind,
+    EntityRec, EntityUse, FrameShift, Id, IdAlloc, LeaveTangent, LinePoints, Name, NameKind, Refusal, RefusalPlace,
+    SketchFrame, SketchPlane, SketchPointRec, SketchRec, SplineEnds, SplineNode, StoreEdit, Turning,
 };
-use qymcad_math::{Box2, Length, Point2, Vec2, tol};
+use qymcad_math::{Box2, Length, Point2, SeatRule, Vec2, tol};
 use qymcad_phrase::{Phrase, key};
 
 use super::import::embed;
 use crate::operation::said;
+use crate::sketch::{Blank, blank};
 use crate::{Applied, ApplyCtx, CheckCtx, LandDrawing, NewSketch, Operation, SketchOp};
 
 /// The factor between a span of a cubic Bezier piece and the Hermite tangent at its end: the derivative of a cubic
@@ -32,7 +34,7 @@ const BEZIER_TO_HERMITE: f64 = 3.0;
 /// Why a drawing may not land: it holds no curve, a curve is not finite or lies past the largest coordinate, or the
 /// sketch family refuses a sketch on that seat in that part.
 pub(super) fn drawing_refusal(ctx: &CheckCtx<'_>, land: &LandDrawing) -> Option<Refusal> {
-    lay(&land.curves.curves).err().or_else(|| create_of(land).refusal(ctx))
+    lay(land.curves.curves()).err().or_else(|| create_of(land).refusal(ctx))
 }
 
 /// Lands a drawing: the sketch made on its seat, the file embedded and named by it, the curves laid in.
@@ -41,7 +43,7 @@ pub(super) fn drawing_refusal(ctx: &CheckCtx<'_>, land: &LandDrawing) -> Option<
 ///
 /// The refusal of the sketch family's create, of the laying, or of a store.
 pub(super) fn land_drawing(edit: &mut Edit<'_>, land: &LandDrawing, ctx: &ApplyCtx<'_>) -> Result<Applied, Refusal> {
-    let plan = lay(&land.curves.curves)?;
+    let plan = lay(land.curves.curves())?;
     let before: BTreeSet<Id<SketchRec>> = edit.view().sketches().iter().map(|s| s.id).collect();
     let mut applied = create_of(land).apply(edit, ctx)?;
     let made = edit
@@ -60,17 +62,59 @@ pub(super) fn land_drawing(edit: &mut Edit<'_>, land: &LandDrawing, ctx: &ApplyC
     let record =
         sketches.get_mut(made).ok_or_else(|| said(Phrase::new(key!("land-drawing-no-sketch")), RefusalPlace::Whole))?;
     record.source = Some(source);
-    let mut point_store = StoreEdit::over(&mut record.points);
-    for (id, at) in points.iter().zip(&plan.points) {
-        point_store.insert(SketchPointRec::drawn(*id, *at))?;
-    }
-    let mut entity_store = StoreEdit::over(&mut record.entities);
-    for (id, curve) in curves.iter().zip(&plan.curves) {
-        if let Some(kind) = curve.kind(&points) {
-            entity_store.insert(EntityRec { id: *id, kind, usage: EntityUse::Geometry })?;
-        }
+    lay_in(record, &plan, Given { points: &points, curves: &curves })?;
+    if let Some(ahead) = land.curves.ahead() {
+        record.take_over_regions(ahead);
     }
     Ok(applied)
+}
+
+/// The ids given to the points and the curves of a laying, in their order.
+#[derive(Clone, Copy)]
+struct Given<'a> {
+    points: &'a [Id<SketchPointRec>],
+    curves: &'a [Id<EntityRec>],
+}
+
+/// Lays `plan` into `record` under the ids `given`.
+fn lay_in(record: &mut SketchRec, plan: &Laid, given: Given<'_>) -> Result<(), Refusal> {
+    let mut points = StoreEdit::over(&mut record.points);
+    for (id, at) in given.points.iter().zip(&plan.points) {
+        points.insert(SketchPointRec::drawn(*id, *at))?;
+    }
+    let mut entities = StoreEdit::over(&mut record.entities);
+    for (id, curve) in given.curves.iter().zip(&plan.curves) {
+        if let Some(kind) = curve.kind(given.points) {
+            entities.insert(EntityRec { id: *id, kind, usage: EntityUse::Geometry })?;
+        }
+    }
+    Ok(())
+}
+
+/// THE SKETCH `curves` MAKE, before there is a document to land them in: the points and curves of the landing under ids
+/// of its own, given in the same order, on a plane that says nothing of where they land.
+///
+/// # Errors
+///
+/// The refusal of the laying or of a store.
+pub(crate) fn drawn_ahead(curves: &[Curve]) -> Result<SketchRec, Refusal> {
+    let plan = lay(curves)?;
+    let mut ids = IdAlloc::past(1, None);
+    let frame = SketchFrame {
+        anchor: ids.fresh(),
+        origin: ids.fresh(),
+        x_guide: ids.fresh(),
+        y_guide: ids.fresh(),
+        shift: FrameShift::Projected,
+        seat: SeatRule::FromOutside,
+    };
+    let name = Name::Auto(AutoName { kind: NameKind::Sketch, ordinal: 1 });
+    let plane = SketchPlane::World(BasePlane::Xy);
+    let mut sketch = blank(Blank { id: ids.fresh(), name, plane, frame })?;
+    let points: Vec<Id<SketchPointRec>> = plan.points.iter().map(|_| ids.fresh()).collect();
+    let curves: Vec<Id<EntityRec>> = plan.curves.iter().map(|_| ids.fresh()).collect();
+    lay_in(&mut sketch, &plan, Given { points: &points, curves: &curves })?;
+    Ok(sketch)
 }
 
 /// The create of the sketch a drawing lands in.

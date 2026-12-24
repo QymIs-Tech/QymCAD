@@ -36,6 +36,7 @@ use qymcad_ops::{
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 use qymcad_rebuild::KernelHost;
 use qymcad_settings::ImportAsk;
+use qymcad_threads::ThreadBudget;
 
 use crate::export::ShownNames;
 use crate::files::FileOutcome;
@@ -240,6 +241,8 @@ struct ImportWork {
     from: ImportBytes,
     kernel: KernelHost,
     names: ShownNames,
+    /// The threads the curves of a drawing are cut on.
+    threads: ThreadBudget,
 }
 
 /// The import job. Asked to stop, it ends as stopped whatever its reading came to: a file cut short may read as a
@@ -278,7 +281,7 @@ enum Beside {
 
 /// Reads the file of an import the way its extension says, `stop` heard while the disk and the kernel read it.
 fn read_import(work: ImportWork, stop: &dyn Stop) -> Result<ImportRead, FileTrouble> {
-    let ImportWork { from, kernel, names } = work;
+    let ImportWork { from, kernel, names, threads } = work;
     let Opened { mut source, beside } = match from {
         ImportBytes::File(path) => {
             let extension = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -300,7 +303,11 @@ fn read_import(work: ImportWork, stop: &dyn Stop) -> Result<ImportRead, FileTrou
         .ok_or_else(|| FileTrouble::Unknown { file: source.file_name.clone() })?;
     let limits = ReadLimits::STANDARD;
     let content = match format.reads {
-        Some(Lands::Solid) => exact(ExactRead { kernel: &kernel, source: &source, format: format.id, stop })?,
+        Some(Lands::Solid) => exact(ExactRead {
+            kernel: &kernel,
+            drawing: DrawingRead { source: &source, format: format.id, threads: &threads },
+            stop,
+        })?,
         Some(Lands::Mesh) => {
             // THE SIDE FILES THE READER READ ARE KEPT WITH THE FILE, so the rebuild reads it again from the document
             // alone ([`crate::pieces`]), as the released bundle kept the meshes themselves
@@ -315,7 +322,7 @@ fn read_import(work: ImportWork, stop: &dyn Stop) -> Result<ImportRead, FileTrou
             source.side = kept.into_read();
             mesh_content(&tree)
         }
-        Some(Lands::Drawing) => drawing(&source, format.id)?,
+        Some(Lands::Drawing) => drawing(DrawingRead { source: &source, format: format.id, threads: &threads })?,
         Some(Lands::Project | Lands::Part) | None => return Err(FileTrouble::NotLanded { format: format.name }),
     };
     Ok(ImportRead { format: format.id, source, content, names })
@@ -325,14 +332,24 @@ fn read_import(work: ImportWork, stop: &dyn Stop) -> Result<ImportRead, FileTrou
 #[derive(Clone, Copy)]
 struct ExactRead<'a> {
     kernel: &'a KernelHost,
+    /// The file, read as a drawing where the kernel takes no solid from it.
+    drawing: DrawingRead<'a>,
+    stop: &'a dyn Stop,
+}
+
+/// What a drawing is read with.
+#[derive(Clone, Copy)]
+struct DrawingRead<'a> {
     source: &'a SourceFile,
     format: FormatId,
-    stop: &'a dyn Stop,
+    /// The threads its curves are cut on.
+    threads: &'a ThreadBudget,
 }
 
 /// An exact file read by the kernel; an IGES file the kernel takes no solid from read as a drawing.
 fn exact(read: ExactRead<'_>) -> Result<ImportContent, FileTrouble> {
-    let ExactRead { kernel, source, format, stop } = read;
+    let ExactRead { kernel, drawing: as_drawing, stop } = read;
+    let DrawingRead { source, format, .. } = as_drawing;
     let exact = ExactFormat::try_from(format).map_err(FileTrouble::reading(format))?;
     let file = ExchangeSource::Bytes { bytes: Arc::clone(source.bytes.bytes()) };
     match kernel.with(|session| session.read(&file, exact, stop)) {
@@ -348,18 +365,19 @@ fn exact(read: ExactRead<'_>) -> Result<ImportContent, FileTrouble> {
         // (curves and subfigures, not one face) is no model, and the drawing reader says why when it is no drawing
         // either. Reported behaviour: such a library did not open at all.
         Err(ExchangeError::NotReadable { .. } | ExchangeError::NothingInside { .. }) if exact == ExactFormat::Iges => {
-            drawing(source, format)
+            drawing(as_drawing)
         }
         Err(error) => Err(FileTrouble::Exchange(error)),
     }
 }
 
-/// The curves of a drawing.
-fn drawing(source: &SourceFile, format: FormatId) -> Result<ImportContent, FileTrouble> {
+/// The curves of a drawing, with the regions they enclose found.
+fn drawing(read: DrawingRead<'_>) -> Result<ImportContent, FileTrouble> {
+    let DrawingRead { source, format, threads } = read;
     let read =
         read_drawing(source.bytes.bytes(), format, &ReadLimits::STANDARD).map_err(FileTrouble::reading(format))?;
     Ok(ImportContent::Drawing {
-        curves: DrawingCurves { curves: read.curves },
+        curves: DrawingCurves::arranged(read.curves, threads),
         left_out: read.left_out,
         shown: read.shown,
     })
@@ -502,7 +520,8 @@ impl Session {
             label: import_label(&bytes),
             stoppable: Stoppable::Yes,
         };
-        let id = self.jobs.spawn(spec, import_job(ImportWork { from: bytes, kernel: self.host.kernel.clone(), names }));
+        let work = ImportWork { from: bytes, kernel: self.host.kernel.clone(), names, threads: self.threads.clone() };
+        let id = self.jobs.spawn(spec, import_job(work));
         self.host.jobs.imports.insert(id);
         FileOutcome::Started(id)
     }
@@ -574,12 +593,12 @@ impl Session {
                 }
                 // A DRAWING OF NO CURVE IS REFUSED once what it held is named, and one of curves asks where it lands,
                 // said last so the question stands on the line after what did not come in
-                if curves.curves.is_empty() {
+                if curves.curves().is_empty() {
                     let phrase = Phrase::new(key!("g-import-empty"));
                     self.board.say(Notice { tone: Tone::Refusal, phrase }, Source::File);
                     return;
                 }
-                let count = Arg::count(curves.curves.len());
+                let count = Arg::count(curves.curves().len());
                 let phrase = Phrase::new(key!("g-import-place")).with("n", count);
                 self.board.say(Notice { tone: Tone::Info, phrase }, Source::File);
                 PendingQuestion::Seat

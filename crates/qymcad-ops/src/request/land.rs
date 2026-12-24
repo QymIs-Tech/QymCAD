@@ -1,6 +1,8 @@
 //! The requests that bring something from outside into the document: files read by the file formats, parts of a
 //! library, and what the clipboard holds.
 
+use std::sync::Arc;
+
 use qymcad_curve2::Curve;
 use qymcad_doc::{
     ComponentRec, ConstraintRec, EntityRec, FeatureKind, FigureRec, Graft, Id, Origin, SketchPointRec, SketchRec,
@@ -8,6 +10,7 @@ use qymcad_doc::{
 };
 use qymcad_kernel_port::ExactTree;
 use qymcad_math::{Placement, Point2, Rgb};
+use qymcad_threads::ThreadBudget;
 
 use super::{FaceRef, SketchSeat};
 
@@ -96,11 +99,43 @@ pub struct LandImport {
     pub shown: std::collections::BTreeSet<String>,
 }
 
-/// The curves of a drawing as read, in the units of the sketch.
+/// The curves of a drawing as read, in the units of the sketch, and what a job found of the sketch they make.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DrawingCurves {
     /// The curves.
-    pub curves: Vec<Curve>,
+    curves: Vec<Curve>,
+    /// The sketch they make, with its regions remembered ([`DrawingCurves::arranged`]).
+    ahead: Option<Arc<SketchRec>>,
+}
+
+impl DrawingCurves {
+    /// The curves alone: the landing finds what they enclose.
+    #[must_use]
+    pub fn of(curves: Vec<Curve>) -> DrawingCurves {
+        DrawingCurves { curves, ahead: None }
+    }
+
+    /// THE CURVES WITH THE REGIONS THEY ENCLOSE FOUND on `threads`: for the job that reads the file, so the landing
+    /// cuts no curve in the thread of the window. Curves that make no sketch are given alone, and the landing refuses them.
+    #[must_use]
+    pub fn arranged(curves: Vec<Curve>, threads: &ThreadBudget) -> DrawingCurves {
+        let ahead = crate::land::drawn_ahead(&curves).ok();
+        if let Some(sketch) = &ahead {
+            sketch.arrange_ahead(threads);
+        }
+        DrawingCurves { curves, ahead: ahead.map(Arc::new) }
+    }
+
+    /// The curves.
+    #[must_use]
+    pub fn curves(&self) -> &[Curve] {
+        &self.curves
+    }
+
+    /// The sketch the curves make, its regions remembered, where a job made it.
+    pub(crate) fn ahead(&self) -> Option<&SketchRec> {
+        self.ahead.as_deref()
+    }
 }
 
 /// A drawing landed as a sketch.

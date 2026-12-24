@@ -1211,7 +1211,8 @@ Where every range of a typed value is declared, and the routing of each [`ValueK
 - `pub fn relation_spec(kind: RelationKind) -> ValueSpec` - The spec of the ratio of a relation of this kind: a plain ratio, or a travel per turn, within [`RATIO_REACH`]; zero ties nothing.
 - `pub fn sketch_item_spec(kind: SketchItemKind) -> ValueSpec` - The spec of a number of a sketch item, by the kind of the item alone, so an item not made yet is judged without an id.
 - `pub enum SketchSize` - A number a tool of the sketch types for a sketch request that is no stored value of its own: the sizes of a figure, of a corner, of an offset, of a touching circle, the turn of a rotation.
-- `pub fn sketch_size_spec(size: SketchSize) -> ValueSpec` - The spec of a number of a sketch request by its meaning ([`SketchSize`]): a size above zero up to the longest a sketch takes; the angle of a bevel 0 < a < 180 deg (0.01 and 179.99, the ends the opening between two lines takes); an offset either way up to that length, no distance refused; a rotation either way up to ten whole turns, no turn refused.
+- `const SCALE_REACH: Bounds` - The factors a scale of curves takes: from a millimetre to a metre and back, the farthest two units of a drawing stand apart.
+- `pub fn sketch_size_spec(size: SketchSize) -> ValueSpec` - The spec of a number of a sketch request by its meaning ([`SketchSize`]): a size above zero up to the longest a sketch takes; the angle of a bevel 0 < a < 180 deg (0.01 and 179.99, the ends the opening between two lines takes); an offset either way up to that length, no distance refused; a rotation either way up to ten whole turns, no turn refused; a scale from a thousandth to a thousand times.
 - `pub fn comp_pattern_spec(field: CompPatternField) -> ValueSpec` - The spec of a number of a pattern of components.
 - `pub struct Specs` - The spec of every value: the routing of every key to its owner's declaration.
 - `impl SpecSource for Specs`
@@ -1314,6 +1315,9 @@ A drawing landed as a sketch: the one job of turning the exact curves of a drawi
 - `const BEZIER_TO_HERMITE: f64` - The factor between a span of a cubic Bezier piece and the Hermite tangent at its end: the derivative of a cubic Bezier over its own span [0, 1] at an end is three times the step to the control point beside it.
 - `pub(super) fn drawing_refusal(ctx: &CheckCtx<'_>, land: &LandDrawing) -> Option<Refusal>` - Why a drawing may not land: it holds no curve, a curve is not finite or lies past the largest coordinate, or the sketch family refuses a sketch on that seat in that part.
 - `pub(super) fn land_drawing(edit: &mut Edit<'_>, land: &LandDrawing, ctx: &ApplyCtx<'_>) -> Result<Applied, Refusal>` - Lands a drawing: the sketch made on its seat, the file embedded and named by it, the curves laid in.
+- `struct Given` - The ids given to the points and the curves of a laying, in their order.
+- `fn lay_in(record: &mut SketchRec, plan: &Laid, given: Given<'_>) -> Result<(), Refusal>` - Lays `plan` into `record` under the ids `given`.
+- `pub(crate) fn drawn_ahead(curves: &[Curve]) -> Result<SketchRec, Refusal>` - THE SKETCH `curves` MAKE, before there is a document to land them in: the points and curves of the landing under ids of its own, given in the same order, on a plane that says nothing of where they land.
 - `fn create_of(land: &LandDrawing) -> SketchOp` - The create of the sketch a drawing lands in.
 - `struct PointAt` - The place of a laid point among the points of a laying.
 - `struct LaidNode` - A spline node as laid: its point and the tangents of the pieces on either side.
@@ -1693,7 +1697,12 @@ The requests that bring something from outside into the document: files read by 
 - `pub struct MeshPieceRead` - One piece of a mesh file.
 - `pub enum ImportScale` - The factor a file is taken at.
 - `pub struct LandImport` - A model file landed.
-- `pub struct DrawingCurves` - The curves of a drawing as read, in the units of the sketch.
+- `pub struct DrawingCurves` - The curves of a drawing as read, in the units of the sketch, and what a job found of the sketch they make.
+- `impl DrawingCurves`
+  - `pub fn of(curves: Vec<Curve>) -> DrawingCurves` - The curves alone: the landing finds what they enclose.
+  - `pub fn arranged(curves: Vec<Curve>, threads: &ThreadBudget) -> DrawingCurves` - THE CURVES WITH THE REGIONS THEY ENCLOSE FOUND on `threads`: for the job that reads the file, so the landing cuts no curve in the thread of the window.
+  - `pub fn curves(&self) -> &[Curve]` - The curves.
+  - `pub(crate) fn ahead(&self) -> Option<&SketchRec>` - The sketch the curves make, its regions remembered, where a job made it.
 - `pub struct LandDrawing` - A drawing landed as a sketch.
 - `pub struct RescaleImport` - An import scaled again.
 - `pub struct GraftPart` - A part of a library put into an assembly.
@@ -1985,6 +1994,7 @@ What holds a curve goes with the curve when it is laid again: a trim, a break, a
 - `struct SpanMove` - The span of an arc of an ellipse before and after it was laid again.
 - `fn carry_span(work: &mut Work<'_, '_>, change: SpanMove)` - Carries the curve references naming an arc of an ellipse by its span onto the span as it is laid now.
 - `pub(super) fn each_line_mut(kind: &mut ConstraintKind, f: &mut dyn FnMut(&mut LinePoints))` - Hands every line a constraint names by its ends as a direction or a straight to `f`, to be changed in place: a turn, a parallel, a square, a collinear, an angle, a touching, a point on it, a distance to it, a mirror axis, a curve reference to it.
+- `pub(super) fn each_point_held(sketch: &SketchRec, kind: &ConstraintKind, f: &mut dyn FnMut(Id<SketchPointRec>))` - EVERY POINT A CONSTRAINT OF `kind` STANDS ON IN `sketch`, the points of the splines it names by their id among them, which [`ConstraintKind::each_point`] does not know: a distance between two splines names no point of its own.
 - `pub(super) fn ties_to_what_stays(sketch: &SketchRec, going: &BTreeSet<Id<SketchPointRec>>) -> Vec<AnyId>` - The ties between a point of `going` and a point that stays, which a move takes out: what moves keeps the ties among its own points and every dimension.
 
 ## `qymcad_ops::sketch::caught`
@@ -2017,7 +2027,7 @@ The checks of the requests on a sketch that are more than a call, one function a
 - `pub(super) fn corner_check(view: Checked<'_>, cut: &crate::CornerCut) -> Result<(), Refusal>` - The curves of the corners are there and each corner fits its size.
 - `pub(super) fn corner_size_check(view: Checked<'_>, size: &crate::CornerSize) -> Result<(), Refusal>` - A corner is resized, and its new size is in range.
 - `pub(super) fn offset_check(view: Checked<'_>, offset: &crate::OffsetItems) -> Result<(), Refusal>` - The curves are there, the distance is in range, and the offset can be laid.
-- `pub(super) fn transform_check(view: Checked<'_>, transform: &crate::TransformItems) -> Result<(), Refusal>` - The items are there, a scale factor is above zero, an angle is in range.
+- `pub(super) fn transform_check(view: Checked<'_>, transform: &crate::TransformItems) -> Result<(), Refusal>` - The items are there, a scale factor and an angle are in range, and the factor changes a size.
 - `pub(super) fn pattern_check(view: Checked<'_>, pattern: &crate::SketchPattern) -> Result<(), Refusal>` - The sources are there, a pattern reopened is a layout, the layout is in range.
 - `fn row_lines(s: &SketchRec, linear: &crate::LinearLayout) -> Result<(), Refusal>` - The lines the rows of a linear pattern are measured from: each a line of the sketch, never an arc or a curve gone, and never a copy a pattern laid - the copies are laid again with new ids when a count or a source changes, and the row would lose its line.
 - `pub(super) fn note_check(view: Checked<'_>, note: &crate::SetNote) -> Result<(), Refusal>` - The note is there and has words.
@@ -2195,10 +2205,7 @@ The contours of a sketch kept with stable ids. After every run that changed the 
 
 What a move, a turn or a scale takes and how: the frame left behind, the points taken and the points standing on no
 
-- `pub(super) struct Scaling` - A scale about a point.
-- `pub(super) fn leave_the_frame_scaled(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], scaling: Scaling) -> Result<(), Refusal>` - [`leave_the_frame`] for a scale: a point of the frame other than the point scaled about is taken elsewhere.
-- `pub(super) fn leave_the_frame(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], map: Map2) -> Result<(), Refusal>` - Gives each of the curves `entities` that stands on a point of the sketch's frame a point of its own there, where the map takes that point elsewhere: the frame never moves, so a shape drawn on the origin and moved by the tool leaves the origin instead of being torn at it.
-- `fn detach(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], goes: &dyn Fn(Point2) -> bool) -> Result<(), Refusal>` - Gives the curves `entities` a point of their own in place of every frame point they stand on that `goes` says the transform takes elsewhere.
+- `pub(super) fn leave_the_frame(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], to: &dyn Fn(Point2) -> Point2) -> Result<(), Refusal>` - Gives each of the curves `entities` that stands on a point of the sketch's frame a point of its own there, where `to`, the place the transform sends a point to, is another one: the frame never moves, so a shape drawn on the origin and moved by the tool leaves the origin instead of being torn at it.
 - `pub(super) fn moved_points(sketch: &qymcad_doc::SketchRec, entities: &[Id<EntityRec>]) -> BTreeSet<Id<SketchPointRec>>` - THE POINTS A MOVE, A TURN OR A SCALE TAKES: the points the curves stand on, the held points left out (the frame, the points a person pinned, the points a projection or an offset lays - [`super::super::translate::held_points`]); the points of a curve not taken whose two ends both go; the points standing on no curve that go with them ([`kept_points_going`]); and the centre of every rectangle whose four corners are among them: a rectangle moves as one shape.
 - `struct Tie` - A tie of a point standing on no curve: the other points it names, and what it holds the point by.
 - `enum Holds` - What a tie of a point standing on no curve holds it by.
@@ -2208,9 +2215,7 @@ What a move, a turn or a scale takes and how: the frame left behind, the points 
 - `pub(in crate::sketch) fn move_points(work: &mut Work<'_, '_>, going: &BTreeSet<Id<SketchPointRec>>, map: Map2)` - Takes the points `going` through `map`.
 - `pub(super) fn take_tangents(work: &mut Work<'_, '_>, going: &BTreeSet<Id<SketchPointRec>>, how: &dyn Fn(Vec2) -> Vec2)` - Takes the tangents given at the points `going` through `how`, as a turn or a scale takes the points ([`carry_tangents`]).
 - `pub(super) fn turn_sides(work: &mut Work<'_, '_>, moved: &BTreeSet<Id<SketchPointRec>>, by: Angle)` - Turns the sides of turned rectangles whose both ends were turned, and the turn a polygon holds whose every corner was turned: their held turn goes with them.
-- `pub(super) fn scale_circles(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], factor: f64)` - Scales the radii of the circles among the curves.
-- `pub(super) fn scaled_dimensions(work: &Work<'_, '_>, moved: &BTreeSet<Id<SketchPointRec>>) -> Vec<Scaled>` - The driving length dimensions whose points were all scaled, with their numbers: a scale scales them too, or the solve would pull the scaled curves back to their dimensions.
-- `pub(super) struct Scaled` - A dimension to scale and its number.
+- `pub(in crate::sketch) fn measures_a_length(constraint: &ConstraintRec) -> bool` - Whether `constraint` is a dimension of a length, which a scale changes and a turn keeps: any but an angle.
 - `fn turn_polygons(work: &mut Work<'_, '_>, moved: &BTreeSet<Id<SketchPointRec>>, by: Angle)` - The turn each polygon holds whose every corner was turned, turned with them by `by`.
 
 ## `qymcad_ops::sketch::copy::pattern`
@@ -2233,13 +2238,43 @@ The points standing alone of a transform: moved, turned and scaled with the curv
 - `pub(super) fn copy_points(edit: &mut Edit<'_>, op: &TransformItems, by: Vec2) -> Result<Applied, Refusal>` - COPIES THE POINTS STANDING ALONE of a copy: a free point at the image of each, the source left where it stands.
 - `pub(in crate::sketch) fn images(work: &mut Work<'_, '_>, points: &[Id<SketchPointRec>], map: Map2) -> Result<Vec<Id<SketchPointRec>>, Refusal>` - LAYS A FREE POINT AT THE IMAGE OF EACH OF `points` through `map`, the sources left where they stand: what a copy, a mirror and a pattern make of the points standing alone they take.
 
+## `qymcad_ops::sketch::copy::scaled`
+
+A SCALE ABOUT A POINT. The one job owned here: what of a sketch goes with the points a scale takes, and is taken as
+
+- `pub(super) struct Scaling` - A scale about a point.
+- `impl Scaling`
+  - `pub(super) fn point(self, at: Point2) -> Point2` - Where the point `at` goes.
+  - `fn length(self, length: Length) -> Length` - A length taken along.
+- `pub(super) struct Scaled` - WHAT GOES WITH A SCALE of a sketch: the points it takes, those that stand where it would take them, and the curves and patterns taken whole.
+- `impl Scaled`
+  - `pub(super) fn of(sketch: &SketchRec, picked: &[Id<EntityRec>], taken: BTreeSet<Id<SketchPointRec>>, scaling: Scaling) -> Scaled` - What goes with the points `taken` a scale of the curves `picked` of `sketch` writes.
+  - `fn sizes(&self, curve: &EntityRec, picked: &BTreeSet<Id<EntityRec>>) -> bool` - Whether every point of `curve` goes, one of them written or the curve a circle picked.
+  - `fn goes(&self, point: Id<SketchPointRec>) -> bool` - Whether the point `point` goes: written, or standing where the scale would take it.
+  - `fn takes_pattern(&self, pattern: &PatternRec) -> bool` - Whether `pattern` goes whole, so that its copies stand as many times further apart.
+  - `pub(super) fn takes(&self, sketch: &SketchRec, constraint: &ConstraintRec) -> bool` - WHETHER `constraint` HOLDS AMONG WHAT GOES ALONE, so that it holds after the scale as it did before, a length of it taken along: every point it stands on goes, or is an end of a held line the scale is about a point of; the curve whose radius it reads is sized; and something of it is written.
+  - `fn straights(&self, sketch: &SketchRec, kind: &ConstraintKind) -> BTreeSet<Id<SketchPointRec>>` - The ends of the held lines `kind` names that run through the point scaled about: such a line, an axis of the sheet through its zero, is the same straight after the scale, its ends taken along it.
+  - `pub(super) fn broken(&self, sketch: &SketchRec, lifted: Vec<AnyId>) -> Vec<AnyId>` - The ties among `lifted` that do not hold after the scale.
+  - `pub(super) fn lengths(&self, sketch: &SketchRec) -> Vec<TypedLength>` - THE LENGTHS TYPED AS NUMBERS OF WHAT GOES - the driving length dimensions, the width and the height of an ellipse, the spacings of a pattern -, with their numbers: a scale takes them along, or the solve would pull the scaled curves back to them.
+  - `pub(super) fn write(&self, work: &mut Work<'_, '_>)` - Writes what goes into the sketch of `work`: the points and the tangents given at them, the radii of the circles, the stands of the labels of dimensions, the centres circular patterns turn about.
+- `fn reads_radii(kind: &ConstraintKind) -> bool` - Whether a constraint reads the radius of the curve about a centre it names.
+- `pub(super) struct TypedLength` - A length to take along and its number.
+- `impl TypedLength`
+  - `pub(super) fn of(key: ValueKey, value: &Value) -> Option<TypedLength>` - The length kept under `key` as `value`; `None` for one a formula holds.
+- `pub(super) fn write_lengths(edit: &mut Edit<'_>, typed: Vec<TypedLength>, factor: f64) -> Result<(), Refusal>` - Writes the lengths `typed` taken `factor` times.
+
 ## `qymcad_ops::sketch::copy::transform`
 
 A transform of a sketch: its curves, its texts and its points standing alone moved, copied, turned or scaled.
 
+- `enum Worked` - A transform with its number worked out: once, before anything is written, so a formula that reads a size the transform changes gives the curves and the texts one number.
+- `struct Turn` - A turn about a point.
+- `impl Worked`
+  - `fn of(edit: &Edit<'_>, how: &ItemTransform) -> Result<Worked, Refusal>` - The transform `how` against the values of the document as `edit` holds it.
 - `pub(in crate::sketch) fn transform(edit: &mut Edit<'_>, op: &TransformItems) -> Result<Applied, Refusal>` - Moves, copies, turns or scales curves.
-- `fn transform_texts(edit: &mut Edit<'_>, op: &TransformItems) -> Result<Applied, Refusal>` - MOVES, COPIES OR TURNS THE TEXTS of a transform with its curves: a text's place goes where the map takes it, its turn grows by a rotation, a copy is the same text, height, turn and font at its new place.
-- `fn transform_curves(edit: &mut Edit<'_>, op: &TransformItems) -> Result<Applied, Refusal>` - Moves, copies, turns or scales the curves of a transform.
+- `fn transform_texts(edit: &mut Edit<'_>, op: &TransformItems, how: Worked) -> Result<Applied, Refusal>` - MOVES, COPIES OR TURNS THE TEXTS of a transform with its curves: a text's place goes where the map takes it, its turn grows by a rotation, a copy is the same text, height, turn and font at its new place; a scale is [`scale_texts`].
+- `fn scale_texts(edit: &mut Edit<'_>, op: &TransformItems, scaling: Scaling) -> Result<Applied, Refusal>` - SCALES THE TEXTS of a transform with its curves: the place of each goes where the scale takes it and a height typed as a number is scaled; a height a formula holds is the formula's.
+- `fn transform_curves(edit: &mut Edit<'_>, op: &TransformItems, how: Worked) -> Result<Applied, Refusal>` - Moves, copies, turns or scales the curves of a transform.
 
 ## `qymcad_ops::sketch::copy`
 
@@ -2632,7 +2667,7 @@ Items of a sketch deleted, texts and notes rewritten, the size of a rectangle or
 
 - `fn roots(items: &SketchItems) -> Vec<AnyId>` - The roots a choice of items names.
 - `pub fn follows_body(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool` - Whether `point` is a point of a projection that follows its body: the body sets where it stands, so it is neither dragged nor deleted by itself.
-- `pub fn curve_follows_body(sketch: &SketchRec, curve: Id<qymcad_doc::EntityRec>) -> bool` - Whether `curve` is a curve of a projection that follows its body: laid again from the body at every rebuild, drawn in the colours of a projection that follows.
+- `pub fn curves_following(sketch: &SketchRec) -> BTreeSet<Id<qymcad_doc::EntityRec>>` - The curves of `sketch` a projection that follows its body lays: the body sets them at every rebuild.
 - `fn following(sketch: &SketchRec) -> impl Iterator<Item = &qymcad_doc::ProjectionRec>` - The projections of `sketch` that follow their body.
 - `pub(crate) fn delete_items(edit: &mut Edit<'_>, op: &DeleteItems) -> Result<Applied, Refusal>` - Deletes items of a sketch.
 - `struct KeptSides` - The sides a broken rectangle keeps, in order round it, each `None` where it was deleted.
@@ -3007,6 +3042,7 @@ The refusals of the sketch family, one function each: a catalogue key, its argum
 - `pub(super) fn mirror_about(about: MirrorAbout) -> Refusal` - A mirror about something that gives no line.
 - `pub(super) fn pattern_direction(line: Id<EntityRec>) -> Refusal` - A row of a linear pattern measured from what is not a line of the sketch.
 - `pub(super) fn pattern_path() -> Refusal` - A pattern along a path whose curves make no single chain of the sketch.
+- `pub(super) fn scale_of_nothing() -> Refusal` - A scale by 1: it would move nothing and only let go of the ties of what is picked.
 - `pub(super) fn not_a_corner_at(point: Option<Id<SketchPointRec>>) -> Refusal` - A corner asked where two curves do not end at one point.
 - `pub(super) fn straight_joint(point: Id<SketchPointRec>) -> Refusal` - Picked curves whose only pair joins along one straight: a joint of 180 deg has no corner to round or bevel.
 - `pub(super) fn corner_does_not_fit(point: Option<Id<SketchPointRec>>) -> Refusal` - A rounding or a bevel that does not fit its corner: the whole set is refused, placed at the corner where it has a point (a corner at a crossing has none until it is cut).
@@ -3038,7 +3074,6 @@ The refusals of the sketch family, one function each: a catalogue key, its argum
 - `pub(super) enum Foreign` - Whether a face was asked as a face of another component.
 - `pub(super) fn seat_built_on_it(sketch: Id<SketchRec>) -> Refusal` - A seat or a projection that reads what is built on the sketch itself: no order of the history builds it.
 - `pub(super) fn nothing_to_lay(sketch: Id<SketchRec>) -> Refusal` - A lay of the projections of a sketch where the derived data gives no edge that a curve of theirs does not hold already: they were laid, or nothing is built for them yet.
-- `pub(super) fn scale_factor() -> Refusal` - A scale by a factor that is not above zero.
 - `pub(super) fn rebind_unknown() -> Refusal` - A name found by place that the sketch does not hold.
 - `pub(super) fn touching_two() -> Refusal` - A circle touching other than two curves.
 - `pub(super) fn not_an_end() -> Refusal` - An arc drawn on from a point that is no end of its curve.
@@ -3088,7 +3123,7 @@ THE CURVES OF A SKETCH AS THE CAD READS THEM NOW, in runs: a curve picked stands
 - `fn contour_once(on: PickRead<'_>, contour: Id<ContourRec>, taken: &mut Taken) -> Result<(), RunsRefused>` - The outline of `contour` added to `taken`, unless it runs already.
 - `pub fn run_of_curve(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<Id<ContourRec>>` - THE RUN A CURVE OF A SKETCH LIES IN: the contour of the sketch whose boundary holds it and that is still a run ([`SketchRec::contour_use`] as [`ContourAsked::Run`]) - the one rule of a curve clicked standing for its run, for a path of a sweep and the curves of an engraving alike.
 - `fn outline_of(on: PickRead<'_>, contour: Id<ContourRec>) -> Result<SketchRun, RunsRefused>` - The outline of a contour: of curves as laid, of a letter the loop of its text where the text is written.
-- `fn curve_loop(on: PickRead<'_>, record: &ContourRec) -> Option<Contour<Id<EntityRec>>>` - The outline of a contour of curves, as laid ([`SketchRec::contour_outline`]), a closed one found among the regions arranged once; `None` for the contour of a letter and for curves that make it no longer.
+- `fn curve_loop(on: PickRead<'_>, record: &ContourRec) -> Option<Contour<Id<EntityRec>>>` - The outline of a contour of curves, as laid ([`SketchRec::contour_outline`]), a closed one found among the regions [`PickRead`] holds; `None` for the contour of a letter and for curves that make it no longer.
 - `fn letter_loop(on: PickRead<'_>, glyph: GlyphOf) -> Option<Contour<GlyphOf>>` - The loop of a letter where its text is written.
 - `fn written(on: PickRead<'_>, text: &TextRec) -> Result<Vec<GlyphLoopAt>, RunsRefused>` - The loops of the letters of `text` where it is written.
 - `fn run_of<T: Copy>(contour: &Contour<T>) -> SketchRun` - The curves of a contour, in running order.
@@ -3101,6 +3136,8 @@ A sketch as a whole: made on a plane of the world, a datum plane, a face of its 
 - `fn rule_on(ctx: &ApplyCtx<'_>, view: DocView<'_>, part: Id<ComponentRec>, seat: &SketchSeat) -> SeatRule` - THE RULE A SKETCH OF `part` IS SEATED BY ON `seat`: on a face, X as a new sketch lays it, held from then on ([`SeatRule::held_on`]) in the frame of the face's body as the last rebuild laid the face - the frame the rebuild seats in, so the sketch turns with the face and, on a face of another component, with that component; on a plane, and on a face no rebuild has laid yet or whose component stands nowhere, as the face is seen from outside ([`SeatRule::FromOutside`]).
 - `struct Held` - A sketch of `part` seated on the face `face` of `body`, of another component, read in `view`.
 - `fn foreign_held(ctx: &ApplyCtx<'_>, held: &Held<'_>) -> Option<SeatRule>` - The X a sketch on a face of another component holds, in the frame of the face's body: the X the rule from outside gives the face carried into the sketch's part - where the tool shows the new sketch - carried back.
+- `pub(crate) struct Blank` - What tells a sketch of nothing from another.
+- `pub(crate) fn blank(of: Blank) -> Result<SketchRec, Refusal>` - A sketch of nothing but the points of its frame.
 - `pub(super) fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &NewSketch) -> Result<Applied, Refusal>` - Makes a sketch with its frame, the node that holds its place in the timeline at the bar, and, on a face of another component, the external reference the dependency is held by.
 - `fn external_ref(edit: &mut Edit<'_>, part: Id<ComponentRec>, face: &FaceRef) -> Result<AnyId, Refusal>` - The external reference a sketch on a face of another component reads through; one already held for that face by the same component serves.
 - `pub(crate) fn left_unread(edit: &Edit<'_>, leaving: Id<SketchRec>) -> Vec<AnyId>` - The external references no sketch and no node of its part reads any more after the sketch `leaving` stops reading them.
@@ -3135,13 +3172,16 @@ Where a drawn shape stands, worked out from what the tool placed: the corners of
 
 ## `qymcad_ops::sketch::shifted`
 
-A PART OF A DRAWING CARRIED BY A DRAG OR A TURN. The one job owned here: whether a drag or the Rotate tool takes
+A PART OF A DRAWING CARRIED BY A DRAG, A TURN OR A SCALE. The one job owned here: whether a drag, the Rotate or the
 
-- `pub struct CarriedSketch` - WHAT A DRAG OR A TURN CARRIES OF A SKETCH and where from where its document still holds it: what the view draws moved.
+- `pub struct CarriedSketch` - WHAT A DRAG, A TURN OR A SCALE CARRIES OF A SKETCH and where from where its document still holds it: what the view draws moved.
 - `impl CarriedSketch`
   - `pub fn takes(&self, points: &[Id<SketchPointRec>]) -> bool` - Whether what stands on `points` of the sketch is carried: a curve goes with all of its points or stays with all.
-  - `pub fn turned(request: &OpRequest, ctx: &CheckCtx<'_>) -> Result<Option<CarriedSketch>, Refusal>` - WHAT THE TURN `request` CARRIES BY ITSELF, asked of the revision its gesture began on; `None` for any other request, and for a turn whose frames are to be written: one taking a text, or curves that do not go by themselves ([`goes_by_itself`]) or that something holds by the axes of the sheet ([`held_by_the_sheet`]).
-  - `pub fn shown(&self, sketch: &SketchRec) -> SketchRec` - `sketch` with the points carried where the frames have carried them, the tangents given at them turned as they are: what is laid over it stands on.
+  - `pub fn point(&self, at: Point2) -> Point2` - Where a point carried stands, from where the document holds it.
+  - `pub fn vector(&self, v: Vec2) -> Vec2` - A tangent of a curve carried, from the one the document holds.
+  - `pub fn transformed(request: &OpRequest, ctx: &CheckCtx<'_>) -> Result<Option<CarriedSketch>, Refusal>` - WHAT THE TURN OR THE SCALE `request` CARRIES BY ITSELF, asked of the revision its gesture began on; `None` for any other request, and for one whose frames are to be written: one taking a text, or curves that do not go by themselves ([`goes_by_itself`]), a turn of what something holds by the axes of the sheet ([`held_by_the_sheet`]), a scale of what something holds by a size ([`held_by_a_size`]) or of one of two circles about one centre ([`every_circle_picked`]).
+  - `pub fn shown(&self, sketch: &SketchRec) -> SketchRec` - `sketch` with the points carried where the frames have carried them, the tangents given at them and the circles about them taken as they are: what is laid over it stands on.
+- `struct Sent` - Where a turn or a scale sends what it carries ([`CarriedSketch::grown`], [`CarriedSketch::by`]).
 - `pub(super) struct Carry` - A drag that carries what it grips: the points gripped, where the first of them stood, and how far they went.
 - `impl Carry`
   - `pub(super) fn of(sketch: &SketchRec, op: &DragPoints) -> Option<Carry>` - The carry of `op` over `sketch`, when what it grips goes by itself ([`goes_by_itself`]).
@@ -3150,8 +3190,11 @@ A PART OF A DRAWING CARRIED BY A DRAG OR A TURN. The one job owned here: whether
   - `pub(super) fn write(&self, edit: &mut Edit<'_>) -> Result<(), Refusal>` - The shift written: every point carried moved by it.
 - `fn goes_by_itself(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> bool` - WHETHER THE POINTS `gripped` OF `sketch` GO BY THEMSELVES: more than one curve, each curve of the sketch gripped by all of its points or by none ([`curves_going`]), no point held still ([`super::translate::held_points`]: the frame of the sketch among them), nothing tying what goes to what stays ([`tied_to_the_rest`], [`figure_split`]) and nothing laid from it ([`laid_from`]).
 - `fn held_by_the_sheet(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> bool` - WHETHER ANYTHING HOLDS THE POINTS `gripped` OF `sketch` BY THE AXES OF THE SHEET, so that a turn of them breaks it and the solve answers something else than the drawing turned: a level or an upright tie, a size along an axis, the turn typed of a polygon or of an ellipse.
+- `fn held_by_a_size(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> bool` - WHETHER ANYTHING HOLDS THE POINTS `gripped` OF `sketch` BY A SIZE, so that a scale of them changes a number the sketch keeps, or is pulled back to it: a dimension of a length, a radius held, the width or the height typed of an ellipse.
+- `fn every_circle_picked(sketch: &SketchRec, items: &TransformItems, points: &BTreeSet<Id<SketchPointRec>>) -> bool` - Whether every circle standing on `points` is one of those `items` picks: a circle about a centre shared with a circle picked keeps its radius, and is not the drawing taken to another size.
+- `fn tied_by(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>, holds: impl Fn(&ConstraintRec) -> bool) -> bool` - Whether a constraint of `sketch` that `holds` stands on a point `gripped`.
 - `fn by_the_axes(kind: &ConstraintKind) -> bool` - Whether a constraint reads the axes of the sheet: not turned with what it ties.
-- `struct Going` - What a drag or a turn would carry of a sketch.
+- `struct Going` - What a drag, a turn or a scale would carry of a sketch.
 - `fn curves_going(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> Option<BTreeSet<Id<EntityRec>>>` - The curves of `sketch` standing on the points `gripped`; `None` where one stands on points that stay as well.
 - `fn tied_to_the_rest(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> bool` - Whether a constraint of `sketch` ties a point `gripped` to one that stays.
 - `fn figure_split(sketch: &SketchRec, going: &Going<'_>) -> bool` - Whether a figure of `sketch` holds curves that go beside curves that stay.
@@ -3195,7 +3238,7 @@ The sizes of corner requests judged and changed, and the dimension each size of 
 - `fn rounding_seat(lines: RoundingLines, by: RoundBy) -> Option<Seat>` - The seat of a rounding of the size `by` on the lines `lines`: the corner of the two lines run on to where they cross, rounded by [`rounding_within`] the share of each line [`SEAT_SHARE`].
 - `fn round_key(sketch: &SketchRec, entity: Id<EntityRec>, by: KeptBy) -> Option<Id<ConstraintRec>>` - The dimension a rounding `entity` keeps its size by in the way `by`.
 - `pub(crate) fn size_keys(size: SketchSize, record: AnyId, view: DocView<'_>) -> Vec<ValueKey>` - Every dimension a size of a sketch request laid on `record`, the record the request made: the one [`size_key`] finds, or both legs of a bevel for a size of equal legs ([`SketchSize::ChamferEqualLegs`]).
-- `pub(crate) fn size_key(size: SketchSize, record: AnyId, view: DocView<'_>) -> Option<ValueKey>` - The dimension a size of a sketch request is kept as on `record`, the record the request made or the one a tool edits; `None` where the record keeps no such size (a polygon sized by its circle asked for its side, a rotation).
+- `pub(crate) fn size_key(size: SketchSize, record: AnyId, view: DocView<'_>) -> Option<ValueKey>` - The dimension a size of a sketch request is kept as on `record`, the record the request made or the one a tool edits; `None` where the record keeps no such size (a polygon sized by its circle asked for its side, a rotation, a scale).
 
 ## `qymcad_ops::sketch::solve::back`
 

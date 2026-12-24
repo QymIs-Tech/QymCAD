@@ -1,7 +1,7 @@
 //! THE SKETCHES OF THE CHAIN OF REAL USE: a sized rectangle as a person makes it; a row of circles laid along a line of
 //! the sketch by the linear pattern measured from that line, a circle laid over that line by the pattern along a path,
-//! and a rectangle whose every corner the fillet rounds at once with "All corners" ticked. The one job owned here: the
-//! steps of sketches the chain makes.
+//! a rectangle whose every corner the fillet rounds at once with "All corners" ticked, and a circle scaled. The one job
+//! owned here: the steps of sketches the chain makes.
 
 use qymcad_math::Point2;
 use qymcad_tool::{Aim, ChoiceKey, FieldKey, Lit, ModeIs, ModeKey, SwitchIs, SwitchKey, code};
@@ -67,6 +67,9 @@ const RING_AT: Point2 = Point2 { x: 125.0, y: 10.0 };
 /// A rectangle beside the row, every corner of it rounded at once.
 const PLATE: Corners = Corners { from: Point2 { x: 140.0, y: 0.0 }, to: Point2 { x: 170.0, y: 20.0 } };
 
+/// A circle below that rectangle, scaled about its centre.
+const DISC_AT: Point2 = Point2 { x: 155.0, y: -15.0 };
+
 /// A ROW OF CIRCLES ALONG A LINE: a sketch on XY, a line at 45 deg and a circle drawn in it, the circle selected, the
 /// linear pattern taken, measured from the line picked in the sketch, three copies 10 apart typed and Enter; a circle
 /// drawn beside the line and laid three times over it by the pattern along a path; a rectangle drawn beside and its
@@ -93,8 +96,25 @@ pub(super) fn row_along_a_line(driver: &mut Driver, watch: &mut Watch) {
     watch.step(driver, &format!("{name}: a rectangle drawn"), frame);
     let rounded = plate_rounded(driver);
     watch.step(driver, &format!("{name}: every corner of the rectangle rounded 1 by All corners"), rounded);
+    let disc = circle(driver, DISC_AT, HOLE_RADIUS).map(|()| StepKind::Edit);
+    watch.step(driver, &format!("{name}: a circle drawn below the rectangle"), disc);
+    let scaled = disc_scaled(driver);
+    watch.step(driver, &format!("{name}: that circle scaled by 2.5 about its centre"), scaled);
     let finished = driver.finish_open().map(|()| StepKind::Edit);
     watch.step(driver, &format!("{name}: finished"), finished);
+}
+
+/// The circle below the rectangle selected, Scale taken, its centre clicked, 2.5 typed and Enter.
+fn disc_scaled(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    driver.clear_selection()?;
+    driver.click_aim(&Aim::Sheet(Point2 { x: DISC_AT.x + HOLE_RADIUS, y: DISC_AT.y }))?;
+    let scale = driver.tool(SKETCH, code!("scale"))?;
+    driver.take(&scale)?;
+    driver.click_aim(&Aim::Sheet(DISC_AT))?;
+    driver.type_field(&FieldKey::of(code!("factor")), "2.5")?;
+    driver.enter()?;
+    driver.settle()?;
+    Ok(StepKind::Edit)
 }
 
 /// The circle beside the line selected, the pattern along a path taken, the line clicked as the path, three copies

@@ -5,18 +5,19 @@
 use std::time::Instant;
 
 use qymcad_doc::{
-    BodyRef, FeatureKind, FilletFeature, HoleFeature, HolePlace, HoleShape, HoleShift, NameId, NodePlace, Picked,
-    ShellFeature, ShellSide, TopoRef, Value,
+    AnyId, BodyRef, Combine, Extent, FeatureKind, FilletFeature, HoleFeature, HolePlace, HoleShape, HoleShift, Id,
+    NameId, NodePlace, Picked, PrismFeature, ShellFeature, ShellSide, SketchRec, Target, TopoRef, Value,
 };
 use qymcad_jobs::{JobKind, StopState};
-use qymcad_ops::{FeatureOp, NewFeature, OpDoor, OpRequest, Preview};
+use qymcad_ops::{FeatureOp, NewFeature, OpDoor, OpRequest, Preview, RegionRuns, RunsAsk, SketchRead, sketch_runs};
 use qymcad_rebuild::BodyKey;
 use qymcad_session::{DEBOUNCE, FileOutcome, FileRequest};
 use qymcad_settings::{GeneralSettings, MeshDensity};
 
-use qymcad_math::Vec3;
+use qymcad_math::work::{WorkKind, counted};
+use qymcad_math::{Point2, Vec3};
 
-use crate::bench::{Bench, Jobs};
+use crate::bench::{Bench, Circle, Jobs, work_of};
 
 /// How many ticks a preview is waited for at most.
 const TICKS: u32 = 64;
@@ -417,4 +418,81 @@ fn a_lone_ask_is_tried_at_once_and_a_number_typed_after_it_once() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// How many circles the drawing extruded by the checks below holds.
+const CIRCLES: u32 = 64;
+
+/// A sketch of [`CIRCLES`] circles, each bounding a region.
+fn circles_drawn(bench: &mut Bench) -> Id<SketchRec> {
+    let sketch = bench.sketch();
+    for k in 0..CIRCLES {
+        let centre = Point2 { x: 10.0 * f64::from(k % 8), y: 10.0 * f64::from(k / 8) };
+        bench.circle(sketch, Circle { centre, radius: 3.0 });
+    }
+    let regions = bench.sketch_held(sketch).contours.len();
+    assert_eq!(regions, usize::try_from(CIRCLES).expect("fits"), "GUARD: every circle bounds a region");
+    sketch
+}
+
+/// The request of a prism over every one of [`CIRCLES`] circles of a sketch, 5 up.
+fn prism_of_circles(bench: &mut Bench) -> OpRequest {
+    let sketch = circles_drawn(bench);
+    let profiles: Vec<_> = bench.sketch_held(sketch).contours.ids().collect();
+    bench.create(FeatureKind::Prism(PrismFeature {
+        faces: Vec::new(),
+        profiles,
+        extent: Extent::Length { value: Value::literal(5.0) },
+        combine: Combine::Add(Target::PartBody),
+    }))
+}
+
+/// A PREVIEW ASKED AGAIN EVERY FRAME IS CHECKED ONCE while its trial has not answered, and shows its body once it has.
+#[test]
+fn a_preview_waiting_for_its_trial_is_checked_once() {
+    let mut bench = Bench::new("preview-checked-once");
+    let request = prism_of_circles(&mut bench);
+    let mut last = None;
+    let work = work_of(|| {
+        for _ in 0..10 {
+            last = Some(bench.session.preview(&request));
+        }
+    });
+    assert!(matches!(last, Some(Preview::Pending)), "GUARD: the trial has not run: {last:?}");
+    assert_eq!(work.of(WorkKind::RequestChecked), 1, "ten frames of one preview");
+    let _landed = bench.session.tick(Instant::now() + DEBOUNCE + DEBOUNCE);
+    let answer = bench.session.preview(&request);
+    assert!(matches!(answer, Preview::Body(_)), "the trial landed: {answer:?}");
+}
+
+/// THE TRIAL OF AN EXTRUSION READS EACH REGION OF THE DRAWING A FEW TIMES, not once for each contour taken. Reported
+/// behaviour: the preview of an extrusion of an imported drawing of thousands of splines did not come for seconds.
+#[test]
+fn the_trial_of_an_extrusion_of_many_contours_reads_each_region_a_few_times() {
+    let mut bench = Bench::new("preview-regions-sought");
+    let request = prism_of_circles(&mut bench);
+    assert!(matches!(bench.session.preview(&request), Preview::Pending), "GUARD: a trial is asked");
+    let trial = counted(|| bench.session.tick(Instant::now() + DEBOUNCE + DEBOUNCE));
+    assert_eq!(trial.answer.landed, 1, "GUARD: the trial ran in the tick");
+    let sought = trial.work.of(WorkKind::RegionSought);
+    assert!(sought > 0, "GUARD: the regions sought are counted");
+    assert!(sought <= 4 * u64::from(CIRCLES), "{sought} regions read for {CIRCLES} contours of one sketch");
+}
+
+/// A SKETCH READ WHOLE AS RUNS READS EACH REGION A FEW TIMES, not once for each contour: what an operation of the
+/// Machining reads of a drawing picked by its row.
+#[test]
+fn the_runs_of_a_whole_sketch_read_each_region_a_few_times() {
+    let mut bench = Bench::new("runs-regions-sought");
+    let sketch = circles_drawn(&mut bench);
+    bench.settle();
+    let read = bench.session.read();
+    let (facts, evaluation) = (read.facts(), &read.head().evaluation);
+    let ask = RunsAsk { picks: &[AnyId::Sketch(sketch)], region: RegionRuns::Outline };
+    let runs = counted(|| sketch_runs(SketchRead { doc: read.doc(), facts: &facts, evaluation }, ask));
+    let laid = runs.answer.map(|runs| runs.runs.len());
+    assert_eq!(laid, Ok(usize::try_from(CIRCLES).expect("fits")), "every circle is a run");
+    let sought = runs.work.of(WorkKind::RegionSought);
+    assert!(sought > 0, "GUARD: the regions sought are counted");
+    assert!(sought <= 4 * u64::from(CIRCLES), "{sought} regions read for {CIRCLES} runs of one sketch");
 }

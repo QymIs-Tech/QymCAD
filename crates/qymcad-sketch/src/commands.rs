@@ -123,9 +123,9 @@ const CONSTRAIN: Shown = Shown {
     article: "sketch/17-constraints",
 };
 
-/// The rows, in the order of the bar: the arrow, 31 tools, the insert, the copy and the cut of the Edit menu, the 2
+/// The rows, in the order of the bar: the arrow, 32 tools, the insert, the copy and the cut of the Edit menu, the 2
 /// measures of the dimension tool and the 12 constraints.
-const ROWS: [RowDecl; 49] = [
+const ROWS: [RowDecl; 50] = [
     act(
         "select",
         SketchAction::Select,
@@ -404,6 +404,18 @@ const ROWS: [RowDecl; 49] = [
             name: key!("cmdname-sk-rotate"),
             hint: key!("tb-rotate-hint"),
             icon: IconId::SketchRotate,
+            article: "sketch/21-move-copy-rotate",
+        },
+        None,
+        Group::Edit,
+    ),
+    tool(
+        "scale",
+        SketchTool::Scale,
+        Shown {
+            name: key!("cmdname-sk-scale"),
+            hint: key!("tb-scale-hint"),
+            icon: IconId::SketchScale,
             article: "sketch/21-move-copy-rotate",
         },
         None,

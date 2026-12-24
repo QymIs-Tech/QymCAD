@@ -3,9 +3,9 @@
 //! its plane, renamed, deleted, and the references found by place at the rebuild accepted.
 
 use qymcad_doc::{
-    AnyId, BodyRef, ComponentRec, DocView, Edit, ExternalSource, FeatureKind, FrameShift, Id, NameKind, NameMove, Node,
-    NodePlace, NodeState, Record, Refusal, RememberedRegions, SketchFrame, SketchPlane, SketchPointRec, SketchRec,
-    Store, StoreEdit, TopoMap, TopoRef,
+    AnyId, BodyRef, ComponentRec, DocView, Edit, ExternalSource, FeatureKind, FrameShift, Id, Name, NameKind, NameMove,
+    Node, NodePlace, NodeState, Record, Refusal, RememberedRegions, SketchFrame, SketchPlane, SketchPointRec,
+    SketchRec, Store, StoreEdit, TopoMap, TopoRef,
 };
 use qymcad_math::{Angle, Point2, SeatRule};
 
@@ -67,18 +67,21 @@ fn foreign_held(ctx: &ApplyCtx<'_>, held: &Held<'_>) -> Option<SeatRule> {
     Some(SeatRule::HeldX { x: carry.rotation.inverse().apply_unit(x) })
 }
 
-/// Makes a sketch with its frame, the node that holds its place in the timeline at the bar, and, on a face of another
-/// component, the external reference the dependency is held by.
-pub(super) fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &NewSketch) -> Result<Applied, Refusal> {
-    let seat = rule_on(ctx, edit.view().as_view(), op.part, &op.seat);
-    let frame = SketchFrame {
-        anchor: edit.new_id(),
-        origin: edit.new_id(),
-        x_guide: edit.new_id(),
-        y_guide: edit.new_id(),
-        shift: FrameShift::of(op.origin, Angle::ZERO),
-        seat,
-    };
+/// What tells a sketch of nothing from another.
+pub(crate) struct Blank {
+    pub(crate) id: Id<SketchRec>,
+    pub(crate) name: Name,
+    pub(crate) plane: SketchPlane,
+    pub(crate) frame: SketchFrame,
+}
+
+/// A sketch of nothing but the points of its frame.
+///
+/// # Errors
+///
+/// The refusal of a store holding two points of one id.
+pub(crate) fn blank(of: Blank) -> Result<SketchRec, Refusal> {
+    let Blank { id, name, plane, frame } = of;
     let mut points: Store<SketchPointRec> = Store::default();
     {
         let mut writer = StoreEdit::over(&mut points);
@@ -87,12 +90,10 @@ pub(super) fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &NewSketch) ->
         writer.insert(SketchPointRec::drawn(frame.x_guide, Point2 { x: 1.0, y: 0.0 }))?;
         writer.insert(SketchPointRec::drawn(frame.y_guide, Point2 { x: 0.0, y: 1.0 }))?;
     }
-    let name = auto_name(edit.view().as_view(), NameKind::Sketch);
-    let id: Id<SketchRec> = edit.new_id();
-    let sketch = SketchRec {
+    Ok(SketchRec {
         id,
-        name: name.clone(),
-        plane: plane_of(&op.seat),
+        name,
+        plane,
         frame,
         source: None,
         points,
@@ -106,7 +107,24 @@ pub(super) fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &NewSketch) ->
         offsets: Store::default(),
         contours: Store::default(),
         remembered: RememberedRegions::default(),
+    })
+}
+
+/// Makes a sketch with its frame, the node that holds its place in the timeline at the bar, and, on a face of another
+/// component, the external reference the dependency is held by.
+pub(super) fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &NewSketch) -> Result<Applied, Refusal> {
+    let seat = rule_on(ctx, edit.view().as_view(), op.part, &op.seat);
+    let frame = SketchFrame {
+        anchor: edit.new_id(),
+        origin: edit.new_id(),
+        x_guide: edit.new_id(),
+        y_guide: edit.new_id(),
+        shift: FrameShift::of(op.origin, Angle::ZERO),
+        seat,
     };
+    let name = auto_name(edit.view().as_view(), NameKind::Sketch);
+    let id: Id<SketchRec> = edit.new_id();
+    let sketch = blank(Blank { id, name: name.clone(), plane: plane_of(&op.seat), frame })?;
     edit.sketches().insert(sketch)?;
     let mut made = vec![AnyId::Sketch(id)];
     let node = Node {

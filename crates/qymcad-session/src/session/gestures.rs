@@ -15,7 +15,7 @@ use qymcad_rebuild::FrameOf;
 
 use super::{Session, done_notice, operation_name};
 use crate::facts::Facts;
-use crate::host::{Frames, GestureOf, OpenGesture, Turned};
+use crate::host::{Frames, GestureOf, OpenGesture, Transformed};
 use crate::probe::{Asking, Probe};
 use crate::{GestureStep, OpOutcome};
 
@@ -53,7 +53,7 @@ impl Session {
                     of: GestureOf::Tool,
                     frames,
                     hold: None,
-                    turned: None,
+                    transformed: None,
                     solve: request.solve_of(),
                     began: Arc::clone(&self.host.derived),
                     rows: request.rows_during(),
@@ -62,7 +62,7 @@ impl Session {
             }
             GestureStep::Update(request) => self.gesture_update(&request, FrameWrite::HeldIfByItself),
             GestureStep::Finish => {
-                if let Err(refusal) = self.land_turn() {
+                if let Err(refusal) = self.land_transform() {
                     let _dropped = self.gesture(GestureStep::Cancel);
                     return OpOutcome::Refused(refusal);
                 }
@@ -114,11 +114,11 @@ impl Session {
         }
     }
 
-    /// Writes the turn the open gesture holds ([`Turned`]), its last request run once from where the gesture began;
-    /// nothing where it holds none.
-    fn land_turn(&mut self) -> Result<(), Refusal> {
-        let Some(turned) = self.host.gesture.as_mut().and_then(|open| open.turned.take()) else { return Ok(()) };
-        match self.gesture_update(&turned.request, FrameWrite::Written) {
+    /// Writes the turn or the scale the open gesture holds ([`Transformed`]), its last request run once from where the
+    /// gesture began; nothing where it holds none.
+    fn land_transform(&mut self) -> Result<(), Refusal> {
+        let Some(held) = self.host.gesture.as_mut().and_then(|open| open.transformed.take()) else { return Ok(()) };
+        match self.gesture_update(&held.request, FrameWrite::Written) {
             OpOutcome::Refused(refusal) => Err(refusal),
             OpOutcome::Done { .. } | OpOutcome::Unchanged | OpOutcome::Busy | OpOutcome::Pending => Ok(()),
         }
@@ -127,8 +127,8 @@ impl Session {
     /// Finishes a gesture whose frames followed one another, or are held and not written, before anything else moves
     /// the history: the history would commit its last frame as it stands.
     pub(super) fn finish_following(&mut self) {
-        let held = self.host.gesture.as_ref().is_some_and(|g| g.frames == Frames::Following || g.turned.is_some());
-        if let Err(refusal) = self.land_turn() {
+        let held = self.host.gesture.as_ref().is_some_and(|g| g.frames == Frames::Following || g.transformed.is_some());
+        if let Err(refusal) = self.land_transform() {
             self.board.say(Notice::of(&refusal), Source::Document);
         }
         if held
@@ -140,8 +140,8 @@ impl Session {
         }
     }
 
-    /// The whole request of the open gesture applied again to where the gesture began; a turn that goes by itself is
-    /// held instead ([`CarriedSketch::turned`]), as `write` lets it.
+    /// The whole request of the open gesture applied again to where the gesture began; a turn or a scale of what goes
+    /// by itself is held instead ([`CarriedSketch::transformed`]), as `write` lets it.
     fn gesture_update(&mut self, request: &OpRequest, write: FrameWrite) -> OpOutcome {
         let host = &mut self.host;
         let Some(open) = host.gesture.as_ref() else {
@@ -159,18 +159,19 @@ impl Session {
             settle: &self.settle,
         };
         let ctx = ApplyCtx { context: &host.context, facts: &facts, probe: &probe };
-        // A TURN OF CURVES NOTHING TIES TO THE REST WRITES NO FRAME: the document stays where the gesture began and the
-        // view draws them turned; held only while no frame of the gesture has been written.
+        // A TURN OR A SCALE OF CURVES NOTHING TIES TO THE REST WRITES NO FRAME: the document stays where the gesture
+        // began and the view draws them as they would land; held only while no frame of the gesture has been written.
         if write == FrameWrite::HeldIfByItself && open.frames == Frames::FromStart {
             let standing = host.history.gesture().filter(|g| g.pending.key == g.before.key).map(|g| g.before.clone());
-            let turned = standing.map_or(Ok(None), |began| CarriedSketch::turned(request, &ctx.check_on(began.view())));
-            let held = match turned {
-                Ok(carried) => carried.map(|carried| Turned { request: request.clone(), carried }),
+            let taken =
+                standing.map_or(Ok(None), |began| CarriedSketch::transformed(request, &ctx.check_on(began.view())));
+            let held = match taken {
+                Ok(carried) => carried.map(|carried| Transformed { request: request.clone(), carried }),
                 Err(refusal) => return OpOutcome::Refused(refusal),
             };
             let holds = held.is_some();
             if let Some(open) = host.gesture.as_mut() {
-                open.turned = held;
+                open.transformed = held;
             }
             if holds {
                 return OpOutcome::Pending;

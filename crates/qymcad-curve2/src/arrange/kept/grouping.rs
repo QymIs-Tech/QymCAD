@@ -107,6 +107,24 @@ pub(super) struct Grouped {
     pub(super) numbers: Vec<u64>,
 }
 
+impl<T: Copy> Grouping<T> {
+    /// The same groups of the same curves told by the tags `name` gives for theirs.
+    pub(super) fn tagged<U>(&self, name: &dyn Fn(T) -> U) -> Grouping<U> {
+        let known = |k: &Known<T>| Known { tag: name(k.tag), bits: k.bits.clone(), number: k.number };
+        Grouping {
+            laid: self.laid,
+            grid: self.grid.clone(),
+            known: self.known.iter().map(|(hash, bucket)| (*hash, bucket.iter().map(known).collect())).collect(),
+            held: self.held.clone(),
+            beside: self.beside.clone(),
+            members: self.members.clone(),
+            next: self.next,
+            worked: self.worked.clone(),
+            rejoined: self.rejoined.clone(),
+        }
+    }
+}
+
 impl<T: Copy + PartialEq> Grouping<T> {
     /// THE GROUPS OF `curves`, each its places ascending, the groups by their first place: the groups of the curves
     /// whose boxes of reach meet, closed over that, as [`super::super::cut::groups_of`] finds them.

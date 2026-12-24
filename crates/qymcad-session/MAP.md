@@ -141,7 +141,7 @@ The door tools ask without holding the session ([`OpDoor`]): the check of a requ
 - `fn tried_by_kernel(request: &OpRequest) -> bool` - Whether the preview of a request is a kernel trial: the requests that make or change a node building a body.
 - `impl OpDoor for Session`
   - `fn check(&self, request: &OpRequest) -> Option<Refusal>` - The check of a request against the head, the revision it is laid on: an Apply and every step of a gesture lay it over the head, never over the pending revision of a gesture, which holds the draft itself (a size tried while typed, checked against the revision holding it, was refused as held already).
-  - `fn preview(&self, request: &OpRequest) -> Preview`
+  - `fn preview(&self, request: &OpRequest) -> Preview` - A PREVIEW ASKED AGAIN WHILE ITS TRIAL RUNS IS NOT CHECKED AGAIN: the window asks for it every frame until the kernel answers, and nothing the check read has changed since it passed - the request, the revisions, the component worked in.
 
 ## `qymcad_session::drawings::fine`
 
@@ -415,7 +415,7 @@ The host of one open document: everything that belongs to it and to nothing else
   - `pub fn dirty_for(self, head: DocKey) -> Dirty` - Whether a head of `head` is the revision marked.
 - `pub struct DocFile` - The file state of the open document.
 - `pub(crate) struct OpenGesture` - The gesture open on the history, with what its request is and what its last update made.
-- `pub(crate) struct Turned` - A turn of curves held by its gesture: drawn turned, written once when the gesture is let go.
+- `pub(crate) struct Transformed` - A turn or a scale of curves held by its gesture: drawn as it would land, written once when the gesture is let go.
 - `pub(crate) enum Frames` - Which revision the frames of a gesture apply its request to.
 - `pub(crate) enum GestureOf` - Whose gesture is open.
 - `pub(crate) struct HostJobs` - The ids of the jobs started for this host, so a landing of a job of a host already replaced is dropped.
@@ -499,8 +499,9 @@ THE IMPORT DOOR: one door for every file brought into the document, the extensio
 - `enum Beside` - Where the side files of an import are read from.
 - `fn read_import(work: ImportWork, stop: &dyn Stop) -> Result<ImportRead, FileTrouble>` - Reads the file of an import the way its extension says, `stop` heard while the disk and the kernel read it.
 - `struct ExactRead` - What an exact file is read with.
+- `struct DrawingRead` - What a drawing is read with.
 - `fn exact(read: ExactRead<'_>) -> Result<ImportContent, FileTrouble>` - An exact file read by the kernel; an IGES file the kernel takes no solid from read as a drawing.
-- `fn drawing(source: &SourceFile, format: FormatId) -> Result<ImportContent, FileTrouble>` - The curves of a drawing.
+- `fn drawing(read: DrawingRead<'_>) -> Result<ImportContent, FileTrouble>` - The curves of a drawing, with the regions they enclose found.
 - `fn size_of(points: impl IntoIterator<Item = Point3>) -> Option<Vec3>` - The size of a box, `None` for a box of no point.
 - `fn exact_size(tree: &ExactTree) -> Option<Vec3>` - The size of an exact tree: the boxes of its solids where the tree places them.
 - `fn mesh_content(tree: &qymcad_io::MeshTree) -> ImportContent` - The pieces of a mesh file, numbered as the rebuild reads them back from the embedded file: by their place among the nodes that carry a piece, a repeat counted again at every node that repeats it.
@@ -714,6 +715,9 @@ THE DESK OF THE TRIALS: the asks waiting for the kernel, the trials running for 
   - `fn is_due(&self, now: Instant) -> bool` - Whether its trial may start at `now`.
 - `struct Running` - A trial running as a job.
 - `pub(crate) enum Asking` - Whether a look at the desk leaves the ask waiting for a trial.
+- `pub(crate) struct Previewed` - A preview whose check passed: what the check read.
+- `struct Passed` - The preview checked last, and the ask of its trial.
+- `pub(crate) enum TrialStands` - Where the trial of a preview asked again stands.
 - `struct Desk`
 - `struct Looked` - An ask looked at, for which revisions, and when last.
 - `impl Desk`
@@ -728,6 +732,8 @@ THE DESK OF THE TRIALS: the asks waiting for the kernel, the trials running for 
   - `pub(crate) fn readings_anew(&self) -> u64` - How many sketch problems the readings read anew ([`SketchReadings::read_anew`]).
   - `fn desk(&self) -> MutexGuard<'_, Desk>`
   - `pub(crate) fn look(&self, ask: &TrialAsk, at: Stamp, now: Instant, asking: Asking) -> Option<TrialDone>` - The answer kept for `ask` at `at`; none kept, the ask waits for a trial when `asking` remembers it.
+  - `pub(crate) fn passed(&self, preview: Previewed, ask: TrialAsk)` - The preview `preview`, its check passed, waits for the trial of `ask`.
+  - `pub(crate) fn stands(&self, asked: &dyn Fn() -> Previewed, now: Instant) -> TrialStands` - WHERE THE TRIAL OF A PREVIEW ASKED AGAIN STANDS: on its way where the preview `asked` makes is the one checked last and its trial waits or runs.
   - `pub(crate) fn due(&self, now: Instant, current: Stamp) -> Option<Waiting>` - The ask whose pause has passed at `now`, taken off the desk; an ask for revisions other than `current` is dropped, as its answer would hold for nothing shown, and so is one of a value typed over.
   - `pub(crate) fn starts_next(&self) -> bool` - Whether an ask waits whose trial starts at the next tick.
   - `pub(crate) fn typed_over(&self) -> Vec<JobId>` - THE TRIALS RUNNING THAT NO ASK SINCE THE LAST NEW ONE WANTS: a value typed over.
@@ -892,9 +898,9 @@ THE GESTURES OF THE SESSION: drags, values tried while typed and joints being ed
 - `impl Session`
   - `pub fn gesture(&mut self, step: GestureStep) -> OpOutcome` - A step of a gesture: the one door of drags, values tried while typed and joints being edited.
   - `fn finished(&mut self, open: &OpenGesture) -> Committed` - Commits the gesture `open` as one step: one whose frames followed one another is first made final ([`qymcad_ops::after_frames`]).
-  - `fn land_turn(&mut self) -> Result<(), Refusal>` - Writes the turn the open gesture holds ([`Turned`]), its last request run once from where the gesture began; nothing where it holds none.
+  - `fn land_transform(&mut self) -> Result<(), Refusal>` - Writes the turn or the scale the open gesture holds ([`Transformed`]), its last request run once from where the gesture began; nothing where it holds none.
   - `pub(super) fn finish_following(&mut self)` - Finishes a gesture whose frames followed one another, or are held and not written, before anything else moves the history: the history would commit its last frame as it stands.
-  - `fn gesture_update(&mut self, request: &OpRequest, write: FrameWrite) -> OpOutcome` - The whole request of the open gesture applied again to where the gesture began; a turn that goes by itself is held instead ([`CarriedSketch::turned`]), as `write` lets it.
+  - `fn gesture_update(&mut self, request: &OpRequest, write: FrameWrite) -> OpOutcome` - The whole request of the open gesture applied again to where the gesture began; a turn or a scale of what goes by itself is held instead ([`CarriedSketch::transformed`]), as `write` lets it.
   - `fn solved_in_frame(&mut self, solve: SolveOf, frame: FrameOf)` - The assembly of the revision shown solved in this frame and shown at once, for a gesture that changes only what the solve reads ([`SolveOf::Frame`]): a run of the rebuild per frame lands after the next frame has laid a newer revision, so a dragged mechanism stood still until the button was let go (`qymcad_rebuild::Rebuilder::moved`).
 
 ## `qymcad_session::session`
@@ -1027,7 +1033,7 @@ What the window, the tools and the harness read of the session: the document sho
   - `pub fn state(&self) -> &'s DocState` - The revision shown: the pending revision of an open gesture, else the head.
   - `pub fn replaced(&self) -> u64` - HOW MANY TIMES THE DOCUMENT WAS REPLACED by another since the session started, opened or made new: a reader keeps it and tells by it that the document it worked in is gone.
   - `pub fn rows_key(&self) -> RowsKey` - THE KEY THE ROWS OF THE DOCUMENT ARE READ FOR (the tree, the cards of the properties): the revision shown and its derived data, or, while a gesture whose frames change nothing a row reads is open ([`qymcad_ops::RowsDuring::Kept`]), those it began on - a placement dragged in a large assembly read the rows of the card of its component again for every frame.
-  - `pub fn carried_sketch(&self) -> Option<qymcad_ops::CarriedSketch>` - WHAT A DRAG OR A TURN CARRIES OF A SKETCH and where from where the document shown holds it ([`qymcad_ops::DragHold::carried`], [`qymcad_ops::CarriedSketch::turned`]): what the view draws moved, none while no gesture carries anything.
+  - `pub fn carried_sketch(&self) -> Option<qymcad_ops::CarriedSketch>` - WHAT A DRAG, A TURN OR A SCALE CARRIES OF A SKETCH and where from where the document shown holds it ([`qymcad_ops::DragHold::carried`], [`qymcad_ops::CarriedSketch::transformed`]): what the view draws moved, none while no gesture carries anything.
   - `pub fn head(&self) -> &'s DocState` - The committed head: what a save writes and dirty is measured on.
   - `pub fn doc(&self) -> DocView<'s>` - The document shown.
   - `pub fn derived(&self) -> &'s Derived` - The latest derived data installed: of the head, or of an older revision while the rebuild of the head runs.

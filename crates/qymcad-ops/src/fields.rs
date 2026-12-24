@@ -527,17 +527,23 @@ pub enum SketchSize {
     TouchingRadius,
     /// The turn of curves rotated: either way, up to ten whole turns; no turn is no rotation.
     RotateTurn,
+    /// The factor curves are scaled by, above zero: a drawing of thousandths of its size or of a thousand times it.
+    ScaleFactor,
     /// A coordinate of the centre of an arc placed from its box, X or Y: anywhere a sketch reaches, the origin too.
     ArcCentre,
     /// The angle of an end of an arc placed from its box, from the X axis: either way up to a turn, zero too.
     ArcEndAngle,
 }
 
+/// The factors a scale of curves takes: from a millimetre to a metre and back, the farthest two units of a drawing
+/// stand apart.
+const SCALE_REACH: Bounds = Bounds { min: 0.001, max: 1_000.0 };
+
 /// The spec of a number of a sketch request by its meaning ([`SketchSize`]): a size above zero up to the longest a
 /// sketch takes; the angle of a bevel 0 < a < 180 deg (0.01 and 179.99, the ends the opening between two lines
 /// takes); an offset either way up to that length, no distance refused; a rotation either way up to ten whole turns,
-/// no turn refused. The one place each of these ranges is declared: a tool resolves its field through this, never
-/// through the spec of another number.
+/// no turn refused; a scale from a thousandth to a thousand times. The one place each of these ranges is declared: a
+/// tool resolves its field through this, never through the spec of another number.
 #[must_use]
 pub fn sketch_size_spec(size: SketchSize) -> ValueSpec {
     match size {
@@ -565,6 +571,7 @@ pub fn sketch_size_spec(size: SketchSize) -> ValueSpec {
             ZeroRule::Refused,
         ),
         SketchSize::RotateTurn => real(Quantity::Angle, TEN_TURNS, ZeroRule::Refused),
+        SketchSize::ScaleFactor => real(Quantity::Scale, SCALE_REACH, ZeroRule::Refused),
         SketchSize::ArcCentre => real(
             Quantity::Length,
             Bounds { min: -Limits::MAX_SKETCH_LENGTH.mm, max: Limits::MAX_SKETCH_LENGTH.mm },

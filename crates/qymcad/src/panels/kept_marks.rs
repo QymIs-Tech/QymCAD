@@ -1,20 +1,20 @@
 //! THE MARKS OF THE VIEW KEPT from the frame that laid them. The one job owned here: the datums and the sketches, the
 //! selection and what the tool in hand holds as overlays, each laid again only when what it is laid from changes,
-//! handed to the view as kept lists ([`qymcad_raster::KeptList`]), what a drag or a turn carries of the open sketch
-//! drawn where it has carried it.
+//! handed to the view as kept lists ([`qymcad_raster::KeptList`]), what a drag, a turn or a scale carries of the open
+//! sketch drawn where it has carried it.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use qymcad_doc::{AnyId, EntityRec, Id, ItemRef, SketchPointRec, SketchRec};
-use qymcad_math::{Length, Placement, Point2, Rotation3, Vec2, tol};
-use qymcad_ops::CarriedSketch;
+use qymcad_math::{Angle, Length, Placement, Point2, Rotation3, Vec2, tol};
+use qymcad_ops::{CarriedSketch, PreviewBody};
 use qymcad_raster::{KeptList, Overlay, OverlayList};
 use qymcad_scene::{ContourEdge, Scene};
 use qymcad_select::{Picked, Selection};
 use qymcad_session::SessionView;
 use qymcad_tool::{OpenFreedom, ToolView};
-use qymcad_viewport::{HeldLit, MarksAsk, MarksView, SceneMarks};
+use qymcad_viewport::{HeldLit, KeptSheaves, MarksAsk, MarksView, SceneMarks, ToolLit};
 
 use crate::scene::LitAsk;
 
@@ -22,9 +22,15 @@ use crate::scene::LitAsk;
 /// 4593 points for a window at rest, and as many again of the selection where the drawing is selected.
 #[derive(Default)]
 pub(crate) struct KeptMarks {
+    grown: Option<Laid<GrownOf, Arc<Scene>>>,
     scene: Option<Laid<SceneOf, SceneMarks>>,
+    /// The marks of the curves and the points laid last, a few to a list: a scene of a frame that led one of them lays
+    /// its list alone.
+    sheaves: KeptSheaves,
+    centres: Option<Laid<CentresOf, Arc<OverlayList>>>,
     selection: Option<Laid<SelectionOf, SelectionMarks>>,
     held: Option<Laid<HeldOf, Arc<OverlayList>>>,
+    outline: Option<Laid<OutlineOf, Arc<OverlayList>>>,
 }
 
 /// Marks laid, and what they were laid from.
@@ -50,6 +56,16 @@ impl PartialEq for OneScene {
     }
 }
 
+/// What a scene with a scale held is made from: made once for a factor typed.
+#[derive(PartialEq)]
+struct GrownOf {
+    scene: OneScene,
+    /// The points the scale takes.
+    points: Arc<BTreeSet<Id<SketchPointRec>>>,
+    /// The factor.
+    grown: f64,
+}
+
 /// What the marks of the scene are laid from.
 #[derive(PartialEq)]
 struct SceneOf {
@@ -60,6 +76,16 @@ struct SceneOf {
     freedom: Option<OpenFreedom>,
     /// The points a drag carries of the open sketch.
     carried: Option<Arc<BTreeSet<Id<SketchPointRec>>>>,
+}
+
+/// What the centre lines of the circles carried are laid from: a shift lays none of them again.
+#[derive(PartialEq)]
+struct CentresOf {
+    scene: OneScene,
+    /// The points carried.
+    points: Arc<BTreeSet<Id<SketchPointRec>>>,
+    /// How far the X axis of the sheet is turned.
+    turned: Angle,
 }
 
 /// What the marks of the selection are laid from.
@@ -88,6 +114,15 @@ struct HeldOf {
     lit: HeldLit,
 }
 
+/// The body whose outline is laid, told from another by which it is: a trial makes one.
+struct OutlineOf(Arc<PreviewBody>);
+
+impl PartialEq for OutlineOf {
+    fn eq(&self, other: &OutlineOf) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 /// What the marks of a frame are asked with.
 #[derive(Clone, Copy)]
 pub(crate) struct MarksOf<'a> {
@@ -105,19 +140,30 @@ pub(crate) struct MarksOf<'a> {
 pub(crate) struct FrameMarks {
     /// The scene and the selection.
     pub(crate) overlays: OverlayList,
-    /// The picks the tool in hand holds.
-    pub(crate) held: OverlayList,
+    /// Those of the tool in hand: the picks it holds, the outline of the body it previews.
+    pub(crate) tool: ToolLit,
 }
 
 impl KeptMarks {
     /// The marks of `ask`, the sketch open drawn by its `freedom`.
     pub(crate) fn of(&mut self, ask: MarksOf<'_>, freedom: Option<OpenFreedom>) -> FrameMarks {
         let MarksOf { read, scene, open, tool } = ask;
+        let carry = read.carried_sketch();
+        // a scale held is drawn from a scene of its own; a shift and a turn from the lists laid before, moved
+        let grown = carry.as_ref().filter(|carried| carried.grown.to_bits() != 1.0_f64.to_bits()).map(|carried| {
+            let one = OneScene(Arc::clone(scene));
+            let of = GrownOf { scene: one, points: Arc::clone(&carried.points), grown: carried.grown };
+            Arc::clone(kept(&mut self.grown, of, |_| Arc::new(scene.grown(carried))))
+        });
+        if grown.is_none() {
+            self.grown = None;
+        }
+        let scene = grown.as_ref().unwrap_or(scene);
         let shown = &read.view().view;
         let sag = tol::sag_on_screen(shown.px_per_mm());
         let one = OneScene(Arc::clone(scene));
-        let carry = read.carried_sketch();
-        let by = carry.as_ref().map_or(Placement::IDENTITY, |carried| carried_by(carried, scene));
+        let turned = carry.as_ref().map_or(Angle::ZERO, |carried| carried.by.vector(Vec2 { x: 1.0, y: 0.0 }).heading());
+        let by = carry.as_ref().map_or(Placement::IDENTITY, |carried| carried_by(carried, turned, scene));
         let carried = carry.as_ref().map(|carried| Arc::clone(&carried.points));
         let moved = |marks: &Arc<OverlayList>| Overlay::Kept(KeptList::new(Arc::clone(marks), by));
 
@@ -125,7 +171,7 @@ impl KeptMarks {
         let of = SceneOf { scene: one.clone(), view, sag, open, freedom, carried: carried.clone() };
         let laid = kept(&mut self.scene, of, |of| {
             let ask = crate::scene::marks_of(shown, open, of.freedom.as_ref());
-            SceneMarks::lay(scene, MarksAsk { carried: carry.as_ref(), ..ask })
+            SceneMarks::lay(scene, MarksAsk { carried: carry.as_ref(), ..ask }, &mut self.sheaves)
         });
         let scene_marks = laid.clone();
 
@@ -133,23 +179,45 @@ impl KeptMarks {
         let of = SelectionOf { scene: one.clone(), sag, selection: read.selection().clone(), held, carried };
         let laid =
             kept(&mut self.selection, of, |_| selection_marks(read, scene, LitOf { tool, carry: carry.as_ref() }));
-        let mut items: Vec<Overlay> = [&scene_marks.standing, &scene_marks.sketches, &scene_marks.open]
-            .into_iter()
+        let mut items: Vec<Overlay> = std::iter::once(&scene_marks.standing)
+            .chain(&scene_marks.sketches)
+            .chain(&scene_marks.open)
             .map(Overlay::standing)
             .collect();
-        if carry.is_some() {
-            items.push(moved(&scene_marks.carried));
+        if let Some(carried) = &carry {
+            if view == MarksView::Sheet {
+                let of = CentresOf { scene: one.clone(), points: Arc::clone(&carried.points), turned };
+                let lay = |_: &CentresOf| Arc::new(qymcad_viewport::carried_centre_lines(scene, carried));
+                items.push(moved(kept(&mut self.centres, of, lay)));
+            }
+            items.extend(scene_marks.carried.iter().map(moved));
         }
         items.push(Overlay::standing(&laid.standing));
         if carry.is_some() {
             items.push(moved(&laid.carried));
+        } else {
+            self.centres = None;
         }
 
         let held = tool.map(|tool| {
             let of = HeldOf { scene: one, sag, lit: HeldLit::of(tool) };
             moved(kept(&mut self.held, of, |of| Arc::new(of.lit.overlays(scene, sag))))
         });
-        FrameMarks { overlays: OverlayList { items }, held: OverlayList { items: held.into_iter().collect() } }
+        let outline = self.outline_of(tool);
+        let one = |mark: Option<Overlay>| OverlayList { items: mark.into_iter().collect() };
+        FrameMarks { overlays: OverlayList { items }, tool: ToolLit { outline: one(outline), held: one(held) } }
+    }
+}
+
+impl KeptMarks {
+    /// The outline of the body `tool` previews, let go once it previews none.
+    fn outline_of(&mut self, tool: Option<&ToolView<'_>>) -> Option<Overlay> {
+        let Some(body) = tool.and_then(qymcad_viewport::body_previewed) else {
+            self.outline = None;
+            return None;
+        };
+        let lay = |of: &OutlineOf| Arc::new(qymcad_viewport::preview_outline(&of.0));
+        Some(Overlay::standing(kept(&mut self.outline, OutlineOf(Arc::clone(body)), lay)))
     }
 }
 
@@ -190,12 +258,11 @@ fn goes_with(carried: &CarriedSketch, scene: &Scene, picked: &Picked) -> bool {
     }
 }
 
-/// Where a drag or a turn has carried what it carries, in the world: the turn about the normal of the sheet, the zero
-/// of the sheet going where the map takes it.
-fn carried_by(carried: &CarriedSketch, scene: &Scene) -> Placement {
+/// Where a drag, a turn or a scale has carried what it carries, in the world: the turn about the normal of the sheet,
+/// the zero of the sheet going where the map takes it. `turned` is how far the map turns the X axis of the sheet.
+fn carried_by(carried: &CarriedSketch, turned: Angle, scene: &Scene) -> Placement {
     let Some(sketch) = scene.sketch(carried.sketch) else { return Placement::IDENTITY };
-    let turn = carried.by.vector(Vec2 { x: 1.0, y: 0.0 }).heading();
-    let rotation = Rotation3::about(sketch.frame.normal(), turn);
+    let rotation = Rotation3::about(sketch.frame.normal(), turned);
     let zero = sketch.frame.lift(carried.by.point(Point2::ORIGIN));
     Placement { rotation, shift: zero.to_vec() - rotation.apply(sketch.frame.origin.to_vec()) }
 }

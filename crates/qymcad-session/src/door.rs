@@ -9,10 +9,11 @@
 use std::sync::Arc;
 
 use qymcad_doc::Refusal;
+use qymcad_math::work::{WorkKind, did};
 use qymcad_ops::{CheckCtx, FeatureOp, OpDoor, OpRequest, Operation, Preview, RefusedPreview, StepDoes, TrialAnswer};
 
 use crate::facts::Facts;
-use crate::probe::{Asking, Probe, TrialAsk};
+use crate::probe::{Asking, Previewed, Probe, TrialAsk, TrialStands};
 use crate::session::Session;
 
 /// Whether the preview of a request is a kernel trial: the requests that make or change a node building a body.
@@ -49,6 +50,7 @@ impl OpDoor for Session {
     /// it over the head, never over the pending revision of a gesture, which holds the draft itself (a size tried while
     /// typed, checked against the revision holding it, was refused as held already).
     fn check(&self, request: &OpRequest) -> Option<Refusal> {
+        did(WorkKind::RequestChecked, 1);
         let host = &self.host;
         let state = host.history.head();
         let facts = Facts::new(Arc::clone(&host.derived), state.clone());
@@ -63,8 +65,16 @@ impl OpDoor for Session {
         request.refusal(&CheckCtx { view: state.view(), context: &host.context, facts: &facts, probe: &probe })
     }
 
+    /// A PREVIEW ASKED AGAIN WHILE ITS TRIAL RUNS IS NOT CHECKED AGAIN: the window asks for it every frame until the
+    /// kernel answers, and nothing the check read has changed since it passed - the request, the revisions, the
+    /// component worked in. Checked every frame, the request of an extrusion walked every record of the drawing under
+    /// it three times a frame.
     fn preview(&self, request: &OpRequest) -> Preview {
         let host = &self.host;
+        let asked = || Previewed { request: request.clone(), at: host.stamp(), context: host.context.clone() };
+        if host.history.gesture().is_none() && host.trials.stands(&asked, self.clock) == TrialStands::Coming {
+            return Preview::Pending;
+        }
         if let Some(refusal) = self.check(request) {
             // a refusal the check read from the remembered trial of the kernel keeps the ghost that trial drew: the
             // answer of the preview is the only way the ghost reaches the tool
@@ -87,7 +97,10 @@ impl OpDoor for Session {
         }
         let ask = TrialAsk::of_request(host.history.head().view(), request);
         match host.trials.look(&ask, host.stamp(), self.clock, Asking::Remember) {
-            None => Preview::Pending,
+            None => {
+                host.trials.passed(asked(), ask);
+                Preview::Pending
+            }
             Some(done) => match done.answer {
                 TrialAnswer::Fits => done.outcome.map_or(Preview::Nothing, Preview::Body),
                 TrialAnswer::Refused(refusal) => {

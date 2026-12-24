@@ -11,7 +11,7 @@ use qymcad_curve2::arrange::Pieces;
 use qymcad_curve2::{Contour, Curve};
 use qymcad_doc::{
     AnyId, ContourAsked, ContourClosure, ContourRec, ContourUse, DocView, EntityRec, EntityUse, Evaluation, GlyphOf,
-    Id, LaidCurves, SketchRec, TextRec,
+    Id, LaidCurves, RegionsByCurves, SketchRec, TextRec,
 };
 use qymcad_math::Frame3;
 use qymcad_phrase::{Phrase, Said, Tone, key};
@@ -122,7 +122,13 @@ pub fn sketch_runs(read: SketchRead<'_>, ask: RunsAsk<'_>) -> Result<SketchRuns,
     let sketch = read.doc.sketch(sketch_id).ok_or(RunsRefused::NothingOfSketch)?;
     let plane = read.facts.sketch_plane(sketch_id).ok_or(RunsRefused::Unseated)?;
     let relaid = super::relaid::relaid(sketch, read.facts);
-    let on = PickRead { sketch, laid: LaidCurves::Over(&relaid), evaluation: read.evaluation };
+    let laid = LaidCurves::Over(&relaid);
+    // the regions are looked up by their curves once for every pick; a sketch that closes nowhere has none to find
+    let closes = |contour: &ContourRec| contour.glyph.is_none() && contour.closure == ContourClosure::Closed;
+    let arranged = sketch.contours.iter().any(closes).then(|| sketch.arranged(laid, Pieces::Joined));
+    let list = arranged.as_ref().map_or(&[][..], |arranged| arranged.regions.list.as_slice());
+    let regions = RegionsByCurves::of(list);
+    let on = PickRead { sketch, laid, regions: &regions, evaluation: read.evaluation };
     let mut taken = Taken { runs: Vec::new(), seen: BTreeSet::new() };
     for pick in picks {
         if region == RegionRuns::WithInside && matches!(pick, AnyId::Contour(_)) {
@@ -192,6 +198,8 @@ struct PickRead<'a> {
     sketch: &'a SketchRec,
     /// Its curves as laid.
     laid: LaidCurves<'a>,
+    /// The regions its curves bound, by their curves.
+    regions: &'a RegionsByCurves<'a>,
     /// The values: the height of a text.
     evaluation: &'a Evaluation,
 }
@@ -303,13 +311,10 @@ fn outline_of(on: PickRead<'_>, contour: Id<ContourRec>) -> Result<SketchRun, Ru
 }
 
 /// The outline of a contour of curves, as laid ([`SketchRec::contour_outline`]), a closed one found among the regions
-/// arranged once; `None` for the contour of a letter and for curves that make it no longer.
+/// [`PickRead`] holds; `None` for the contour of a letter and for curves that make it no longer.
 fn curve_loop(on: PickRead<'_>, record: &ContourRec) -> Option<Contour<Id<EntityRec>>> {
     match record.closure {
-        ContourClosure::Closed => {
-            let arranged = on.sketch.arranged(on.laid, Pieces::Joined);
-            record.region_in(&arranged.regions.list).map(|region| region.outer.clone())
-        }
+        ContourClosure::Closed => on.regions.of_contour(record).map(|region| region.outer.clone()),
         ContourClosure::Open => on.sketch.contour_outline(record, on.laid),
     }
 }

@@ -95,6 +95,8 @@ icons! {
     SketchMove = "sketch/move";
     /// Sketch: rotate.
     SketchRotate = "sketch/rotate";
+    /// Sketch: scale.
+    SketchScale = "sketch/scale";
     /// Sketch: measure.
     SketchMeasure = "sketch/measure";
     /// Sketch: project.

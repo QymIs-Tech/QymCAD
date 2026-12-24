@@ -500,7 +500,7 @@ pub(crate) fn picture(
     );
     let open = open_freedom(world);
     let ask = MarksOf { read, scene: &scene, open: world.sketch(), tool };
-    let FrameMarks { mut overlays, held: lit } = KeptMarks::default().of(ask, open);
+    let FrameMarks { mut overlays, tool: lit } = KeptMarks::default().of(ask, open);
     // what the workbenches lay over the 3D view, laid for the camera of the picture, as the window lays it for its own
     let hover = Hover { hit: None };
     let asked = LaidAsk { hover: &hover, drafted: None, listed: None, held: &hand.records };

@@ -39,8 +39,9 @@ pub struct ContourRec {
     /// [`ContourRec::boundary`] is empty.
     pub glyph: Option<GlyphOf>,
     /// Where its region stood when the contour was last found: what tells it from the other regions cut from the same
-    /// curves ([`ContourRec::region_in`]). `None` for an open contour, the contour of a letter, a region no other is cut
-    /// from the same curves as, and a record that never had one; such a contour takes the first region of its curves.
+    /// curves ([`super::RegionsByCurves::of_contour`]). `None` for an open contour, the contour of a letter, a region
+    /// no other is cut from the same curves as, and a record that never had one; such a contour takes the first region of
+    /// its curves.
     #[serde(default)]
     pub mark: Option<RegionMark>,
     /// Where its region stood when it was last found: the box of its outer loop, in sketch units, kept while the contour

@@ -256,8 +256,8 @@ pub enum CadBodies {
 /// The door that reads the stored geometry of a sketch as exact curves: a curve as a line, an arc, a circle, an
 /// ellipse or a spline, and a contour as the outline its curves enclose. The program passes [`DocCurves`], which reads
 /// through the document's doors ([`SketchRec::curve_as_laid`], [`SketchRec::geometry_curves`] and
-/// [`ContourRec::region_in`], the rule [`SketchRec::contour_outline`] lays one contour by); a scene that never
-/// draws sketches passes [`NoCurves`].
+/// [`qymcad_doc::RegionsByCurves::of_contour`], the rule [`SketchRec::contour_outline`] lays one contour by); a scene
+/// that never draws sketches passes [`NoCurves`].
 pub trait SketchCurves {
     /// The exact curve of `entity` as the points of `sketch` stand, or as the rebuild laid it for a curve of a
     /// projection that follows its body; `None` when a point is missing or the curve has no size.

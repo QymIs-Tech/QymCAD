@@ -482,7 +482,7 @@ fn edit_work(tool: Edit, ground: &Ground<'_>) -> Option<Work> {
         Edit::Pasted => return None,
         Edit::Moved => Work::alone(ground.transform(ItemTransform::Move { by: Vec2 { x: 1.0, y: 1.0 } })),
         Edit::Turned => Work::alone(ground.transform(ItemTransform::Rotate { about: Point2::ORIGIN, by: lit(5.0) })),
-        Edit::Scaled => Work::alone(ground.transform(ItemTransform::Scale { about: Point2::ORIGIN, factor: 1.1 })),
+        Edit::Scaled => Work::alone(ground.transform(ItemTransform::Scale { about: Point2::ORIGIN, factor: lit(1.1) })),
         Edit::RectOffset => Work::alone(ground.offset(t.rect.clone())),
         Edit::ChainOffset => Work::alone(ground.offset(t.chain.clone())),
         Edit::Construction => Work::alone(OpRequest::Sketch(SketchOp::SetConstruction(SetUse {

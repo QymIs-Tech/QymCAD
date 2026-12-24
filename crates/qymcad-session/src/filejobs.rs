@@ -3,8 +3,8 @@
 //! - load: the bytes of a bundle read, the document checked and built and the derived data of its cache read back by
 //!   the rebuild's own reader ([`open_bundle_with`], [`Derived::from_cache`]) - for a file of an earlier schema, which
 //!   holds no cache of this build, the meshes and faces it kept of its bodies laid out on the threads of the budget
-//!   ([`kept_shown`]) to be shown until the rebuild lands - and, for a file opened by the person, the autosave of
-//!   another run that is newer than the file looked for;
+//!   ([`kept_shown`]) to be shown until the rebuild lands -, the regions of its sketches found, and, for a file opened
+//!   by the person, the autosave of another run that is newer than the file looked for;
 //! - save: the committed head written as a bundle through the one atomic save ([`save_bundle`]) with the cache section
 //!   of the derived data of exactly that revision and the shapes of its bodies, then the autosave of the document
 //!   removed, since the file now holds its work;
@@ -59,7 +59,7 @@ pub(crate) struct LoadWork {
     pub(crate) settle: OpsSettle,
     /// The program's home, where autosaves are looked for.
     pub(crate) home: Home,
-    /// The threads the bodies a file of an earlier schema kept are laid out on.
+    /// The threads the bodies a file of an earlier schema kept are laid out on, and the curves of the sketches cut on.
     pub(crate) threads: ThreadBudget,
     /// This run, whose own autosave is not offered back to it.
     pub(crate) run: RunId,
@@ -123,6 +123,10 @@ fn load(work: LoadWork) -> Result<LoadedFile, FileRefusal> {
         fs::read(&path).map_err(|error| FileRefusal::Disk { refusal: HomeRefusal::read_failed(&path, &error) })?;
     let bundle = read_bundle(&bytes, &ReadLimits::STANDARD)?;
     let opened = open_bundle_with(bundle, &settle, Derived::from_cache)?;
+    // the first pass over the curves of a sketch is long: made here, the picture and the first edit find it made
+    for sketch in opened.opened.loaded.document.view().sketches().iter() {
+        sketch.arrange_ahead(&threads);
+    }
     let upgraded = opened.opened.upgraded;
     let blobs = opened.opened.cache.map(|c| c.blobs);
     let cache = match (opened.derived, blobs) {

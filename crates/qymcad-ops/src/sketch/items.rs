@@ -41,11 +41,11 @@ pub fn follows_body(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool {
     following(sketch).any(|projection| projection.points.contains(&point))
 }
 
-/// Whether `curve` is a curve of a projection that follows its body: laid again from the body at every rebuild, drawn
-/// in the colours of a projection that follows.
+/// The curves of `sketch` a projection that follows its body lays: the body sets them at every rebuild. All of them at
+/// once: asked of one curve after another, a sketch of n projected curves walked n * n of them for every scene made.
 #[must_use]
-pub fn curve_follows_body(sketch: &SketchRec, curve: Id<qymcad_doc::EntityRec>) -> bool {
-    following(sketch).any(|projection| projection.curves.iter().any(|laid| laid.entity == curve))
+pub fn curves_following(sketch: &SketchRec) -> BTreeSet<Id<qymcad_doc::EntityRec>> {
+    following(sketch).flat_map(|projection| projection.curves.iter().map(|laid| laid.entity)).collect()
 }
 
 /// The projections of `sketch` that follow their body.
@@ -54,8 +54,7 @@ fn following(sketch: &SketchRec) -> impl Iterator<Item = &qymcad_doc::Projection
 }
 
 /// Deletes items of a sketch. A point of a projection that follows its body, named by itself, is left out: the body
-/// sets where it stands; a curve of the projection named
-/// cuts it, its points with it.
+/// sets where it stands; a curve of the projection named cuts it, its points with it.
 pub(crate) fn delete_items(edit: &mut Edit<'_>, op: &DeleteItems) -> Result<Applied, Refusal> {
     let mut asked = roots(&op.items);
     if let Some(sketch) = edit.view().sketch(op.sketch) {

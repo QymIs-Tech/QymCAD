@@ -560,8 +560,9 @@ pub enum ItemTransform {
     Scale {
         /// The point.
         about: Point2,
-        /// The factor.
-        factor: f64,
+        /// The factor, as typed: a formula is read against the values of the document when the request runs; above
+        /// zero ([`crate::SketchSize::ScaleFactor`]).
+        factor: ValueInput,
     },
 }
 
@@ -572,8 +573,8 @@ pub struct TransformItems {
     pub sketch: Id<SketchRec>,
     /// The curves.
     pub entities: Vec<Id<EntityRec>>,
-    /// The texts: moved, copied and turned with the curves (their place, and their turn by a rotation); a scale
-    /// leaves them as they are.
+    /// The texts: moved, copied, turned and scaled with the curves (their place, their turn by a rotation, a height
+    /// typed as a number by a scale; a height a formula holds stays).
     pub texts: Vec<Id<TextRec>>,
     /// The points standing alone (no curve ends or turns about them): moved, turned and scaled where the map takes
     /// them, a copy laying a free point at the image, as [`MirrorItems::points`] does.

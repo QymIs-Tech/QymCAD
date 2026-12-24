@@ -54,6 +54,8 @@ pub enum SketchTool {
     Copy,
     /// What is picked turned about a centre.
     Rotate,
+    /// What is picked made larger or smaller about a centre.
+    Scale,
     /// A piece of a curve trimmed away.
     Trim,
     /// A curve extended to the next curve it meets.
@@ -110,6 +112,7 @@ impl SketchTool {
             SketchTool::Move => "move",
             SketchTool::Copy => "copy",
             SketchTool::Rotate => "rotate",
+            SketchTool::Scale => "scale",
             SketchTool::Trim => "trim",
             SketchTool::Extend => "extend",
             SketchTool::Break => "break",

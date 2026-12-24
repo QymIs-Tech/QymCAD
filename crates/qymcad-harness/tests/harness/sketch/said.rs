@@ -5,7 +5,7 @@
 
 use qymcad_harness::{Driver, DriverError, Fixture};
 use qymcad_math::Point2;
-use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
+use qymcad_phrase::{Arg, Key, Measure, Phrase, Precision, Tone, key};
 use qymcad_tool::{Aim, ChoiceKey, FieldKey, ModeIs, ModeKey, code};
 
 use super::note_on;
@@ -49,6 +49,7 @@ fn every_sketch_tool_that_lets_a_thing_go_says_it_once_when_esc_puts_it_down() {
         LetGo { fixture: Fixture::LineAndAxisPicked, tool: "move", said: key!("in-move-cancelled") },
         LetGo { fixture: Fixture::LineAndAxisPicked, tool: "copy", said: key!("in-move-cancelled") },
         LetGo { fixture: Fixture::LineAndAxisPicked, tool: "rotate", said: key!("in-move-cancelled") },
+        LetGo { fixture: Fixture::LineAndAxisPicked, tool: "scale", said: key!("in-move-cancelled") },
         LetGo { fixture: Fixture::LineInSketch, tool: "measure", said: key!("in-measure-cancelled") },
     ];
     let mut wrong = Vec::new();
@@ -139,6 +140,11 @@ fn every_sketch_tool_taken_holds_the_released_hint_of_its_take_on_its_plate() {
         },
         Hint {
             fixture: Fixture::LineAndAxisPicked,
+            tool: "scale",
+            words: Phrase::new(key!("cmd-click-what")).with("what", point(key!("f-scale-centre"))),
+        },
+        Hint {
+            fixture: Fixture::LineAndAxisPicked,
             tool: "pattern-linear",
             words: Phrase::new(key!("msg-lin-array-sketch")),
         },
@@ -182,10 +188,17 @@ struct Step {
     tool: &'static str,
     /// The clicks on the sheet after the take.
     clicks: &'static [Point2],
-    /// The angle typed before Enter, for a turn.
-    angle: Option<&'static str>,
+    /// The number typed before Enter, for a turn or a scale.
+    number: Option<&'static str>,
     /// The words said once the step is made.
     said: Phrase,
+}
+
+impl Step {
+    /// The field its number is typed in.
+    fn field(&self) -> FieldKey {
+        FieldKey::of(if self.tool == "scale" { code!("factor") } else { code!("angle") })
+    }
 }
 
 /// The base point (10, 5) of the picked line and a target 40 above it.
@@ -194,7 +207,7 @@ const MOVED: &[Point2] = &[Point2 { x: 10.0, y: 5.0 }, Point2 { x: 10.0, y: 45.0
 #[test]
 fn every_editing_step_of_the_sketch_says_what_it_came_to_once_on_the_status_line() {
     let picked = Fixture::LineAndAxisPicked;
-    let by = |tool, clicks, said| Step { fixture: picked, tool, clicks, angle: None, said: Phrase::new(said) };
+    let by = |tool, clicks, said| Step { fixture: picked, tool, clicks, number: None, said: Phrase::new(said) };
     let turned = 22.5;
     let rows = [
         by("move", MOVED, key!("sk-moved")),
@@ -202,9 +215,15 @@ fn every_editing_step_of_the_sketch_says_what_it_came_to_once_on_the_status_line
         Step { fixture: Fixture::LineAndAxisCopied, ..by("paste", &[Point2 { x: 60.0, y: 40.0 }], key!("sk-pasted")) },
         Step { fixture: Fixture::RectangleSidePicked, ..by("delete", &[], key!("in-deleted")) },
         Step {
-            angle: Some("22.5"),
+            number: Some("22.5"),
             said: Phrase::new(key!("sk-rotated-by")).with("a", Arg::Angle(turned)),
             ..by("rotate", &[Point2 { x: 0.0, y: 0.0 }], key!("sk-rotated-by"))
+        },
+        Step {
+            number: Some("2.5"),
+            said: Phrase::new(key!("sk-scaled-by"))
+                .with("k", Arg::Number(Measure { value: 2.5, precision: Precision::Thousandths })),
+            ..by("scale", &[Point2 { x: 0.0, y: 0.0 }], key!("sk-scaled-by"))
         },
     ];
     let mut wrong = Vec::new();
@@ -219,8 +238,8 @@ fn every_editing_step_of_the_sketch_says_what_it_came_to_once_on_the_status_line
         for at in step.clicks {
             driver.click_aim(&Aim::Sheet(*at)).expect("clicked");
         }
-        if let Some(angle) = step.angle {
-            driver.type_field(&FieldKey::of(code!("angle")), angle).expect("the angle typed");
+        if let Some(number) = step.number {
+            driver.type_field(&step.field(), number).expect("the number typed");
             driver.enter().expect("applied");
         }
         driver.settle().expect("settled");
@@ -388,7 +407,7 @@ fn a_move_or_a_turn_its_constraints_hold_warns_once_that_the_shape_stayed() {
             fixture: line,
             tool: "move",
             clicks: &[Point2 { x: 20.0, y: 15.0 }, Point2 { x: 20.0, y: 55.0 }],
-            angle: None,
+            number: None,
             said: Phrase::new(key!("sk-move-held")),
         },
         // the line turned a quarter about its upper end
@@ -396,8 +415,16 @@ fn a_move_or_a_turn_its_constraints_hold_warns_once_that_the_shape_stayed() {
             fixture: line,
             tool: "rotate",
             clicks: &[Point2 { x: 30.0, y: 25.0 }],
-            angle: Some("90"),
+            number: Some("90"),
             said: Phrase::new(key!("sk-turn-held")),
+        },
+        // the line taken twice its size about its upper end
+        Step {
+            fixture: line,
+            tool: "scale",
+            clicks: &[Point2 { x: 30.0, y: 25.0 }],
+            number: Some("2"),
+            said: Phrase::new(key!("sk-scale-held")),
         },
     ];
     let ends = [Aim::Sheet(Point2 { x: 10.0, y: 5.0 }), Aim::Sheet(Point2 { x: 30.0, y: 25.0 })];
@@ -416,8 +443,8 @@ fn a_move_or_a_turn_its_constraints_hold_warns_once_that_the_shape_stayed() {
         for at in step.clicks {
             click_at(&mut driver, *at);
         }
-        if let Some(angle) = step.angle {
-            driver.type_field(&FieldKey::of(code!("angle")), angle).expect("the angle typed");
+        if let Some(number) = step.number {
+            driver.type_field(&step.field(), number).expect("the number typed");
             driver.enter().expect("applied");
         }
         driver.settle().expect("settled");

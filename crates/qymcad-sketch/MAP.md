@@ -145,7 +145,7 @@ The command rows of the Sketch workbench, in the order of its bar: from drawing 
 - `const fn measure(command: &'static str, choice: DimChoice, name: Key, icon: IconId) -> RowDecl` - The row of the dimension tool preset to measure `choice`, under the dimensions' group, with no factory key; it shares the article of the dimensions.
 - `const fn hinted(decl: RowDecl, hint: Key) -> RowDecl` - The hint of a constraint row that has one of its own.
 - `const CONSTRAIN: Shown` - What the head of the constraint tool shows: the twelve constraint rows take it, none of them names it.
-- `const ROWS: [RowDecl; 49]` - The rows, in the order of the bar: the arrow, 31 tools, the insert, the copy and the cut of the Edit menu, the 2 measures of the dimension tool and the 12 constraints.
+- `const ROWS: [RowDecl; 50]` - The rows, in the order of the bar: the arrow, 32 tools, the insert, the copy and the cut of the Edit menu, the 2 measures of the dimension tool and the 12 constraints.
 - `pub(crate) fn head(tool: SketchTool) -> Result<ToolHead, KitFault>` - The head of a tool: the name, icon and article of the command row that takes it - for the arrow, the row of the action it stands for - so a button and the bar of the tool it takes cannot drift apart.
 - `pub(crate) fn rows(bench: &WorkbenchId) -> Result<Vec<CommandRow>, KitFault>` - Every command row of the workbench, in the order of its bar.
 - `fn row(bench: &WorkbenchId, decl: &RowDecl) -> Result<CommandRow, KitFault>` - One row of the table.
@@ -284,7 +284,7 @@ THE SKETCH TOOLS ON A SKETCH OF ONE CURVE OF EACH KIND: what every tool whose sl
   - `fn outcome(self, sketch: CurveSketch) -> ModeOutcome`
 - `pub(crate) fn pressed_kept() -> Vec<CurveCase>` - The cases of every kind of curve of a tool that takes a curve by a press and leaves the sketch counted as it was (the drag of a curve: it moves, nothing is laid or taken away).
 - `pub(crate) fn with_curves(mut contract: ToolContract) -> ToolContract` - THE CONTRACT WITH ITS CASES OF EVERY KIND OF CURVE, for a tool of the table; any other contract as it is.
-- `const TABLE: [SketchTool; 33]` - The sketch tools whose slots take the curves of a sketch.
+- `const TABLE: [SketchTool; 34]` - The sketch tools whose slots take the curves of a sketch.
 - `struct Row` - The clicks of a row of the table and what they make.
 - `fn case_of(tool: SketchTool, contract: &ToolContract, sketch: CurveSketch) -> CurveCase` - The case of one tool on the sketch of one curve.
 - `fn kept_on_line(kind: CurveKind) -> Makes` - What a tool that changes a straight curve and refuses the others makes.
@@ -1324,14 +1324,15 @@ The patterns of curves in a sketch: a row (or, with the second direction switche
 
 ## `qymcad_sketch::edit::transform`
 
-Move, copy and rotate of curves and texts in a sketch. What is moved is picked or selected first (Shift+click adds
+Move, copy, rotate and scale of curves and texts in a sketch. What is moved is picked or selected first (Shift+click
 
 - `const WHAT: SlotKey` - What is moved.
 - `const BASE: SlotKey` - The base point of a move or a copy.
 - `const TARGET: SlotKey` - The target of a move or a copy.
-- `const CENTRE: SlotKey` - The centre of a rotation.
+- `const CENTRE: SlotKey` - The centre of a rotation or of a scale.
 - `const ANGLE: FieldKey` - The angle of a rotation.
-- `const LINE_AND_AXIS: &str` - The fixture of the three: a line from (10, 5) to (30, 25), picked, and an upright line from (0, -20) to (0, 20).
+- `const FACTOR: FieldKey` - The factor of a scale.
+- `const LINE_AND_AXIS: &str` - The fixture of the four: a line from (10, 5) to (30, 25), picked, and an upright line from (0, -20) to (0, 20).
 - `enum Carry` - Whether the tool carries what is picked away or lays a copy of it.
 - `fn point_hit(spec: &ToolSpec, state: &ToolState, pick: &Pick, sketch: &SketchRec) -> HitAnswer` - What a click does while points are awaited: with nothing to move, or with Shift held, a curve, a text or a point standing alone goes into what is moved; otherwise the click is the next point the tool waits for, snapped to what stands under it.
 - `fn text_at(pick: &Pick, sketch: &SketchRec) -> Option<SlotValue>` - A text of the open sketch under a click: what is moved, as a curve is.
@@ -1353,22 +1354,29 @@ Move, copy and rotate of curves and texts in a sketch. What is moved is picked o
   - `fn pointer(&self, state: &ToolState, at: &Pick, sketch: &SketchRec, read: &ToolRead<'_>) -> Follow` - Once the base point stands, what is moved or copied follows the pointer, shifted from the base point to where a click would take the target: its curves and the outlines of its texts in the shade of a copy or a move, and the points standing alone it carries as dots.
 - `struct Named` - The names of move or copy: the tool and the name of its undo step.
 - `fn translate(shift: Carry) -> Result<Built, KitFault>` - Move or copy: what is moved, the base point, the target; done by the target's click and put down.
-- `fn take_hint(state: &ToolState, next: &SlotKey, what: Key) -> Option<Notice>` - The hint of a move, a copy or a turn at its take, while the point `next` is awaited: what is moved is selected, the point `what` names is clicked next; nothing selected, both are asked for.
-- `struct Rotate` - Rotate.
-- `impl EditHooks for Rotate`
+- `fn take_hint(state: &ToolState, next: &SlotKey, what: Key) -> Option<Notice>` - The hint of a move, a copy, a turn or a scale at its take, while the point `next` is awaited: what is moved is selected, the point `what` names is clicked next; nothing selected, both are asked for.
+- `enum Typed` - Whether the number typed at the centre turns what is picked or scales it.
+- `impl Typed`
+  - `fn field(self) -> FieldKey` - The field it is typed in.
+- `struct AboutCentre` - Rotate or scale: a centre clicked and a number typed at it.
+- `impl EditHooks for AboutCentre`
   - `fn spec(&self) -> &ToolSpec`
   - `fn back(&self, state: &ToolState) -> Back` - The first Esc lets every pick go, the next puts the tool down, as every tool steps back ([`usual::release_every_pick`]): one pick let go at a time, a pattern of ten curves took twelve presses.
   - `fn keyboard_at_box(&self) -> BoxKeyboard`
   - `fn says(&self, state: &ToolState, _sketch: &SketchRec) -> Vec<Notice>` - The hint on the plate until the centre stands, the words the released status line held from the take.
-  - `fn done(&self, state: &ToolState, _sketch: &SketchRec, read: &ToolRead<'_>) -> Option<Notice>` - A turn says the angle it turned by.
-  - `fn cancelled(&self) -> Option<Notice>` - Esc or Cancel lets the turn go in words.
-  - `fn box_cancel(&self) -> BoxCancel` - Cancel of the box of the angle puts the turn down saying nothing, as the released popup's Cancel did; Esc steps back to the centre.
-  - `fn held(&self, state: &ToolState, sketch: &SketchRec, read: &ToolRead<'_>) -> Option<SaidHeld>` - A turn whose points stand further than a tenth of the way asked from where it would have turned them warns that the constraints held them.
+  - `fn done(&self, state: &ToolState, _sketch: &SketchRec, read: &ToolRead<'_>) -> Option<Notice>` - A turn says the angle it turned by, a scale its factor.
+  - `fn cancelled(&self) -> Option<Notice>` - Esc or Cancel lets the turn or the scale go in words.
+  - `fn box_cancel(&self) -> BoxCancel` - Cancel of the box of the number puts the tool down saying nothing, as the released popup's Cancel did; Esc steps back to the centre.
+  - `fn held(&self, state: &ToolState, sketch: &SketchRec, read: &ToolRead<'_>) -> Option<SaidHeld>` - A turn or a scale whose points stand further than a tenth of the way asked from where it would have taken them warns that the constraints held them.
   - `fn hit(&self, state: &ToolState, pick: &Pick, sketch: &SketchRec) -> HitAnswer`
-  - `fn pointer(&self, state: &ToolState, _at: &Pick, sketch: &SketchRec, _read: &ToolRead<'_>) -> Follow` - Once the centre stands, it is marked while the angle is typed; what turns is shown turned by the preview of the angle typed.
+  - `fn pointer(&self, state: &ToolState, _at: &Pick, sketch: &SketchRec, _read: &ToolRead<'_>) -> Follow` - Once the centre stands, it is marked while the number is typed; what is taken is shown where it would land by the preview of the number typed.
   - `fn request(&self, state: &ToolState, sketch: &SketchRec, _read: &ToolRead<'_>) -> Draft`
-- `fn rotate() -> Result<Built, KitFault>` - Rotate: what is turned, the centre, the angle typed at it and Enter.
-- `pub(super) fn tools() -> Vec<Result<Built, KitFault>>` - The three tools of the module.
+- `struct NumberAt` - The names of rotate or scale: the tool, the name of its undo step, what its centre asks, and its number.
+- `struct Typical` - The two numbers a contract types into the field of [`NumberAt`].
+- `impl NumberAt`
+  - `fn of(typed: Typed) -> NumberAt`
+- `fn about_centre(typed: Typed) -> Result<Built, KitFault>` - Rotate or scale: what is taken, the centre, the number typed at it and Enter.
+- `pub(super) fn tools() -> Vec<Result<Built, KitFault>>` - The four tools of the module.
 
 ## `qymcad_sketch::ghost`
 

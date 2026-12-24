@@ -10,10 +10,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_curve2::Map2;
 use qymcad_doc::{
-    AnyId, ArriveTangent, Axis2, CircularPattern, ConstraintKind, ConstraintRec, DimMode, Dimension, DimensionValue,
-    DistanceAxis, Edit, EllipseSpan, EntityKind, EntityRec, FigureRec, FigureShape, Id, IdMap, IdMove, LabelStand,
-    LeaveTangent, LinearPattern, PatternKind, PatternRec, PatternRow, Record, Refusal, RowDirection, RowFrom,
-    SketchPointRec, SplineNode, StoreEdit, Turning, Value, ValueInput, ValueKey, set_value,
+    AnyId, ArriveTangent, Axis2, CircularPattern, ConstraintKind, ConstraintRec, DimMode, Dimension, DimensionKind,
+    DimensionValue, DistanceAxis, Edit, EllipseSpan, EntityKind, EntityRec, FigureRec, FigureShape, Id, IdMap, IdMove,
+    LabelStand, LeaveTangent, LinearPattern, PatternField, PatternKind, PatternNumber, PatternRec, PatternRow, Record,
+    Refusal, RowDirection, RowFrom, SketchItem, SketchItemValue, SketchPointRec, SplineNode, StoreEdit, Turning, Value,
+    ValueInput, ValueKey, set_value,
 };
 use qymcad_math::{Angle, Handedness, Length, Point2, Vec2, tol};
 
@@ -25,11 +26,11 @@ use crate::{
 };
 
 mod moved;
-pub(super) use moved::move_points;
-use moved::{
-    Scaled, Scaling, leave_the_frame, leave_the_frame_scaled, lift, moved_points, scale_circles, scaled_dimensions,
-    take_tangents, turn_sides,
-};
+use moved::{leave_the_frame, lift, moved_points, take_tangents, turn_sides};
+pub(super) use moved::{measures_a_length, move_points};
+
+mod scaled;
+use scaled::{Scaled, Scaling, TypedLength, write_lengths};
 
 mod pattern;
 pub(crate) use pattern::rows_let_go;

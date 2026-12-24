@@ -28,8 +28,9 @@ pub(crate) const KEPT_STRIDE: u64 = 60;
 struct KeptFrom {
     /// Held, so no other list stands at its address while its instances are on the card.
     marks: Arc<OverlayList>,
-    /// The scene, where a mark of it is given in the frame of anything there: a run played makes a scene every frame,
-    /// and the lines of its paths stand in the world.
+    /// The scene, where a mark of it is given in the frame of anything there: a run played and a point of a sketch led
+    /// make a scene every frame, and the lines of its paths stand in the world, those of a sketch on a plane they
+    /// carry with them.
     scene: Option<SceneKey>,
     palette: u64,
     /// The sag its curves were laid with; `None` for a list of none, the same at any scale.
@@ -48,7 +49,10 @@ impl KeptFrom {
             return KeptFrom { marks, scene: made.scene.map(|_| ask.scene.key()), palette, sag: made.sag.map(|_| sag) };
         }
         let carried = |mark: &Overlay| match mark {
-            Overlay::Lines { space, .. } | Overlay::Curves { space, .. } => *space != Space::World,
+            Overlay::Lines { space, .. } | Overlay::Curves { space, .. } => match space {
+                Space::Item(_) | Space::Sketch(_) => true,
+                Space::World | Space::Sheet(_) => false,
+            },
             Overlay::ScreenLines { .. }
             | Overlay::Faces { .. }
             | Overlay::Triangles { .. }

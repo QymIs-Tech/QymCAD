@@ -7,7 +7,7 @@ use qymcad_harness::{Button, DragPath, Driver, Fixture, ToolUse};
 use qymcad_math::work::{WorkKind, counted};
 use qymcad_math::{Point2, tol};
 use qymcad_raster::{Anchor, GlyphPiece, Overlay, OverlayRole};
-use qymcad_tool::{Aim, code};
+use qymcad_tool::{Aim, FieldKey, code};
 
 use super::open_sketch;
 use crate::start;
@@ -160,7 +160,7 @@ fn a_text_moved_follows_the_pointer_by_its_outlines() {
     Fixture::LineInSketch.build(&mut driver).expect("a line along X");
     let text = driver.tool("sketch", code!("text")).expect("the text tool");
     driver.take(&text).expect("taken");
-    driver.type_field(&qymcad_tool::FieldKey::of(code!("words")), "words").expect("the words typed");
+    driver.type_field(&FieldKey::of(code!("words")), "words").expect("the words typed");
     driver.click_aim(&Aim::Sheet(Point2 { x: 30.0, y: 10.0 })).expect("the words placed");
     driver.settle().expect("settled");
     if driver.tool_in_hand().is_some() {
@@ -267,4 +267,54 @@ fn a_frame_of_the_move_walks_as_many_records_as_its_drawing_is_large() {
     let (few, many) = (walked_with(4), walked_with(16));
     assert!(few > 0, "GUARD: the walks of the sketch are counted");
     assert!(many <= few * 5, "a frame walks {few} records with 4 lines held and {many} with 16");
+}
+
+/// How many circles the drawing of [`a_point_led_draws_the_curves_near_it_in_the_list_again_and_no_other`] has beside
+/// the line led.
+const CIRCLES: &str = "200";
+
+/// A POINT LED DRAWS THE CURVES OF ITS LIST AGAIN AND NO OTHER: a row of two hundred circles and a line, the end of the
+/// line led - each frame lays the few curves its line is drawn among, not the drawing. Reported behaviour: a point of
+/// an imported drawing of 3 236 curves led by the hand took 60-70 ms a frame.
+#[test]
+fn a_point_led_draws_the_curves_near_it_in_the_list_again_and_no_other() {
+    let mut driver = start("point-led-in-a-drawing");
+    Fixture::LineInSketch.build(&mut driver).expect("a sketch");
+    crate::circle_drawn(&mut driver, Point2 { x: -20.0, y: -30.0 }, 2.0);
+    driver.click_aim(&Aim::Sheet(Point2 { x: -18.0, y: -30.0 })).expect("the circle selected");
+    let pattern = driver.tool("sketch", code!("pattern-linear")).expect("the linear pattern");
+    driver.take(&pattern).expect("taken");
+    driver.type_field(&FieldKey::of(code!("count")), CIRCLES).expect("the count typed");
+    driver.type_field(&FieldKey::of(code!("spacing")), "6").expect("the spacing typed");
+    driver.type_field(&FieldKey::of(code!("angle")), "0").expect("the angle typed");
+    driver.enter().expect("laid");
+    driver.settle().expect("settled");
+    driver.put_down().expect("put down");
+    driver.clear_selection().expect("nothing selected");
+    let line = driver.tool("sketch", code!("line")).expect("the line tool");
+    let from = Point2 { x: -31.0, y: 14.0 };
+    let to = Point2 { x: -12.0, y: 27.0 };
+    driver.use_tool(&ToolUse::drawn(line, vec![Aim::Sheet(from), Aim::Sheet(to)])).expect("a slanted line");
+    driver.clear_selection().expect("nothing selected");
+    let path = DragPath {
+        from: driver.aim(&Aim::Sheet(to)).expect("on screen"),
+        to: driver.aim(&Aim::Sheet(Point2 { x: 4.0, y: 35.0 })).expect("on screen"),
+        button: Button::Primary,
+        steps: Some(6),
+    };
+    let half = path.from.lerp(path.to, 0.5);
+    let mut frames = 0_u32;
+    let mut drawn = None;
+    driver
+        .drag_seen(&path, egui::Modifiers::NONE, |driver| {
+            frames += 1;
+            if frames == 3 {
+                drawn = Some(counted(|| driver.move_to(half)).work.of(WorkKind::CurveDrawn));
+            }
+        })
+        .expect("the drag");
+    driver.quit();
+    let drawn = drawn.expect("GUARD: a frame of the drag was counted");
+    assert!(drawn > 0, "GUARD: the line led is drawn again");
+    assert!(drawn <= 130, "a frame with one point led drew {drawn} curves of 202");
 }

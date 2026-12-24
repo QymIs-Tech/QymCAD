@@ -832,18 +832,24 @@ THE MARKS OF THE VIEW KEPT from the frame that laid them. The one job owned here
 - `struct OneScene` - A scene told from another by which it is: one is made for every revision of the document and of the view.
 - `impl PartialEq for OneScene`
   - `fn eq(&self, other: &OneScene) -> bool`
+- `struct GrownOf` - What a scene with a scale held is made from: made once for a factor typed.
 - `struct SceneOf` - What the marks of the scene are laid from.
+- `struct CentresOf` - What the centre lines of the circles carried are laid from: a shift lays none of them again.
 - `struct SelectionOf` - What the marks of the selection are laid from.
 - `struct SelectionMarks` - The marks of the selection: those of what a drag carries, and those of what stays.
 - `struct HeldOf` - What the marks of the picks the tool in hand holds are laid from.
+- `struct OutlineOf` - The body whose outline is laid, told from another by which it is: a trial makes one.
+- `impl PartialEq for OutlineOf`
+  - `fn eq(&self, other: &OutlineOf) -> bool`
 - `pub(crate) struct MarksOf` - What the marks of a frame are asked with.
 - `pub(crate) struct FrameMarks` - The marks of a frame, as the view draws them.
 - `impl KeptMarks`
   - `pub(crate) fn of(&mut self, ask: MarksOf<'_>, freedom: Option<OpenFreedom>) -> FrameMarks` - The marks of `ask`, the sketch open drawn by its `freedom`.
+  - `fn outline_of(&mut self, tool: Option<&ToolView<'_>>) -> Option<Overlay>` - The outline of the body `tool` previews, let go once it previews none.
 - `struct LitOf` - What the marks of the selection are told apart by: the tool in hand, which lights what it holds, and what a drag carries.
 - `fn selection_marks(read: SessionView<'_>, scene: &Scene, of: LitOf<'_>) -> SelectionMarks` - The marks of the selection beside what the tool in hand lights ([`crate::scene::selection_lit_beside`]).
 - `fn goes_with(carried: &CarriedSketch, scene: &Scene, picked: &Picked) -> bool` - Whether `picked` goes with what a drag carries: a point carried, a curve standing on one, a contour every curve of which does.
-- `fn carried_by(carried: &CarriedSketch, scene: &Scene) -> Placement` - Where a drag or a turn has carried what it carries, in the world: the turn about the normal of the sheet, the zero of the sheet going where the map takes it.
+- `fn carried_by(carried: &CarriedSketch, turned: Angle, scene: &Scene) -> Placement` - Where a drag, a turn or a scale has carried what it carries, in the world: the turn about the normal of the sheet, the zero of the sheet going where the map takes it.
 
 ## `qymcad::panels::laid_sheet`
 

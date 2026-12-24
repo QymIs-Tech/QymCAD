@@ -75,7 +75,7 @@ read.
 - `Session::read`, `SessionView` - a read of the open document
 - `SessionView::state`, `SessionView::head`, `SessionView::doc`, `SessionView::derived` - the revision shown, the committed head, the document shown, the derived data installed
 - `SessionView::context`, `SessionView::sketch_scope`, `SessionView::sketch_as_made`, `SessionView::selection`, `SessionView::view` - the active context, the open sketch, whether a sketch stands as it was made (taken back on leaving), the selection, the view state
-- `SessionView::carried_sketch` - which part of its sketch the drag under way carries as one body, and how far, with nothing written yet: the view draws that part moved by it
+- `SessionView::carried_sketch` - which part of its sketch the drag, the turn or the scale under way carries as one body, and how far, with nothing written yet: the view draws that part moved by it
 - `SessionView::board`, `SessionView::running`, `SessionView::names`, `SessionView::dialogs`, `SessionView::pending` - the notice board, the jobs running, the step names undo and redo reach, the questions waiting, the file waiting to land
 - `SessionView::run`, `SessionView::general`, `SessionView::home` - this run, the general settings the session works by, the home of the person's files
 - `SessionView::facts`, `Facts` - the facts of the derived data a check and a tool's hooks read (placements, faces, edges, clashes, the free place beside a component)

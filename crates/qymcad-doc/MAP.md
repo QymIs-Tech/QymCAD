@@ -1759,6 +1759,7 @@ THE REGIONS OF A SKETCH, REMEMBERED WITH IT: the geometry curves of a sketch and
 - `const KEPT: usize` - How many arrangements a sketch remembers: read as its points stand and with the curves of the last rebuild laid over them, for the revision shown and the one an edit makes from it.
 - `pub struct ArrangedCurves` - The geometry curves of a sketch and the regions they enclose.
 - `pub struct RememberedRegions` - WHAT A SKETCH REMEMBERS OF ITS REGIONS ([`SketchRec::arranged`]): empty when made, shared by its copies.
+- `type Groups` - The groups of the curves of a sketch, as laid out last.
 - `struct CurvesHeld` - THE GEOMETRY CURVES OF A SKETCH LAID LAST and what they were laid from.
 - `struct Rewritten` - The points and the curves of a sketch that are not the records they were.
 - `impl CurvesHeld`
@@ -1766,17 +1767,22 @@ THE REGIONS OF A SKETCH, REMEMBERED WITH IT: the geometry curves of a sketch and
 - `impl RememberedRegions`
   - `pub fn spread_on(&self, threads: &ThreadBudget)` - Works out the regions asked from now on, of this sketch and its copies, on `threads`: what is found does not depend on it.
   - `pub fn forget_followed(&self)` - Forgets what the frames of a drag carried ([`SketchRec::remember_frame`]): the drag is over, and every asking from now on is answered from the curves themselves.
-- `struct Memory` - The arrangements remembered, the oldest first, and the groups of the curves of the last one of each kind of pieces.
+  - `fn groups_of(&self, pieces: Pieces) -> MutexGuard<'_, Groups>` - The groups of the curves read in `pieces`, under their lock.
+  - `fn answer(&self, sketch: &SketchRec, asked: Asked<'_>) -> Option<Arc<ArrangedCurves>>` - What is remembered for `sketch` read as `asked`, made the last to go.
+  - `fn keep(&self, answer: Held)` - `answer` remembered; the oldest goes where the memory is full.
+- `fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T>` - What `lock` guards, under it: what is remembered is whole after every write, so a reader that failed spoils nothing.
 - `pub enum HeldAs` - How closely what a sketch remembers is what its curves enclose.
 - `struct Held` - One arrangement and what it was worked out from.
 - `impl Held`
-  - `fn answers(&self, sketch: &SketchRec, laid: LaidCurves<'_>, pieces: Pieces) -> bool` - Whether this is what `sketch` read through `laid` in `pieces` gives.
-- `struct Read` - How a sketch is read into an arrangement.
+  - `fn answers(&self, sketch: &SketchRec, asked: Asked<'_>) -> bool` - Whether this is what `sketch` read as `asked` gives.
+- `struct Asked` - How a sketch is read into an arrangement.
 - `impl SketchRec`
   - `pub fn geometry_curves(&self, laid: LaidCurves<'_>) -> Vec<TaggedCurve<Id<EntityRec>>>` - Every geometry curve of the sketch (construction aids left out), tagged by its id, each read through [`SketchRec::curve_as_laid`]: what the regions and the profiles of the sketch are found from.
   - `pub fn arranged(&self, laid: LaidCurves<'_>, pieces: Pieces) -> Arc<ArrangedCurves>` - THE GEOMETRY CURVES OF THE SKETCH AND THE REGIONS THEY ENCLOSE, the boundaries made of `pieces`: what [`qymcad_curve2::arrange::regions_laid`] finds in [`SketchRec::geometry_curves`], worked out at the first asking and remembered while the points, the curves and `laid` stay as they are.
+  - `pub fn arrange_ahead(&self, threads: &ThreadBudget)` - FINDS THE REGIONS OF THE SKETCH AHEAD of the picture and the edits that ask for them, its curves cut on `threads`: for a job that makes or reads the sketch, off the thread of the window.
+  - `pub fn take_over_regions(&self, drawn: &SketchRec)` - TAKES OVER WHAT `drawn` REMEMBERS OF ITS REGIONS, a sketch of the same curves in the same order under ids of its own: this one answers with them and cuts none.
   - `pub fn remember_frame(&self, laid: LaidCurves<'_>, answers_as: HeldAs, found: &Arc<ArrangedCurves>)` - REMEMBERS `found`, WHAT A FRAME OF A DRAG WORKED OUT, as what [`SketchRec::arranged`] answers for the sketch as it stands, its curves read through `laid` in joined pieces: the view draws the frame from it and cuts nothing.
-  - `fn hold(&self, memory: &mut Memory, read: Read<'_>, found: &Arc<ArrangedCurves>)` - `found` held in `memory` for the sketch as it stands, read as `read` says; the oldest goes where it is full.
+  - `fn answered(&self, asked: Asked<'_>, answers_as: HeldAs, found: &Arc<ArrangedCurves>) -> Held` - `found` as what the sketch as it stands, read as `asked`, is answered with.
 - `impl PartialEq for RememberedRegions`
   - `fn eq(&self, _other: &RememberedRegions) -> bool` - What a sketch remembers is no part of what it is.
 - `impl fmt::Debug for RememberedRegions`
@@ -1868,7 +1874,11 @@ A sketch read as exact plane curves: THE door that turns a stored curve into the
 - `impl ContourRec`
   - `pub fn waits(&self) -> bool` - Whether the contour waits for its region or chain: cut from no curve any more and no loop of a text, kept because a node reads it, until a region drawn again at its place takes it.
   - `pub fn waiting(self) -> ContourRec` - THE CONTOUR WAITING FOR ITS REGION, the one way a contour comes to wait: no curve, no parent, no letter left in it - only what tells a region drawn again in its place (whether it closed, where it stood, its mark).
-  - `pub fn region_in<'r>(&self, list: &'r [Region<Id<EntityRec>>]) -> Option<Cow<'r, Region<Id<EntityRec>>>>` - The region among `list` whose outer loop is cut from exactly the curves of this contour's boundary: the rule the contours of a sketch are kept by, so a profile and the outline drawn are the same region.
+- `pub struct RegionsByCurves` - THE REGIONS OF A SKETCH BY THE CURVES THEIR OUTER LOOPS ARE CUT FROM: made once for all the contours looked up, each found among the regions of its own curves.
+- `impl<'r> RegionsByCurves<'r>`
+  - `pub fn of(list: &'r [Region<Id<EntityRec>>]) -> RegionsByCurves<'r>` - The regions of `list`.
+  - `pub fn of_contour(&self, contour: &ContourRec) -> Option<Cow<'r, Region<Id<EntityRec>>>>` - THE REGION `contour` STANDS FOR: the one whose outer loop is cut from exactly the curves of its boundary: the rule the contours of a sketch are kept by, so a profile and the outline drawn are the same region.
+  - `pub fn of_same_curves(&self, region: &Region<Id<EntityRec>>) -> &[&'r Region<Id<EntityRec>>]` - Every region whose outer loop is cut from the curves that of `region` is, itself among them, in the order the arrangement lists them.
 - `impl SketchRec`
   - `pub fn mark_by_loops(&mut self, stored: &BTreeMap<Id<ContourRec>, Contour<()>>)` - Marks each contour named in `stored` with the mark of the region of its curves whose outer loop stands nearest the loop given for it, by the centre and the area of each ([`RegionMark::apart`], from the origin of the sketch): for the reader of a file that told the regions of one set of curves apart by the loop it kept of each.
 - `fn from_origin<T: Copy>(outline: &Contour<T>) -> Option<RegionMark>` - Where a closed loop stands from the origin of its sketch, as a mark: the centre of its area and its area.

@@ -111,8 +111,8 @@ impl SketchRec {
     /// lost when it waits for its region ([`ContourRec::waits`]), a curve of its boundary is gone or a construction
     /// aid, a region is asked and it does not close, or it is the loop of a letter whose text is a construction aid
     /// or holds the loop no more. Whether its curves still bound a region where they now stand is the arrangement's
-    /// to say ([`ContourRec::region_in`]). Reported behaviour: a feature whose sketch lost contours, reopened, kept
-    /// them taken, said a contour did not close and offered no Apply.
+    /// to say ([`RegionsByCurves::of_contour`]). Reported behaviour: a feature whose sketch lost contours, reopened,
+    /// kept them taken, said a contour did not close and offered no Apply.
     #[must_use]
     pub fn contour_use(&self, contour: Id<ContourRec>, asked: ContourAsked) -> ContourUse {
         let Some(record) = self.contours.get(contour) else { return ContourUse::Gone };
@@ -161,8 +161,8 @@ impl SketchRec {
 
     /// The exact outline of a contour of curves, each edge tagged with the curve it is cut from. A closed contour is
     /// the outer loop of the region of [`SketchRec::geometry_curves`] whose boundary is cut from exactly its curves
-    /// ([`ContourRec::region_in`]); an open one is the one chain its curves make, end to end. `None` when the curves
-    /// no longer make it, and for the contour of a letter.
+    /// ([`RegionsByCurves::of_contour`]); an open one is the one chain its curves make, end to end. `None` when the
+    /// curves no longer make it, and for the contour of a letter.
     #[must_use]
     pub fn contour_outline(&self, contour: &ContourRec, laid: LaidCurves<'_>) -> Option<Contour<Id<EntityRec>>> {
         self.contour_outlines(&[contour], laid, Pieces::Joined).pop().flatten()
@@ -184,22 +184,11 @@ impl SketchRec {
         let closes = |c: &ContourRec| c.glyph.is_none() && c.closure == ContourClosure::Closed;
         let arranged = contours.iter().any(|c| closes(c)).then(|| self.arranged(laid, pieces));
         let list = arranged.as_ref().map_or(&[][..], |arranged| arranged.regions.list.as_slice());
-        // the regions by the curves their outer loop is cut from: a contour is matched among the regions of its own
-        // curves (`ContourRec::region_in`), not among all of them, each of which it would gather the curves of
-        let mut by_curves: BTreeMap<BTreeSet<Id<EntityRec>>, Vec<Region<Id<EntityRec>>>> = BTreeMap::new();
-        if contours.len() > 1 {
-            for region in list {
-                by_curves.entry(curves_of(region)).or_default().push(region.clone());
-            }
-        }
+        let regions = RegionsByCurves::of(list);
         contours
             .iter()
             .map(|contour| match contour.closure {
-                ContourClosure::Closed => {
-                    let wanted: BTreeSet<Id<EntityRec>> = contour.boundary.iter().copied().collect();
-                    let among = by_curves.get(&wanted).map_or(list, Vec::as_slice);
-                    contour.region_in(among).map(|region| region.outer.clone())
-                }
+                ContourClosure::Closed => regions.of_contour(contour).map(|region| region.outer.clone()),
                 ContourClosure::Open => self.open_outline(contour, laid),
             })
             .collect()
@@ -282,12 +271,36 @@ impl ContourRec {
     pub fn waiting(self) -> ContourRec {
         ContourRec { boundary: Vec::new(), parent: None, glyph: None, ..self }
     }
+}
 
-    /// The region among `list` whose outer loop is cut from exactly the curves of this contour's boundary: the rule
-    /// the contours of a sketch are kept by, so a profile and the outline drawn are the same region. Where several
+/// THE REGIONS OF A SKETCH BY THE CURVES THEIR OUTER LOOPS ARE CUT FROM: made once for all the contours looked up, each
+/// found among the regions of its own curves. Every reader of more than one contour asks here: looked up in the list,
+/// every contour reads the curves of every region, and an extrusion of a thousand contours read a million.
+#[derive(Clone, Debug)]
+pub struct RegionsByCurves<'r> {
+    /// The regions, in the order the arrangement lists them.
+    list: &'r [Region<Id<EntityRec>>],
+    /// The regions of each set of curves, in that order.
+    of_curves: BTreeMap<BTreeSet<Id<EntityRec>>, Vec<&'r Region<Id<EntityRec>>>>,
+}
+
+impl<'r> RegionsByCurves<'r> {
+    /// The regions of `list`.
+    #[must_use]
+    pub fn of(list: &'r [Region<Id<EntityRec>>]) -> RegionsByCurves<'r> {
+        did(WorkKind::RegionSought, list.len());
+        let mut of_curves: BTreeMap<BTreeSet<Id<EntityRec>>, Vec<&'r Region<Id<EntityRec>>>> = BTreeMap::new();
+        for region in list {
+            of_curves.entry(curves_of(region)).or_default().push(region);
+        }
+        RegionsByCurves { list, of_curves }
+    }
+
+    /// THE REGION `contour` STANDS FOR: the one whose outer loop is cut from exactly the curves of its boundary: the
+    /// rule the contours of a sketch are kept by, so a profile and the outline drawn are the same region. Where several
     /// regions are cut from those curves (the two pieces a chord cuts off a circle), the one whose mark stands nearest
-    /// the contour's ([`RegionMark::apart`]); without a mark, the first of them. `None` when no region is, and for the
-    /// contour of a letter.
+    /// that of the contour ([`RegionMark::apart`]); without a mark, the first of them. `None` when no region is, and
+    /// for the contour of a letter.
     ///
     /// Where no loop is cut from exactly those curves, the region whose loop runs along all of them and, besides,
     /// round closed curves touching it at one point (a circle tangent to an edge from inside) is taken with those
@@ -295,16 +308,16 @@ impl ContourRec {
     /// the nesting, so the area it bounds belonged to the region. Measured on a sample: an extrusion of a plate with
     /// a circle of r 5 tangent to its edge was refused, and 15 nodes after it went unbuilt.
     #[must_use]
-    pub fn region_in<'r>(&self, list: &'r [Region<Id<EntityRec>>]) -> Option<Cow<'r, Region<Id<EntityRec>>>> {
-        if self.glyph.is_some() {
+    pub fn of_contour(&self, contour: &ContourRec) -> Option<Cow<'r, Region<Id<EntityRec>>>> {
+        if contour.glyph.is_some() {
             return None;
         }
-        let wanted: BTreeSet<Id<EntityRec>> = self.boundary.iter().copied().collect();
-        let exact: Vec<&Region<Id<EntityRec>>> = list.iter().filter(|r| curves_of(r) == wanted).collect();
-        let found = match self.mark {
+        let wanted: BTreeSet<Id<EntityRec>> = contour.boundary.iter().copied().collect();
+        let exact = self.of_curves.get(&wanted).map(Vec::as_slice).unwrap_or_default();
+        let found = match contour.mark {
             Some(mark) if exact.len() > 1 => {
                 let apart =
-                    |r: &Region<Id<EntityRec>>| RegionMark::among(r, &exact).map_or(f64::INFINITY, |m| m.apart(&mark));
+                    |r: &Region<Id<EntityRec>>| RegionMark::among(r, exact).map_or(f64::INFINITY, |m| m.apart(&mark));
                 exact.iter().copied().min_by(|a, b| apart(a).total_cmp(&apart(b)))
             }
             Some(_) | None => exact.first().copied(),
@@ -312,12 +325,20 @@ impl ContourRec {
         if let Some(exact) = found {
             return Some(Cow::Borrowed(exact));
         }
-        list.iter().filter(|r| curves_of(r).is_superset(&wanted)).find_map(|r| {
+        did(WorkKind::RegionSought, self.list.len());
+        self.list.iter().filter(|r| curves_of(r).is_superset(&wanted)).find_map(|r| {
             let kept = r.outer.edges().iter().filter(|e| wanted.contains(&e.tag)).cloned().collect();
             let outer = Contour::new(kept).ok()?;
             let closes = outer.closure() == Closure::Closed && outer.signed_area() > 0.0;
             closes.then(|| Cow::Owned(Region { outer, holes: r.holes.clone() }))
         })
+    }
+
+    /// Every region whose outer loop is cut from the curves that of `region` is, itself among them, in the order the
+    /// arrangement lists them.
+    #[must_use]
+    pub fn of_same_curves(&self, region: &Region<Id<EntityRec>>) -> &[&'r Region<Id<EntityRec>>] {
+        self.of_curves.get(&curves_of(region)).map(Vec::as_slice).unwrap_or_default()
     }
 }
 

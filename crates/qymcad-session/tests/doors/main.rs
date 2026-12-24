@@ -21,6 +21,7 @@ mod booleans;
 mod born;
 mod cache;
 mod cards;
+mod carried_regions;
 mod carried_whole;
 mod chooser;
 mod clipboard;

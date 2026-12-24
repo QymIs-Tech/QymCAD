@@ -9,8 +9,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use qymcad_math::work::{WorkKind, did};
 use qymcad_mesh::Triangle3;
-use qymcad_ops::Preview;
+use qymcad_ops::{Preview, PreviewBody};
 use qymcad_raster::{Cover, Dash, DrawLayout, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke};
 use qymcad_tool::ToolView;
 
@@ -19,34 +20,47 @@ use crate::ToolHandles;
 /// The width of the outline of a preview body, points.
 const PREVIEW_LINE: f64 = 1.6;
 
-/// THE OVERLAYS OF THE TOOL IN HAND: the fill and outline of the previewed body, over them the picks it holds lit,
-/// `held` ([`HeldLit::overlays`], or the list of them kept), its inputs and the ghost of the pointer, then its handles,
-/// laid as `handles` (made by [`ToolHandles::lay`] for the camera of the frame and handed to the pick too).
+/// The marks of the tool in hand that stand from frame to frame, laid by who asks or kept by it.
+#[derive(Clone, Debug, Default)]
+pub struct ToolLit {
+    /// The outline of the body previewed ([`preview_outline`]).
+    pub outline: OverlayList,
+    /// The picks it holds lit ([`HeldLit::overlays`]).
+    pub held: OverlayList,
+}
+
+/// The body the tool in hand previews; `None` while it previews none.
 #[must_use]
-pub fn tool_overlays(view: &ToolView<'_>, handles: &Arc<ToolHandles>, held: OverlayList) -> OverlayList {
+pub fn body_previewed<'a>(view: &ToolView<'a>) -> Option<&'a Arc<PreviewBody>> {
+    match view.preview {
+        Some(Preview::Body(body)) => Some(body),
+        Some(Preview::Refused(_) | Preview::Pending | Preview::Shown | Preview::Nothing) | None => None,
+    }
+}
+
+/// THE OVERLAYS OF THE TOOL IN HAND: the fill of the previewed body and its outline, over them the picks it holds lit,
+/// both as `lit` holds them, its inputs and the ghost of the pointer, then its handles, laid as `handles` (made by
+/// [`ToolHandles::lay`] for the camera of the frame and handed to the pick too).
+#[must_use]
+pub fn tool_overlays(view: &ToolView<'_>, handles: &Arc<ToolHandles>, lit: ToolLit) -> OverlayList {
     // THE PREVIEW FIRST, THE PICKS OVER IT: the fill of the new faces lies on top of the body at the cover of a trial
     // (110 of 255), and under it the line of an edge picked, of another set or of the row under the pointer reads in
     // no colour of its own - the front edge of a block rounded in two sets, its strip over the line of its corner
-    let mut list = OverlayList::default();
-    match view.preview {
-        Some(Preview::Body(body)) => {
-            // laid in the frame of the part, placed where the part stands
-            let space = Space::Sheet(qymcad_math::Frame3::WORLD.moved(body.world));
-            list.items.extend(fresh_fill(&body.fresh, space));
-            list.items.extend(outline(&body.outline, space));
-        }
-        Some(Preview::Refused(_) | Preview::Pending | Preview::Shown | Preview::Nothing) | None => {}
+    let mut shown = OverlayList::default();
+    if let Some(body) = body_previewed(view) {
+        shown.items.extend(fresh_fill(&body.fresh, space_of(body)));
+        shown.items.extend(lit.outline.items);
     }
-    list.items.extend(held.items);
-    list.items.extend(view.derived.inputs.items.iter().cloned());
+    shown.items.extend(lit.held.items);
+    shown.items.extend(view.derived.inputs.items.iter().cloned());
     if let Some(ghost) = view.follow.ghost() {
-        list.items.extend(ghost.items.iter().cloned());
+        shown.items.extend(ghost.items.iter().cloned());
     }
     // the ghost of a rounding the kernel refused, where it would run, while the refusal stands
-    list.items.extend(view.ghost.and_then(crate::ghost::ghost_overlay));
+    shown.items.extend(view.ghost.and_then(crate::ghost::ghost_overlay));
     let layout: Arc<dyn DrawLayout> = handles.clone();
-    list.items.push(Overlay::Layout { layout });
-    list
+    shown.items.push(Overlay::Layout { layout });
+    shown
 }
 
 /// WHAT A REFUSAL OF THE TOOL NAMES OVER THE VIEW: the edges it names (of a fillet that refused its radius, the edges
@@ -272,14 +286,25 @@ fn fresh_fill(fresh: &Arc<[Triangle3]>, space: Space) -> Option<Overlay> {
     })
 }
 
-/// The outline of every face of a previewed body, from the borders its trial chained once
-/// ([`qymcad_ops::PreviewBody::outline`]): one line a run of a border.
-fn outline(runs: &[qymcad_mesh::BorderRun], space: Space) -> impl Iterator<Item = Overlay> + '_ {
+/// The frame a previewed body is laid in: that of the part, placed where the part stands.
+fn space_of(body: &PreviewBody) -> Space {
+    Space::Sheet(qymcad_math::Frame3::WORLD.moved(body.world))
+}
+
+/// THE OUTLINE OF EVERY FACE OF A PREVIEWED BODY, from the borders its trial chained once ([`PreviewBody::outline`]):
+/// one line a run of a border. It stands as long as the body does, so the window keeps the list and a card its lines:
+/// laid every frame, the prism of a drawing of thousands of splines copied and projected the borders of every side of
+/// it again for each move of the pointer.
+#[must_use]
+pub fn preview_outline(body: &PreviewBody) -> OverlayList {
+    did(WorkKind::CurveDrawn, body.outline.len());
+    let space = space_of(body);
     let stroke = Stroke { width: PREVIEW_LINE, dash: Dash::Solid, depth: OverDepth::Hidden };
-    runs.iter().map(move |run| Overlay::Lines {
+    let line = |run: &qymcad_mesh::BorderRun| Overlay::Lines {
         space,
         points: Arc::from(run.points.as_slice()),
         role: OverlayRole::Preview,
         stroke,
-    })
+    };
+    OverlayList { items: body.outline.iter().map(line).collect() }
 }

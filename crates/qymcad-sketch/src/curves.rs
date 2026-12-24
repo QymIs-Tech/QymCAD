@@ -164,7 +164,7 @@ pub(crate) fn with_curves(mut contract: ToolContract) -> ToolContract {
 }
 
 /// The sketch tools whose slots take the curves of a sketch.
-const TABLE: [SketchTool; 33] = [
+const TABLE: [SketchTool; 34] = [
     SketchTool::Point,
     SketchTool::Line,
     SketchTool::Rect,
@@ -187,6 +187,7 @@ const TABLE: [SketchTool; 33] = [
     SketchTool::Move,
     SketchTool::Copy,
     SketchTool::Rotate,
+    SketchTool::Scale,
     SketchTool::Trim,
     SketchTool::Extend,
     SketchTool::Break,
@@ -232,7 +233,7 @@ fn case_of(tool: SketchTool, contract: &ToolContract, sketch: CurveSketch) -> Cu
         SketchTool::Offset => row(vec![on, clear], offset(sketch.kind)),
         SketchTool::Copy => row(vec![on, clear, Aim::Sheet(CLEAR_TARGET)], Makes::Doubled),
         SketchTool::Move => row(vec![on, clear, Aim::Sheet(CLEAR_TARGET)], Makes::Kept),
-        SketchTool::Rotate | SketchTool::Dim => row(vec![on, clear], Makes::Kept),
+        SketchTool::Rotate | SketchTool::Scale | SketchTool::Dim => row(vec![on, clear], Makes::Kept),
         SketchTool::Corner | SketchTool::CornerChamfer => row(vec![on], cornered(sketch.kind)),
         SketchTool::DimAngle => row(vec![on], angled(sketch.kind)),
         SketchTool::Extend => row(vec![on, clear], kept_on_line(sketch.kind)),

@@ -5,12 +5,14 @@ use core::f64::consts::{PI, TAU};
 
 use qymcad_math::{Box2, Point2, Vec2};
 
+mod found;
 mod holes;
 
 use super::cut::{EndNode, Graph, Piece, Round};
 use super::{Contour, ContourRefusal, Curve, Length, Pieces, Region, Step, TaggedCurve, Walk};
 use crate::contour::edge_area;
 use crate::{Span, Sweep, TaggedEdge, Winding};
+pub(super) use found::{Alone, Face, Faced, Found, Refused};
 use holes::{FacesFound, Placed, holes_of};
 
 /// The share of a piece's parameter range the curvature of an ellipse or a spline is read over at its start: fine
@@ -50,18 +52,6 @@ struct Half {
     /// How far the tangent angle may be off from where the welding moved its node: `tolerance` over its length, at
     /// most [`SLACK_MOST`].
     slack: f64,
-}
-
-/// A face walked and kept.
-#[derive(Clone, Debug)]
-pub(super) struct Face<T: Copy> {
-    pub(super) contour: Contour<T>,
-    /// The place of the curve its walk began on.
-    pub(super) start: usize,
-    /// The piece of the drawing it is a face of, by the least node of the piece.
-    pub(super) component: usize,
-    pub(super) area: f64,
-    pub(super) sample: Point2,
 }
 
 /// Whether a walk encloses area on its left (a region) or on its right (the outline of a piece of the drawing).
@@ -104,68 +94,6 @@ pub(super) fn faces<T: Copy>(
     assembled(found(graph, curves, tolerance, laid, record))
 }
 
-/// WHAT THE WALKS OF THE GRAPH FOUND, before the outlines are given to the regions as holes: the regions and the
-/// outlines in the order walked, each told by the curve its walk began on, the walks that made no contour, and the
-/// circles left alone. A group of curves no other meets is walked by itself and its faces put among those of the
-/// others by the curves their walks began on: the walks of the whole graph begin in the order of the curves.
-#[derive(Clone, Debug)]
-pub(super) struct Found<T: Copy> {
-    pub(super) inner: Vec<Face<T>>,
-    pub(super) outer: Vec<Face<T>>,
-    pub(super) refused: Vec<Refused>,
-    pub(super) alone: Vec<Alone<T>>,
-    walked: Vec<Walk<T>>,
-}
-
-/// The faces of several groups put together, as [`Found`] holds them: the faces of a drawing laid out group by group.
-pub(super) struct Faced<T: Copy> {
-    pub(super) inner: Vec<Face<T>>,
-    pub(super) outer: Vec<Face<T>>,
-    pub(super) refused: Vec<Refused>,
-    pub(super) alone: Vec<Alone<T>>,
-}
-
-impl<T: Copy> Found<T> {
-    /// The faces of a drawing laid out group by group, no walk kept as walked.
-    pub(super) fn of_groups(faced: Faced<T>) -> Found<T> {
-        let Faced { inner, outer, refused, alone } = faced;
-        Found { inner, outer, refused, alone, walked: Vec::new() }
-    }
-
-    /// The faces carried by `by`, no walk kept as walked: a shift changes no way round, no area and no order.
-    pub(super) fn shifted(&self, by: Vec2) -> Found<T> {
-        let face = |f: &Face<T>| Face {
-            contour: f.contour.carried(by),
-            sample: f.sample + by,
-            start: f.start,
-            component: f.component,
-            area: f.area,
-        };
-        let circle = |a: &Alone<T>| Alone { curve: a.curve, made: a.made.clone().map(|made| made.carried(by)) };
-        Found {
-            inner: self.inner.iter().map(face).collect(),
-            outer: self.outer.iter().map(face).collect(),
-            refused: self.refused.clone(),
-            alone: self.alone.iter().map(circle).collect(),
-            walked: Vec::new(),
-        }
-    }
-}
-
-/// A walk that made no contour, by the curve it began on.
-#[derive(Clone, Debug)]
-pub(super) struct Refused {
-    pub(super) start: usize,
-    pub(super) refusal: ContourRefusal,
-}
-
-/// A circle left out of the graph, by its place among the curves: a region by itself, or why it is none.
-#[derive(Clone, Debug)]
-pub(super) struct Alone<T: Copy> {
-    pub(super) curve: usize,
-    pub(super) made: Result<Contour<T>, ContourRefusal>,
-}
-
 /// The faces the walks of `graph` find ([`Found`]).
 pub(super) fn found<T: Copy>(
     graph: &Graph,
@@ -176,9 +104,7 @@ pub(super) fn found<T: Copy>(
 ) -> Found<T> {
     let halves = halves(graph, tolerance);
     let components = components(graph);
-    // the ends of two pieces at one node stand within the weld of its first point each, and within the touch distance
-    // of the meeting that made it
-    let gap = Length::mm(2.0 * tolerance.mm + graph.touch);
+    let gap = gap_at_nodes(tolerance, graph.touch);
     let mut inner: Vec<Face<T>> = Vec::new();
     let mut outer: Vec<Face<T>> = Vec::new();
     let mut refused = Vec::new();
@@ -271,6 +197,12 @@ pub(super) fn found<T: Copy>(
         walked = first;
     }
     Found { inner, outer, refused, alone, walked }
+}
+
+/// How far apart the ends of two pieces at one node may stand: each within the weld of its first point, and within the
+/// touch distance `touch` of the meeting that made it.
+pub(super) fn gap_at_nodes(tolerance: Length, touch: f64) -> Length {
+    Length::mm(2.0 * tolerance.mm + touch)
 }
 
 /// THE FACES OF THE WALKS, the outlines given to the regions as holes: the circles left alone first, each a region by

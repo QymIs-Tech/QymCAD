@@ -1,8 +1,8 @@
-//! A PART OF A DRAWING CARRIED BY A DRAG OR A TURN. The one job owned here: whether a drag or the Rotate tool takes
-//! some curves of its sketch, or all of them, by themselves - every point of them, nothing tying them to what stays -
-//! so that every frame is the same drawing with them carried; where the frames have carried them; and the shift of a
-//! drag written once, when the gesture ends or its grip changes. A turn is written by its own request, run once at the
-//! end.
+//! A PART OF A DRAWING CARRIED BY A DRAG, A TURN OR A SCALE. The one job owned here: whether a drag, the Rotate or the
+//! Scale tool takes some curves of its sketch, or all of them, by themselves - every point of them, nothing tying them
+//! to what stays - so that every frame is the same drawing with them carried; where the frames have carried them; and
+//! the shift of a drag written once, when the gesture ends or its grip changes. A turn and a scale are written by their
+//! own request, run once at the end.
 //!
 //! Such a frame writes nothing: the solve would answer the shift itself (every tie among the points holds wherever
 //! they stand together), and the view draws what it drew before, moved. Measured on a drawing of 3 236 curves: a frame
@@ -13,22 +13,26 @@ use std::sync::Arc;
 
 use qymcad_curve2::Map2;
 use qymcad_doc::{
-    AnyId, ConstraintKind, DistanceAxis, Edit, EntityKind, EntityRec, FigureShape, Id, Record, RefSet, Refusal,
-    SketchPointRec, SketchRec, StoreEdit,
+    AnyId, ConstraintKind, ConstraintRec, DistanceAxis, Edit, EntityKind, EntityRec, FigureShape, Id, Record, RefSet,
+    Refusal, SketchPointRec, SketchRec, StoreEdit,
 };
-use qymcad_math::{Angle, Point2};
+use qymcad_math::{Angle, Length, Point2, Vec2};
 
+use super::carry::each_point_held;
 use super::work::Work;
-use crate::{CheckCtx, DragPoints, ItemTransform, OpRequest, SketchOp};
+use crate::{CheckCtx, DragPoints, ItemTransform, OpRequest, SketchOp, TransformItems};
 
-/// WHAT A DRAG OR A TURN CARRIES OF A SKETCH and where from where its document still holds it: what the view draws
-/// moved.
+/// WHAT A DRAG, A TURN OR A SCALE CARRIES OF A SKETCH and where from where its document still holds it: what the view
+/// draws moved.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CarriedSketch {
     /// The sketch.
     pub sketch: Id<SketchRec>,
     /// The points carried: every point of the curves carried and of no other curve.
     pub points: Arc<BTreeSet<Id<SketchPointRec>>>,
+    /// How many times its size it is taken about the zero of the sheet, before `by` takes it where it goes: 1 for a
+    /// shift and for a turn.
+    pub grown: f64,
     /// Where to, in the plane of the sketch: a shift or a turn.
     pub by: Map2,
 }
@@ -40,59 +44,98 @@ impl CarriedSketch {
         points.iter().any(|point| self.points.contains(point))
     }
 
-    /// WHAT THE TURN `request` CARRIES BY ITSELF, asked of the revision its gesture began on; `None` for any other
-    /// request, and for a turn whose frames are to be written: one taking a text, or curves that do not go by
-    /// themselves ([`goes_by_itself`]) or that something holds by the axes of the sheet ([`held_by_the_sheet`]).
-    /// Measured on a drawing of 3 236 curves, a frame that wrote and solved its points took 120 ms.
+    /// Where a point carried stands, from where the document holds it.
+    #[must_use]
+    pub fn point(&self, at: Point2) -> Point2 {
+        self.by.point(Point2::ORIGIN.lerp(at, self.grown))
+    }
+
+    /// A tangent of a curve carried, from the one the document holds.
+    #[must_use]
+    pub fn vector(&self, v: Vec2) -> Vec2 {
+        self.by.vector(v * self.grown)
+    }
+
+    /// WHAT THE TURN OR THE SCALE `request` CARRIES BY ITSELF, asked of the revision its gesture began on; `None` for
+    /// any other request, and for one whose frames are to be written: one taking a text, or curves that do not go by
+    /// themselves ([`goes_by_itself`]), a turn of what something holds by the axes of the sheet
+    /// ([`held_by_the_sheet`]), a scale of what something holds by a size ([`held_by_a_size`]) or of one of two circles
+    /// about one centre ([`every_circle_picked`]). Measured on a drawing
+    /// of 3 236 curves, a frame that wrote and solved its points took 120 ms.
     ///
     /// # Errors
     ///
     /// The refusal of the check of the request, the one its run asks first.
-    pub fn turned(request: &OpRequest, ctx: &CheckCtx<'_>) -> Result<Option<CarriedSketch>, Refusal> {
+    pub fn transformed(request: &OpRequest, ctx: &CheckCtx<'_>) -> Result<Option<CarriedSketch>, Refusal> {
         let OpRequest::Sketch(op) = request else { return Ok(None) };
         let SketchOp::Transform(items) = op else { return Ok(None) };
-        let ItemTransform::Rotate { about, by } = &items.how else { return Ok(None) };
+        let (ItemTransform::Rotate { .. } | ItemTransform::Scale { .. }) = &items.how else { return Ok(None) };
         if let Some(refusal) = super::check::refusal(op, ctx) {
             return Err(refusal);
         }
         let Some(sketch) = ctx.view.sketch(items.sketch) else { return Ok(None) };
         // the points its run takes: the centre of a rectangle goes with its sides
         let points = super::copy::points::moving(sketch, items);
-        if !items.texts.is_empty() || !goes_by_itself(sketch, &points) || held_by_the_sheet(sketch, &points) {
+        if !items.texts.is_empty() || !goes_by_itself(sketch, &points) {
             return Ok(None);
         }
-        let turn = super::check::number(ctx.evaluation().as_ref(), by).map(Angle::degrees);
-        Ok(turn.map(|turn| CarriedSketch {
-            sketch: items.sketch,
-            points: Arc::new(points),
-            by: Map2::turn(*about, turn),
-        }))
+        let values = ctx.evaluation();
+        let number = |typed| super::check::number(values.as_ref(), typed);
+        let sent = match &items.how {
+            ItemTransform::Rotate { about, by } if !held_by_the_sheet(sketch, &points) => {
+                number(by).map(|degrees| Sent { grown: 1.0, by: Map2::turn(*about, Angle::degrees(degrees)) })
+            }
+            ItemTransform::Scale { about, factor }
+                if !held_by_a_size(sketch, &points) && every_circle_picked(sketch, items, &points) =>
+            {
+                number(factor).map(|grown| Sent { grown, by: Map2::shift((*about - Point2::ORIGIN) * (1.0 - grown)) })
+            }
+            ItemTransform::Rotate { .. }
+            | ItemTransform::Scale { .. }
+            | ItemTransform::Move { .. }
+            | ItemTransform::Copy { .. } => None,
+        };
+        Ok(sent.map(|Sent { grown, by }| CarriedSketch { sketch: items.sketch, points: Arc::new(points), grown, by }))
     }
 
-    /// `sketch` with the points carried where the frames have carried them, the tangents given at them turned as they
-    /// are: what is laid over it stands on.
+    /// `sketch` with the points carried where the frames have carried them, the tangents given at them and the circles
+    /// about them taken as they are: what is laid over it stands on.
     #[must_use]
     pub fn shown(&self, sketch: &SketchRec) -> SketchRec {
         let mut shown = sketch.clone();
         let mut points = StoreEdit::over(&mut shown.points);
         for point in self.points.iter() {
             if let Some(point) = points.get_mut(*point) {
-                point.at = self.by.point(point.at);
+                point.at = self.point(point.at);
             }
         }
-        let splines: Vec<Id<EntityRec>> =
-            sketch.entities.iter().filter(|e| matches!(e.kind, EntityKind::Spline { .. })).map(|e| e.id).collect();
+        // a line, an arc and an ellipse stand on their points alone
+        let sized = |kind: &EntityKind| matches!(kind, EntityKind::Spline { .. } | EntityKind::Circle { .. });
+        let own: Vec<Id<EntityRec>> = sketch.entities.iter().filter(|e| sized(&e.kind)).map(|e| e.id).collect();
         let mut curves = StoreEdit::over(&mut shown.entities);
-        for spline in splines {
-            if let Some(entity) = curves.get_mut(spline)
-                && let EntityKind::Spline { nodes, .. } = &mut entity.kind
-            {
-                let going = nodes.iter_mut().filter(|node| self.points.contains(&node.point));
-                going.for_each(|node| super::copy::carry_tangents(node, &|v| self.by.vector(v)));
+        for curve in own {
+            match curves.get_mut(curve).map(|entity| &mut entity.kind) {
+                Some(EntityKind::Spline { nodes, .. }) => {
+                    let going = nodes.iter_mut().filter(|node| self.points.contains(&node.point));
+                    going.for_each(|node| super::copy::carry_tangents(node, &|v| self.vector(v)));
+                }
+                Some(EntityKind::Circle { centre, radius }) if self.points.contains(centre) => {
+                    *radius = Length::mm(radius.mm * self.grown);
+                }
+                Some(
+                    EntityKind::Line(_) | EntityKind::Arc(_) | EntityKind::Circle { .. } | EntityKind::Ellipse { .. },
+                )
+                | None => {}
             }
         }
         shown
     }
+}
+
+/// Where a turn or a scale sends what it carries ([`CarriedSketch::grown`], [`CarriedSketch::by`]).
+struct Sent {
+    grown: f64,
+    by: Map2,
 }
 
 /// A drag that carries what it grips: the points gripped, where the first of them stood, and how far they went.
@@ -111,7 +154,8 @@ impl Carry {
             return None;
         }
         let start = sketch.point_at(*op.grip.first()?)?;
-        let carried = CarriedSketch { sketch: op.sketch, points: Arc::new(points), by: Map2::shift(op.to - start) };
+        let by = Map2::shift(op.to - start);
+        let carried = CarriedSketch { sketch: op.sketch, points: Arc::new(points), grown: 1.0, by };
         Some(Carry { grip: Arc::from(op.grip.as_slice()), start, carried })
     }
 
@@ -134,7 +178,7 @@ impl Carry {
     ///
     /// The refusal of a sketch gone.
     pub(super) fn write(&self, edit: &mut Edit<'_>) -> Result<(), Refusal> {
-        let CarriedSketch { sketch, points, by } = &self.carried;
+        let CarriedSketch { sketch, points, grown: _, by } = &self.carried;
         if *by == Map2::IDENTITY {
             return Ok(());
         }
@@ -167,11 +211,7 @@ fn goes_by_itself(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) ->
 /// turn typed of a polygon or of an ellipse. The turn a rectangle holds is turned with it. Every tie and size of any
 /// other kind reads places from one another, which a turn keeps. Asked where nothing ties what goes to what stays.
 fn held_by_the_sheet(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> bool {
-    let tied = sketch.constraints.iter().filter(|one| by_the_axes(&one.kind)).any(|one| {
-        let mut goes = false;
-        one.kind.each_point(&mut |point| goes |= gripped.contains(&point));
-        goes
-    });
+    let tied = tied_by(sketch, gripped, |one| by_the_axes(&one.kind));
     let turned = |curve: &EntityRec| match &curve.kind {
         EntityKind::Ellipse { values, .. } => values.turn.is_some(),
         EntityKind::Line(_) | EntityKind::Arc(_) | EntityKind::Circle { .. } | EntityKind::Spline { .. } => false,
@@ -187,6 +227,38 @@ fn held_by_the_sheet(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>)
             .iter()
             .filter(|one| figure(&one.shape))
             .any(|one| one.curves.iter().filter_map(|curve| sketch.entities.get(*curve)).any(goes))
+}
+
+/// WHETHER ANYTHING HOLDS THE POINTS `gripped` OF `sketch` BY A SIZE, so that a scale of them changes a number the
+/// sketch keeps, or is pulled back to it: a dimension of a length, a radius held, the width or the height typed of an
+/// ellipse. Every tie of any other kind reads places from one another, which a scale keeps. Asked where nothing ties
+/// what goes to what stays.
+fn held_by_a_size(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> bool {
+    let sizes = |one: &ConstraintRec| {
+        super::copy::measures_a_length(one) || matches!(one.kind, ConstraintKind::FixedRadius { .. })
+    };
+    let typed = |curve: &EntityRec| match &curve.kind {
+        EntityKind::Ellipse { values, .. } => values.width.is_some() || values.height.is_some(),
+        EntityKind::Line(_) | EntityKind::Arc(_) | EntityKind::Circle { .. } | EntityKind::Spline { .. } => false,
+    };
+    let goes = |curve: &EntityRec| curve.kind.points().iter().any(|point| gripped.contains(point));
+    tied_by(sketch, gripped, sizes) || sketch.entities.iter().any(|curve| typed(curve) && goes(curve))
+}
+
+/// Whether every circle standing on `points` is one of those `items` picks: a circle about a centre shared with a
+/// circle picked keeps its radius, and is not the drawing taken to another size.
+fn every_circle_picked(sketch: &SketchRec, items: &TransformItems, points: &BTreeSet<Id<SketchPointRec>>) -> bool {
+    let goes = |curve: &EntityRec| matches!(&curve.kind, EntityKind::Circle { centre, .. } if points.contains(centre));
+    sketch.entities.iter().filter(|curve| goes(curve)).all(|curve| items.entities.contains(&curve.id))
+}
+
+/// Whether a constraint of `sketch` that `holds` stands on a point `gripped`.
+fn tied_by(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>, holds: impl Fn(&ConstraintRec) -> bool) -> bool {
+    sketch.constraints.iter().filter(|one| holds(one)).any(|one| {
+        let mut goes = false;
+        each_point_held(sketch, &one.kind, &mut |point| goes |= gripped.contains(&point));
+        goes
+    })
 }
 
 /// Whether a constraint reads the axes of the sheet: not turned with what it ties.
@@ -226,7 +298,7 @@ fn by_the_axes(kind: &ConstraintKind) -> bool {
     }
 }
 
-/// What a drag or a turn would carry of a sketch.
+/// What a drag, a turn or a scale would carry of a sketch.
 struct Going<'a> {
     /// The curves every point of which it grips.
     curves: BTreeSet<Id<EntityRec>>,
@@ -255,7 +327,7 @@ fn curves_going(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> O
 fn tied_to_the_rest(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> bool {
     sketch.constraints.iter().any(|constraint| {
         let (mut goes, mut stays) = (false, false);
-        constraint.kind.each_point(&mut |point| {
+        each_point_held(sketch, &constraint.kind, &mut |point| {
             if gripped.contains(&point) { goes = true } else { stays = true }
         });
         goes && stays

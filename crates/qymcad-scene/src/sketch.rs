@@ -247,6 +247,7 @@ pub(crate) fn sketches_of(rules: &Rules<'_>) -> Vec<SceneSketch> {
             asked == item || matches!(asked, ItemRef::Record(AnyId::Component(c)) if above.contains(&c))
         });
         let mut laid = input.curves.geometry(sketch).into_iter().peekable();
+        let following = qymcad_ops::curves_following(sketch);
         let curves = sketch
             .entities
             .iter()
@@ -256,11 +257,7 @@ pub(crate) fn sketches_of(rules: &Rules<'_>) -> Vec<SceneSketch> {
                 known.or_else(|| input.curves.curve(sketch, e)).map(|curve| SceneCurve {
                     entity: e.id,
                     usage: e.usage,
-                    source: if qymcad_ops::curve_follows_body(sketch, e.id) {
-                        CurveSource::FollowsBody
-                    } else {
-                        CurveSource::Own
-                    },
+                    source: if following.contains(&e.id) { CurveSource::FollowsBody } else { CurveSource::Own },
                     curve,
                     points: e.kind.points(),
                 })

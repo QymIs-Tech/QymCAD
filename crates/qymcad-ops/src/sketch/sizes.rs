@@ -489,14 +489,16 @@ pub(crate) fn size_keys(size: SketchSize, record: AnyId, view: DocView<'_>) -> V
         | SketchSize::ChamferAngle
         | SketchSize::OffsetDistance
         | SketchSize::TouchingRadius
-        | SketchSize::RotateTurn => size_key(size, record, view).into_iter().collect(),
+        | SketchSize::RotateTurn
+        | SketchSize::ScaleFactor => size_key(size, record, view).into_iter().collect(),
         // the place of an arc is laid as no dimension
         SketchSize::ArcCentre | SketchSize::ArcEndAngle => Vec::new(),
     }
 }
 
 /// The dimension a size of a sketch request is kept as on `record`, the record the request made or the one a tool
-/// edits; `None` where the record keeps no such size (a polygon sized by its circle asked for its side, a rotation).
+/// edits; `None` where the record keeps no such size (a polygon sized by its circle asked for its side, a rotation, a
+/// scale).
 pub(crate) fn size_key(size: SketchSize, record: AnyId, view: DocView<'_>) -> Option<ValueKey> {
     let id = view.sketch_of(record)?;
     let sketch = view.sketch(id)?;

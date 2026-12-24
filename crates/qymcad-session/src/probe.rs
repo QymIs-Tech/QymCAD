@@ -49,7 +49,7 @@ use crate::facts::Facts;
 use crate::output::JobOut;
 
 mod desk;
-pub(crate) use desk::{Asking, TrialDesk, Waiting};
+pub(crate) use desk::{Asking, Previewed, TrialDesk, TrialStands, Waiting};
 
 /// How long an ask that follows another waits before its trial runs: the pause between two keys of a person typing a
 /// number is under 200 ms, so the keys after the first start one trial, not one each. An ask after a longer quiet waits

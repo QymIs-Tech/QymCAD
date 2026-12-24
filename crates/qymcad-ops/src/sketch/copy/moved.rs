@@ -1,46 +1,24 @@
 //! What a move, a turn or a scale takes and how: the frame left behind, the points taken and the points standing on no
-//! curve going with them, the sides turned, the circles and the dimensions scaled.
+//! curve going with them, the tangents and the sides turned. What a scale sizes beside is [`super::scaled`].
 
 use super::{
-    Angle, AnyId, Applied, BTreeMap, BTreeSet, ConstraintKind, ConstraintRec, DimMode, Dimension, Edit, EntityKind,
-    EntityRec, FigureShape, Id, IdMap, IdMove, Length, Map2, Point2, Record, Refusal, SketchPointRec, StoreEdit,
-    ValueInput, Vec2, Work, carry_tangents, tol,
+    Angle, AnyId, Applied, BTreeMap, BTreeSet, ConstraintKind, ConstraintRec, DimensionKind, Edit, EntityKind,
+    EntityRec, FigureShape, Id, IdMap, IdMove, Map2, Point2, Record, Refusal, SketchPointRec, StoreEdit, ValueInput,
+    Vec2, Work, carry_tangents, tol,
 };
 
-/// A scale about a point.
-#[derive(Clone, Copy)]
-pub(super) struct Scaling {
-    /// The point that stays.
-    pub(super) about: Point2,
-    /// The factor.
-    pub(super) factor: f64,
-}
-
-/// [`leave_the_frame`] for a scale: a point of the frame other than the point scaled about is taken elsewhere.
-pub(super) fn leave_the_frame_scaled(
+/// Gives each of the curves `entities` that stands on a point of the sketch's frame a point of its own there, where
+/// `to`, the place the transform sends a point to, is another one: the frame never moves, so a shape drawn on the
+/// origin and moved by the tool leaves the origin instead of being torn at it. The ties of the shape that named the
+/// frame point with its own points only name its own point now; the ties to the frame itself (a pin, a tie to an axis)
+/// stay on the frame and are let go of by the move ([`ties_to_what_stays`]). No coincidence with the origin is kept:
+/// the person asked for the shape to leave it. Reported behaviour: a circle drawn at zero could not be moved away from
+/// the origin.
+pub(super) fn leave_the_frame(
     work: &mut Work<'_, '_>,
     entities: &[Id<EntityRec>],
-    scaling: Scaling,
+    to: &dyn Fn(Point2) -> Point2,
 ) -> Result<(), Refusal> {
-    let Scaling { about, factor } = scaling;
-    let goes = |at: Point2| (about + (at - about) * factor).distance(at) > tol::SAME_POINT.mm;
-    detach(work, entities, &goes)
-}
-
-/// Gives each of the curves `entities` that stands on a point of the sketch's frame a point of its own there, where
-/// the map takes that point elsewhere: the frame never moves, so a shape drawn on the origin and moved by the tool
-/// leaves the origin instead of being torn at it. The ties of the shape that named the frame point with its own points
-/// only name its own point now; the ties to the frame itself (a pin, a tie to an axis) stay on the frame and are let go
-/// of by the move ([`ties_to_what_stays`]). No coincidence with the origin is kept: the person asked for the shape to
-/// leave it. Reported behaviour: a circle drawn at zero could not be moved away from the origin.
-pub(super) fn leave_the_frame(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], map: Map2) -> Result<(), Refusal> {
-    let goes = |at: Point2| map.point(at).distance(at) > tol::SAME_POINT.mm;
-    detach(work, entities, &goes)
-}
-
-/// Gives the curves `entities` a point of their own in place of every frame point they stand on that `goes` says the
-/// transform takes elsewhere.
-fn detach(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], goes: &dyn Fn(Point2) -> bool) -> Result<(), Refusal> {
     let on_frame: BTreeSet<Id<SketchPointRec>> = entities
         .iter()
         .filter_map(|e| work.sketch.entities.get(*e))
@@ -48,7 +26,7 @@ fn detach(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], goes: &dyn Fn(Poi
         .filter(|p| work.sketch.frame.holds(*p))
         .collect();
     for point in on_frame {
-        let Some(at) = work.at(point).filter(|at| goes(*at)) else {
+        let Some(at) = work.at(point).filter(|at| to(*at).distance(*at) > tol::SAME_POINT.mm) else {
             continue;
         };
         let own = work.point(at)?;
@@ -282,43 +260,13 @@ pub(super) fn turn_sides(work: &mut Work<'_, '_>, moved: &BTreeSet<Id<SketchPoin
     }
 }
 
-/// Scales the radii of the circles among the curves.
-pub(super) fn scale_circles(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], factor: f64) {
-    let mut store = StoreEdit::over(&mut work.sketch.entities);
-    for entity in entities {
-        if let Some(e) = store.get_mut(*entity)
-            && let EntityKind::Circle { radius, .. } = &mut e.kind
-        {
-            *radius = Length::mm(radius.mm * factor);
-        }
-    }
-}
-
-/// The driving length dimensions whose points were all scaled, with their numbers: a scale scales them too, or the
-/// solve would pull the scaled curves back to their dimensions.
-pub(super) fn scaled_dimensions(work: &Work<'_, '_>, moved: &BTreeSet<Id<SketchPointRec>>) -> Vec<Scaled> {
-    work.sketch
-        .constraints
-        .iter()
-        .filter(|c| !matches!(c.kind, ConstraintKind::Angle { .. } | ConstraintKind::AngleLines { .. }))
-        .filter_map(|c| {
-            let Dimension { value, mode, .. } = c.dimension.as_ref()?;
-            let ValueInput::Literal(number) = value.input() else {
-                return None;
-            };
-            let mut inside = *mode == DimMode::Driving;
-            c.kind.each_point(&mut |p| inside &= moved.contains(&p));
-            inside.then_some(Scaled { constraint: c.id, number: *number })
-        })
-        .collect()
-}
-
-/// A dimension to scale and its number.
-pub(super) struct Scaled {
-    /// The dimension.
-    pub(super) constraint: Id<ConstraintRec>,
-    /// Its number before the scale.
-    pub(super) number: f64,
+/// Whether `constraint` is a dimension of a length, which a scale changes and a turn keeps: any but an angle.
+pub(in crate::sketch) fn measures_a_length(constraint: &ConstraintRec) -> bool {
+    constraint.dimension.is_some()
+        && constraint
+            .kind
+            .dimension_kind()
+            .is_some_and(|measured| !matches!(measured, DimensionKind::Angle | DimensionKind::AngleLines))
 }
 
 /// The turn each polygon holds whose every corner was turned, turned with them by `by`.

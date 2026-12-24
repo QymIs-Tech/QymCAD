@@ -147,18 +147,20 @@ fn the_regions_found_again_and_again_are_the_regions_found_from_nothing() {
 }
 
 #[test]
-fn a_square_moved_among_many_cuts_its_own_group_alone() {
+fn a_square_moved_among_many_cuts_nothing_and_one_resized_cuts_its_own_group_alone() {
     let mut kept = KeptArrangement::default();
     let mut drawing = Drawing::new(50.0);
     let _first = kept.regions_laid(&drawing.curves(), tol::SKETCH_WELD, Pieces::Joined);
-    drawing.shapes[0] = square(Point2 { x: 1.0, y: 0.5 }, 8.0, 0);
-    let curves = drawing.curves();
-    let counted = qymcad_math::work::counted(|| kept.regions_laid(&curves, tol::SKETCH_WELD, Pieces::Joined));
-    let cut = counted.work.of(WorkKind::CurveArranged);
-    assert_eq!(cut, 4, "a square moved among {} curves cut {cut} curves", curves.len());
-    let tried = counted.work.of(WorkKind::PairTried);
-    // the boxes the four sides meet and the curves round them: 40 here, against 429 a pass over every box tries
-    assert!(tried <= 64, "a square moved among {} curves tried {tried} pairs of boxes", curves.len());
+    for (what, side, wanted) in [("moved", 8.0, 0), ("resized", 9.0, 4)] {
+        drawing.shapes[0] = square(Point2 { x: 1.0, y: 0.5 }, side, 0);
+        let curves = drawing.curves();
+        let counted = qymcad_math::work::counted(|| kept.regions_laid(&curves, tol::SKETCH_WELD, Pieces::Joined));
+        let cut = counted.work.of(WorkKind::CurveArranged);
+        assert_eq!(cut, wanted, "a square {what} among {} curves cut {cut} curves", curves.len());
+        let tried = counted.work.of(WorkKind::PairTried);
+        // the boxes the four sides meet and the curves round them: 40 here, against 429 a pass over every box tries
+        assert!(tried <= 64, "a square {what} among {} curves tried {tried} pairs of boxes", curves.len());
+    }
 }
 
 /// The curves of a drawing before a step and after it.
@@ -339,6 +341,100 @@ fn a_group_gone_whole_is_carried_to_where_a_cut_finds_it() {
     let after = kept.regions_followed(&grown, tol::SKETCH_WELD, Pieces::Joined);
     assert!(!kept.carried(), "a flower grown is cut");
     assert_eq!(told(&after), told(&regions_laid(&grown, tol::SKETCH_WELD, Pieces::Joined)), "grown");
+}
+
+/// How the drawing of [`a_drawing_gone_as_one_is_what_cutting_it_finds_and_is_not_cut`] goes in one step.
+#[derive(Clone, Copy, Debug)]
+enum Step {
+    Shifted(qymcad_math::Vec2),
+    Turned(f64),
+    Scaled(f64),
+}
+
+impl Step {
+    /// `curves` gone by the step, about a point off all of them.
+    fn led(self, curves: &[TaggedCurve<u32>]) -> Vec<TaggedCurve<u32>> {
+        let about = Point2 { x: -7.0, y: 31.0 };
+        let gone = |curve: &Curve| match self {
+            Step::Shifted(by) => Some(curve.mapped(qymcad_curve2::Map2::shift(by))),
+            // a whole circle of a sketch has no seam that turns: it stands on its centre alone
+            Step::Turned(degrees) => {
+                let map = qymcad_curve2::Map2::turn(about, Angle::degrees(degrees));
+                Some(match curve {
+                    Curve::Round(arc) if arc.sweep == Sweep::Whole => {
+                        Curve::Round(Arc2 { centre: map.point(arc.centre), ..*arc })
+                    }
+                    Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) | Curve::Spline(_) => curve.mapped(map),
+                })
+            }
+            Step::Scaled(factor) => curve.scaled(about, factor),
+        };
+        curves.iter().filter_map(|c| Some(TaggedCurve { curve: gone(&c.curve)?, tag: c.tag })).collect()
+    }
+}
+
+/// The most curves a turn of that drawing cuts beside those crossing each other: the boxes of two of its shapes meet
+/// where the shapes are turned and do not where they stand level, and shapes of one group told apart before are cut.
+const BOXES_MET: u64 = 8;
+
+/// A DRAWING GONE AS ONE IS WHAT CUTTING IT FINDS, BIT FOR BIT, AND IS NOT CUT: squares, circles, bows, a frame round
+/// an island and a flower of splines, shifted and turned step after step; two shapes crossing each other among them are
+/// cut again at every step and no other curve is, and a drawing scaled is cut whole. The same told by other tags.
+#[test]
+fn a_drawing_gone_as_one_is_what_cutting_it_finds_and_is_not_cut() {
+    let steps = [
+        Step::Shifted(qymcad_math::Vec2 { x: 0.37, y: -1.21 }),
+        Step::Turned(17.3),
+        Step::Turned(180.0),
+        Step::Shifted(qymcad_math::Vec2 { x: 1234.5, y: 77.7 }),
+        Step::Turned(-90.0),
+        Step::Scaled(25.4),
+        Step::Turned(200.0),
+    ];
+    let mut apart = Drawing::new(50.0).curves();
+    apart.extend(flower(Point2 { x: 400.0, y: 0.0 }, Lobes { n: 40, tag: 900 }));
+    let mut crossing = apart.clone();
+    crossing.extend(square(Point2 { x: 700.0, y: 0.0 }, 20.0, 800));
+    crossing.push(circle(Point2 { x: 700.0, y: 0.0 }, 5.0, 801));
+    for (what, mut curves, cut_again) in [("apart", apart, 0), ("two crossing", crossing, 5)] {
+        let mut kept = KeptArrangement::default();
+        let _first = kept.regions_laid(&curves, tol::SKETCH_WELD, Pieces::Joined);
+        for step in steps {
+            curves = step.led(&curves);
+            let done = qymcad_math::work::counted(|| kept.regions_laid(&curves, tol::SKETCH_WELD, Pieces::Joined));
+            let fresh = regions_laid(&curves, tol::SKETCH_WELD, Pieces::Joined);
+            assert_eq!(format!("{:?}", done.answer), format!("{fresh:?}"), "{what}, {step:?}");
+            let cut = done.work.of(WorkKind::CurveArranged);
+            let most = match step {
+                Step::Scaled(_) => u64::try_from(curves.len()).unwrap_or(u64::MAX),
+                Step::Shifted(_) => cut_again,
+                Step::Turned(_) => cut_again + BOXES_MET,
+            };
+            assert!((cut_again..=most).contains(&cut), "{what}, {step:?}: {cut} curves cut, {most} at most");
+        }
+        let mut named = kept.tagged(&|tag| tag + 100_000);
+        let renamed: Vec<TaggedCurve<u32>> =
+            curves.iter().map(|c| TaggedCurve { curve: c.curve.clone(), tag: c.tag + 100_000 }).collect();
+        let done = qymcad_math::work::counted(|| named.regions_laid(&renamed, tol::SKETCH_WELD, Pieces::Joined));
+        let fresh = regions_laid(&renamed, tol::SKETCH_WELD, Pieces::Joined);
+        assert_eq!(format!("{:?}", done.answer), format!("{fresh:?}"), "{what}, told by other tags");
+        assert_eq!(done.work.of(WorkKind::CurveArranged), 0, "{what}, told by other tags: nothing is cut");
+    }
+}
+
+/// WHAT ENDS A LOOP CLOSES WITH IS A LENGTH, NOT A SHARE OF THE DRAWING: a square whose last corner is 0.0008 mm open
+/// bounds a region, and the same square at twice the size bounds none.
+#[test]
+fn a_square_open_by_less_than_the_weld_is_no_region_at_twice_the_size() {
+    let mut curves = square(Point2 { x: 0.0, y: 0.0 }, 10.0, 1);
+    if let Some(TaggedCurve { curve: Curve::Line(last), .. }) = curves.last_mut() {
+        last.to.y += 0.0008;
+    }
+    let mut kept = KeptArrangement::default();
+    let closed = kept.regions_laid(&curves, tol::SKETCH_WELD, Pieces::Joined);
+    let twice = Step::Scaled(2.0).led(&curves);
+    let open = kept.regions_laid(&twice, tol::SKETCH_WELD, Pieces::Joined);
+    assert_eq!((closed.list.len(), open.list.len()), (1, 0));
 }
 
 /// THE FIRST FRAME OF A DRAG CUTS NOTHING EITHER: a memory that never laid the drawing out, told the regions it began

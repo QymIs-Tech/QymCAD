@@ -135,6 +135,23 @@ pub struct Regions<T: Copy> {
 }
 
 impl<T: Copy> Regions<T> {
+    /// The regions with every edge told by what `name` gives for its tag.
+    #[must_use]
+    pub fn tagged<U: Copy>(&self, name: &dyn Fn(T) -> U) -> Regions<U> {
+        let region = |r: &Region<T>| Region {
+            outer: r.outer.tagged(name),
+            holes: r.holes.iter().map(|hole| hole.tagged(name)).collect(),
+        };
+        Regions {
+            list: self.list.iter().map(region).collect(),
+            inside: self.inside.clone(),
+            outlines: self.outlines.iter().map(|outline| outline.tagged(name)).collect(),
+            left: self.left.clone(),
+            covered: self.covered.clone(),
+            refused: self.refused.clone(),
+        }
+    }
+
     /// The regions of a drawing gone whole by `by`, to the rounding of a sum: a shift changes no way round, no order
     /// and no region a hole stands in.
     #[must_use]

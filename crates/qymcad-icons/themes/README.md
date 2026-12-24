@@ -206,7 +206,7 @@ Icon paths are resolved by combining category subdirectories with the icon name:
 
 Below is the complete dictionary of icons recognized across the 6 categories:
 
-### 7.1. Category `sketch/` — 2D Sketch Creation, Modification & Dimensions (36 icons)
+### 7.1. Category `sketch/` — 2D Sketch Creation, Modification & Dimensions (37 icons)
 
 | Icon Path | Function & Description |
 | :--- | :--- |
@@ -240,6 +240,7 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 | `sketch/delete.svg` | **Delete:** Delete selected sketch curves, points, or constraints. |
 | `sketch/move.svg` | **Move:** Translate selected sketch curves to a new 2D position. |
 | `sketch/rotate.svg` | **Rotate:** Rotate selected sketch entities around a specified center point. |
+| `sketch/scale.svg` | **Scale:** Make selected sketch entities larger or smaller about a specified center point. |
 | `sketch/measure.svg` | **Measure 2D:** Inspect distance, length, and angles between sketch elements. |
 | `sketch/project.svg` | **Project 3D Edge:** Project edges or faces of 3D bodies into the active sketch plane as reference curves. |
 | `sketch/dim_linear.svg` | **Linear Dimension:** Create a linear distance dimension constraint between points or lines. |

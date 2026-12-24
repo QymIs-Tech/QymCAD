@@ -2,12 +2,14 @@
 
 use std::collections::HashSet;
 
+use qymcad_scene::SketchPointRole;
+
 use super::{
     AXIS_REACH_MM, Anchor, AnyId, Arc, AxisRef, CONTOUR_HOVER_LINE, Cover, Dash, DatumShape, EdgeKey, EntityRec,
     EntityUse, GlyphPiece, GlyphShape, HOVERED_SKETCH_LINE, HitShape, Id, ItemRef, LIT_DOT, LIT_LINE, LineLook,
     OverDepth, Overlay, OverlayList, OverlayRole, PlaneRef, Point2, Point3, SELECTED_AXIS_LINE, SELECTED_SKETCH_LINE,
-    Scene, SceneSketch, ScreenPoint, ScreenVec, SheetAxis, SketchHit, SketchPointRec, SketchPointRole, Space, Stroke,
-    SubRef, VeilLook, closed_outline, dot, lit_plane, on_sheet, plane_sheet, sketch_stroke, snap, square,
+    Scene, SceneSketch, ScreenPoint, ScreenVec, SheetAxis, SketchHit, SketchPointRec, Space, Stroke, SubRef, VeilLook,
+    closed_outline, dot, lit_plane, on_sheet, plane_sheet, sketch_stroke, snap, square,
 };
 
 /// What lights, and in what meaning.

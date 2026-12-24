@@ -205,6 +205,20 @@ THE LETTERS OF A PICTURE DRAWN OFF THE WINDOW: the captions of the marks over a 
 - `impl Lettering for BakedLetters`
   - `fn letter(&self, ask: &LetterAsk<'_>) -> Option<Letters>` - The caption at the height the window letters it with; `None` for one that says nothing.
 
+## `qymcad_viewport::marks::at_rest`
+
+The points and the middles of the arcs of a sketch at rest. The one job owned here: whether each is drawn, and as
+
+- `pub(super) fn point_mark(sketch: &SceneSketch, point: &ScenePoint, marking: &Marking<'_>) -> Option<PointMark>` - The mark of a point of a sketch shown at rest: a drawn one a dot, its origin a ring in space; `None` for one not drawn.
+- `pub(super) struct PointMark` - How a point of a sketch at rest is drawn.
+- `enum PointShape` - What a point is drawn as, with the radius of it in points.
+- `impl PointMark`
+  - `pub(super) fn overlay(self) -> Overlay` - The mark as an overlay.
+- `pub(super) enum MiddleLook` - How the middle of an arc of the sketch open is drawn.
+- `pub(super) fn middle_look(curve: &SceneCurve, marking: &Marking<'_>) -> MiddleLook` - THE MIDDLE OF EVERY ARC OF THE OPEN SKETCH, a dot on the curve half way between its ends, drawn always as a centre is: an arc is led by it, its ends standing still and its curve through the pointer.
+- `pub(super) fn middle_mark(sketch: &SceneSketch, curve: &SceneCurve, look: MiddleLook) -> Option<Overlay>` - The dot of the middle of `curve` drawn as `look` says ([`middle_look`]).
+- `fn at_rest_shown(point: &ScenePoint, judged: Option<PointsJudged<'_>>) -> bool` - Whether `point` stands at rest: every point but a point of a curve of the open sketch while its settings show those only when the curve is lit and its constraints do not argue (a point in conflict is drawn always).
+
 ## `qymcad_viewport::marks::datums`
 
 The marks of the datums at rest and selected: a plane by its outline and its normal, an axis by a line, a point by a
@@ -253,6 +267,30 @@ The marks lit over the scene: what the pointer is over and what is picked, drawn
   - `pub(super) fn record(&self, id: AnyId) -> Option<Overlay>`
   - `pub(super) fn shape(&self, shape: &HitShape) -> Overlay` - The shape of a layout element, lit.
 
+## `qymcad_viewport::marks::sheaves`
+
+THE MARKS OF THE SKETCHES IN SHEAVES: the lines, the centre lines and the middles of a few curves, the dots of a few
+
+- `const SHEAF: usize` - How many curves or points one sheaf holds: a drawing of 3 236 curves is 51 lists of lines, few for a card to draw one after another, and a curve led lays 64 again.
+- `pub struct KeptSheaves` - THE SHEAVES OF THE LAYING BEFORE, held by who lays the marks of the scene frame after frame ([`super::SceneMarks::lay`]).
+- `pub(super) struct KeptOf` - The sheaves of one of the lists of the scene, in the order they were laid.
+- `struct CurveSheaf` - The marks of a few curves and what they were laid from.
+- `struct CurveLook` - How one curve is drawn: its line, and the dot at the middle of an arc of the sketch open, in the colour of how defined it is.
+- `struct PointSheaf` - The marks of a few points and what they were laid from: a point not drawn has none.
+- `struct TextSheaf` - The outlines of the letters of a sketch and what they were laid from.
+- `pub(super) struct CurveLists` - The lists of the marks of some curves, one list of each kind for every sheaf.
+- `pub(super) struct Sheaves` - The lists of a laying, taken from the laying before where they stand.
+- `impl<'k> Sheaves<'k>`
+  - `pub(super) fn over(kept: &'k mut KeptOf) -> Sheaves<'k>` - A laying over the sheaves `kept` of the one before.
+  - `pub(super) fn push(&mut self, lists: impl IntoIterator<Item = Arc<OverlayList>>)` - `lists` drawn after those before; an empty one is left out.
+  - `pub(super) fn laid(self) -> Vec<Arc<OverlayList>>` - The lists laid, in the order they are drawn.
+  - `pub(super) fn of_curves(&mut self, sketch: &SceneSketch, curves: &[&SceneCurve], marking: &Marking<'_>) -> CurveLists` - The marks of `curves` of `sketch`: the sheaves in their order, each as it was laid before while its curves and their looks stand.
+  - `pub(super) fn of_points(&mut self, sketch: &SceneSketch, marking: &Marking<'_>) -> Vec<Arc<OverlayList>>` - The marks of the points of `sketch` at rest, as [`Sheaves::of_curves`] answers those of its curves.
+  - `pub(super) fn of_texts(&mut self, sketch: &SceneSketch, marking: &Marking<'_>) -> Arc<OverlayList>` - The outlines of the letters of the texts of `sketch`, as they were laid before while they stand.
+- `fn look_of(sketch: &SceneSketch, curve: &SceneCurve, marking: &Marking<'_>) -> CurveLook` - How `curve` of `sketch` is drawn at rest.
+- `impl CurveSheaf`
+  - `fn lay(of: CurvesOf<'_>, looks: Vec<CurveLook>, marking: &Marking<'_>) -> CurveSheaf` - The marks of `of`, each curve drawn as `looks` has it.
+
 ## `qymcad_viewport::marks::snap`
 
 The mark of where the cursor snapped on the sheet of a sketch, by the kind of the snap.
@@ -291,9 +329,9 @@ THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodie
 - `pub struct MarksAsk` - What the overlays of the scene lay.
 - `pub struct PointsJudged` - How defined the points of a sketch are: the ones a motion its constraints allow still moves, and whether its constraints argue.
 - `pub enum Argue` - Whether the constraints of a sketch argue with each other.
-- `pub struct SceneMarks` - THE MARKS OF THE SCENE IN FOUR LISTS, apart by what moves them: each is kept from frame to frame and drawn from a buffer of the card ([`qymcad_raster::KeptList`]), what a drag carries of the open sketch apart from what stands.
+- `pub struct SceneMarks` - THE MARKS OF THE SCENE, apart by what moves them: each list is kept from frame to frame and drawn from a buffer of the card ([`qymcad_raster::KeptList`]), what a drag carries of the open sketch apart from what stands.
 - `impl SceneMarks`
-  - `pub fn lay(scene: &Scene, ask: MarksAsk<'_>) -> SceneMarks` - THE MARKS OF `scene` AS `ask` SAYS: the datums shown by their shapes, a plane or an axis inside a body seen through it in the 3D view, the base planes by their squares, the sketches shown by their curves (construction dashed; at rest in the colour of a sketch in the model in the 3D view and of a contour on a sheet), the outlines of their texts (solid, in the colour of an annotation on a sheet), and their points (the origin as a ring).
+  - `pub fn lay(scene: &Scene, ask: MarksAsk<'_>, kept: &mut KeptSheaves) -> SceneMarks` - THE MARKS OF `scene` AS `ask` SAYS: the datums shown by their shapes, a plane or an axis inside a body seen through it in the 3D view, the base planes by their squares, the sketches shown by their curves (construction dashed; at rest in the colour of a sketch in the model in the 3D view and of a contour on a sheet), the outlines of their texts (solid, in the colour of an annotation on a sheet), and their points (the origin as a ring).
 - `fn lit_plane(drawn: &DrawnSquare, role: OverlayRole) -> Vec<Overlay>` - A plane a pick may take, lit: filled 70 of 255 with its outline over it, as the released picker drew a plane under the pointer or picked.
 - `fn closed(drawn: &DrawnSquare) -> Arc<[Point3]>` - The closed outline of a drawn square, its first corner again at the end.
 - `fn square(drawn: &DrawnSquare, role: OverlayRole, width: f64) -> Overlay` - The outline of a drawn square, hidden where a body stands before it.
@@ -313,17 +351,17 @@ THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodie
 - `fn letter_line(usage: EntityUse, paint: Paint, rest: Rest) -> LineLook` - The look of the letters of a text: solid whatever their use, as the sketcher drew a text, since dashes along the small loops of a letter break it apart; construction letters in the colour of construction at the width of letters at rest, letters of geometry as the lines of the sketch ([`sketch_line`]).
 - `const CENTRE_LINE: f64` - The width of the dashed centre line of a circle of the open sketch, in logical points: thinner than a construction line (0.7).
 - `const CENTRE_DASH: f64` - The length of a dash of a centre line, in logical points (7).
-- `fn centre_lines(sketch: &SceneSketch, curves: &[&SceneCurve], list: &mut OverlayList)` - THE DASHED CENTRE LINES of every whole circle of the open sketch, faint, where the snap takes them: a tangent or a dimension is laid to them as to the quadrants.
-- `fn sketch_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayList)` - The marks of a sketch shown in `view`.
-- `fn text_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayList)` - The outlines of the texts of a sketch.
-- `fn point_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayList)` - The points of a sketch shown at rest: the drawn ones dots, its origin a ring in space.
-- `struct ArcsOf` - The curves of a sketch whose arcs show their middles.
-- `fn arc_middles(arcs: ArcsOf<'_>, marking: &Marking<'_>, list: &mut OverlayList)` - THE MIDDLE OF EVERY ARC OF THE OPEN SKETCH, a dot on the curve half way between its ends, drawn always as a centre is: an arc is led by it, its ends standing still and its curve through the pointer.
+- `fn centre_lines(circles: CurvesOf<'_>, back: Map2, list: &mut OverlayList)` - THE DASHED CENTRE LINES of every whole circle of the open sketch, faint, where the snap takes them: a tangent or a dimension is laid to them as to the quadrants.
+- `pub fn carried_centre_lines(scene: &Scene, carried: &CarriedSketch) -> OverlayList` - THE CENTRE LINES OF THE CIRCLES A DRAG OR A TURN CARRIES, laid to be drawn moved as the circles are and to stand along the axes of the sheet there: a turn takes the centre of a circle round and leaves its cross-hair level and upright, as the sketch shows it once the turn is written.
+- `fn sketch_marks(sketch: &SceneSketch, marking: &Marking<'_>, lists: &mut Sheaves<'_>)` - The marks of a sketch shown in `view`.
+- `fn curve_look(sketch: &SceneSketch, curve: &SceneCurve, marking: &Marking<'_>) -> LineLook` - How a curve of a sketch at rest is drawn.
+- `struct CurvesOf` - Curves of a sketch shown, whose circles show their centre lines.
 - `fn line_state(curve: &SceneCurve, judged: PointsJudged<'_>) -> OverlayRole` - THE ROLE OF A LINE OF THE OPEN SKETCH by how defined it is, as its points are coloured: red while a constraint that argues ties a point of it, the colour of a free line while a point it runs through is free, held otherwise.
 - `enum Defined` - How defined a curve of the open sketch is, by its points.
 - `fn defined(curve: &SceneCurve, judged: PointsJudged<'_>) -> Defined` - How defined `curve` is ([`Defined`]).
-- `fn at_rest_shown(point: &qymcad_scene::ScenePoint, judged: Option<PointsJudged<'_>>) -> bool` - Whether `point` stands at rest: every point but a point of a curve of the open sketch while its settings show those only when the curve is lit and its constraints do not argue (a point in conflict is drawn always).
 - `struct Marking` - How the marks of one sketch are laid: the view, and how defined its points are where it was judged.
+- `impl Marking<'_>`
+  - `fn lays_centres(&self) -> bool` - Whether the lines through the centres of the curves are laid with them: on the open sheet alone, and those of what is carried apart ([`carried_centre_lines`]), since they do not turn with it.
 - `enum Part` - Which marks of a sketch are laid, by the points a drag carries.
 - `impl Part<'_>`
   - `fn takes(self, points: &[Id<SketchPointRec>]) -> bool` - Whether what stands on `points` is of this part ([`CarriedSketch::takes`]).
@@ -438,7 +476,9 @@ WHAT THE SHEET OF THE OPEN SKETCH IS TO ITS PICK: the sketch the scene shows, as
 The overlays of the tool in hand. The one job owned here: what the tool's own state shows over the view - the inputs
 
 - `const PREVIEW_LINE: f64` - The width of the outline of a preview body, points.
-- `pub fn tool_overlays(view: &ToolView<'_>, handles: &Arc<ToolHandles>, held: OverlayList) -> OverlayList` - THE OVERLAYS OF THE TOOL IN HAND: the fill and outline of the previewed body, over them the picks it holds lit, `held` ([`HeldLit::overlays`], or the list of them kept), its inputs and the ghost of the pointer, then its handles, laid as `handles` (made by [`ToolHandles::lay`] for the camera of the frame and handed to the pick too).
+- `pub struct ToolLit` - The marks of the tool in hand that stand from frame to frame, laid by who asks or kept by it.
+- `pub fn body_previewed<'a>(view: &ToolView<'a>) -> Option<&'a Arc<PreviewBody>>` - The body the tool in hand previews; `None` while it previews none.
+- `pub fn tool_overlays(view: &ToolView<'_>, handles: &Arc<ToolHandles>, lit: ToolLit) -> OverlayList` - THE OVERLAYS OF THE TOOL IN HAND: the fill of the previewed body and its outline, over them the picks it holds lit, both as `lit` holds them, its inputs and the ghost of the pointer, then its handles, laid as `handles` (made by [`ToolHandles::lay`] for the camera of the frame and handed to the pick too).
 - `struct RefusedEdges` - WHAT A REFUSAL OF THE TOOL NAMES OVER THE VIEW: the edges it names (of a fillet that refused its radius, the edges the kernel named of a blend it did not build) and the bodies they are lit on - each body an edge the tool picked among them stands on, or, where it picked none of them, each body of its picks, once.
 - `fn refused_edges_of(view: &ToolView<'_>) -> RefusedEdges` - What the refusal the tool stands at names over the view; nothing where it stands at none or names no edge.
 - `fn items_once<'a>(picks: impl Iterator<Item = &'a qymcad_select::Picked>) -> Vec<qymcad_doc::ItemRef>` - The items `picks` stand on, each once, in the order they first come.
@@ -457,7 +497,8 @@ The overlays of the tool in hand. The one job owned here: what the tool's own st
 - `fn held_lit(view: &ToolView<'_>, refused: &RefusedEdges, others: &[qymcad_select::Picked]) -> Vec<qymcad_select::Picked>` - The picks the tool holds lit as held: neither refused nor in another set of a slot.
 - `pub fn items_of(values: &[qymcad_tool::SlotValue]) -> Vec<qymcad_select::Picked>` - The things of the model among the values of a slot: a thing picked, and the thing a place in space was taken on (a corner a measure stands on); a plane, an axis, a free place in space or a place on the sheet is no pick the selection lights.
 - `fn fresh_fill(fresh: &Arc<[Triangle3]>, space: Space) -> Option<Overlay>` - The fill of the faces a node adds ([`qymcad_ops::PreviewBody::fresh`]): their triangles in the green of what is added, 110 of 255, over everything, as the released preview filled a command's new faces with no test of depth - the faces a fillet, a shell or a hole adds lie inside the body they change, where the model would hide them; nothing when it adds none.
-- `fn outline(runs: &[qymcad_mesh::BorderRun], space: Space) -> impl Iterator<Item = Overlay> + '_` - The outline of every face of a previewed body, from the borders its trial chained once ([`qymcad_ops::PreviewBody::outline`]): one line a run of a border.
+- `fn space_of(body: &PreviewBody) -> Space` - The frame a previewed body is laid in: that of the part, placed where the part stands.
+- `pub fn preview_outline(body: &PreviewBody) -> OverlayList` - THE OUTLINE OF EVERY FACE OF A PREVIEWED BODY, from the borders its trial chained once ([`PreviewBody::outline`]): one line a run of a border.
 
 ## `qymcad_viewport::under`
 

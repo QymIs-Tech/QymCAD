@@ -68,6 +68,11 @@ pub(super) fn pattern_path() -> Refusal {
     said(Phrase::new(key!("sketch-pattern-no-path")), input("path"))
 }
 
+/// A scale by 1: it would move nothing and only let go of the ties of what is picked.
+pub(super) fn scale_of_nothing() -> Refusal {
+    said(Phrase::new(key!("sketch-scale-of-nothing")), input("factor"))
+}
+
 /// A corner asked where two curves do not end at one point.
 pub(super) fn not_a_corner_at(point: Option<Id<SketchPointRec>>) -> Refusal {
     said(Phrase::new(key!("sketch-corner-not-two-curves")), at_point(point))
@@ -234,11 +239,6 @@ pub(super) fn seat_built_on_it(sketch: Id<SketchRec>) -> Refusal {
 /// already: they were laid, or nothing is built for them yet.
 pub(super) fn nothing_to_lay(sketch: Id<SketchRec>) -> Refusal {
     said(Phrase::new(key!("sketch-projections-nothing-to-lay")), RefusalPlace::Record(AnyId::Sketch(sketch)))
-}
-
-/// A scale by a factor that is not above zero.
-pub(super) fn scale_factor() -> Refusal {
-    said(Phrase::new(key!("sketch-scale-factor")), input("factor"))
 }
 
 /// A name found by place that the sketch does not hold.

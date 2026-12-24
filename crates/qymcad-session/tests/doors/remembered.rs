@@ -155,7 +155,7 @@ fn steps(drawn: &Drawn) -> Vec<Step> {
                 entities: vec![curves[72]],
                 texts: Vec::new(),
                 points: Vec::new(),
-                how: ItemTransform::Scale { about: Point2 { x: 150.0, y: 0.0 }, factor: 1.5 },
+                how: ItemTransform::Scale { about: Point2 { x: 150.0, y: 0.0 }, factor: ValueInput::Literal(1.5) },
             })),
         },
         Step { name: RECTANGLE_DRAWN, request: drawing(sketch, rectangle) },

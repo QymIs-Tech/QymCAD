@@ -241,6 +241,29 @@ pub(super) fn each_line_mut(kind: &mut ConstraintKind, f: &mut dyn FnMut(&mut Li
     }
 }
 
+/// EVERY POINT A CONSTRAINT OF `kind` STANDS ON IN `sketch`, the points of the splines it names by their id among them,
+/// which [`ConstraintKind::each_point`] does not know: a distance between two splines names no point of its own.
+pub(super) fn each_point_held(sketch: &SketchRec, kind: &ConstraintKind, f: &mut dyn FnMut(Id<SketchPointRec>)) {
+    kind.each_point(f);
+    let by_curve = matches!(
+        kind,
+        ConstraintKind::PointOnCurve { .. }
+            | ConstraintKind::TangentCurves { .. }
+            | ConstraintKind::CurveDistance { .. }
+    );
+    if !by_curve {
+        return;
+    }
+    let mut named = kind.clone();
+    named.each_curve_mut(&mut |curve| {
+        if let CurveRef::Spline { curve } = curve
+            && let Some(spline) = sketch.entities.get(*curve)
+        {
+            spline.kind.points().into_iter().for_each(&mut *f);
+        }
+    });
+}
+
 /// The ties between a point of `going` and a point that stays, which a move takes out: what moves keeps the ties among
 /// its own points and every dimension. A pin and the constraints a figure holds itself by stay.
 pub(super) fn ties_to_what_stays(sketch: &SketchRec, going: &BTreeSet<Id<SketchPointRec>>) -> Vec<AnyId> {
@@ -253,7 +276,7 @@ pub(super) fn ties_to_what_stays(sketch: &SketchRec, going: &BTreeSet<Id<SketchP
         .filter(|c| {
             let mut moves = false;
             let mut stays = false;
-            c.kind.each_point(&mut |p| {
+            each_point_held(sketch, &c.kind, &mut |p| {
                 if going.contains(&p) {
                     moves = true;
                 } else {

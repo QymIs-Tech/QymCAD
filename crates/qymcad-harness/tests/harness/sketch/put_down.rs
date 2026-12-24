@@ -143,6 +143,7 @@ fn every_pattern_and_moving_tool_put_down_says_what_the_released_window_said() {
         both("move", Some(key!("in-move-cancelled"))),
         both("copy", Some(key!("in-move-cancelled"))),
         both("rotate", Some(key!("in-move-cancelled"))),
+        both("scale", Some(key!("in-move-cancelled"))),
     ]);
 }
 

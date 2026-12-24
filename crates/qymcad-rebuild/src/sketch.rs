@@ -2,8 +2,8 @@
 //! profile wire for the kernel, the chain of curves of a path or a section, and its lone points. The one job owned
 //! here is "a sketch as the kernel needs it". A curve is read through the document's one door
 //! ([`SketchRec::geometry_curves`], a projected curve as this rebuild laid it); the regions come from THE regions
-//! door ([`SketchRec::arranged`]) and are matched to the contours the document holds by [`ContourRec::region_in`], the
-//! rule the sketch's own contour refresh keeps them by.
+//! door ([`SketchRec::arranged`]) and are matched to the contours the document holds by
+//! [`RegionsByCurves::of_contour`], the rule the sketch's own contour refresh keeps them by.
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -14,7 +14,7 @@ use qymcad_curve2::{Contour, Curve, TaggedEdge};
 use qymcad_doc::{
     AnyId, ArrayAxis, AxisOnBody, BodyAxis, BodyRef, ComponentRec, ContourAsked, ContourRec, ContourUse, DocView,
     EntityRec, ExternalSource, FaceRef, FeatureKind, Id, LaidCurves, Node, Placements, Refusal, RefusalPlace,
-    RevolveAxis, SketchPlane, SketchRec, TopoRef,
+    RegionsByCurves, RevolveAxis, SketchPlane, SketchRec, TopoRef,
 };
 use qymcad_kernel_port::{NameId, ProfileFrom, SideSource};
 use qymcad_math::{Angle, Frame3, Placement, Plane, SeatRule, tol};
@@ -553,7 +553,7 @@ impl SideRanks {
     }
 }
 
-/// The region each of `contours` is, by place: the region its record names ([`ContourRec::region_in`]: cut from
+/// The region each of `contours` is, by place: the region its record names ([`RegionsByCurves::of_contour`]: cut from
 /// exactly the curves of its boundary, the nearest its mark where several are), and where two contours of the pick
 /// name one region of a set of curves bounding several - a slot and the area beside it, bounded by the same two lines
 /// and two arcs - the later takes the next region of the set not taken, in the order the arrangement lists them. Each
@@ -565,28 +565,23 @@ fn picked_regions<'r>(
     contours: &[Id<ContourRec>],
     list: &'r [Region<Id<EntityRec>>],
 ) -> Vec<Option<Cow<'r, Region<Id<EntityRec>>>>> {
-    let curves_of = |r: &Region<Id<EntityRec>>| r.outer.edges().iter().map(|e| e.tag).collect::<BTreeSet<_>>();
-    let mut taken: BTreeSet<usize> = BTreeSet::new();
+    let regions = RegionsByCurves::of(list);
+    let mut taken: BTreeSet<*const Region<Id<EntityRec>>> = BTreeSet::new();
     contours
         .iter()
         .map(|c| {
             let contour = sketch.contours.get(*c).filter(|c| c.glyph.is_none())?;
-            let named = match contour.region_in(list)? {
+            let named = match regions.of_contour(contour)? {
                 Cow::Borrowed(named) => named,
                 cut @ Cow::Owned(_) => return Some(cut),
             };
-            let place = list.iter().position(|r| core::ptr::eq(r, named)).filter(|k| !taken.contains(k));
-            let wanted = curves_of(named);
-            let at = place
-                .map(|k| (k, named))
-                .or_else(|| list.iter().enumerate().find(|(k, r)| !taken.contains(k) && curves_of(r) == wanted));
-            match at {
-                Some((k, region)) => {
-                    taken.insert(k);
-                    Some(Cow::Borrowed(region))
-                }
-                None => Some(Cow::Borrowed(named)),
-            }
+            let free = |region: &&'r Region<Id<EntityRec>>| !taken.contains(&core::ptr::from_ref(*region));
+            let region = Some(named)
+                .filter(free)
+                .or_else(|| regions.of_same_curves(named).iter().copied().find(free))
+                .unwrap_or(named);
+            taken.insert(core::ptr::from_ref(region));
+            Some(Cow::Borrowed(region))
         })
         .collect()
 }

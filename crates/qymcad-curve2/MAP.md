@@ -91,6 +91,24 @@ The curves cut at their meetings into exact pieces between welded nodes: the edg
 - `enum Laid` - What a curve laid of its pieces.
 - `struct PieceEnds` - The two nodes a piece runs between, in the running direction of its curve.
 
+## `qymcad_curve2::arrange::kept::gone`
+
+A GROUP OF CURVES GONE AS ONE, shifted and turned, LAID OUT AGAIN WITHOUT A CUT. Its curves meet where they met and
+
+- `pub(super) struct Gone` - The curves of a group as they stood where its faces were found, and as they stand now, in one order.
+- `enum Taken` - The way the edges of a face were taken from its walk.
+- `struct Stood` - A place of a curve before and now.
+- `impl<T: Copy + Eq + Hash> Gone<'_, T>`
+  - `pub(super) fn again(&self, found: &Found<T>) -> Option<Found<T>>` - THE FACES `found` OF THE CURVES AS THEY STOOD, MADE OF THE CURVES AS THEY STAND NOW; `None` where the curves did more than go as one, or an edge is a piece cut out of a curve.
+  - `fn map(&self) -> Option<Map2>` - The shift and the turn every curve went by; `None` where they did more.
+  - `fn contour(&self, was: &Contour<T>, taken: Taken, places: &FxHashMap<T, Vec<usize>>) -> Option<Contour<T>>` - The contour `was` of whole curves made of them as they stand now, `places` the places of the curves by their tags; `None` where an edge is a piece cut out of its curve.
+  - `fn edge(&self, place: usize, edge: &Curve, taken: Taken) -> Option<Curve>` - The curve at `place` as it stands now, run the way `edge` runs it as it stood; `None` where the edge is not that curve run whole.
+- `fn run_whole(curve: &Curve, taken: Taken) -> Curve` - `curve` as a walk along the whole of it gives it for an edge: a closed one itself, an open one the piece over the whole of its range, by the arithmetic every piece is made by.
+- `struct Went` - A curve as it stood and as it stands now.
+- `impl Went<'_>`
+  - `fn of_one_make(&self) -> bool` - Whether two curves are of one kind and one size, each number of them to [`DRIFT`]: what tells them apart is where they stand and how they are turned ([`places_of`]).
+- `fn places_of(curve: &Curve) -> Vec<Point2>` - The places that tell where a curve of a known make stands and how it is turned.
+
 ## `qymcad_curve2::arrange::kept::grouping`
 
 THE GROUPS OF THE CURVES OF A DRAWING FOUND AGAIN AND AGAIN: the boxes of reach of the curves kept on a grid from
@@ -105,6 +123,8 @@ THE GROUPS OF THE CURVES OF A DRAWING FOUND AGAIN AND AGAIN: the boxes of reach 
 - `struct Held` - The box of reach of a curve known and the number of its group.
 - `pub(super) struct Reach` - The weld and the touch distance the boxes of a pass are laid with.
 - `pub(super) struct Grouped` - The groups of a drawing, and what each of its curves is known by.
+- `impl<T: Copy> Grouping<T>`
+  - `pub(super) fn tagged<U>(&self, name: &dyn Fn(T) -> U) -> Grouping<U>` - The same groups of the same curves told by the tags `name` gives for theirs.
 - `impl<T: Copy + PartialEq> Grouping<T>`
   - `pub(super) fn groups(&mut self, curves: &[TaggedCurve<T>], reach: Reach) -> Grouped` - THE GROUPS OF `curves`, each its places ascending, the groups by their first place: the groups of the curves whose boxes of reach meet, closed over that, as [`super::super::cut::groups_of`] finds them.
   - `pub(super) fn pairs_of(&self, numbers: &[u64]) -> Vec<BoxPair>` - THE PAIRS OF THE CURVES `numbers`, one group in the order of its places, whose boxes of reach meet, by places in the group: what [`super::super::meeting_boxes`] finds among those boxes, in its order, with no pair tried.
@@ -145,11 +165,14 @@ THE REGIONS OF A DRAWING FOUND AGAIN AND AGAIN, laid out group by group: the cur
   - `pub fn carried(&self) -> bool` - Whether a group of the drawing laid out last has faces that were carried and not cut.
   - `fn laid(&mut self, curves: &[TaggedCurve<T>], reading: Reading) -> Regions<T>` - The regions of `curves` read as `reading` says.
   - `fn by_first_curve(&self) -> FxHashMap<T, u64>` - The groups of the pass before, each by the tag of its first curve: the hash of its bits.
-  - `fn gone_whole(&self, places: &[usize], curves: &[TaggedCurve<T>], stood: &mut FxHashMap<T, u64>, now: &Kept<T>) -> Option<Gone<'_, T>>` - The group of the pass before the curves at `places` are, every one of them gone by one shift, told by `now`; `None` where none of `stood` is, and always for an exact asking, whose `stood` is empty.
+  - `fn gone_whole(&self, places: &[usize], asked: &Asked<'_, T>, stood: &mut FxHashMap<T, u64>, now: &Kept<T>) -> Option<KeptGroup<T>>` - The group of the curves at `places`, told by `now`, made of the group of the pass before they are, every one of them gone as one: its faces carried by the shift where a frame is asked, made of the curves as they stand ([`Gone::again`]) where the regions are asked bit for bit.
+  - `pub fn tagged<U: Copy>(&self, name: &dyn Fn(T) -> U) -> KeptArrangement<U>` - The same memory of the same curves told by the tags `name` gives for theirs: what was found of a drawing before its curves had the tags they are known by.
 - `struct Reading` - How a drawing is read into regions.
-- `struct Gone` - A group of the pass before and how far it went.
 - `impl<T: Copy> KeptGroup<T>`
-  - `fn carried(&self, by: Vec2, kept: Kept<T>) -> KeptGroup<T>` - This group gone by `by`, told by `kept` now.
+  - `fn carried(&self, by: Vec2, kept: &Kept<T>) -> KeptGroup<T>` - This group gone by `by`, told by `kept` now.
+  - `fn tagged<U: Copy>(&self, name: &dyn Fn(T) -> U) -> KeptGroup<U>` - This group with every edge told by what `name` gives for its tag.
+- `impl<T: Copy + Eq + Hash> KeptGroup<T>`
+  - `fn again(&self, curves: Vec<TaggedCurve<T>>, kept: &Kept<T>, laid: Laying<'_>) -> Option<KeptGroup<T>>` - This group with its curves standing as `curves` now, told by `kept`, its faces made of them ([`Gone::again`]); `None` where they have to be cut.
 - `fn reach_of<T: Copy>(curves: &[TaggedCurve<T>], tolerance: Length) -> Option<Reach>` - The weld of `tolerance` and the touch distance of the whole drawing of `curves`; `None` where the arrangement leaves a curve out (a number that is not finite, past the range).
 - `struct Laying` - How the groups are laid out: the weld, the pieces and the touch distance of the whole drawing.
 - `struct Kept` - What a group is told by in the memory.
@@ -162,6 +185,7 @@ THE REGIONS OF A DRAWING FOUND AGAIN AND AGAIN, laid out group by group: the cur
 - `impl<T: Copy> Whole<T>`
   - `fn take(&mut self, group: &KeptGroup<T>, places: &[usize])` - The faces of `group`, whose curves stand at `places` of the whole drawing, put among the others: each place in the group read as its place in the drawing, the pieces of the drawing told apart from those of the other groups.
   - `fn regions(mut self) -> Regions<T>` - The regions of the whole drawing: the faces in the order the walks of the whole graph begin in, the outlines given to the regions as holes over every group.
+- `const LAID_WITH: usize` - How many of the bits of a group come before those of its curves: the weld, the pieces and the touch distance.
 - `fn bits_of<T: Copy>(places: &[usize], curves: &[TaggedCurve<T>], laid: Laying<'_>) -> Vec<u64>` - The bits of everything a group is laid out from but the tags: the weld, the pieces, the touch distance and every number of every curve, each curve told apart from the next by its kind and its length.
 - `const LINE: u64` - The marks the bits of a curve start with, one for each kind, and of a whole turn and a part of one.
 - `const ROUND: u64`
@@ -178,6 +202,20 @@ THE REGIONS OF A DRAWING FOUND AGAIN AND AGAIN, laid out group by group: the cur
 - `fn shift_of<'c, T: Copy + 'c>(was: &[u64], curves: impl Iterator<Item = &'c TaggedCurve<T>>) -> Option<Vec2>` - The one shift `curves` went by since their numbers were `was` ([`curve_bits`]); `None` where they did more than go.
 - `fn each_number(curve: &Curve, each: &mut impl FnMut(Number))` - Gives `each` the numbers of `curve` one after another, a mark of its kind first.
 - `fn hash_of(bits: &[u64]) -> u64` - The hash of the bits of a group.
+
+## `qymcad_curve2::arrange::walk::found`
+
+WHAT THE WALKS OF A GRAPH FOUND ([`Found`]): the faces, the walks that made no contour and the circles left alone,
+
+- `pub(in crate::arrange) struct Face` - A face walked and kept.
+- `pub(in crate::arrange) struct Found` - WHAT THE WALKS OF THE GRAPH FOUND, before the outlines are given to the regions as holes: the regions and the outlines in the order walked, each told by the curve its walk began on, the walks that made no contour, and the circles left alone.
+- `pub(in crate::arrange) struct Faced` - The faces of several groups put together, as [`Found`] holds them: the faces of a drawing laid out group by group.
+- `impl<T: Copy> Found<T>`
+  - `pub(in crate::arrange) fn of_groups(faced: Faced<T>) -> Found<T>` - The faces of a drawing laid out group by group, no walk kept as walked.
+  - `pub(in crate::arrange) fn shifted(&self, by: Vec2) -> Found<T>` - The faces carried by `by`, no walk kept as walked: a shift changes no way round, no area and no order.
+  - `pub(in crate::arrange) fn tagged<U: Copy>(&self, name: &dyn Fn(T) -> U) -> Found<U>` - The same faces, every edge told by what `name` gives for its tag.
+- `pub(in crate::arrange) struct Refused` - A walk that made no contour, by the curve it began on.
+- `pub(in crate::arrange) struct Alone` - A circle left out of the graph, by its place among the curves: a region by itself, or why it is none.
 
 ## `qymcad_curve2::arrange::walk::holes`
 
@@ -197,19 +235,12 @@ The faces of the planar graph walked, the spikes taken out of them, the runs alo
 - `const SLACK_MOST: f64` - The most the slack of a half-edge may be, radians (about 3 deg): the slack makes two tangents within it a tie the bend decides, which only curves of different bends leaving a node along one way need (two of one bend along one way would be one line or one circle, laid once, so their order is the angle's).
 - `enum Way` - Which way a half-edge runs along its piece.
 - `struct Half` - One way along a piece: the half-edges of piece `p` are `2p` (along) and `2p + 1` (against), so the twin of a half-edge `h` is `h ^ 1`.
-- `pub(super) struct Face` - A face walked and kept.
 - `enum Side` - Whether a walk encloses area on its left (a region) or on its right (the outline of a piece of the drawing).
 - `pub(super) struct Faces` - What the walk found.
 - `pub(super) enum Record` - Whether the walks are kept as walked beside the regions.
 - `pub(super) fn faces<T: Copy>(graph: &Graph, curves: &[TaggedCurve<T>], tolerance: Length, laid: Pieces, record: Record) -> Faces<T>` - THE FACES OF THE GRAPH: every closed walk without its spikes; a walk of area above `tolerance` times its length is a region, below minus that an outline, between it is the walk round a piece that encloses nothing.
-- `pub(super) struct Found` - WHAT THE WALKS OF THE GRAPH FOUND, before the outlines are given to the regions as holes: the regions and the outlines in the order walked, each told by the curve its walk began on, the walks that made no contour, and the circles left alone.
-- `pub(super) struct Faced` - The faces of several groups put together, as [`Found`] holds them: the faces of a drawing laid out group by group.
-- `impl<T: Copy> Found<T>`
-  - `pub(super) fn of_groups(faced: Faced<T>) -> Found<T>` - The faces of a drawing laid out group by group, no walk kept as walked.
-  - `pub(super) fn shifted(&self, by: Vec2) -> Found<T>` - The faces carried by `by`, no walk kept as walked: a shift changes no way round, no area and no order.
-- `pub(super) struct Refused` - A walk that made no contour, by the curve it began on.
-- `pub(super) struct Alone` - A circle left out of the graph, by its place among the curves: a region by itself, or why it is none.
 - `pub(super) fn found<T: Copy>(graph: &Graph, curves: &[TaggedCurve<T>], tolerance: Length, laid: Pieces, record: Record) -> Found<T>` - The faces the walks of `graph` find ([`Found`]).
+- `pub(super) fn gap_at_nodes(tolerance: Length, touch: f64) -> Length` - How far apart the ends of two pieces at one node may stand: each within the weld of its first point, and within the touch distance `touch` of the meeting that made it.
 - `pub(super) fn assembled<T: Copy>(found: Found<T>) -> Faces<T>` - THE FACES OF THE WALKS, the outlines given to the regions as holes: the circles left alone first, each a region by itself, then the regions in the order walked; the walks that made no contour, then the circles that made none.
 - `fn as_walked<T: Copy>(walk: &[usize], halves: &[Half], pieces: &[Piece], curves: &[TaggedCurve<T>]) -> Walk<T>` - A walk as walked, spikes and all: a step a piece, its tag and its ends in the way the walk goes along it.
 - `fn halves(graph: &Graph, tolerance: Length) -> Vec<Half>` - The two half-edges of every piece, in the order of the pieces.
@@ -283,6 +314,7 @@ The regions a set of plane curves encloses: THE regions door of the program ([`r
   - `pub fn untagged(&self) -> Region<()>` - The region with no tags on its edges ([`Contour::untagged`]).
 - `pub struct Regions` - What [`regions`] found.
 - `impl<T: Copy> Regions<T>`
+  - `pub fn tagged<U: Copy>(&self, name: &dyn Fn(T) -> U) -> Regions<U>` - The regions with every edge told by what `name` gives for its tag.
   - `pub(crate) fn carried(&self, by: Vec2) -> Regions<T>` - The regions of a drawing gone whole by `by`, to the rounding of a sum: a shift changes no way round, no order and no region a hole stands in.
 - `pub struct LeftCurve` - A curve the arrangement left out.
 - `pub enum LeftReason` - Why a curve was left out of the arrangement.
@@ -680,6 +712,7 @@ A chain of exact plane curves with a tag per edge: the one form a profile, a reg
   - `pub fn closure(&self) -> Closure` - Whether the contour is closed.
   - `pub fn transformed(&self, map: Map2) -> Contour<T>` - The contour carried by `map`: every edge mapped as the curve it is, tags kept.
   - `pub(crate) fn carried(&self, by: Vec2) -> Contour<T>` - The contour gone by `by` with the points it was laid as and those of its splines, laid no more: what a frame of a drag carries, right to the rounding of a sum ([`crate::BSpline::carried`]).
+  - `pub(crate) fn tagged<U: Copy>(&self, name: &dyn Fn(T) -> U) -> Contour<U>` - The contour with every edge told by what `name` gives for its tag, laid as it was.
   - `pub fn untagged(&self) -> Contour<()>` - The contour with no tags on its edges: contours of several owners are laid out together.
   - `pub fn canonical(&self, winding: Winding) -> Contour<T>` - The contour running the way `winding` says: a closed contour that runs the other way is reversed (its edges in the opposite order, each run backwards, tags kept).
   - `pub fn signed_area(&self) -> f64` - The signed area, in mm^2: positive for a counter-clockwise contour.

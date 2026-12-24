@@ -1,0 +1,8 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="scale">
+<path id="Large" d="M4 4H28V28H4Z" stroke-width="2" stroke-linecap="square" stroke="var(--icon-sketch-secondary, #333333FF)"/>
+<rect id="Small" x="5" y="17" width="10" height="10" fill="var(--icon-dimmed, #7C7C7CFF)"/>
+<circle id="Centre" cx="5" cy="27" r="3" fill="var(--icon-neutral, #BCBCBCFF)"/>
+<path id="Arrow" d="M17 15L23 9M18 9H23V14" stroke-width="2" stroke-linecap="square" stroke="var(--icon-accent, #18F2F2FF)"/>
+</g>
+</svg>

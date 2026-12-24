@@ -140,6 +140,10 @@ pub enum WorkKind {
     ByteDigested,
     /// A body, a node, a face or a mesh looked for among those of a pass or of a scene: an entry read on the way to it.
     BodySought,
+    /// A region of a sketch read for the curves its outline is cut from, to find the region a contour stands for.
+    RegionSought,
+    /// A request of a tool checked against the head: every refusal its operation knows asked of the document.
+    RequestChecked,
 }
 
 impl WorkKind {
@@ -207,6 +211,8 @@ impl WorkKind {
         WorkKind::BoxAsked,
         WorkKind::ByteDigested,
         WorkKind::BodySought,
+        WorkKind::RegionSought,
+        WorkKind::RequestChecked,
     ];
 
     fn place(self) -> usize {
@@ -273,12 +279,14 @@ impl WorkKind {
             WorkKind::BoxAsked => 59,
             WorkKind::ByteDigested => 60,
             WorkKind::BodySought => 61,
+            WorkKind::RegionSought => 62,
+            WorkKind::RequestChecked => 63,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 62;
+const KINDS: usize = 64;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

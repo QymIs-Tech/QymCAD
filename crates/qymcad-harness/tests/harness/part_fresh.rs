@@ -3,6 +3,7 @@
 
 use qymcad_harness::Fixture;
 use qymcad_math::Point3;
+use qymcad_math::work::{WorkKind, counted};
 use qymcad_tool::{Aim, ChoiceKey, Code, FieldKey, ModeKey, code};
 
 use crate::start;
@@ -133,4 +134,26 @@ fn every_tool_of_the_part_opens_on_the_released_numbers_and_choices() {
         driver.quit();
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// THE OUTLINE OF A PREVIEWED BODY IS LAID ONCE, not again for each frame it stands: the shell of the block previewed,
+/// the pointer moved across the view beside it.
+#[test]
+fn the_outline_of_a_previewed_body_is_laid_once_and_kept_while_the_pointer_moves() {
+    let mut driver = start("preview-outline-kept");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let shell = driver.tool("part", code!("shell")).expect("the shell");
+    driver.take(&shell).expect("taken");
+    driver.click_aim(&Aim::Face(TOP)).expect("the top");
+    driver.settle().expect("settled");
+    let runs = driver
+        .harness()
+        .held(|tool| qymcad_viewport::body_previewed(tool).map_or(0, |body| body.outline.len()))
+        .unwrap_or(0);
+    assert!(runs > 0, "GUARD: the shell is previewed with an outline");
+    let beside = driver.aim(&Aim::Face(TOP)).expect("on screen") + egui::vec2(0.0, -4.0);
+    driver.move_to(beside);
+    let drawn = counted(|| driver.move_to(beside + egui::vec2(3.0, 0.0))).work.of(WorkKind::CurveDrawn);
+    driver.quit();
+    assert_eq!(drawn, 0, "a frame of the pointer moved laid {drawn} of the {runs} runs of the outline again");
 }

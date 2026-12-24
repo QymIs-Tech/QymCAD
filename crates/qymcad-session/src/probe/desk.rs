@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use qymcad_jobs::JobId;
-use qymcad_ops::{SketchReadings, TrialAnswer};
+use qymcad_ops::{ContextPath, OpRequest, SketchReadings, TrialAnswer};
 
 use super::{DEBOUNCE, Stamp, TrialAsk, TrialDone};
 
@@ -81,6 +81,33 @@ pub(crate) enum Asking {
     Only,
 }
 
+/// A preview whose check passed: what the check read.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Previewed {
+    /// The request.
+    pub(crate) request: OpRequest,
+    /// The revisions it was checked against.
+    pub(crate) at: Stamp,
+    /// The component worked in.
+    pub(crate) context: ContextPath,
+}
+
+/// The preview checked last, and the ask of its trial.
+#[derive(Clone, Debug)]
+struct Passed {
+    preview: Previewed,
+    ask: TrialAsk,
+}
+
+/// Where the trial of a preview asked again stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TrialStands {
+    /// It waits for its start or runs, and the preview was checked as it is asked.
+    Coming,
+    /// Anything else: the preview is checked and its trial looked for.
+    Unknown,
+}
+
 #[derive(Debug, Default)]
 struct Desk {
     tried: VecDeque<TrialDone>,
@@ -95,6 +122,8 @@ struct Desk {
     applied: Option<JobId>,
     /// The asks made last.
     round: Option<Round>,
+    /// The preview checked last whose trial had not answered.
+    passed: Option<Passed>,
 }
 
 /// An ask looked at, for which revisions, and when last.
@@ -192,6 +221,30 @@ impl TrialDesk {
             desk.wait(Waiting { ask: ask.clone(), at, since: now, starts });
         }
         None
+    }
+
+    /// The preview `preview`, its check passed, waits for the trial of `ask`.
+    pub(crate) fn passed(&self, preview: Previewed, ask: TrialAsk) {
+        self.desk().passed = Some(Passed { preview, ask });
+    }
+
+    /// WHERE THE TRIAL OF A PREVIEW ASKED AGAIN STANDS: on its way where the preview `asked` makes is the one checked
+    /// last and its trial waits or runs. The asks of its check are looked at with it, as the check would look at them,
+    /// so none of them is let go as one of a value typed over; one typed over before is not brought back.
+    pub(crate) fn stands(&self, asked: &dyn Fn() -> Previewed, now: Instant) -> TrialStands {
+        let mut desk = self.desk();
+        let Some(passed) = desk.passed.as_ref() else { return TrialStands::Unknown };
+        let at = passed.preview.at;
+        let coming = desk.running.iter().any(|r| r.at == at && r.ask == passed.ask)
+            || desk.waiting.iter().any(|w| w.at == at && w.ask == passed.ask);
+        if !coming || asked() != passed.preview {
+            return TrialStands::Unknown;
+        }
+        let last = desk.round.map(|round| round.at);
+        for one in desk.current.iter_mut().filter(|one| one.at == at && last.is_none_or(|last| one.seen >= last)) {
+            one.seen = now;
+        }
+        TrialStands::Coming
     }
 
     /// The ask whose pause has passed at `now`, taken off the desk; an ask for revisions other than `current` is

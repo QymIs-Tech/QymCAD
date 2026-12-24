@@ -500,7 +500,7 @@ fn letters_landed(plates: u32) -> Landed {
 pub(crate) fn landed(name: &str, drawn: Vec<Curve>) -> Landed {
     let mut bench = Bench::new(name);
     let land = LandDrawing {
-        curves: DrawingCurves { curves: drawn },
+        curves: DrawingCurves::of(drawn),
         source: SourceFile {
             file_name: "drawing.dxf".to_owned(),
             extension: "dxf".to_owned(),

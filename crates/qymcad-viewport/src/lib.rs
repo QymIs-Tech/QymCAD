@@ -54,12 +54,12 @@ pub use frame::{ViewportHand, ViewportMemory, viewport_frame};
 pub use handles::{TOOL_HANDLES, ToolHandles};
 pub use letters::BakedLetters;
 pub use marks::{
-    Argue, BasePlanes, HitLight, MarksAsk, MarksView, PointsJudged, SceneMarks, edges_lit, faces_lit, hit_overlays,
-    middle_marks, painted_whole, picked_overlays, shown_selected, snap_overlays,
+    Argue, BasePlanes, HitLight, KeptSheaves, MarksAsk, MarksView, PointsJudged, SceneMarks, carried_centre_lines,
+    edges_lit, faces_lit, hit_overlays, middle_marks, painted_whole, picked_overlays, shown_selected, snap_overlays,
 };
 pub use other::{OtherAsked, OtherStep};
 pub use sheet_grid::drawn_step;
 pub use sheet_pick::{BodyEdges, sheet_sketch};
-pub use tool::{HeldLit, held_painted, held_picks, items_of, tool_overlays};
+pub use tool::{HeldLit, ToolLit, body_previewed, held_painted, held_picks, items_of, preview_outline, tool_overlays};
 pub use under::{Picker, SheetSnap, Under, face_at, point_under};
 pub use view::{Grips, MovingPicture, ViewLook, ViewportView};

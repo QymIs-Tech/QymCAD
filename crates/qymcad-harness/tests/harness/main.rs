@@ -230,6 +230,8 @@ pub(crate) fn held_overlays(driver: &mut Driver) -> Vec<qymcad_raster::Overlay> 
         .harness()
         .held(|tool| {
             let lit = qymcad_viewport::HeldLit::of(tool).overlays(&seen.scene, qymcad_math::tol::SAG_MAX);
+            let outline = qymcad_viewport::body_previewed(tool).map(|body| qymcad_viewport::preview_outline(body));
+            let lit = qymcad_viewport::ToolLit { outline: outline.unwrap_or_default(), held: lit };
             let laid = qymcad_viewport::tool_overlays(tool, &handles, lit).items;
             let unrolled = |mark: &qymcad_raster::Overlay| {
                 if let qymcad_raster::Overlay::Kept(list) = mark {

@@ -45,7 +45,7 @@ fn ends_seen(driver: &Driver, boxes: usize) -> EndsSeen {
 }
 
 /// The buttons of the released sketch's bar, in its order.
-const RELEASED_ORDER: [&str; 43] = [
+const RELEASED_ORDER: [&str; 44] = [
     "select",
     "point",
     "line",
@@ -70,6 +70,7 @@ const RELEASED_ORDER: [&str; 43] = [
     "move",
     "copy",
     "rotate",
+    "scale",
     "trim",
     "extend",
     "break",

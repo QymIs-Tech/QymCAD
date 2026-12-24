@@ -161,7 +161,7 @@ pub(super) fn offset_check(view: Checked<'_>, offset: &crate::OffsetItems) -> Re
     super::super::offset::plan(s, &laid.op, laid.distance).map(|_| ()).map_err(r::offset)
 }
 
-/// The items are there, a scale factor is above zero, an angle is in range.
+/// The items are there, a scale factor and an angle are in range, and the factor changes a size.
 pub(super) fn transform_check(view: Checked<'_>, transform: &crate::TransformItems) -> Result<(), Refusal> {
     let s = sketch(view, transform.sketch)?;
     if (transform.texts.is_empty() && transform.points.is_empty()) || !transform.entities.is_empty() {
@@ -170,11 +170,14 @@ pub(super) fn transform_check(view: Checked<'_>, transform: &crate::TransformIte
     transform.texts.iter().try_for_each(|t| there(s.texts.get(*t), AnyId::Text(*t)))?;
     transform.points.iter().try_for_each(|p| there(s.points.get(*p), AnyId::SketchPoint(*p)))?;
     match &transform.how {
-        ItemTransform::Scale { factor, .. } if !(factor.is_finite() && *factor > 0.0) => Err(r::scale_factor()),
+        ItemTransform::Scale { factor, .. } => {
+            let factor = judged(view.values, factor, sketch_size_spec(SketchSize::ScaleFactor), "factor")?;
+            if (factor - 1.0).abs() <= qymcad_math::tol::VALUE { Err(r::scale_of_nothing()) } else { Ok(()) }
+        }
         ItemTransform::Rotate { by, .. } => {
             judged(view.values, by, sketch_size_spec(SketchSize::RotateTurn), "angle").map(|_| ())
         }
-        ItemTransform::Scale { .. } | ItemTransform::Move { .. } | ItemTransform::Copy { .. } => Ok(()),
+        ItemTransform::Move { .. } | ItemTransform::Copy { .. } => Ok(()),
     }
 }
 

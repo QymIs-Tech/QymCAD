@@ -69,6 +69,8 @@ impl Size {
             | WorkKind::MarkLaid
             | WorkKind::ByteDigested
             | WorkKind::BodySought
+            | WorkKind::RegionSought
+            | WorkKind::RequestChecked
             | WorkKind::TrianglePlaced
             | WorkKind::VertexWritten
             | WorkKind::RecordAudited

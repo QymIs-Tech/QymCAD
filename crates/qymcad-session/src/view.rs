@@ -73,14 +73,14 @@ impl<'s> SessionView<'s> {
         RowsKey { doc: self.state().key, derived: self.session.host.derived.rev() }
     }
 
-    /// WHAT A DRAG OR A TURN CARRIES OF A SKETCH and where from where the document shown holds it
-    /// ([`qymcad_ops::DragHold::carried`], [`qymcad_ops::CarriedSketch::turned`]): what the view draws moved, none
-    /// while no gesture carries anything.
+    /// WHAT A DRAG, A TURN OR A SCALE CARRIES OF A SKETCH and where from where the document shown holds it
+    /// ([`qymcad_ops::DragHold::carried`], [`qymcad_ops::CarriedSketch::transformed`]): what the view draws moved,
+    /// none while no gesture carries anything.
     #[must_use]
     pub fn carried_sketch(&self) -> Option<qymcad_ops::CarriedSketch> {
         let open = self.session.host.gesture.as_ref()?;
         let dragged = open.hold.as_ref().and_then(qymcad_ops::DragHold::carried);
-        dragged.or_else(|| open.turned.as_ref().map(|turned| turned.carried.clone()))
+        dragged.or_else(|| open.transformed.as_ref().map(|held| held.carried.clone()))
     }
 
     /// The committed head: what a save writes and dirty is measured on.

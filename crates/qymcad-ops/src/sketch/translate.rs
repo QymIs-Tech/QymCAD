@@ -22,6 +22,8 @@ use qymcad_solver::sketch::{
     SolverConstraint, SplineVar, Touch as SolverTouch, TouchPlaces,
 };
 
+use super::carry::each_point_held;
+
 mod kept;
 mod polygon;
 mod rows;
@@ -511,13 +513,14 @@ fn radius_var(sketch: &SketchRec, entity: &EntityRec) -> Option<RadiusVar> {
 /// THE NUMBER A DIMENSION OF `kind` MEASURES in `sketch` as its points stand, `made` (points a step will make) read
 /// as points of it: what its row of the solver reads ([`qymcad_solver::sketch::measure`]), in the units the dimension
 /// holds (`dimension_value`). What a tool offers before a value is typed, so a dimension laid untouched moves
-/// nothing, and the one measure the settle reads a reference dimension by. Laid out from the points the kind names
-/// and the radii about them alone: a tool asks it every frame. `None` for a kind that measures nothing, a point or a
-/// radius the sketch does not have, or a row with no finite number.
+/// nothing, and the one measure the settle reads a reference dimension by. Laid out from the points the kind names,
+/// those of the splines it names by their id among them, and the radii about them alone: a tool asks it every frame.
+/// `None` for a kind that measures nothing, a point or a radius the sketch does not have, or a row with no finite
+/// number.
 #[must_use]
 pub fn dimension_measure(sketch: &SketchRec, made: &[SketchPointRec], kind: &ConstraintKind) -> Option<f64> {
     let mut named: BTreeSet<Id<SketchPointRec>> = BTreeSet::new();
-    kind.each_point(&mut |p| {
+    each_point_held(sketch, kind, &mut |p| {
         named.insert(p);
     });
     let at = |id: Id<SketchPointRec>| sketch.point_at(id).or_else(|| made.iter().find(|p| p.id == id).map(|p| p.at));

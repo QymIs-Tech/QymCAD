@@ -1,18 +1,18 @@
-//! A DRAWING DRAGGED OR TURNED WHOLE, OR A PART OF IT NOTHING TIES TO THE REST, IS CARRIED AND WRITTEN ONCE: while it
-//! moves, a frame writes, solves and finds nothing, and says how far it went; let go, the sketch is the one the same
-//! drag run at once leaves, in one step. What is held or tied is dragged as ever, frame by frame.
+//! A DRAWING DRAGGED, TURNED OR SCALED WHOLE, OR A PART OF IT NOTHING TIES TO THE REST, IS CARRIED AND WRITTEN ONCE:
+//! while it moves, a frame writes, solves and finds nothing, and says how far it went; let go, the sketch is the one
+//! the same drag run at once leaves, in one step. What is held or tied is dragged as ever, frame by frame.
 
 use qymcad_curve2::{BSpline, Closure, Curve, Map2, NodeTangents, Segment2, SplineThrough};
 use qymcad_doc::{
-    ConstraintKind, EntityKind, EntityRec, Id, PathFill, PathTurn, RowFrom, RowWay, SketchPointRec, SketchRec,
-    UndoOutcome, ValueInput,
+    ConstraintKind, DimLabel, DimMode, EntityKind, EntityRec, Id, LabelAlong, LabelStand, PathFill, PathTurn, RowFrom,
+    RowWay, SketchPointRec, SketchRec, UndoOutcome, ValueInput,
 };
 use qymcad_math::work::WorkKind;
 use qymcad_math::{Angle, Point2, Vec2};
 use qymcad_ops::{
-    AddConstraint, DragPoints, HeldTie, ItemTransform, LineBy, LinearLayout, OffsetItems, OffsetTie, OpRequest,
-    PathLayout, PatternLayout, PatternRowBy, RectBy, RowDirectionBy, Shape, SketchOp, SketchPattern, Spot,
-    TransformItems,
+    AddConstraint, AddDimension, DragPoints, HeldSize, HeldTie, ItemTransform, LineBy, LinearLayout, OffsetItems,
+    OffsetTie, OpRequest, PathLayout, PatternLayout, PatternRowBy, RectBy, RowDirectionBy, Shape, SketchOp,
+    SketchPattern, Spot, TransformItems,
 };
 use qymcad_session::{GestureStep, OpOutcome};
 
@@ -155,12 +155,16 @@ fn a_drag_whose_grip_changes_on_the_way_writes_how_far_the_drawing_went_first() 
 /// Where the turns of these checks are about.
 const ABOUT: Point2 = Point2 { x: 12.0, y: -7.0 };
 
-/// The turn of every curve of the sketch by `degrees`.
-fn turn_by(drawn: &Drawn, degrees: f64) -> OpRequest {
+/// The transform `how` of every curve of the sketch.
+pub(crate) fn of_all(drawn: &Drawn, how: ItemTransform) -> OpRequest {
     let entities = drawn.bench.sketch_held(drawn.sketch).entities.ids().collect();
-    let how = ItemTransform::Rotate { about: ABOUT, by: ValueInput::Literal(degrees) };
     let (texts, points) = (Vec::new(), Vec::new());
     OpRequest::Sketch(SketchOp::Transform(TransformItems { sketch: drawn.sketch, entities, texts, points, how }))
+}
+
+/// The turn of every curve of the sketch by `degrees`.
+fn turn_by(drawn: &Drawn, degrees: f64) -> OpRequest {
+    of_all(drawn, ItemTransform::Rotate { about: ABOUT, by: ValueInput::Literal(degrees) })
 }
 
 /// The frames of an angle typed digit by digit up to 125 degrees, the tool still in hand.
@@ -298,6 +302,93 @@ fn a_spline_with_tangents_of_its_own_is_turned_whole() {
             }
         }
     }
+}
+
+/// The scale of every curve of the sketch by `factor` about [`ABOUT`].
+fn scale_by(drawn: &Drawn, factor: f64) -> OpRequest {
+    of_all(drawn, ItemTransform::Scale { about: ABOUT, factor: ValueInput::Literal(factor) })
+}
+
+/// The frames of a factor typed digit by digit up to 2.54, the tool still in hand.
+fn factor_typed(drawn: &mut Drawn) {
+    for (k, factor) in [2.0, 2.5, 2.54].into_iter().enumerate() {
+        let request = scale_by(drawn, factor);
+        let step = if k == 0 { GestureStep::Begin(request) } else { GestureStep::Update(request) };
+        let framed = drawn.bench.session.gesture(step);
+        assert!(matches!(framed, OpOutcome::Pending), "{factor}: {framed:?}");
+    }
+}
+
+/// The sketch of `make` scaled at once, through the door of every run.
+fn scaled_at_once(make: &dyn Fn(&str) -> Drawn) -> Drawn {
+    let mut once = make("scaled-once");
+    let request = scale_by(&once, 2.54);
+    let _outcome = once.bench.outcome(&request);
+    once.bench.settle();
+    once
+}
+
+/// A DRAWING SCALED IS HELD SCALED WHILE ITS FACTOR IS TYPED AND WRITTEN ONCE, as a turn is: no frame solves or finds
+/// anything, what is shown over it stands where the scale run at once leaves it, and let go it is that sketch.
+#[test]
+fn a_scale_of_the_whole_drawing_writes_nothing_until_it_is_let_go() {
+    let makes: [fn(&str) -> Drawn; 2] = [drawn, with_a_drawn_spline];
+    for make in makes {
+        let mut whole = make("scaled-whole");
+        let was = whole.bench.sketch_held(whole.sketch);
+        let work = work_of(|| factor_typed(&mut whole));
+        for kind in [WorkKind::PartWorked, WorkKind::PairTried, WorkKind::CurveArranged, WorkKind::PointPosed] {
+            assert_eq!(work.of(kind), 0, "{kind:?} while the factor is typed");
+        }
+        assert_eq!(whole.bench.sketch_held(whole.sketch), was, "the sketch while it is held");
+        let shown = whole.bench.session.read().carried_sketch().map(|carried| carried.shown(&was)).expect("held");
+        let finished = whole.bench.session.gesture(GestureStep::Finish);
+        assert!(matches!(finished, OpOutcome::Done { .. }), "{finished:?}");
+        whole.bench.settle();
+        let once = scaled_at_once(&make);
+        let far = whole.apart(&once);
+        assert!(far < SAME, "the drawing let go stands {far} mm from the scale run at once");
+        let want = once.bench.sketch_held(once.sketch);
+        for (held, made) in shown.entities.iter().zip(want.entities.iter()) {
+            let (Some(held), Some(made)) = (shown.curve(held), want.curve(made)) else { panic!("a curve") };
+            let (from, to) = (held.at(held.range().from), made.at(made.range().from));
+            assert!(from.distance(to) < 1e-6, "a curve shown while the factor is typed starts at {from:?}, not {to:?}");
+        }
+    }
+}
+
+/// A SCALE OF WHAT A DIMENSION HOLDS IS WRITTEN FRAME BY FRAME, its number changing with it, and ends as the scale run
+/// at once does.
+#[test]
+fn a_scale_of_what_a_size_holds_is_written_frame_by_frame() {
+    let sized = |name: &str| {
+        let mut made = drawn(name);
+        let held = made.bench.sketch_held(made.sketch);
+        let Some(EntityKind::Line(ends)) = held.entities.get(last_line(&made)).map(|e| e.kind.clone()) else {
+            panic!("a line")
+        };
+        let kind =
+            ConstraintKind::Distance { first: ends.start, second: ends.end, axis: qymcad_doc::DistanceAxis::Aligned };
+        let long = held.point_at(ends.start).zip(held.point_at(ends.end)).map(|(a, b)| a.distance(b)).expect("ends");
+        let size = SketchOp::Dimension(AddDimension {
+            sketch: made.sketch,
+            kind,
+            value: ValueInput::Literal(long),
+            mode: DimMode::Driving,
+            label: DimLabel { stand: LabelStand::Default, along: LabelAlong::Default },
+            name: None,
+            if_held: HeldSize::Refused,
+        });
+        let _outcome = made.bench.outcome(&OpRequest::Sketch(size));
+        made
+    };
+    let mut whole = sized("scaled-sized");
+    factor_typed(&mut whole);
+    assert_eq!(carried(&whole), None, "a size changes with the scale: its frames are written");
+    let _finished = whole.bench.session.gesture(GestureStep::Finish);
+    whole.bench.settle();
+    let far = whole.apart(&scaled_at_once(&sized));
+    assert!(far < SAME, "the drawing let go stands {far} mm from the scale run at once");
 }
 
 /// The points of the last line, circle and arc of the chain: three curves nothing ties to the rest.

@@ -32,8 +32,8 @@ use crate::{
     SceneStats, SectionPlane, Shown, Standing,
 };
 
-/// What is shown.
-#[derive(Debug)]
+/// What is shown. The bodies are held by [`Arc`]: a clone copies no mesh.
+#[derive(Clone, Debug)]
 pub struct Scene {
     pub(crate) key: SceneKey,
     pub(crate) items: Vec<SceneItem>,

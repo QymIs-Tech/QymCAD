@@ -29,6 +29,8 @@ use crate::{
 mod drawing;
 mod import;
 
+pub(crate) use drawing::drawn_ahead;
+
 impl Operation for LandOp {
     fn name(&self, view: &DocView<'_>) -> OpName {
         let phrase = match self {

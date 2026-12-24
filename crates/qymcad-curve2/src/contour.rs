@@ -250,14 +250,20 @@ impl<T: Copy> Contour<T> {
         }
     }
 
-    /// The contour with no tags on its edges: contours of several owners are laid out together.
+    /// The contour with every edge told by what `name` gives for its tag, laid as it was.
     #[must_use]
-    pub fn untagged(&self) -> Contour<()> {
+    pub(crate) fn tagged<U: Copy>(&self, name: &dyn Fn(T) -> U) -> Contour<U> {
         Contour {
-            edges: self.edges.iter().map(|e| TaggedEdge { curve: e.curve.clone(), tag: () }).collect(),
+            edges: self.edges.iter().map(|e| TaggedEdge { curve: e.curve.clone(), tag: name(e.tag) }).collect(),
             closure: self.closure,
             laid: self.laid.clone(),
         }
+    }
+
+    /// The contour with no tags on its edges: contours of several owners are laid out together.
+    #[must_use]
+    pub fn untagged(&self) -> Contour<()> {
+        self.tagged(&|_| ())
     }
 
     /// The contour running the way `winding` says: a closed contour that runs the other way is reversed (its edges in
