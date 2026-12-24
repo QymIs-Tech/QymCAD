@@ -41,7 +41,7 @@ use qymcad_ops::{
     solve_sketch_on,
 };
 use qymcad_phrase::{Phrase, key};
-use qymcad_rebuild::{AskAnswer, Derived, DerivedRev, KernelHost, TrialTry, body_operation, mesh_split_trial};
+use qymcad_rebuild::{AskAnswer, BodyDerived, Derived, DerivedRev, KernelHost, TrialTry, body_operation, mesh_trial};
 use qymcad_solver::sketch::{DiagnosisMemo, Drag, SketchProblem};
 use qymcad_threads::ThreadBudget;
 
@@ -485,7 +485,12 @@ fn faces_worked_on(derived: &Derived, op: &BodyOperation) -> BTreeSet<NameId> {
     let worked = op.source.and_then(|source| {
         derived.bodies().iter().find(|(key, _)| key.kernel().ok() == Some(source)).map(|(_, body)| body)
     });
-    worked.map(|body| body.built.faces().iter().map(|face| face.name).collect()).unwrap_or_default()
+    worked.map(|body| face_names(body).collect()).unwrap_or_default()
+}
+
+/// The names of the faces of `body`.
+fn face_names(body: &BodyDerived) -> impl Iterator<Item = NameId> + '_ {
+    body.built.faces().iter().map(|face| face.name)
 }
 
 /// The triangles of the faces of the body `trial` lands that are not among `had`, the faces of the body worked on:
@@ -534,8 +539,11 @@ fn tried(work: &TrialWork, ask: &TrialAsk, watch: &JobWatch<'_>) -> Found {
         Committed::Unchanged => work.head.clone(),
     };
     let Some(node) = node_of(&request, &ran.applied.made) else { return laid_nothing() };
-    match mesh_split_trial(&state, &work.derived, node, watch.stop) {
-        Ok(Some(trial)) => return shown(work, trial, Beside::default()),
+    match mesh_trial(&state, &work.derived, node, watch.stop) {
+        Ok(Some(trial)) => {
+            let had = trial.had.iter().filter_map(|key| work.derived.body(*key)).flat_map(face_names).collect();
+            return shown(work, trial.outcome, Beside { had, legs: Vec::new() });
+        }
         Ok(None) => {}
         Err(refusal) => return refused(refusal),
     }
@@ -562,6 +570,7 @@ fn creates(request: &OpRequest) -> Creates {
         OpRequest::Batch(batch) => {
             let made = batch.steps.iter().any(|step| match &step.does {
                 StepDoes::Request(request) => matches!(creates(request), Creates::Node),
+                StepDoes::OnMadeBody(_) => true,
                 StepDoes::MadeValue(_) | StepDoes::OnMade(_) => false,
             });
             if made { Creates::Node } else { Creates::Nothing }
@@ -578,7 +587,7 @@ fn creates(request: &OpRequest) -> Creates {
 }
 
 /// The node a request makes or changes: the first node it made, else the node it names.
-fn node_of(request: &OpRequest, made: &[AnyId]) -> Option<Id<Node>> {
+pub(crate) fn node_of(request: &OpRequest, made: &[AnyId]) -> Option<Id<Node>> {
     let made = qymcad_doc::first_node(made);
     made.or(match request {
         OpRequest::Feature(FeatureOp::Change(change)) => Some(change.node),
@@ -593,7 +602,7 @@ fn node_of(request: &OpRequest, made: &[AnyId]) -> Option<Id<Node>> {
         OpRequest::Named(named) => node_of(&named.request, &[]),
         OpRequest::Batch(batch) => batch.steps.iter().find_map(|step| match &step.does {
             StepDoes::Request(request) => node_of(request, &[]),
-            StepDoes::MadeValue(_) | StepDoes::OnMade(_) => None,
+            StepDoes::MadeValue(_) | StepDoes::OnMade(_) | StepDoes::OnMadeBody(_) => None,
         }),
     })
 }

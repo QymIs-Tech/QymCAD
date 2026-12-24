@@ -396,7 +396,7 @@ pub(crate) fn steps_draft(mut steps: Vec<BatchStep>, first: &FieldKey) -> Draft 
     }
     match steps.pop().map(|step| step.does) {
         Some(StepDoes::Request(request)) => Draft::Ready(Product::Operation(Box::new(request))),
-        Some(StepDoes::MadeValue(_) | StepDoes::OnMade(_)) | None => waiting,
+        Some(StepDoes::MadeValue(_) | StepDoes::OnMade(_) | StepDoes::OnMadeBody(_)) | None => waiting,
     }
 }
 

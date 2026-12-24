@@ -3012,6 +3012,12 @@ hint-recognise = Click the mesh you want turned into a body
 msg-recognise-only-mesh = This tool works on a mesh: click an imported mesh
 cmd-recognise-exact = Exact surfaces
 cmd-recognise-asis = As it is (a polyhedron)
+cmd-recognise-part = Part of the mesh
+cmd-recognise-whole = Whole
+cmd-recognise-by-plane = By a plane
+cmd-recognise-side = Recognise
+cmd-recognise-below = Below the plane
+cmd-recognise-above = Above the plane
 
 # Э2: обрезка поверхности
 tb-trim-surface-hint = Trim — cut the excess away along a neighbouring body

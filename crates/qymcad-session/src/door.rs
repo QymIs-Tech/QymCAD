@@ -39,7 +39,7 @@ fn tried_by_kernel(request: &OpRequest) -> bool {
         OpRequest::Named(named) => tried_by_kernel(&named.request),
         OpRequest::Batch(batch) => batch.steps.iter().any(|step| match &step.does {
             StepDoes::Request(request) => tried_by_kernel(request),
-            StepDoes::MadeValue(_) | StepDoes::OnMade(_) => false,
+            StepDoes::MadeValue(_) | StepDoes::OnMade(_) | StepDoes::OnMadeBody(_) => false,
         }),
     }
 }

@@ -24,7 +24,7 @@ struct MintPlace {
 }
 
 /// The places that file names, each with why it may.
-const PLACES: [MintPlace; 8] = [
+const PLACES: [MintPlace; 9] = [
     MintPlace {
         file: "crates/qymcad-doc/src/records/topo/table.rs",
         function: "*",
@@ -54,6 +54,11 @@ const PLACES: [MintPlace; 8] = [
         file: "crates/qymcad-rebuild/src/again.rs",
         function: "settle_as",
         why: Reason("the names of a body a node stands with again, filed as the body keeps them"),
+    },
+    MintPlace {
+        file: "crates/qymcad-rebuild/src/mesh_placed.rs",
+        function: "stood",
+        why: Reason("the faces of a mesh copied, named by the recipe of a copy: the face copied, the node, the number"),
     },
     MintPlace {
         file: "crates/qymcad-rebuild/src/opened.rs",

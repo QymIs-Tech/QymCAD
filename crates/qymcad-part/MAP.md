@@ -339,6 +339,7 @@ What the tool groups of the Part and its declarations share: the workbench's cod
 - `pub(crate) fn needs_body(read: &ToolRead<'_>, word: Key) -> Result<(), Refusal>` - A tool that works a body of the part refuses to be taken in a part with no body, in the words `word`: there is nothing to pick, and the box of its values, which stands by the body, has nowhere to stand.
 - `pub(crate) fn part_worked(read: &ToolRead<'_>) -> Id<ComponentRec>` - The part a tool works in: the part of the context, else the component worked in.
 - `pub(crate) fn node_draft(inputs: usual::Inputs<'_>, read: &ToolRead<'_>, kind: FeatureKind) -> Draft` - The request a tool applies for the node its inputs build: the node made at the bar of the part worked in, or the node reopened changed to it.
+- `pub(crate) fn new_at(read: &ToolRead<'_>) -> usual::NewAt` - Where a tool of the Part puts a node it makes: at the bar of the part worked in.
 - `pub(crate) fn body_value(body: BodyRef) -> SlotValue` - The slot value of a whole body.
 - `pub(crate) fn plane_of(value: &SlotValue) -> Option<FeaturePlane>` - The plane of a node a slot value names: a base plane, a datum plane (in the view or as its tree row), or a face held by its name.
 - `pub(crate) fn plane_value(plane: &FeaturePlane, body: impl FnOnce() -> Option<BodyRef>) -> Option<SlotValue>` - The slot value of the plane of a node, read back on reopen.
@@ -1038,12 +1039,19 @@ Recognition of a mesh: a mesh body turned into a body of exact surfaces (planes,
 - `const OFFER_FLOOR: f64` - The least simplification offered, mm.
 - `const TOLERANCE_REOPENED: f64` - The tolerance factor the contracts type into a recognition reopened: a block's mesh is the same six planes at twice the distance.
 - `struct Recognise` - Recognition.
+- `struct PartOf` - WHICH PART OF THE MESH IS RECOGNISED: the whole of it, or one side of a plane - each a choice of its drop-down.
+- `impl PartOf`
+  - `fn new() -> Result<PartOf, PartFault>`
+  - `fn when_by_plane(&self) -> Condition` - A side is recognised only anew: a recognition reopened stands on the side it was made on, and its plane is changed in the split above it.
+  - `fn groups(&self) -> Vec<ModeGroup>` - The two drop-downs: the part, and the side of the plane.
+  - `fn by_plane(&self, state: &ToolState) -> bool` - Whether the tool in `state` makes a recognition of a side of a plane.
 - `impl Recognise`
   - `fn new(bench: &WorkbenchId) -> Result<Recognise, PartFault>`
 - `impl Recipe for Recognise`
   - `fn spec(&self) -> &ToolSpec`
   - `fn without_body(&self) -> Option<Key>` - It works on a mesh: taken in a part with no body too, as the released one opened.
   - `fn build(&self, inputs: usual::Inputs<'_>, _read: &ToolRead<'_>) -> Result<FeatureKind, Wanted>`
+  - `fn drafted(&self, kind: FeatureKind, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Draft, Wanted>` - A side of a plane is two nodes of one change: the mesh split, and the side chosen recognised.
   - `fn read_back(&self, kind: &FeatureKind, state: &mut ToolState)`
   - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A body that is no mesh is refused in words: this tool works on a mesh.
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - A heavy mesh says how many triangles it has and is offered its simplification; a light one opens on none.
@@ -1202,18 +1210,27 @@ The splits by a plane: a body split into pieces of one part, and the faces of a 
 - `const REOPENED_BELOW_TOP: f64` - The shift the contracts type into a split reopened: 3 below the top face.
 - `const TWO_PIECES: u32` - The pieces a split of a block by one plane leaves, as the kernel counts them.
 - `enum Splits` - Which split a tool makes.
+- `pub(super) struct PlaneCut` - THE PLANE A TOOL CUTS A BODY BY: the slot it is picked into, its shift along its normal and the arrow of the shift.
+- `impl PlaneCut`
+  - `pub(super) fn new() -> Result<PlaneCut, PartFault>`
+  - `pub(super) fn slot(&self) -> &SlotKey` - The slot of the plane.
+  - `pub(super) fn slot_spec(&self, ask: Key, shown: Shown) -> SlotSpec` - The slot as declared, asking `ask`, shown when `shown` says.
+  - `pub(super) fn field_spec(&self, kind: FeatureCode, shown: Shown) -> FieldSpec` - The field of the shift, stored by a node of `kind`.
+  - `pub(super) fn arrow_spec(&self) -> HandleSpec` - The arrow of the shift.
+  - `pub(super) fn shift(&self, inputs: usual::Inputs<'_>) -> Result<Value, Wanted>` - The shift typed.
+  - `pub(super) fn picked(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<SplitPlane, Wanted>` - The plane the slot holds - a face with the place it stood at - and the body of the face when it is a face.
+  - `pub(super) fn arrow_place(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<HandlePlace>` - Where the arrow stands, as the released command drew it (`cmd_arrow_ref`: the origin and the normal of the plane chosen): at the plane laid off its base by the shift, pointing the way a larger shift moves it - the face's outward normal, the positive axis across a base plane.
 - `struct Splitter` - A split by a plane.
 - `impl Splitter`
   - `fn new(bench: &WorkbenchId, splits: Splits) -> Result<Splitter, PartFault>`
-  - `fn split_plane(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<SplitPlane, Wanted>` - The plane the slot holds - a face with the place it stood at - and the body of the face when it is a face.
 - `struct Seat` - The body and the plane a split node stands on.
-- `struct SplitPlane` - The plane of a split, and the body of its face when it is a face.
+- `pub(super) struct SplitPlane` - The plane of a split, and the body of its face when it is a face.
 - `impl Recipe for Splitter`
   - `fn spec(&self) -> &ToolSpec`
   - `fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted>` - The body is the one picked, else the body of the face the plane is taken from.
   - `fn read_back(&self, kind: &FeatureKind, state: &mut ToolState)`
   - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A face that is not flat gives no plane to split by: it is refused in words at the click.
-  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The arrow of the offset of a split of a body, as the released command drew it (`cmd_arrow_ref`: the origin and the normal of the plane chosen): at the plane laid off its base by the offset, pointing the way a larger offset moves it - the face's outward normal, the positive axis across a base plane.
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The arrow of the offset of a split of a body ([`PlaneCut::arrow_place`]); none for a split of faces.
   - `fn frame(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for Splitter`
   - `fn restate(&self, refusal: &Refusal) -> Option<Refusal>` - A plane crossing no face of the body is refused in the words of the released command, not the kernel's: the split of a body said "This plane does not cut the body" (`apply_split_cmd`), the split of faces "This plane does not divide the faces" (`apply_split_face_cmd`).

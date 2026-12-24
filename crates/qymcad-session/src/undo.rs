@@ -63,9 +63,11 @@ impl Session {
         match outcome {
             UndoOutcome::Undone { .. } | UndoOutcome::Redone { .. } => {
                 self.host.lay_for = None;
-                // every trial running is of the step left, the one of a request applied among them: none of them holds
-                // the kernel before the rebuild of the step shown
+                // every trial and every count running is of the step left, those of a request applied among them: none
+                // of them holds the kernel before the rebuild of the step shown
                 self.host.trials.applied_no_more();
+                let counts = self.counts_let_go();
+                self.stop_trials(counts);
                 self.let_trials_go();
                 self.follow_moved(was);
             }

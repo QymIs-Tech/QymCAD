@@ -253,8 +253,13 @@ pub(crate) fn part_worked(read: &ToolRead<'_>) -> Id<ComponentRec> {
 /// The request a tool applies for the node its inputs build: the node made at the bar of the part worked in, or the
 /// node reopened changed to it.
 pub(crate) fn node_draft(inputs: usual::Inputs<'_>, read: &ToolRead<'_>, kind: FeatureKind) -> Draft {
-    let at = usual::NewAt { part: part_worked(read), place: NodePlace::AtBar };
-    Draft::Ready(Product::Operation(Box::new(usual::feature_request(&inputs.editing(), &at, kind))))
+    let request = usual::feature_request(&inputs.editing(), &new_at(read), kind);
+    Draft::Ready(Product::Operation(Box::new(request)))
+}
+
+/// Where a tool of the Part puts a node it makes: at the bar of the part worked in.
+pub(crate) fn new_at(read: &ToolRead<'_>) -> usual::NewAt {
+    usual::NewAt { part: part_worked(read), place: NodePlace::AtBar }
 }
 
 /// The slot value of a whole body.

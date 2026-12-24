@@ -24,10 +24,10 @@ struct Halved {
 
 /// A side of the cut as the document holds it.
 #[derive(Debug, PartialEq)]
-struct Side {
-    sheet: Sheetness,
-    faces: usize,
-    volume: f64,
+pub(crate) struct Side {
+    pub(crate) sheet: Sheetness,
+    pub(crate) faces: usize,
+    pub(crate) volume: f64,
 }
 
 /// The way the eye of a new view stands from the model.
@@ -155,7 +155,7 @@ fn cut_and_recognised(file: Halved) -> Result<(), String> {
 }
 
 /// The body `key` as the document holds it.
-fn side(driver: &Driver, key: BodyKey) -> Option<Side> {
+pub(crate) fn side(driver: &Driver, key: BodyKey) -> Option<Side> {
     driver
         .harness()
         .read(|read| {
@@ -178,7 +178,7 @@ fn cut_shown(driver: &Driver) -> Vec<Triangle3> {
 }
 
 /// A place on the body `key` the view shows: the middle of the triangle nearest the eye of those turned to it.
-fn seen_on(driver: &Driver, key: BodyKey) -> Aim {
+pub(crate) fn seen_on(driver: &Driver, key: BodyKey) -> Aim {
     let towards = |at: Point3| (at - Point3::ORIGIN).dot(TO_THE_EYE);
     let nearest = driver.harness().read(|read| {
         let body = read.derived().body(key)?;

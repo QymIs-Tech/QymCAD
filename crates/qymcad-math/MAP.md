@@ -536,6 +536,7 @@ Rotations, rigid placements and general affine maps.
 - `impl Affine3`
   - `pub const IDENTITY: Affine3` - The map that moves nothing.
   - `pub fn scale(factor: f64) -> Affine3` - The map that scales every length by `factor` about the origin.
+  - `pub fn mirror(plane: Plane) -> Affine3` - THE REFLECTION THROUGH `plane`: every point stands as far behind the plane as it stood before it.
   - `pub fn from_rows(rows: AffineRows) -> Affine3` - The map read from its file form ([`AffineRows`]), as written: nothing is repaired, since a file's map may scale, shear or mirror.
   - `pub fn then(self, next: Affine3) -> Affine3` - The map that applies `self`, then `next`.
   - `pub fn point(self, p: Point3) -> Point3` - The map applied to a point.

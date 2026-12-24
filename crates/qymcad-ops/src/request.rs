@@ -190,7 +190,7 @@ impl OpRequest {
             OpRequest::Batch(batch) => {
                 let frame = |step: &BatchStep| match &step.does {
                     StepDoes::Request(request) => request.solve_of() == SolveOf::Frame,
-                    StepDoes::MadeValue(_) | StepDoes::OnMade(_) => false,
+                    StepDoes::MadeValue(_) | StepDoes::OnMade(_) | StepDoes::OnMadeBody(_) => false,
                 };
                 if !batch.steps.is_empty() && batch.steps.iter().all(frame) { SolveOf::Frame } else { SolveOf::Run }
             }

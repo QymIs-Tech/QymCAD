@@ -42,6 +42,16 @@ pub(super) trait Recipe: Send + Sync {
     /// The slot or field still wanted.
     fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted>;
 
+    /// The draft of the node `kind` the inputs built: the node alone; the recipe that lays another node under it draws
+    /// up both as one change.
+    ///
+    /// # Errors
+    ///
+    /// The slot or field still wanted.
+    fn drafted(&self, kind: FeatureKind, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Draft, Wanted> {
+        Ok(crate::common::node_draft(inputs, read, kind))
+    }
+
     /// The slots, modes and switches read back from the node reopened; the values are read by
     /// [`usual::reopen_from_values`] before.
     fn read_back(&self, kind: &FeatureKind, state: &mut ToolState);
@@ -150,7 +160,7 @@ impl<R: Recipe> Tool for Dressed<R> {
         if let Some(refused) = self.recipe.check(inputs, read) {
             return Draft::Refused(refused);
         }
-        crate::common::node_draft(inputs, read, kind)
+        self.recipe.drafted(kind, inputs, read).unwrap_or_else(Draft::Waiting)
     }
 
     fn back(&self, state: &ToolState) -> Back {

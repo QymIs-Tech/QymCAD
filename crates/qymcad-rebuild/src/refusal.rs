@@ -8,7 +8,7 @@ use qymcad_doc::{
     RefusalPlace, SketchRec, SourceRec, Unplaced, raw_of,
 };
 use qymcad_kernel_port::ExchangeError;
-use qymcad_mesh::MeshSplitRefusal;
+use qymcad_mesh::{MeshRefusal, MeshSplitRefusal};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
 /// A reason the rebuild gives itself.
@@ -162,6 +162,15 @@ pub enum RebuildRefusal {
     },
     /// A mesh was not split by the plane of the node.
     MeshNotSplit(MeshSplitRefusal),
+    /// An operation of exact shapes reads a body that is a bare mesh.
+    MeshBody {
+        /// The node that makes the mesh.
+        maker: Id<Node>,
+    },
+    /// The copies of a mesh are asked united with it: two meshes are not made one body.
+    MeshNotUnited,
+    /// A mesh moved, turned, reflected or copied was not taken where it lands.
+    MeshNotPlaced(MeshRefusal),
     /// A topological name the kernel gave clashes with another in the table.
     NameClash(NameClash),
     /// The copies of a pattern multiply past the limit.
@@ -320,6 +329,11 @@ impl Said for RebuildRefusal {
                 Phrase::new(key!("rebuild-mesh-piece-unread")).with("source", id_arg(AnyId::Source(*source)))
             }
             RebuildRefusal::MeshNotSplit(why) => why.phrase(),
+            RebuildRefusal::MeshBody { maker } => {
+                Phrase::new(key!("rebuild-mesh-body")).with("node", id_arg(AnyId::Node(*maker)))
+            }
+            RebuildRefusal::MeshNotUnited => Phrase::new(key!("rebuild-mesh-not-united")),
+            RebuildRefusal::MeshNotPlaced(why) => why.phrase(),
             RebuildRefusal::NameClash(clash) => clash.phrase(),
             RebuildRefusal::PatternTooLarge { asked } => {
                 Phrase::new(key!("rebuild-pattern-too-large")).with("asked", Arg::count(*asked))
@@ -366,6 +380,7 @@ impl Said for RebuildRefusal {
             RebuildRefusal::Reference(fault) => fault.tone(),
             RebuildRefusal::ImportUnread(error) => error.tone(),
             RebuildRefusal::MeshNotSplit(why) => why.tone(),
+            RebuildRefusal::MeshNotPlaced(why) => why.tone(),
             RebuildRefusal::NameClash(clash) => clash.tone(),
             RebuildRefusal::BodyKeyTooLarge { .. } | RebuildRefusal::ParcelLost => Tone::Error,
             RebuildRefusal::InputGone { .. }
@@ -405,6 +420,8 @@ impl Said for RebuildRefusal {
             | RebuildRefusal::ImportFormat { .. }
             | RebuildRefusal::SolidNotInFile { .. }
             | RebuildRefusal::MeshPieceUnread { .. }
+            | RebuildRefusal::MeshBody { .. }
+            | RebuildRefusal::MeshNotUnited
             | RebuildRefusal::PatternTooLarge { .. }
             | RebuildRefusal::AnchorNotPlaced { .. }
             | RebuildRefusal::MateNotSolvable { .. }

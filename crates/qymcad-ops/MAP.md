@@ -392,7 +392,7 @@ The mirror of a component: the check, the image of a part or of a sub-assembly l
 - `pub(in crate::assembly) fn check_mirror(view: DocView<'_>, mirror: MirrorPartSpec) -> Result<(), Refusal>` - Why a part or a sub-assembly may not be mirrored: the source is gone or the root, a sub-assembly holds no part with a body, the target is gone, a part, or inside the source.
 - `pub struct MirrorImage` - Where a part mirrored through a plane stands and how its shape is reflected: THE rule of a mirrored part, read by the operation that makes one and by the tool that changes the node of one.
 - `pub fn mirror_image(source: Placement, plane: Plane) -> MirrorImage` - A part mirrored through `plane` from a source seen at `source`.
-- `fn reflected_point(point: Point3, plane: Plane) -> Point3` - `point` reflected through `plane`: its offset from the plane's origin reflected ([`reflect`]), what the mirror lays its images and the lines of their patterns by.
+- `fn reflected_point(point: Point3, plane: Plane) -> Point3` - `point` reflected through `plane` ([`Affine3::mirror`]), what the mirror lays its images and the lines of their patterns by.
 - `pub(in crate::assembly) fn parts_with_body(view: DocView<'_>, assembly: Id<ComponentRec>) -> Vec<Id<ComponentRec>>` - THE PARTS WITH A BODY A SUB-ASSEMBLY HOLDS: every part inside it, at any depth, that has a node making a body - what a mirror or a pattern of the sub-assembly repeats.
 - `pub(in crate::assembly) fn mirror(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, mirror: MirrorPartSpec) -> Result<Applied, Refusal>` - MIRRORS A PART OR A SUB-ASSEMBLY through the plane into `into`.
 - `struct Mirrored` - The mirror of a sub-assembly as its patterns are reflected by: the mirror's plane in the world (the frame the rebuild reads the rows and the lines of a pattern of components in), the image of every part mirrored, and the facts of the derived geometry the lines of axes are read from.
@@ -496,6 +496,8 @@ The behaviour of a batch ([`Batch`]): several requests written in order inside o
 - `fn made_value(edit: &mut Edit<'_>, each: &[Applied], value: &MadeValue) -> Result<Applied, Refusal>` - Sets a number of a record an earlier step made: the record found among what that step made that holds such a number, at its place among them, the key by the field.
 - `fn tie_request(on: &OnMade) -> OpRequest` - The request a step on made records lays, as written: its points and curves not yet put in.
 - `fn on_made(edit: &mut Edit<'_>, each: &[Applied], on: &OnMade, ctx: &ApplyCtx<'_>) -> Result<Applied, Refusal>` - Lays a constraint or a dimension on records earlier steps made: each made point put at its place among the points the constraint ties, each made curve at its place among the curves it refers to whole, then the request run by its own check and write.
+- `fn node_request(on: &OnMadeBody) -> OpRequest` - The request a node on a body made lays, as written: the body not yet put in.
+- `fn on_made_body(edit: &mut Edit<'_>, each: &[Applied], on: &OnMadeBody, ctx: &ApplyCtx<'_>) -> Result<Applied, Refusal>` - Lays a node on a body an earlier step made: the body of the node that step made put in place of the one named, then the node run by its own check and write.
 - `fn reads_steps(does: &StepDoes) -> Vec<usize>` - The earlier steps a step reads records of.
 - `fn shape_refusal(batch: &Batch) -> Option<Refusal>` - Why a batch is refused by its shape alone: it holds no step, or a step sets a number of what a step at or after it makes (a step reads only what the steps before it wrote).
 - `fn placed(refusal: Refusal, step: &BatchStep) -> Refusal` - A refusal of a step placed for the tool: a refusal of the step as a whole goes to the input the step was made for; one its own check placed more precisely keeps its place.
@@ -1620,6 +1622,7 @@ Several requests as one change ([`Batch`]): the door of every compound edit a to
 - `pub struct Batch` - Several requests written in order inside one edit: one undo step named by all its requests, checked as one (each step against the document the steps before it leave), refused as a whole when one step is refused.
 - `pub struct BatchStep` - One step of a batch.
 - `pub enum StepDoes` - What a step of a batch does.
+- `pub struct OnMadeBody` - A node made on a body an earlier step of the batch makes.
 - `pub struct OnMade` - A constraint or a dimension standing on records earlier steps of the batch made: the request names any point of its sketch at each place a made point takes (the origin of the sketch reads best), and the step puts the made point there, and the curve a made curve is at each place a made curve takes, before the request is checked and written as it would be alone.
 - `pub enum MadeTie` - What a step on made records lays.
 - `pub struct MadePoint` - A point an earlier step made, put at a place of the constraint.

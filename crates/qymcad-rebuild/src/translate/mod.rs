@@ -27,6 +27,7 @@ use crate::sketch::ForeignSeat;
 use crate::{BodyKey, Derived, Found, NodeNote, RebuildRefusal};
 
 mod copies;
+pub(crate) use copies::{CopyOf, MeshStand, MeshStands, StandsBy, mesh_stands};
 mod counted;
 mod finish;
 mod helix;

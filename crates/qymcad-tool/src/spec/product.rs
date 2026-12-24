@@ -182,7 +182,7 @@ impl OpKind {
             // A batch is the change its first step asks; the steps after it are what that change takes along.
             OpRequest::Batch(batch) => match batch.steps.first().map(|step| &step.does) {
                 Some(StepDoes::Request(request)) => OpKind::of(request),
-                Some(StepDoes::MadeValue(_) | StepDoes::OnMade(_)) | None => OpKind::Value,
+                Some(StepDoes::MadeValue(_) | StepDoes::OnMade(_) | StepDoes::OnMadeBody(_)) | None => OpKind::Value,
             },
         }
     }

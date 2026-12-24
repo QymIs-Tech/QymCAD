@@ -1298,8 +1298,11 @@ A mesh recognised into exact surfaces and built into faces: [`qymcad_meshfit::re
 - `impl FaceTrial for Trial<'_>`
   - `fn try_faces(&self, recognition: &Recognition, stop: &dyn Stop) -> FaceTrialReport`
 - `pub(crate) struct Found` - The recognition of `ask` in the rounds that ask the kernel what each face came to, and the distance its faces are held to: what the build builds and the count counts, the one way both find it.
-- `pub(crate) struct Recognised` - THE RECOGNITIONS OF A FACTORY: what the meshes asked last came to, shared by every session, so the build after Enter takes what the count before it found.
+- `pub(crate) struct Recognised` - THE RECOGNITIONS OF A FACTORY: what the meshes asked last came to, shared by every session, so the build after Enter takes what the count before it found, or waits for it while it is being found.
+- `struct Shared` - What the sessions of a factory share: the desk, and the word that a recognition ended.
+- `struct Desk` - The recognitions kept and the ones being made.
 - `const KEPT: usize` - How many recognitions are kept: the one counted, and the one of the value typed before it.
+- `const HEARD_EVERY: Duration` - How long an asker waits for the recognition another makes before it asks its own stop again: a person who cancels is let go within two frames of the view.
 - `pub(crate) struct Asking` - What a recognition is worked with: the context of the kernel's calls, the threads its regions are tried for on, and the stop asked every few thousand triangles.
 - `type Outcome` - What a recognition came to.
 - `struct Kept` - A recognition kept, and what it was asked.
@@ -1307,9 +1310,25 @@ A mesh recognised into exact surfaces and built into faces: [`qymcad_meshfit::re
 - `impl Asked`
   - `fn of(ask: &RecogniseAsk) -> Asked`
   - `fn same(&self, other: &Asked) -> bool`
+- `struct Going` - A recognition being made, and who waits for it beside the one that makes it.
+- `struct Waiting` - An asker waiting for a recognition another makes, counted for as long as it waits.
+- `impl Waiting`
+  - `fn on(going: &Arc<Going>) -> Waiting`
+- `impl Drop for Waiting`
+  - `fn drop(&mut self)`
+- `struct Wanted` - WHETHER A RECOGNITION IS WANTED STILL: the stop its phases ask.
+- `impl Stop for Wanted<'_>`
+  - `fn asked(&self) -> bool`
+- `struct Making` - The place of a recognition on the desk while it is made: taken off when it ends, by an unwind too, so an asker waiting goes on - takes what was kept, or makes it itself.
+- `impl Drop for Making<'_>`
+  - `fn drop(&mut self)`
+- `impl Shared`
+  - `fn lock(&self) -> MutexGuard<'_, Desk>`
+  - `fn wait<'d>(&self, desk: MutexGuard<'d, Desk>) -> MutexGuard<'d, Desk>` - The desk after a recognition ended, or after [`HEARD_EVERY`].
 - `impl Recognised`
-  - `fn found(&self, asking: Asking<'_>, ask: &RecogniseAsk) -> Outcome` - What `ask` came to: as it was found before, else found now and kept.
-  - `fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Kept>>`
+  - `fn found(&self, asking: Asking<'_>, ask: &RecogniseAsk) -> Outcome` - What `ask` came to: as it was found before, as another asker finds it now, else found here and kept.
+  - `fn kept_or_mine(&self, stop: &dyn Stop, ask: &RecogniseAsk) -> Place<'_>` - What `ask` came to when it is kept - or once it is, where another makes it now - and the place to make it at when it is not.
+- `enum Place` - Where an asker stands: with an outcome, or making it.
 - `fn found(asking: Asking<'_>, ask: &RecogniseAsk) -> Result<Found, Refused>` - The regions of `ask` found in rounds with the kernel's trial.
 - `pub(crate) fn build(asking: Asking<'_>, kept: &Recognised, ask: &RecogniseAsk) -> Result<Shape, Refused>` - The body `ask` recognises: the regions found and built.
 - `pub(crate) fn kinds(asking: Asking<'_>, kept: &Recognised, ask: &RecogniseAsk) -> Result<RecognisedKinds, Refused>` - The faces of each kind the body `ask` recognises would hold, found as the build finds them, nothing built.

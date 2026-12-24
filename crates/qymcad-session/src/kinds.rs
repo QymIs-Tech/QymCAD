@@ -6,19 +6,26 @@
 //!
 //! The seat keeps the counts of the latest derived revision only: a count of a body as an earlier rebuild left it
 //! answers nothing about the body now.
+//!
+//! The count of a recognition just applied is let finish ([`KindsSeat::applying`]): the build waits for what it finds
+//! and never finds it again, as the trial of a request applied is let finish for its rebuild.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
+use qymcad_doc::{AnyId, DocState, FeatureField, FeatureKind, FeatureValue, Id, Node, ValueKey};
 use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Stoppable};
 use qymcad_kernel_port::{KindCounts, RecogniseAsk, RefusalReason};
+use qymcad_math::{Angle, Length, Relative};
 use qymcad_mesh::Simplifying;
 use qymcad_meshfit::RecogniseSettings;
-use qymcad_ops::KindFacts;
+use qymcad_ops::{KindFacts, OpRequest};
 use qymcad_phrase::{Phrase, key};
 use qymcad_rebuild::{BodyKey, Derived, DerivedRev};
 
+use crate::Session;
 use crate::output::JobOut;
+use crate::probe::node_of;
 use crate::seat::quiet_spec;
 use crate::side_kernel::SideKernel;
 
@@ -43,6 +50,42 @@ impl KindsKey {
             sharp: settings.sharp.to_radians().to_bits(),
             within: settings.within.mm.to_bits(),
         }
+    }
+
+    /// The key of the count of what the recognition `node` of `state` builds: the mesh it reads as `derived` holds it,
+    /// at the numbers it holds, read as the tool reads them for the count. `None` for a node that recognises nothing or
+    /// a number at fault.
+    fn of_node(state: &DocState, derived: &Derived, node: Id<Node>) -> Option<KindsKey> {
+        let FeatureKind::MeshRecognised(recognised) = &state.view().node(node)?.kind else { return None };
+        let number = |field| state.evaluation.number(&ValueKey::Feature(FeatureValue { node, field })).ok();
+        let settings = RecogniseSettings {
+            tolerance_factor: Relative::of(number(FeatureField::RecogniseTolerance)?),
+            sharp: Angle::degrees(number(FeatureField::SharpAngle)?),
+            within: Length::mm(number(FeatureField::Simplify)?.max(0.0)),
+        };
+        Some(KindsKey::of(BodyKey::from(recognised.source), derived, settings))
+    }
+}
+
+impl Session {
+    /// THE COUNT OF THE RECOGNITION `request` JUST MADE OR CHANGED IS LET FINISH where it runs: the build of the node
+    /// waits for it. Reported behaviour: Enter pressed while the surfaces of a heavy mesh were counted stopped the
+    /// count and recognised the mesh from its first triangle again.
+    pub(crate) fn count_applied(&self, request: &OpRequest, made: &[AnyId]) {
+        let host = &self.host;
+        let nodes = made.iter().filter_map(|id| if let AnyId::Node(node) = id { Some(*node) } else { None });
+        let key = nodes
+            .chain(node_of(request, &[]))
+            .find_map(|node| KindsKey::of_node(host.history.head(), &host.derived, node));
+        host.kinds.lock().unwrap_or_else(PoisonError::into_inner).applying(key);
+    }
+
+    /// EVERY COUNT RUNNING IS LET GO, that of the recognition just applied among them, and handed back to be stopped:
+    /// the recognition is taken back, or its rebuild stopped.
+    pub(crate) fn counts_let_go(&self) -> Vec<JobId> {
+        let mut seat = self.host.kinds.lock().unwrap_or_else(PoisonError::into_inner);
+        seat.applied = None;
+        seat.let_go()
     }
 }
 
@@ -72,6 +115,8 @@ pub(crate) struct KindsSeat {
     asked: BTreeMap<KindsKey, KindsState>,
     /// The jobs of counts nobody waits for any more, to be stopped.
     stale: Vec<JobId>,
+    /// The count of the recognition applied last, while it runs: let finish, whoever asked it put down or not.
+    applied: Option<JobId>,
 }
 
 /// A count landed: the faces of each kind, or the kernel's refusal; the job it ran as tells which count it answers.
@@ -104,10 +149,11 @@ impl KindsSeat {
                 // these is waited for by nobody: its job is stopped by the next tick, and the counts landed keep their
                 // answer - the settings put back are answered at once
                 let stale = &mut self.stale;
+                let applied = self.applied;
                 self.asked.retain(|held, state| {
                     let waited = held.rev == key.rev && held.body != key.body;
                     match state {
-                        KindsState::Running(id) if !waited => {
+                        KindsState::Running(id) if !waited && applied != Some(*id) => {
                             stale.push(*id);
                             false
                         }
@@ -150,18 +196,26 @@ impl KindsSeat {
     }
 
     /// The tool that asked is put down: the counts waiting are dropped, the ones running are handed back to be stopped,
-    /// and both are asked anew when a tool asks again; the counts landed keep their answer.
+    /// and both are asked anew when a tool asks again; the counts landed keep their answer, and the count of the
+    /// recognition just applied goes on.
     pub(crate) fn let_go(&mut self) -> Vec<JobId> {
         let mut running = Vec::new();
+        let applied = self.applied;
         self.asked.retain(|_, state| match state {
-            KindsState::Running(id) => {
+            KindsState::Running(id) if applied != Some(*id) => {
                 running.push(*id);
                 false
             }
             KindsState::Wanted(_) => false,
-            KindsState::Counted(_) | KindsState::Refused(_) | KindsState::Ended => true,
+            KindsState::Running(_) | KindsState::Counted(_) | KindsState::Refused(_) | KindsState::Ended => true,
         });
         running
+    }
+
+    /// The recognition applied, by the count of what it builds: that count running is not stopped by the put down.
+    fn applying(&mut self, key: Option<KindsKey>) {
+        let state = key.and_then(|key| self.asked.get(&key));
+        self.applied = if let Some(KindsState::Running(id)) = state { Some(*id) } else { None };
     }
 
     /// The jobs of counts nobody waits for any more, taken out to be stopped.
@@ -176,6 +230,7 @@ impl KindsSeat {
 
     /// The count running as `id` put in `to`.
     fn settle(&mut self, id: JobId, to: KindsState) -> bool {
+        self.applied = self.applied.filter(|applied| *applied != id);
         let found =
             self.asked.values_mut().find(|state| matches!(state, KindsState::Running(running) if *running == id));
         match found {

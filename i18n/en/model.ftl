@@ -392,6 +392,7 @@ clip-nothing-picked = Nothing is selected to copy.
 batch-empty = There is no step to run.
 batch-made-step-not-before = A step reads a value made by a later step.
 batch-made-record-missing = A step names a point or a curve an earlier step did not make.
+batch-made-body-missing = A step names a body an earlier step did not make.
 
 ## qymcad-rebuild - what a reference names, in a message about the reference
 
@@ -486,6 +487,8 @@ rebuild-solid-not-in-file = The file holds { $solids ->
    *[other] { $solids } solids
 }, and solid { $solid } is not among them. Import the file again.
 rebuild-mesh-piece-unread = The mesh of the imported file ({ $source }) could not be read. Import the file again.
+rebuild-mesh-body = This body is a mesh ({ $node }), and the operation needs exact surfaces. Turn the mesh into a body with the Recognise tool first.
+rebuild-mesh-not-united = Copies of a mesh are not united into one body. Make the copies new bodies.
 rebuild-pattern-too-large = A pattern of { $asked } instances is more than the program builds. Lower the counts.
 rebuild-parcel-lost = A part of the rebuild running in the background was lost. It is built again on the next rebuild.
 rebuild-anchor-not-placed = A connector could not be placed on its geometry ({ $connector }). Edit the connector and pick its place again.

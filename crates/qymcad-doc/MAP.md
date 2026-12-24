@@ -1156,7 +1156,7 @@ The walk of a node of the timeline. The record a node holds its place for (a ske
 - `impl FeatureKind`
   - `pub fn refs(&self) -> RefSet` - The references the operation holds, in the order of its fields: what [`crate::Record::refs`] lists for a node holding it, less the part the node belongs to.
   - `pub fn source(&self) -> Option<Id<crate::SourceRec>>` - The kept file the operation reads, when it is an import of a solid or a piece of a mesh: THE one read of the file a node reads, for the readers of an import brought in again, the digest of the rebuild and the rescale.
-- `fn walk_kind(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operation of a node: the record it holds its place for as structure, everything it builds from as input.
+- `pub(super) fn walk_kind(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operation of a node: the record it holds its place for as structure, everything it builds from as input.
 - `pub fn node_holding(view: crate::DocView<'_>, record: AnyId) -> Option<&Node>` - THE NODE THAT HOLDS `record` IN THE TIMELINE - the node of a sketch, a datum or a pattern of components - the inverse of [`held_by`]; `None` for a record no node holds.
 - `pub fn foreign_sketches(view: crate::DocView<'_>, node: &Node) -> Vec<Id<SketchRec>>` - THE SKETCHES OF OTHER COMPONENTS `node` BUILDS FROM, each once in the order its inputs name them: the sketches of the contours it reads ([`crate::FeatureKind::refs`]) held by a node of a component other than the node's own - a profile, a path or a section drawn beside the part, in the assembly or in a part next to it.
 - `pub enum SketchReads` - Which records of a sketch name it as read by a node.
@@ -1418,6 +1418,7 @@ The references between records, written once per record type.
   - `fn id(&mut self, _id: AnyId, _seen: Seen) -> Option<u64>`
   - `fn body(&mut self, body: BodyRef) -> Option<BodyRef>`
 - `pub fn repoint(node: &mut Node, change: BodyChange)` - Makes `node` read `change.to` wherever its own fields read `change.from`.
+- `pub fn repoint_kind(kind: &mut FeatureKind, change: BodyChange)` - Makes the operation `kind` read `change.to` wherever it reads `change.from`: what [`repoint`] does to a node, for an operation whose node is not made yet.
 - `pub(crate) fn repoint_every(edit: &mut crate::Edit<'_>, change: BodyChange)` - Makes every record of the draft of `edit` read `change.to` wherever it reads `change.from` ([`Edit::hand_body_on`]).
 - `pub(crate) fn bodies_read(node: &Node) -> Vec<BodyRef>` - The bodies a node reads through its own fields, in the order of its fields.
 - `pub(crate) fn walk_store<T: Record + Walk>(store: &mut Store<T>, w: &mut dyn Walker)` - Walks every record of a store, rebuilding the store so a record whose id changed is stored under its new id.

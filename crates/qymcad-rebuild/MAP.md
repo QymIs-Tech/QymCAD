@@ -388,7 +388,8 @@ What a translation reads: the revision, its evaluated values, the bodies of the 
   - `fn stands(&self, body: BodyKey) -> BodyKey` - The body `body` stands in: itself, or the body a piece gone stands in ([`crate::Standing`]).
   - `pub(crate) fn body(&self, body: BodyKey) -> Result<&BodyDerived, Refusal>` - The derived body `body` - where it stands now - or the refusal of a body that was not built.
   - `pub(crate) fn other_bodies(&self, node: Id<Node>) -> Result<Vec<BodyKey>, Refusal>` - THE BODIES OF THE OTHER PART `node` REPEATS - a mirror of a part, a clone, a pattern of components - each checked built ([`Ctx::body`]), as the record asks them: the one reading of them.
-  - `pub(crate) fn held(&self, body: BodyKey) -> Result<KernelKey, Refusal>` - The kernel key of a body the node reads - where it stands now - which must be built.
+  - `pub(crate) fn is_mesh(&self, body: BodyKey) -> bool` - Whether `body` - where it stands now - is a bare mesh, which no kernel holds.
+  - `pub(crate) fn held(&self, body: BodyKey) -> Result<KernelKey, Refusal>` - The kernel key of a body the node reads - where it stands now - which must be built and must have an exact shape: a mesh is refused here, for every operation of the kernel alike.
   - `pub(crate) fn live(&self, body: BodyKey) -> Result<Live<'_>, Refusal>` - The live geometry of a body, to resolve references on.
   - `pub(crate) fn resolve(&self, reference: &TopoRef, body: BodyKey, what: Phrase) -> Result<Resolved, Refusal>` - Resolves `reference` on `body`.
   - `pub(crate) fn resolve_one(&self, reference: &TopoRef, body: BodyKey, what: Phrase) -> Result<One, Refusal>` - Resolves a reference to exactly one element of `body`.
@@ -835,21 +836,39 @@ The edges of a body of a bare mesh: its feature edges, where two of its faces me
 - `pub(crate) fn out_between(built: &Built<NameId>, faces: FacePair, at: Point3) -> Option<Unit3>` - THE WAY OUT OF THE CORNER two faces of `built` make at `at`, a point of the edge they meet along: in each face the triangle with a side nearest `at` - the face's own side on the edge - and the sum of the two triangles' normals, which face out of the body by their winding (the kernel lays every face outward; a mesh read from a file is trusted as it is wound).
 - `struct FaceNear` - A face near a point: the distance of its nearest side and the normal of the triangle holding it.
 
+## `qymcad_rebuild::mesh_placed`
+
+A MESH BODY STANDING AGAIN: moved, turned, reflected, copied beside itself, or repeated with the part it belongs to.
+
+- `pub(crate) struct StandsAt` - A body laid, and where it stands.
+- `pub(crate) struct Meshes` - The bodies a node made with no kernel, the names its references were carried onto, and what it says of them.
+- `struct Placed` - A body where a node puts it, and the names it gives that no table holds yet.
+- `fn placed(body: &BodyDerived, by: StandsBy, node: NodeKey) -> Result<Placed, MeshRefusal>` - THE MESH BODY `body` WHERE `by` PUTS IT, made by the node of the names `node`.
+- `fn carried(body: &BodyDerived, by: Affine3) -> Result<BodyDerived, MeshRefusal>` - The mesh body `body` carried by `by` under its own names.
+- `struct CopyName` - What the faces of a copy are named by, beside the face copied: the node that copies and the number of the copy.
+- `impl CopyName`
+  - `fn face(self, face: NameId) -> FaceName` - The name of the copy of the face `face`, as the kernel names the faces of a copy it lays.
+- `fn named_apart(body: &BodyDerived, copy: CopyName) -> Result<Placed, MeshRefusal>` - THE BODY `body` WITH ITS FACES NAMED AS THOSE OF THE COPY `copy`, its edges after the faces they run between and its vertices after the edges that end there.
+- `pub struct MeshTrial` - What a trial of a node on a mesh body gave.
+- `pub fn mesh_trial(state: &DocState, derived: &Derived, node: Id<Node>, stop: &dyn Stop) -> Result<Option<MeshTrial>, Refusal>` - WHAT THE NODE `node` OF `state` MAKES OF A MESH BODY, read against `derived`: what a trial of it shows, no kernel at hand - a split ([`crate::mesh_split`]), a move, copies, a reflection, a part repeated.
+- `fn together(bodies: &[BodyDerived]) -> Result<Built<NameId>, MeshRefusal>` - The meshes of `bodies` as one, each face and edge under its name.
+- `impl Pass<'_>`
+  - `pub(crate) fn place_meshes(&mut self, node: &Node, asked: Result<MeshStands, Refusal>, kernel: &mut dyn KernelSession)` - The node `node` derived from what it makes of mesh bodies: each body in its slot, a slot the person deleted left out; the refusal of what it reads settled as the refusal of a translation.
+  - `fn stood(&mut self, stand: MeshStand, into: BodyKey, kernel: &mut dyn KernelSession) -> Result<BodyDerived, Refusal>` - The body `stand` puts under `into`, its names alive in the table of the pass.
+  - `pub(crate) fn stand_meshes(&mut self, node: &Node, made: Meshes, kernel: &mut dyn KernelSession)` - THE NODE `node` STANDS WITH THE BODIES `made`, all laid before any stands: a node that failed holds no body.
+
 ## `qymcad_rebuild::mesh_split`
 
 A MESH BODY SPLIT BY A PLANE: the split of a body whose source has no exact shape. The one job owned here is "the two
 
 - `const ABOVE: BodySlot` - The slot of the mesh above the plane; the one below is the node's own body.
 - `struct Split` - The two meshes of a split, and the names its plane was carried onto.
-- `fn of_mesh(ctx: &Ctx<'_>, f: &SplitBodyFeature) -> bool` - Whether the body `f` splits is a mesh, as `ctx` holds it.
 - `fn halves(ctx: &Ctx<'_>, node: Id<Node>, f: &SplitBodyFeature) -> Result<Split, Refusal>` - The mesh `f` splits, cut by its plane.
 - `fn left_open(halves: &MeshHalves) -> Option<LandingNote>` - The note of a cut left open; `None` for one closed.
-- `pub fn mesh_split_trial(state: &DocState, derived: &Derived, node: Id<Node>, stop: &dyn Stop) -> Result<Option<TrialOutcome>, Refusal>` - WHAT THE NODE `node` OF `state` SPLITS ITS MESH BODY INTO, read against `derived`: what a trial of the split asks, no kernel at hand.
+- `pub(crate) fn split_trial(ctx: &Ctx<'_>, node: Id<Node>, f: &SplitBodyFeature) -> Result<TrialOutcome, Refusal>` - WHAT THE NODE `node` SPLITS ITS MESH BODY INTO by `f`, as a trial of it shows.
 - `impl Pass<'_>`
-  - `pub(crate) fn splits_a_mesh(&self, id: Id<Node>, f: &SplitBodyFeature) -> bool` - Whether the node `id` splits a mesh body.
   - `pub(crate) fn split_mesh(&mut self, node: &Node, f: &SplitBodyFeature, kernel: &mut dyn KernelSession)` - The split of a mesh body derived: each side of the plane a mesh body of its own slot, a slot the person deleted left out.
 - `struct Side` - A side of the plane: the slot it stands in, and its mesh.
-- `struct StandsAt` - A piece laid, and where it stands.
 
 ## `qymcad_rebuild::note`
 
@@ -925,7 +944,7 @@ The state of one rebuild pass while it runs: the derived data filled node by nod
   - `fn value_fault(&self, id: Id<Node>) -> Option<Refusal>` - The first value of a node with a fault, as its refusal.
   - `fn held_back(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready>` - Settles a node that cannot build at all: a node whose input is not built, a node with a value at fault.
   - `pub(crate) fn ctx<'c>(&'c self, names: &'c Arc<NameTable>, node: Id<Node>) -> Ctx<'c>` - What a translation in this pass reads, with the table of names `names` as the pass held it: the revision, the bodies, datums and sketches derived so far, the witnesses of the faces references name, this pass writing the ones it finds by name, and where the pieces gone `node` reads stand.
-  - `fn split_of_mesh(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready>` - A split of a mesh body derived with no kernel; `None` for every other node.
+  - `fn of_mesh(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready>` - A node working on a mesh body with no kernel - a split of it, a move, copies, a reflection -, derived; `None` for every other node.
   - `fn unread(&mut self, id: Id<Node>, refusal: Refusal, watch: &RebuildWatch<'_>)` - The file of the import `id` not read: a file not read for the stop is no refusal of the node.
   - `fn prepare(&mut self, node: &Node, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>) -> Ready` - Prepares an active node: its cascade and values checked, a sketch or a datum placed, a mesh piece read, every other node translated into a job.
   - `fn mark(&mut self, id: Id<Node>, note: NodeNote)` - Marks the node `id` settled this pass with the note `note`.
@@ -1263,10 +1282,13 @@ The translators of the nodes that copy, place or combine whole bodies, and of th
 - `struct Row` - One direction of a linear array: how many instances and the step between neighbours.
 - `fn row(ctx: &Ctx<'_>, node: Id<Node>, of: &RowOf<'_>, found: &mut Vec<Found>) -> Result<Row, Refusal>` - One direction of a linear array, read from the node; the names its step was found by go to `found`.
 - `pub(super) fn linear_array(ctx: &Ctx<'_>, node: Id<Node>, f: &LinearArrayFeature) -> Result<Asked, Refusal>` - Copies of a body along up to three directions, the source counted.
+- `struct Copies` - Where the copies of a pattern stand, the identity first, and the names its directions or its axis were carried onto.
+- `fn linear_copies(ctx: &Ctx<'_>, node: Id<Node>, f: &LinearArrayFeature) -> Result<Copies, Refusal>` - Where the copies of the linear array `f` stand ([`Copies`]).
 - `struct Laid` - What a pattern lays: the body it copies, the features it repeats, what its copies of a whole body make, and its placements, the identity first.
 - `fn pattern_asked(ctx: &Ctx<'_>, node: Id<Node>, laid: Laid<'_>) -> Result<Asked, Refusal>` - The pattern `node` asked of its source: the body copied whole - united with it, or the copies alone, each solid a body of its own - or what the features did to their bodies repeated, each by the bodies it stands between ([`crate::chain::Chain::feature_bodies`]).
 - `fn feature_copies(ctx: &Ctx<'_>, node: Id<Node>, features: &[Id<Node>]) -> Result<Vec<FeatureCopy>, Refusal>` - The features `node` repeats or reflects, each by the bodies before and after it, held: each of the node's part and one whose change can be repeated.
 - `pub(super) fn circular_array(ctx: &Ctx<'_>, node: Id<Node>, f: &CircularArrayFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - Copies of a body filling an angle about an axis, the source counted.
+- `fn circular_copies(ctx: &Ctx<'_>, node: Id<Node>, f: &CircularArrayFeature, seat: Option<&ForeignSeat>) -> Result<Copies, Refusal>` - Where the copies of the circular array `f` stand ([`Copies`]).
 - `pub(super) fn body_boolean(ctx: &Ctx<'_>, record: &Node, f: &BodyBooleanFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - A boolean of two bodies of one part, or of a body of the part and a body of another part taken in context as the tool, carried to where that part stands and left in it.
 - `fn move_placement(ctx: &Ctx<'_>, node: Id<Node>) -> Result<Placement, Refusal>` - The placement of a move: the turns about the part's X, then Y, then Z, through its origin, then the shift.
 - `pub(super) fn move_body(ctx: &Ctx<'_>, node: Id<Node>, f: &MoveFeature) -> Result<Asked, Refusal>` - A body moved and turned rigidly.
@@ -1279,6 +1301,17 @@ The translators of the nodes that copy, place or combine whole bodies, and of th
 - `fn lighter_mesh(ctx: &Ctx<'_>, source: BodyRef, within: Length) -> Result<Arc<Mesh>, Refusal>` - The mesh of the body `source` made lighter within `within`, as the pass makes one ([`Ctx::lighter`]).
 - `pub(super) fn mesh_solid(ctx: &Ctx<'_>, node: Id<Node>, f: &MeshSolidFeature) -> Result<Asked, Refusal>` - A mesh body made a solid of flat faces.
 - `pub(super) fn mesh_recognised(ctx: &Ctx<'_>, node: Id<Node>, f: &MeshRecognisedFeature) -> Result<Asked, Refusal>` - A mesh body recognised into exact surfaces.
+- `pub(crate) struct MeshStands` - THE BODIES A NODE STANDS MESHES AS, with no kernel: each body and how it stands, in the order of the node's slots.
+- `pub(crate) struct MeshStand` - A body a node stands again, and how.
+- `pub(crate) enum StandsBy` - How a node stands a body again.
+- `pub(crate) struct CopyOf` - A copy of a body: where it stands, and its number among the copies, from 1 - the body copied is number 0.
+- `pub(crate) fn mesh_stands(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>) -> Result<Option<MeshStands>, Refusal>` - WHAT `node` MAKES OF MESH BODIES WITH NO KERNEL: a move, a mirror and an array of a whole body that is a mesh, a mirrored part whose bodies are all meshes, a clone of a part of which one body is a mesh.
+- `struct MeshNode` - A node working on a mesh: its id and the seat its axis is read by.
+- `fn moved(ctx: &Ctx<'_>, node: Id<Node>, f: &MoveFeature) -> Result<MeshStands, Refusal>` - The mesh the move `f` carries, itself or a copy beside it.
+- `fn mirrored(ctx: &Ctx<'_>, node: Id<Node>, f: &MirrorFeature) -> Result<MeshStands, Refusal>` - The mesh the mirror `f` reflects; its image united with it is refused.
+- `fn arrayed(ctx: &Ctx<'_>, node: &MeshNode<'_>, kind: &FeatureKind) -> Result<Option<MeshStands>, Refusal>` - The copies an array of the kind `kind` stands beside the mesh it repeats whole; `None` for one of features, or of an exact body.
+- `fn part_again(ctx: &Ctx<'_>, node: &Node) -> Result<Option<MeshStands>, Refusal>` - The bodies of another part that `node` stands again, reflected or one to one, where they are meshes: a mirrored part of exact bodies, and one of both kinds, goes to the kernel, which refuses the mesh in words.
+- `fn copies_apart(node: Id<Node>, source: BodyRef, laid: Copies) -> Result<MeshStands, Refusal>` - The copies `laid` of `source` that the node `node` stands beside it, the first placement being the body copied in its own place.
 
 ## `qymcad_rebuild::translate::counted`
 

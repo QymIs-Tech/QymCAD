@@ -27,7 +27,7 @@ use crate::imports::ImportFile;
 use crate::land::{Loss, Refused};
 use crate::project::{Laid, Onto, lay_projections};
 use crate::sketch::{ForeignSeat, sketch_frame};
-use crate::translate::translate;
+use crate::translate::{mesh_stands, translate};
 use crate::wave::run_wave;
 use crate::{
     BodyDerived, BodyKey, DatumPlace, Derived, Found, NodeDerived, NodeNote, NodeOutcome, PieceMemo, RebuildRefusal,
@@ -367,13 +367,19 @@ impl<'a> Pass<'a> {
         }
     }
 
-    /// A split of a mesh body derived with no kernel; `None` for every other node.
-    fn split_of_mesh(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready> {
-        let FeatureKind::SplitBody(f) = &node.kind else { return None };
-        self.splits_a_mesh(node.id, f).then(|| {
+    /// A node working on a mesh body with no kernel - a split of it, a move, copies, a reflection -, derived; `None`
+    /// for every other node.
+    fn of_mesh(&mut self, node: &Node, kernel: &mut dyn KernelSession) -> Option<Ready> {
+        let ctx = self.ctx(&self.names, node.id);
+        if let FeatureKind::SplitBody(f) = &node.kind
+            && ctx.is_mesh(BodyKey::from(f.source))
+        {
             self.split_mesh(node, f, kernel);
-            Ready::Done
-        })
+            return Some(Ready::Done);
+        }
+        let stands = mesh_stands(&ctx, node, self.graph.seats.get(&node.id)).transpose()?;
+        self.place_meshes(node, stands, kernel);
+        Some(Ready::Done)
     }
 
     /// The file of the import `id` not read: a file not read for the stop is no refusal of the node.
@@ -390,7 +396,7 @@ impl<'a> Pass<'a> {
     fn prepare(&mut self, node: &Node, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>) -> Ready {
         let id = node.id;
         let done = self.held_back(node, kernel).or_else(|| self.repeated(node, kernel));
-        if let Some(ready) = done.or_else(|| self.split_of_mesh(node, kernel)) {
+        if let Some(ready) = done.or_else(|| self.of_mesh(node, kernel)) {
             return ready;
         }
         match &node.kind {

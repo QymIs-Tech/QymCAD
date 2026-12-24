@@ -3,7 +3,7 @@
 
 use qymcad_doc::{AxisDef, AxisRec, BodyAxis, TopoRef};
 use qymcad_kernel_port::SurfaceKind;
-use qymcad_math::AxisLine;
+use qymcad_math::{Affine3, AxisLine};
 
 use super::{
     AnchorAsk, Angle, AnyId, Applied, ApplyCtx, AxisOnBody, BodyRef, BodySlot, CompPatternAxis, CompPatternLayout,
@@ -69,10 +69,10 @@ pub fn mirror_image(source: Placement, plane: Plane) -> MirrorImage {
     }
 }
 
-/// `point` reflected through `plane`: its offset from the plane's origin reflected ([`reflect`]), what the mirror lays
-/// its images and the lines of their patterns by.
+/// `point` reflected through `plane` ([`Affine3::mirror`]), what the mirror lays its images and the lines of their
+/// patterns by.
 fn reflected_point(point: Point3, plane: Plane) -> Point3 {
-    plane.origin + reflect(point - plane.origin, plane.normal)
+    Affine3::mirror(plane).point(point)
 }
 
 /// THE PARTS WITH A BODY A SUB-ASSEMBLY HOLDS: every part inside it, at any depth, that has a node making a body -
@@ -153,7 +153,7 @@ struct Mirrored<'i> {
 /// `v` reflected through the plane of `normal` through the origin: the one reflection the mirror of a sub-assembly lays
 /// its points, its patterns and its connectors by.
 fn reflect(v: Vec3, normal: Unit3) -> Vec3 {
-    v - normal.get() * (2.0 * v.dot(normal.get()))
+    reflected_point(Point3::ORIGIN + v, Plane { origin: Point3::ORIGIN, normal }) - Point3::ORIGIN
 }
 
 impl Mirrored<'_> {

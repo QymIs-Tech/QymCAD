@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Angle, AxisLine, Point3, Unit3, Vec3, tol};
+use crate::{Angle, AxisLine, Plane, Point3, Unit3, Vec3, tol};
 
 /// A general 3x3 linear map, written as the images of the three world axes.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -422,6 +422,22 @@ impl Affine3 {
                 z: Vec3 { x: 0.0, y: 0.0, z: factor },
             },
             shift: Vec3::ZERO,
+        }
+    }
+
+    /// THE REFLECTION THROUGH `plane`: every point stands as far behind the plane as it stood before it.
+    #[must_use]
+    pub fn mirror(plane: Plane) -> Affine3 {
+        let normal = plane.normal.get();
+        let across = plane.origin.to_vec().dot(normal);
+        let image = |axis: Vec3| axis - normal * (2.0 * axis.dot(normal));
+        Affine3 {
+            linear: Matrix3 {
+                x: image(Vec3 { x: 1.0, y: 0.0, z: 0.0 }),
+                y: image(Vec3 { x: 0.0, y: 1.0, z: 0.0 }),
+                z: image(Vec3 { x: 0.0, y: 0.0, z: 1.0 }),
+            },
+            shift: normal * (2.0 * across),
         }
     }
 

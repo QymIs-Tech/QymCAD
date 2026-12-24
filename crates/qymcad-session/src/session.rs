@@ -449,6 +449,7 @@ impl Session {
                         self.watch_seats(before.view(), self.host.history.head().rev);
                     }
                     self.host.trials.applying(&applied);
+                    self.count_applied(request, &done.applied.made);
                     self.changed(request.effect());
                     self.board.say(done_notice(&name), Source::Document);
                     OpOutcome::Done { name, made: done.applied.made }
@@ -544,13 +545,14 @@ impl Session {
     /// ASKS THE RUNNING REBUILD TO STOP, once, and lets the window go on at once: the edit it was deriving is taken
     /// back now - when the revision under it was derived to its end; it goes to redo and the board says so - not when
     /// the run lands, as the run may be inside a step of the kernel heard only at its end. Every trial running is
-    /// stopped too, the trial of the request just applied among them: the run waits on the lock of the kernel a trial
-    /// holds. The run lands later as a run of a revision no longer shown. Reported behaviour: Cancel of a rebuild could
-    /// be pressed again and again, and the window stood for minutes.
+    /// stopped too, the trial of the request just applied among them, and its count of surfaces: the run waits for the
+    /// kernel a trial holds, or for that count. The run lands later as a run of a revision no longer shown. Reported
+    /// behaviour: Cancel of a rebuild could be pressed again and again, and the window stood for minutes.
     pub fn stop_rebuild(&mut self) -> StopOutcome {
         let outcome = self.host.rebuilder.stop(&mut self.jobs);
         if let StopOutcome::Asked { ran_for } = outcome {
-            let running = self.host.trials.every_running();
+            let mut running = self.host.trials.every_running();
+            running.extend(self.counts_let_go());
             self.stop_trials(running);
             if !self.take_back_unbuilt(ran_for, crate::rollback::Unbuilt::Stopped) {
                 // nothing to take back: the run lands with what it derived, and the board says it is being let go

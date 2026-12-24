@@ -529,6 +529,10 @@ The seat of the counts of surfaces a mesh body is found to hold before a recogni
 - `pub(crate) struct KindsKey` - What a count is asked for: the body, the derived revision it was built at, and the settings, by the bits of their numbers (two settings that print alike but differ in the last bit are two counts).
 - `impl KindsKey`
   - `pub(crate) fn of(body: BodyKey, derived: &Derived, settings: RecogniseSettings) -> KindsKey` - The key of a count of `body` in `derived` at `settings`.
+  - `fn of_node(state: &DocState, derived: &Derived, node: Id<Node>) -> Option<KindsKey>` - The key of the count of what the recognition `node` of `state` builds: the mesh it reads as `derived` holds it, at the numbers it holds, read as the tool reads them for the count.
+- `impl Session`
+  - `pub(crate) fn count_applied(&self, request: &OpRequest, made: &[AnyId])` - THE COUNT OF THE RECOGNITION `request` JUST MADE OR CHANGED IS LET FINISH where it runs: the build of the node waits for it.
+  - `pub(crate) fn counts_let_go(&self) -> Vec<JobId>` - EVERY COUNT RUNNING IS LET GO, that of the recognition just applied among them, and handed back to be stopped: the recognition is taken back, or its rebuild stopped.
 - `enum KindsState` - Where a count stands.
 - `struct Wanted` - A count asked and not started yet.
 - `pub(crate) struct KindsSeat` - The counts asked, by what they were asked for.
@@ -539,7 +543,8 @@ The seat of the counts of surfaces a mesh body is found to hold before a recogni
   - `pub(crate) fn start_wanted(&mut self, kernel: &SideKernel, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The counts wanted and not started, each taken as running, counted by a session of `kernel` of its own: what the tick starts.
   - `pub(crate) fn landed(&mut self, id: JobId, classified: &Classified) -> bool` - A count landed as the job `id`; `false` when no count of the seat runs as that job.
   - `pub(crate) fn wants_any(&self) -> bool` - Whether a count waits to be started.
-  - `pub(crate) fn let_go(&mut self) -> Vec<JobId>` - The tool that asked is put down: the counts waiting are dropped, the ones running are handed back to be stopped, and both are asked anew when a tool asks again; the counts landed keep their answer.
+  - `pub(crate) fn let_go(&mut self) -> Vec<JobId>` - The tool that asked is put down: the counts waiting are dropped, the ones running are handed back to be stopped, and both are asked anew when a tool asks again; the counts landed keep their answer, and the count of the recognition just applied goes on.
+  - `fn applying(&mut self, key: Option<KindsKey>)` - The recognition applied, by the count of what it builds: that count running is not stopped by the put down.
   - `pub(crate) fn take_stale(&mut self) -> Vec<JobId>` - The jobs of counts nobody waits for any more, taken out to be stopped.
   - `pub(crate) fn ended(&mut self, id: JobId) -> bool` - The job `id` ended without an answer; `false` when no count of the seat runs as that job.
   - `fn settle(&mut self, id: JobId, to: KindsState) -> bool` - The count running as `id` put in `to`.
@@ -778,11 +783,12 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
 - `struct Beside` - What a trial's body is shown with: the faces that stood before it, and the first legs of a chamfer.
 - `fn shown(work: &TrialWork, trial: TrialOutcome, beside: Beside) -> Found` - The answer of a trial that built its body, as the view shows it.
 - `fn faces_worked_on(derived: &Derived, op: &BodyOperation) -> BTreeSet<NameId>` - The names of the faces of the body `op` works on; none with no body worked on.
+- `fn face_names(body: &BodyDerived) -> impl Iterator<Item = NameId> + '_` - The names of the faces of `body`.
 - `fn fresh_faces(trial: &TrialOutcome, had: &BTreeSet<NameId>) -> Arc<[Triangle3]>` - The triangles of the faces of the body `trial` lands that are not among `had`, the faces of the body worked on: what the node adds.
 - `fn tried(work: &TrialWork, ask: &TrialAsk, watch: &JobWatch<'_>) -> Found` - Tries a body operation as it is, or runs a request on a scratch history and tries the node it makes or changes.
 - `enum Creates` - Whether a request is meant to lay a node.
 - `fn creates(request: &OpRequest) -> Creates` - Whether `request` is meant to lay a node: a feature made, alone or named, or a batch with such a step.
-- `fn node_of(request: &OpRequest, made: &[AnyId]) -> Option<Id<Node>>` - The node a request makes or changes: the first node it made, else the node it names.
+- `pub(crate) fn node_of(request: &OpRequest, made: &[AnyId]) -> Option<Id<Node>>` - The node a request makes or changes: the first node it made, else the node it names.
 
 ## `qymcad_session::rollback`
 

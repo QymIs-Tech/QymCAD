@@ -554,7 +554,7 @@ fn heart(draft: &OpRequest) -> &OpRequest {
     match unnamed {
         OpRequest::Batch(batch) => match batch.steps.first().map(|step| &step.does) {
             Some(StepDoes::Request(first)) => heart(first),
-            Some(StepDoes::MadeValue(_) | StepDoes::OnMade(_)) | None => unnamed,
+            Some(StepDoes::MadeValue(_) | StepDoes::OnMade(_) | StepDoes::OnMadeBody(_)) | None => unnamed,
         },
         OpRequest::Doc(_)
         | OpRequest::Value(_)

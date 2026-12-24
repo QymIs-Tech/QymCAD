@@ -20,8 +20,9 @@ use std::collections::BTreeSet;
 
 use crate::records::{
     AxisRec, BodyRef, CompPatternRec, ComponentRec, ConnectorRec, ConstraintRec, ContourRec, EntityRec, ExternalRefRec,
-    FigureRec, FreeContourRec, JointRec, MateRec, NameId, NameTable, Node, NoteRec, OffsetRec, ParamRec, PatternRec,
-    PlaceHint, PlaneRec, PointRec, ProjectionRec, RelationRec, SketchPointRec, SketchRec, SourceRec, TextRec, TopoMap,
+    FeatureKind, FigureRec, FreeContourRec, JointRec, MateRec, NameId, NameTable, Node, NoteRec, OffsetRec, ParamRec,
+    PatternRec, PlaceHint, PlaneRec, PointRec, ProjectionRec, RelationRec, SketchPointRec, SketchRec, SourceRec,
+    TextRec, TopoMap,
 };
 use crate::{AnyId, Id, IdMap, Store, Stored};
 
@@ -282,6 +283,12 @@ impl Walker for Repoint {
 /// A tool reopened on a node reads it so where a piece it reads stands in another body now.
 pub fn repoint(node: &mut Node, change: BodyChange) {
     node.walk(&mut Repoint { change });
+}
+
+/// Makes the operation `kind` read `change.to` wherever it reads `change.from`: what [`repoint`] does to a node, for an
+/// operation whose node is not made yet.
+pub fn repoint_kind(kind: &mut FeatureKind, change: BodyChange) {
+    feature::walk_kind(&mut Repoint { change }, kind);
 }
 
 /// Makes every record of the draft of `edit` read `change.to` wherever it reads `change.from` ([`Edit::hand_body_on`]).

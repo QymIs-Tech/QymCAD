@@ -8,14 +8,17 @@
 //! met is the batch's, placed at the input of the tool the refused step was made for ([`BatchStep::at`]). Apply runs
 //! the same writes on the edit itself.
 
-use qymcad_doc::{AnyId, DocView, Edit, OpName, Refusal, RefusalPlace, ValueRefusal, set_value};
+use qymcad_doc::{
+    AnyId, BodyChange, BodyRef, DocView, Edit, OpName, Refusal, RefusalPlace, ValueRefusal, first_node, repoint_kind,
+    set_value,
+};
 use qymcad_phrase::{Arg, Phrase, key};
 
 use crate::operation::{refused_first, said};
 use crate::scratch::on_scratch;
 use crate::{
-    Applied, ApplyCtx, AssemblyOp, Batch, BatchStep, CheckCtx, Cost, MadeTie, MadeValue, OnMade, OpEffect, OpIntent,
-    OpRequest, Operation, SketchOp, Specs, StepDoes, run, value_key_of,
+    Applied, ApplyCtx, AssemblyOp, Batch, BatchStep, CheckCtx, Cost, FeatureOp, MadeTie, MadeValue, OnMade, OnMadeBody,
+    OpEffect, OpIntent, OpRequest, Operation, SketchOp, Specs, StepDoes, run, value_key_of,
 };
 
 impl Operation for Batch {
@@ -87,6 +90,7 @@ fn batch_name(batch: &Batch, view: DocView<'_>) -> OpName {
         .filter_map(|step| match &step.does {
             StepDoes::Request(request) => Some(request.clone()),
             StepDoes::OnMade(on) => Some(tie_request(on)),
+            StepDoes::OnMadeBody(on) => Some(node_request(on)),
             StepDoes::MadeValue(_) => None,
         })
         .collect();
@@ -144,6 +148,7 @@ fn write_steps(batch: &Batch, edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>) -> Result
             StepDoes::Request(request) => run(request, edit, ctx),
             StepDoes::MadeValue(value) => made_value(edit, &each, value),
             StepDoes::OnMade(on) => on_made(edit, &each, on, ctx),
+            StepDoes::OnMadeBody(on) => on_made_body(edit, &each, on, ctx),
         }
         .map_err(|refusal| placed(refusal, step))?;
         if let StepDoes::Request(request) = &step.does
@@ -264,11 +269,39 @@ fn on_made(edit: &mut Edit<'_>, each: &[Applied], on: &OnMade, ctx: &ApplyCtx<'_
     run(&request, edit, ctx)
 }
 
+/// The request a node on a body made lays, as written: the body not yet put in.
+fn node_request(on: &OnMadeBody) -> OpRequest {
+    OpRequest::Feature(FeatureOp::Create(Box::new(on.create.clone())))
+}
+
+/// Lays a node on a body an earlier step made: the body of the node that step made put in place of the one named, then
+/// the node run by its own check and write.
+///
+/// # Errors
+///
+/// The step named made no node (`batch-made-body-missing`); the refusal of the node.
+fn on_made_body(
+    edit: &mut Edit<'_>,
+    each: &[Applied],
+    on: &OnMadeBody,
+    ctx: &ApplyCtx<'_>,
+) -> Result<Applied, Refusal> {
+    let made = each.get(on.step.index).and_then(|applied| first_node(&applied.made));
+    let Some(node) = made else {
+        return Err(said(Phrase::new(key!("batch-made-body-missing")), RefusalPlace::Whole));
+    };
+    let mut create = on.create.clone();
+    let to = BodyRef { node, slot: on.slot };
+    repoint_kind(&mut create.spec, BodyChange { from: on.instead_of, to });
+    run(&OpRequest::Feature(FeatureOp::Create(Box::new(create))), edit, ctx)
+}
+
 /// The earlier steps a step reads records of.
 fn reads_steps(does: &StepDoes) -> Vec<usize> {
     match does {
         StepDoes::Request(_) => Vec::new(),
         StepDoes::MadeValue(value) => vec![value.step.index],
+        StepDoes::OnMadeBody(on) => vec![on.step.index],
         StepDoes::OnMade(on) => {
             on.points.iter().map(|p| p.made.step.index).chain(on.curves.iter().map(|c| c.made.step.index)).collect()
         }
@@ -303,6 +336,7 @@ fn step_effect(step: &BatchStep) -> OpEffect {
     match &step.does {
         StepDoes::Request(request) => request.effect(),
         StepDoes::OnMade(on) => tie_request(on).effect(),
+        StepDoes::OnMadeBody(on) => node_request(on).effect(),
         StepDoes::MadeValue(_) => OpEffect::Values,
     }
 }
@@ -312,6 +346,7 @@ fn step_cost(step: &BatchStep) -> Cost {
     match &step.does {
         StepDoes::Request(request) => request.cost(),
         StepDoes::OnMade(on) => tie_request(on).cost(),
+        StepDoes::OnMadeBody(on) => node_request(on).cost(),
         StepDoes::MadeValue(_) => Cost::Heavy,
     }
 }
@@ -321,6 +356,7 @@ fn step_intent(step: &BatchStep) -> OpIntent {
     match &step.does {
         StepDoes::Request(request) => request.intent(),
         StepDoes::OnMade(on) => tie_request(on).intent(),
+        StepDoes::OnMadeBody(on) => node_request(on).intent(),
         StepDoes::MadeValue(_) => OpIntent::Structure,
     }
 }

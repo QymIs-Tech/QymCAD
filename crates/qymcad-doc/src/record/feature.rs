@@ -88,7 +88,7 @@ impl FeatureKind {
 }
 
 /// Walks the operation of a node: the record it holds its place for as structure, everything it builds from as input.
-fn walk_kind(w: &mut dyn Walker, kind: &mut FeatureKind) {
+pub(super) fn walk_kind(w: &mut dyn Walker, kind: &mut FeatureKind) {
     match kind {
         FeatureKind::Sketch(sketch) => walk_part(w, sketch),
         FeatureKind::Plane(plane) => walk_part(w, plane),

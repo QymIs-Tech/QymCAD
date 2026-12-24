@@ -2941,6 +2941,12 @@ hint-recognise = Денеге айналдыратын торды шертіңі
 msg-recognise-only-mesh = Бұл құрал тормен жұмыс істейді: импортталған торды шертіңіз
 cmd-recognise-exact = Дәл беттер
 cmd-recognise-asis = Сол күйінде (көпжақ)
+cmd-recognise-part = Тордың бөлігі
+cmd-recognise-whole = Бүтін
+cmd-recognise-by-plane = Жазықтық бойынша
+cmd-recognise-side = Тану
+cmd-recognise-below = Жазықтықтың астында
+cmd-recognise-above = Жазықтықтың үстінде
 
 # Э2: обрезка поверхности
 tb-trim-surface-hint = Қию — артығын көрші дене бойымен кесіп тастау

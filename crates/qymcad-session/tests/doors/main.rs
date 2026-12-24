@@ -55,6 +55,7 @@ mod loan;
 mod look;
 mod measure;
 mod merged_caps;
+mod mesh_placed;
 mod mesh_solid;
 mod names_apart;
 mod names_by_edit;

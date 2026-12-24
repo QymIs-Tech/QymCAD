@@ -64,7 +64,7 @@ fn moved(request: &OpRequest) -> Vec<Id<ComponentRec>> {
             .iter()
             .filter_map(|step| match &step.does {
                 StepDoes::Request(request) => Some(moved(request)),
-                StepDoes::MadeValue(_) | StepDoes::OnMade(_) => None,
+                StepDoes::MadeValue(_) | StepDoes::OnMade(_) | StepDoes::OnMadeBody(_) => None,
             })
             .flatten()
             .collect(),

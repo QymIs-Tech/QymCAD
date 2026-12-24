@@ -2,9 +2,10 @@
 //! edges and the corners, asking the kernel in rounds what each face came to ([`FaceTrial`]); the faces found are then
 //! built on their surfaces and sewn (`qym_build_recognised`), or counted by kind with nothing built. What was found is
 //! kept by the factory ([`Recognised`]): the count before Enter and the build after it recognise one mesh once - 14 s
-//! of a handle of 178 032 triangles.
+//! of a handle of 178 032 triangles - and a build asked while the count runs waits for that one.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use qymcad_kernel_port::{RecogniseAsk, RecogniseStage, RecognisedKinds, RefusalReason, Stop};
@@ -60,15 +61,36 @@ pub(crate) struct Found {
 }
 
 /// THE RECOGNITIONS OF A FACTORY: what the meshes asked last came to, shared by every session, so the build after Enter
-/// takes what the count before it found. Kept by the mesh itself - its lists, not a copy of them - and the bits of the
-/// settings; a stop is no outcome and is not kept.
+/// takes what the count before it found, or waits for it while it is being found. Kept by the mesh itself - its lists,
+/// not a copy of them - and the bits of the settings; a stop is no outcome and is not kept.
+///
+/// One mesh at one setting is recognised by one asker at a time: the first asks the kernel, the others wait for its
+/// outcome, each until its own stop is asked. The work goes on while any of them wants it ([`Wanted`]).
 #[derive(Clone, Default)]
 pub(crate) struct Recognised {
-    kept: Arc<Mutex<Vec<Kept>>>,
+    shared: Arc<Shared>,
+}
+
+/// What the sessions of a factory share: the desk, and the word that a recognition ended.
+#[derive(Default)]
+struct Shared {
+    desk: Mutex<Desk>,
+    ended: Condvar,
+}
+
+/// The recognitions kept and the ones being made.
+#[derive(Default)]
+struct Desk {
+    kept: Vec<Kept>,
+    going: Vec<Arc<Going>>,
 }
 
 /// How many recognitions are kept: the one counted, and the one of the value typed before it.
 const KEPT: usize = 2;
+
+/// How long an asker waits for the recognition another makes before it asks its own stop again: a person who cancels
+/// is let go within two frames of the view.
+const HEARD_EVERY: Duration = Duration::from_millis(30);
 
 /// What a recognition is worked with: the context of the kernel's calls, the threads its regions are tried for on, and
 /// the stop asked every few thousand triangles.
@@ -114,27 +136,127 @@ impl Asked {
     }
 }
 
-impl Recognised {
-    /// What `ask` came to: as it was found before, else found now and kept. The lock is held for a look and a keep
-    /// only.
-    fn found(&self, asking: Asking<'_>, ask: &RecogniseAsk) -> Outcome {
-        let asked = Asked::of(ask);
-        if let Some(kept) = self.lock().iter().find(|kept| kept.ask.same(&asked)) {
-            return kept.outcome.clone();
+/// A recognition being made, and who waits for it beside the one that makes it.
+struct Going {
+    ask: Asked,
+    /// How many askers wait for it.
+    waiting: AtomicUsize,
+    /// Whether it was given up: its maker was told to stop while nobody waited. Never taken back - a phase that heard
+    /// the stop told every face it tried as failed, and what follows must not be built on that.
+    given_up: AtomicBool,
+}
+
+/// An asker waiting for a recognition another makes, counted for as long as it waits.
+struct Waiting {
+    on: Arc<Going>,
+}
+
+impl Waiting {
+    fn on(going: &Arc<Going>) -> Waiting {
+        going.waiting.fetch_add(1, Ordering::SeqCst);
+        Waiting { on: Arc::clone(going) }
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        self.on.waiting.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// WHETHER A RECOGNITION IS WANTED STILL: the stop its phases ask. Asked once the stop of its maker is and nobody waits
+/// for it, and asked from then on.
+struct Wanted<'a> {
+    own: &'a dyn Stop,
+    going: &'a Going,
+}
+
+impl Stop for Wanted<'_> {
+    fn asked(&self) -> bool {
+        let given_up = &self.going.given_up;
+        if !given_up.load(Ordering::SeqCst) && self.own.asked() && self.going.waiting.load(Ordering::SeqCst) == 0 {
+            given_up.store(true, Ordering::SeqCst);
         }
-        let outcome = found(asking, ask).map(Arc::new);
+        given_up.load(Ordering::SeqCst)
+    }
+}
+
+/// The place of a recognition on the desk while it is made: taken off when it ends, by an unwind too, so an asker
+/// waiting goes on - takes what was kept, or makes it itself.
+struct Making<'a> {
+    shared: &'a Shared,
+    going: Arc<Going>,
+}
+
+impl Drop for Making<'_> {
+    fn drop(&mut self) {
+        self.shared.lock().going.retain(|going| !Arc::ptr_eq(going, &self.going));
+        self.shared.ended.notify_all();
+    }
+}
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, Desk> {
+        self.desk.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The desk after a recognition ended, or after [`HEARD_EVERY`].
+    fn wait<'d>(&self, desk: MutexGuard<'d, Desk>) -> MutexGuard<'d, Desk> {
+        let (woken, _) = self.ended.wait_timeout(desk, HEARD_EVERY).unwrap_or_else(PoisonError::into_inner);
+        woken
+    }
+}
+
+impl Recognised {
+    /// What `ask` came to: as it was found before, as another asker finds it now, else found here and kept. The lock is
+    /// held for a look and a keep only.
+    fn found(&self, asking: Asking<'_>, ask: &RecogniseAsk) -> Outcome {
+        let making = match self.kept_or_mine(asking.stop, ask) {
+            Place::Kept(outcome) => return outcome,
+            Place::Mine(making) => making,
+        };
+        let wanted = Wanted { own: asking.stop, going: &making.going };
+        let outcome = found(Asking { stop: &wanted, ..asking }, ask).map(Arc::new);
         if !matches!(&outcome, Err(refused) if matches!(refused.reason(), RefusalReason::Stopped)) {
-            let mut kept = self.lock();
-            kept.retain(|kept| !kept.ask.same(&asked));
-            kept.insert(0, Kept { ask: asked, outcome: outcome.clone() });
-            kept.truncate(KEPT);
+            // kept before the place is let go, so whoever waits finds it
+            let mut desk = self.shared.lock();
+            desk.kept.retain(|kept| !kept.ask.same(&making.going.ask));
+            desk.kept.insert(0, Kept { ask: Asked::of(ask), outcome: outcome.clone() });
+            desk.kept.truncate(KEPT);
         }
         outcome
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Kept>> {
-        self.kept.lock().unwrap_or_else(PoisonError::into_inner)
+    /// What `ask` came to when it is kept - or once it is, where another makes it now - and the place to make it at
+    /// when it is not. An asker whose `stop` is asked while it waits leaves with that.
+    fn kept_or_mine(&self, stop: &dyn Stop, ask: &RecogniseAsk) -> Place<'_> {
+        let asked = Asked::of(ask);
+        let mut desk = self.shared.lock();
+        loop {
+            if let Some(kept) = desk.kept.iter().find(|kept| kept.ask.same(&asked)) {
+                return Place::Kept(kept.outcome.clone());
+            }
+            let Some(going) = desk.going.iter().find(|going| going.ask.same(&asked)) else { break };
+            let waiting = Waiting::on(going);
+            while desk.going.iter().any(|going| Arc::ptr_eq(going, &waiting.on)) {
+                if stop.asked() {
+                    return Place::Kept(Err(Refused::of(RefusalReason::Stopped, "recognise/waiting")));
+                }
+                desk = self.shared.wait(desk);
+            }
+        }
+        let going = Arc::new(Going { ask: asked, waiting: AtomicUsize::new(0), given_up: AtomicBool::new(false) });
+        desk.going.push(Arc::clone(&going));
+        Place::Mine(Making { shared: &self.shared, going })
     }
+}
+
+/// Where an asker stands: with an outcome, or making it.
+enum Place<'a> {
+    /// The outcome, kept or waited for.
+    Kept(Outcome),
+    /// Nobody makes it: this asker does.
+    Mine(Making<'a>),
 }
 
 /// The regions of `ask` found in rounds with the kernel's trial.

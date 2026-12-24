@@ -10,12 +10,13 @@ use std::f64::consts::{PI, TAU};
 use std::path::PathBuf;
 
 use qymcad_doc::{
-    BasePlane, BodyRef, BodySlot, ComponentRec, FeatureField, FeatureKind, FeaturePlane, FeatureValue, Id,
+    AnyId, BasePlane, BodyRef, BodySlot, ComponentRec, FeatureField, FeatureKind, FeaturePlane, FeatureValue, Id,
     MeshRecognisedFeature, MeshSolidFeature, Node, SplitBodyFeature, Value, ValueInput, ValueKey,
 };
 use qymcad_kernel_port::PieceCount;
 use qymcad_math::Point3;
 use qymcad_mesh::Triangle3;
+use qymcad_ops::{Batch, BatchStep, FeatureOp, OnMadeBody, OpRequest, StepDoes, StepIndex};
 use qymcad_rebuild::{BodyKey, Sheetness};
 use qymcad_session::ImportFrom;
 
@@ -24,13 +25,13 @@ use crate::import::{block_stl, stl_of};
 use crate::import_sources::land;
 
 /// The part a mesh came into, entered, and the node of the mesh.
-struct Brought {
-    part: Id<ComponentRec>,
-    mesh: Id<Node>,
+pub(crate) struct Brought {
+    pub(crate) part: Id<ComponentRec>,
+    pub(crate) mesh: Id<Node>,
 }
 
 /// `file` brought in as millimetres and its part entered.
-fn brought(bench: &mut Bench, file: PathBuf) -> Brought {
+pub(crate) fn brought(bench: &mut Bench, file: PathBuf) -> Brought {
     let part = *land(bench, ImportFrom::File(file)).first().expect("the mesh lands as a part");
     bench.enter(part);
     let mesh = bench.doc(|doc| doc.timeline().in_order().last().map(|node| node.id)).expect("the node of the mesh");
@@ -218,4 +219,77 @@ fn a_simplified_mesh_is_recognised_within_its_simplification() {
     let want = PI * 100.0 * 40.0;
     assert_eq!(faces, 3, "the rod came back as {faces} faces, not its side and two ends");
     assert!((volume - want).abs() < 0.005 * want, "the rod holds {volume} against {want}");
+}
+
+/// ONE SIDE OF A PLANE IS RECOGNISED IN ONE CHANGE: the mesh split and either side recognised by one request - one step
+/// of undo, the side chosen an exact box and the other a mesh; undone, the mesh stands whole, and done again both
+/// nodes stand.
+#[test]
+fn a_side_of_a_mesh_is_split_off_and_recognised_in_one_change() {
+    /// The side recognised and the volumes of the two, mm^3.
+    struct Row {
+        slot: BodySlot,
+        other: BodySlot,
+        volume: f64,
+        rest: f64,
+    }
+    let above = BodySlot { index: 1 };
+    let rows = [
+        Row { slot: BodySlot::OWN, other: above, volume: 4_800.0, rest: 7_200.0 },
+        Row { slot: above, other: BodySlot::OWN, volume: 7_200.0, rest: 4_800.0 },
+    ];
+    for row in rows {
+        let mut bench = Bench::new(&format!("mesh-side-{}", row.slot.index));
+        let file = block_stl(&bench.folder());
+        let Brought { part, mesh } = brought(&mut bench, file);
+        let made = bench.run(&side_recognised(&bench, mesh, row.slot));
+        bench.settle();
+        let nodes: Vec<Id<Node>> =
+            made.iter().filter_map(|id| if let AnyId::Node(node) = id { Some(*node) } else { None }).collect();
+        let [split, exact] = nodes.as_slice() else { panic!("two nodes, not {made:?}") };
+        let stands = |bench: &Bench| {
+            let side = bench.body(*exact);
+            assert_eq!(side.sheet, Sheetness::Solid);
+            assert_eq!(side.built.faces().len(), 6);
+            assert!((side.built.mesh().volume() - row.volume).abs() < 1e-6);
+            let rest = bench.derived().body(BodyKey { node: *split, slot: row.other }).expect("the other side");
+            assert_eq!(rest.sheet, Sheetness::Mesh);
+            assert!((rest.built.mesh().volume() - row.rest).abs() < 1e-6);
+            assert_eq!(rest.consumed_by, None);
+        };
+        stands(&bench);
+        bench.undo_steps(1);
+        bench.settle();
+        assert!(bench.doc(|doc| doc.timeline().node(*split).is_none() && doc.timeline().node(*exact).is_none()));
+        assert!((bench.part_volume(part) - 12_000.0).abs() < 1e-6, "the mesh stands whole again");
+        bench.redo_steps(1);
+        bench.settle();
+        stands(&bench);
+    }
+}
+
+/// The request that splits `mesh` 4 above XY and recognises its side `slot`.
+fn side_recognised(bench: &Bench, mesh: Id<Node>, slot: BodySlot) -> OpRequest {
+    let recognised = FeatureKind::MeshRecognised(MeshRecognisedFeature {
+        source: Bench::body_ref(mesh),
+        tolerance: Value::literal(1.0),
+        sharp: Value::literal(30.0),
+        simplify: Value::literal(0.0),
+    });
+    let OpRequest::Feature(FeatureOp::Create(create)) = bench.create(recognised) else {
+        panic!("a node is made by a creation")
+    };
+    let steps = vec![
+        BatchStep { at: None, does: StepDoes::Request(bench.create(split_at(mesh, 4.0))) },
+        BatchStep {
+            at: None,
+            does: StepDoes::OnMadeBody(Box::new(OnMadeBody {
+                create: *create,
+                instead_of: Bench::body_ref(mesh),
+                step: StepIndex { index: 0 },
+                slot,
+            })),
+        },
+    ];
+    OpRequest::Batch(Batch { steps })
 }

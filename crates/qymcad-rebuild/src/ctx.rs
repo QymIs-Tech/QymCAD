@@ -20,7 +20,7 @@ use qymcad_value::{CountRange, count_of};
 use crate::chain::Chain;
 use crate::derived::{Witness, Witnesses};
 use crate::resolve::{Live, One, Resolved, Witnessing, resolve, resolve_one};
-use crate::{BodyDerived, BodyKey, DatumPlace, Found, RebuildRefusal, SketchDerived};
+use crate::{BodyDerived, BodyKey, DatumPlace, Found, RebuildRefusal, Sheetness, SketchDerived};
 
 /// One solid of an embedded file, as the kernel read it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -132,9 +132,18 @@ impl Ctx<'_> {
         all.into_iter().map(|body| self.body(body).map(|_| body)).collect()
     }
 
-    /// The kernel key of a body the node reads - where it stands now - which must be built.
+    /// Whether `body` - where it stands now - is a bare mesh, which no kernel holds. A body not built is none: the
+    /// translation reading it says so in its own words.
+    pub(crate) fn is_mesh(&self, body: BodyKey) -> bool {
+        self.body(body).is_ok_and(|held| held.sheet == Sheetness::Mesh)
+    }
+
+    /// The kernel key of a body the node reads - where it stands now - which must be built and must have an exact
+    /// shape: a mesh is refused here, for every operation of the kernel alike.
     pub(crate) fn held(&self, body: BodyKey) -> Result<KernelKey, Refusal> {
-        self.body(body)?;
+        if self.body(body)?.sheet == Sheetness::Mesh {
+            return Err(RebuildRefusal::MeshBody { maker: body.node }.of_node(body.node));
+        }
         let key = self.stands(body);
         key.kernel().map_err(|r| r.of_node(key.node))
     }

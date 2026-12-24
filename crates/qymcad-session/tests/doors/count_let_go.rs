@@ -7,8 +7,9 @@
 
 use std::time::{Duration, Instant};
 
+use qymcad_doc::{FeatureKind, MeshRecognisedFeature, Value};
 use qymcad_jobs::{JobKind, StopState};
-use qymcad_math::Relative;
+use qymcad_math::{Angle, Length, Relative};
 use qymcad_meshfit::RecogniseSettings;
 use qymcad_ops::{DerivedFacts, KindFacts, KindsAsk};
 use qymcad_session::ImportFrom;
@@ -84,4 +85,67 @@ fn a_count_at_other_settings_stops_the_one_before() {
     }
     let going = counts_running(&bench).into_iter().filter(|stop| *stop == StopState::NotAsked).count();
     assert_eq!(going, 1, "{going} counts go on after the last tolerance typed");
+}
+
+/// THE COUNT OF THE RECOGNITION ENTER MAKES GOES ON when the tool is put down after it, for the build of the node waits
+/// for what it finds; the step undone, or its rebuild stopped, nobody waits and it is stopped. Counts of other settings
+/// than the ones applied are let go with the tool.
+///
+/// Reported behaviour: Enter pressed while the surfaces of a heavy mesh were counted began the recognition again.
+#[test]
+fn the_count_of_the_recognition_applied_goes_on_until_the_step_is_taken_back() {
+    /// What is done after Enter, and whether the count goes on.
+    struct Row {
+        named: &'static str,
+        applied: f64,
+        then: fn(&mut Bench),
+        goes_on: bool,
+    }
+    let rows = [
+        Row { named: "put-down", applied: 1.0, then: |_| {}, goes_on: true },
+        Row { named: "undone", applied: 1.0, then: |bench| bench.undo_steps(1), goes_on: false },
+        Row { named: "other", applied: 2.0, then: |_| {}, goes_on: false },
+        Row {
+            named: "rebuild-stopped",
+            applied: 1.0,
+            then: |bench| {
+                let _started = bench.session.tick(Instant::now());
+                let _stopped = bench.session.stop_rebuild();
+            },
+            goes_on: false,
+        },
+    ];
+    let mut faults = Vec::new();
+    for row in rows {
+        let mut bench = Bench::with_jobs(&format!("count-applied-{}", row.named), Jobs::OnWorkers);
+        let file = block_stl(&bench.folder());
+        let part = *land(&mut bench, ImportFrom::File(file)).first().expect("the block lands as a part");
+        bench.enter(part);
+        bench.settle();
+        let mesh = bench.doc(|doc| doc.timeline().in_order().last().map(|node| node.id)).expect("the mesh");
+        let settings = RecogniseSettings {
+            tolerance_factor: Relative::of(1.0),
+            sharp: Angle::degrees(30.0),
+            within: Length::mm(0.0),
+        };
+        let ask = KindsAsk { body: Bench::body_ref(mesh), settings };
+        let _hold = bench.hold_workers();
+        assert_eq!(bench.session.read().facts().surface_kinds(ask), KindFacts::Counting, "GUARD: the count is asked");
+        let _started = bench.session.tick(Instant::now());
+        assert_eq!(counts_running(&bench), [StopState::NotAsked], "GUARD: the count runs");
+        let request = bench.create(FeatureKind::MeshRecognised(MeshRecognisedFeature {
+            source: Bench::body_ref(mesh),
+            tolerance: Value::literal(row.applied),
+            sharp: Value::literal(30.0),
+            simplify: Value::literal(0.0),
+        }));
+        let _made = bench.run(&request);
+        bench.session.let_trials_go();
+        (row.then)(&mut bench);
+        let goes_on = counts_running(&bench).contains(&StopState::NotAsked);
+        if goes_on != row.goes_on {
+            faults.push(format!("{}: the count goes on: {goes_on}", row.named));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

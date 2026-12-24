@@ -81,8 +81,8 @@ before its first rebuild lands.
   derived data until the first rebuild replaces them
 - `drawn_mesh` - a bare mesh drawn as a body is, no document holding it: faces by angle named under a key, its feature edges and their lines (the table under the parts of a machining)
 - `drawn_faces`, `GivenFace` - the same with the faces given, each with the kind and the axis of its surface, so an edge round an axis is a circle (the copy of a mesh a machining cuts)
-- `mesh_split_trial` - what a split of a mesh body gives, cut by the plane the node reads and with no kernel: both
-  meshes as one with the faces of the cut named, what a trial of the split shows
+- `mesh_trial`, `MeshTrial` - what a node working on a mesh body gives with no kernel, as a trial of it shows: a split
+  (both meshes as one with the faces of the cut named), a move, a copy, an array of new bodies, a reflection
 - `body_operation` - THE translator: a node of a revision -> the kernel's `BodyOperation`
 - `plate_operation` - the plate a sketch bounds -> a `BodyOperation` for a kernel session that holds no body of the document
 - `values_read` - the keys of the values a node asks while it is translated: what a check holds against the numbers the node stores

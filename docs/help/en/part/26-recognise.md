@@ -11,13 +11,16 @@ face. Click the mesh, choose what to get, **Enter**.
 2. Click the mesh in the view. A double click on a "Mesh from a file" row opens the tool on it too.
 3. Under **Operation** in the bar choose what to get: **Exact surfaces** or **As it is (a polyhedron)**. It is chosen
    once: a recognition reopened keeps its way.
-4. For **Exact surfaces**: **Tolerance** - at the mesh, as a number or a formula. 1 suits a mesh exported from a CAD; a coarser
+4. **Part of the mesh** - **Whole**, or **By a plane**: click a plane, set the **Offset** by the number or the arrow and
+   choose under **Recognise** the side **Below the plane** or **Above the plane**. **Enter** cuts the mesh and recognises
+   that side; the other side stays a mesh. The walls found are not counted before **Enter** here.
+5. For **Exact surfaces**: **Tolerance** - at the mesh, as a number or a formula. 1 suits a mesh exported from a CAD; a coarser
    mesh (a scan, a remeshed one) needs more - 10 or 100. **Sharp edge** - the angle between neighbouring triangles
    above which their edge is a real edge of the body, 30° at first.
-5. **Simplify** - in mm, how far the mesh may move from itself to become lighter. A large mesh (from 50 000
+6. **Simplify** - in mm, how far the mesh may move from itself to become lighter. A large mesh (from 50 000
    triangles) gets the field filled by itself - a ten-thousandth of its size - and the bar warns that the
    body would be heavy without it. 0 leaves the mesh as it is.
-6. Before **Enter** the bar counts what was found: planes, cylinders, cones, spheres, tori, helical and free
+7. Before **Enter** the bar counts what was found: planes, cylinders, cones, spheres, tori, helical and free
    forms, and what was not recognised. **Enter** applies; **Esc** cancels.
 
 ## What comes out
@@ -30,8 +33,8 @@ face. Click the mesh, choose what to get, **Enter**.
 - **The mesh is consumed.** The tree keeps a "Recognised body" node (with **As it is**, "Solid from a mesh") and the
   mesh leaves the screen.
   Undo brings it back in one step.
-- **Only a part of the mesh is needed** - first cut the mesh by a plane ([Split body](part/13-split-body)), then
-  recognise the part you need. The rest stays a mesh.
+- **A part of the mesh is two rows in the tree** - "Split body" and the recognition on it, made and undone in one step.
+  Move the plane in the row of the [split](part/13-split-body), change the tolerance in the row of the recognition.
 - **A click on anything but a mesh** picks nothing and says so at once.
 - **What fits no surface stays as pieces of mesh inside the body.** If there are many, raise the
   tolerance or take **As it is**.

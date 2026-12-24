@@ -3008,6 +3008,12 @@ hint-recognise = Клацніть сітку, яку потрібно перет
 msg-recognise-only-mesh = Цей інструмент працює з сіткою: клацніть імпортовану сітку
 cmd-recognise-exact = Точні поверхні
 cmd-recognise-asis = Як є (багатогранник)
+cmd-recognise-part = Частина сітки
+cmd-recognise-whole = Уся
+cmd-recognise-by-plane = За площиною
+cmd-recognise-side = Розпізнати
+cmd-recognise-below = Під площиною
+cmd-recognise-above = Над площиною
 
 # Е2: обрізка поверхні
 tb-trim-surface-hint = Обрізати — відсікти зайве по сусідньому тілу

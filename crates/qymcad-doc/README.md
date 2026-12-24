@@ -72,8 +72,9 @@ reader. Nothing derived lives here.
 - `Record::refs`, `Record::remap`, `Record::rename_topology`, `RefSet`, `RefSet::refs`, `RefSet::ids`, `RefSet::bodies`, `RefSet::names`, `RefSet::holds`, `RefTo`, `RefRole` - the references of a record, from which dependents, delete, clone and graft are built; ids and topological names moved onto a copy
 - `Edit::hand_body_on`, `BodyChange` - every record reading a body reads another instead, through the writing twin of
   the walk over every record; what a node deleted alone hands its readers
-- `repoint` - one node read with another body where it reads one: the copy a tool reopened on a node reads back, a
-  piece it reads standing in another body now
+- `repoint`, `repoint_kind` - one node, or an operation not made yet, read with another body where it reads one: the
+  copy a tool reopened on a node reads back, a piece it reads standing in another body now; a node laid on a body the
+  same batch makes
 - `nodes_of_name` - the nodes that made the element a name names: the node of a face, the nodes of the faces of an edge or of the edges of a vertex
 - `each_record`, `RecordEntry`, `RecordEntry::id`, `RecordEntry::sketch`, `RecordEntry::refs` - every record of the document in one walk, the items inside sketches included
 - `DependencyIndex`, `DependencyIndex::of`, `DependencyIndex::outside_sketches`, `DependencyIndex::refs_of`, `DependencyIndex::dependents_of`, `DependencyIndex::reader_nodes`, `NameLinks` - who refers to whom, built once: the dependents of a record by id or through a topological name a node made, and the nodes built on a node by id and by name (by id alone: `NodeReads::readers_of`); the same of the records outside the sketches alone
@@ -138,6 +139,7 @@ reader. Nothing derived lives here.
 - `CompPatternRec`, `CompPatternLayout`, `CompPatternAxis`, `CompRows`, `CompRows::try_map`, `CompRows::by_direction`, `DirectionRow`, `CompPatternLayout::lines`, `CompRow`, `CopiesMade` - a pattern of components (a circular one turning about a fixed line, a datum axis, an axis on a body or a line of a sketch; a row of a linear one along a world direction or along such a line, `CompRow::along`)
 - `ExternalRefRec`, `ExternalSource`, `ExternalSource::body`, `ExternalSource::read_in` - a reference from one component into another's geometry: a face a sketch or a datum plane stands on, an edge an axis of a revolution, a circular pattern or a datum lies along, a vertex a datum point stands at, a body a boolean takes as its tool, or a sketch of another component a node builds from; the body it reads and the component it reads in
 - `FreeContourRec`, `FreeContourRec::contour` - a contour standing outside every sketch and the exact contour its curves make
+- `FileBytes` - the bytes of a file brought in with their digest taken once
 - `SourceRec`, `SideRec`, `Colours`, `FaceColour`, `TriangleColours`, `TriangleColours::new`, `TriangleColours::of_triangles`, `TriangleColours::of_triangle`, `TriangleColours::palette`, `MAX_PALETTE` - the embedded originals of imported files and the colours files gave to parts, faces and triangles
 - `Colours::of_part`, `PART_COLOURS`, `part_turns`, `PartTurns`, `keep_colours_past_a_deletion` - the colour of a part (kept, else the colour of its turn among the parts), and the colours of their turns kept for the parts left when an edit takes a part away
 - `Document::audit`, `Document::audit_since`, `KeptReferrers`, `Fault`, `FaultCode`, `FaultCode::ALL`, `FaultCode::key`, `FaultPlace`, `FaultFacts` - check every invariant of a document, or what a step wrote since a document already found sound

@@ -3016,6 +3016,12 @@ hint-recognise = Щёлкните сетку, которую нужно прев
 msg-recognise-only-mesh = Этот инструмент работает с сеткой: щёлкните импортированную сетку
 cmd-recognise-exact = Точные поверхности
 cmd-recognise-asis = Как есть (многогранник)
+cmd-recognise-part = Часть сетки
+cmd-recognise-whole = Вся
+cmd-recognise-by-plane = По плоскости
+cmd-recognise-side = Распознать
+cmd-recognise-below = Под плоскостью
+cmd-recognise-above = Над плоскостью
 
 # Э2: обрезка поверхности
 tb-trim-surface-hint = Обрезать — отсечь лишнее по соседнему телу

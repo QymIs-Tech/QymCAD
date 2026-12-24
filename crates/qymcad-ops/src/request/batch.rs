@@ -8,9 +8,9 @@
 //! for names. A request that stands on records made with it (a joint or a width mate on connectors made for it) names
 //! them by [`crate::ConnectorPick::New`] in the request itself.
 
-use qymcad_doc::{InputSlot, ValueInput};
+use qymcad_doc::{BodyRef, BodySlot, InputSlot, ValueInput};
 
-use crate::{AddConstraint, AddDimension, OpRequest, ValueField};
+use crate::{AddConstraint, AddDimension, NewFeature, OpRequest, ValueField};
 
 /// Several requests written in order inside one edit: one undo step named by all its requests, checked as one (each
 /// step against the document the steps before it leave), refused as a whole when one step is refused.
@@ -40,6 +40,26 @@ pub enum StepDoes {
     /// A constraint or a dimension laid on points and curves earlier steps made (a reference point made for a
     /// dimension, a body edge taken in as construction for a point drawn on it).
     OnMade(OnMade),
+    /// A node working on a body an earlier step makes (a mesh split by a plane and one side of it recognised).
+    OnMadeBody(Box<OnMadeBody>),
+}
+
+/// A node made on a body an earlier step of the batch makes. The body has no name before the batch runs, so the node is
+/// written as it would stand on a body there already - the one the earlier step works on reads best - and the step puts
+/// the body made in its place before the node is checked and written as it would be alone.
+///
+/// The body made is not built when the batch is checked: a node judged by its records alone is judged whole, and one
+/// whose check tries the geometry is judged by its rebuild.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OnMadeBody {
+    /// The node.
+    pub create: NewFeature,
+    /// The body the node names in place of the one made.
+    pub instead_of: BodyRef,
+    /// The step that makes the node of the body, by its place in the batch.
+    pub step: StepIndex,
+    /// Which of the bodies of that node.
+    pub slot: BodySlot,
 }
 
 /// A constraint or a dimension standing on records earlier steps of the batch made: the request names any point of

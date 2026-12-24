@@ -6,20 +6,21 @@ use std::sync::Arc;
 
 use qymcad_doc::{
     ArrayAxis, ArrayDirection, ArrayKeeps, ArrayRow, ArrayStep, Axis3, BodyBooleanFeature, BodyOp, BodyRef,
-    CircularArrayFeature, FeatureField, Id, ImportFeature, InstanceFeature, LinearArrayFeature, MeshRecognisedFeature,
-    MeshSolidFeature, MirrorFeature, MirrorKeeps as DocKeeps, MirrorPartFeature, MoveFeature, MoveKeeps, Node,
-    PieceFeature, Refusal, RefusalCode, RefusalPlace, RowStep,
+    CircularArrayFeature, FeatureField, FeatureKind, Id, ImportFeature, InstanceFeature, LinearArrayFeature,
+    MeshRecognisedFeature, MeshSolidFeature, MirrorFeature, MirrorKeeps as DocKeeps, MirrorPartFeature, MoveFeature,
+    MoveKeeps, Node, PieceFeature, Refusal, RefusalCode, RefusalPlace, RowStep,
 };
 use qymcad_kernel_port::{
     BooleanAsk, FeatureCopy, FeaturePatternAsk, ImageNames, ImportAsk, Joining, KernelRefusal, MeshAsk, MirrorAsk,
-    MirrorKeeps, MirrorOf, MoveAsk, OpKind, PatternAsk, PatternJoins, RecogniseAsk, RefusalReason, RoleSources, Work,
+    MirrorKeeps, MirrorOf, MoveAsk, Named, OpKind, PatternAsk, PatternJoins, RecogniseAsk, RefusalReason, RoleSources,
+    Work,
 };
-use qymcad_math::{Angle, AxisLine, Length, Placement, Plane, Point3, Vec3, XyzTurns};
+use qymcad_math::{Affine3, Angle, AxisLine, Length, Placement, Plane, Point3, Vec3, XyzTurns};
 use qymcad_mesh::Mesh;
 use qymcad_value::Limits;
 
 use super::surface::feature_plane;
-use super::{Asked, import_shape};
+use super::{Asked, import_shape, isolation};
 use crate::axis::{edge_axis, node_axis};
 use crate::ctx::{Ctx, ImportOf};
 use crate::sketch::ForeignSeat;
@@ -106,6 +107,19 @@ fn row(ctx: &Ctx<'_>, node: Id<Node>, of: &RowOf<'_>, found: &mut Vec<Found>) ->
 /// Copies of a body along up to three directions, the source counted. A direction along an edge follows the edge as
 /// the body copied is built now.
 pub(super) fn linear_array(ctx: &Ctx<'_>, node: Id<Node>, f: &LinearArrayFeature) -> Result<Asked, Refusal> {
+    let Copies { copies, found } = linear_copies(ctx, node, f)?;
+    let laid = Laid { source: f.source, features: &f.features, keeps: f.keeps, copies };
+    Ok(pattern_asked(ctx, node, laid)?.found(found))
+}
+
+/// Where the copies of a pattern stand, the identity first, and the names its directions or its axis were carried onto.
+struct Copies {
+    copies: Vec<Placement>,
+    found: Vec<Found>,
+}
+
+/// Where the copies of the linear array `f` stand ([`Copies`]).
+fn linear_copies(ctx: &Ctx<'_>, node: Id<Node>, f: &LinearArrayFeature) -> Result<Copies, Refusal> {
     let mut found = Vec::new();
     let of = |direction, row| RowOf { direction, row };
     let first = row(ctx, node, &of(ArrayDirection::First, &f.first), &mut found)?;
@@ -127,8 +141,7 @@ pub(super) fn linear_array(ctx: &Ctx<'_>, node: Id<Node>, f: &LinearArrayFeature
             }
         }
     }
-    let laid = Laid { source: f.source, features: &f.features, keeps: f.keeps, copies };
-    Ok(pattern_asked(ctx, node, laid)?.found(found))
+    Ok(Copies { copies, found })
 }
 
 /// What a pattern lays: the body it copies, the features it repeats, what its copies of a whole body make, and its
@@ -187,6 +200,18 @@ pub(super) fn circular_array(
     f: &CircularArrayFeature,
     seat: Option<&ForeignSeat>,
 ) -> Result<Asked, Refusal> {
+    let Copies { copies, found } = circular_copies(ctx, node, f, seat)?;
+    let laid = Laid { source: f.source, features: &f.features, keeps: f.keeps, copies };
+    Ok(pattern_asked(ctx, node, laid)?.found(found))
+}
+
+/// Where the copies of the circular array `f` stand ([`Copies`]).
+fn circular_copies(
+    ctx: &Ctx<'_>,
+    node: Id<Node>,
+    f: &CircularArrayFeature,
+    seat: Option<&ForeignSeat>,
+) -> Result<Copies, Refusal> {
     let count = ctx.count(node, FeatureField::Count(ArrayDirection::First))?.max(1);
     within_limit(node, u64::from(count))?;
     let angle = ctx.number(node, FeatureField::Angle)?;
@@ -222,8 +247,7 @@ pub(super) fn circular_array(
             if k == 0 { Placement::IDENTITY } else { Placement::about_line(axis, Angle::degrees(step * f64::from(k))) }
         })
         .collect();
-    let laid = Laid { source: f.source, features: &f.features, keeps: f.keeps, copies };
-    Ok(pattern_asked(ctx, node, laid)?.found(found))
+    Ok(Copies { copies, found })
 }
 
 /// A boolean of two bodies of one part, or of a body of the part and a body of another part taken in context as the
@@ -343,4 +367,159 @@ pub(super) fn mesh_recognised(ctx: &Ctx<'_>, node: Id<Node>, f: &MeshRecognisedF
         within: Length::mm(within.mm.max(0.0)),
     });
     Ok(Asked::on(None, work))
+}
+
+/// THE BODIES A NODE STANDS MESHES AS, with no kernel: each body and how it stands, in the order of the node's slots.
+pub(crate) struct MeshStands {
+    pub(crate) stands: Vec<MeshStand>,
+    /// The names its references were carried onto.
+    pub(crate) found: Vec<Found>,
+}
+
+/// A body a node stands again, and how.
+#[derive(Clone, Copy)]
+pub(crate) struct MeshStand {
+    pub(crate) of: BodyKey,
+    pub(crate) by: StandsBy,
+}
+
+/// How a node stands a body again.
+#[derive(Clone, Copy)]
+pub(crate) enum StandsBy {
+    /// As it is, under its own names: a part repeated one to one.
+    Itself,
+    /// Carried by the map under its own names, as the kernel names a body moved and an image reflected.
+    Carried(Affine3),
+    /// A copy beside it, its faces named apart from those copied.
+    Copy(CopyOf),
+}
+
+/// A copy of a body: where it stands, and its number among the copies, from 1 - the body copied is number 0.
+#[derive(Clone, Copy)]
+pub(crate) struct CopyOf {
+    pub(crate) by: Affine3,
+    pub(crate) number: u16,
+}
+
+/// WHAT `node` MAKES OF MESH BODIES WITH NO KERNEL: a move, a mirror and an array of a whole body that is a mesh, a
+/// mirrored part whose bodies are all meshes, a clone of a part of which one body is a mesh. The numbers, the plane,
+/// the axis and the placements are read as the translation to the kernel reads them. `None` for every other node, which
+/// the kernel builds or refuses ([`Ctx::held`]).
+///
+/// # Errors
+///
+/// The refusal of a number, a plane, an axis or a pattern too large; [`RebuildRefusal::MeshNotUnited`] for copies asked
+/// united with the mesh; the kernel's own refusal of a pattern of one, given in its place.
+pub(crate) fn mesh_stands(
+    ctx: &Ctx<'_>,
+    node: &Node,
+    seat: Option<&ForeignSeat>,
+) -> Result<Option<MeshStands>, Refusal> {
+    let mesh = |source: BodyRef| ctx.is_mesh(BodyKey::from(source));
+    let of = MeshNode { id: node.id, seat };
+    let made = if let FeatureKind::Move(f) = &node.kind
+        && mesh(f.source)
+    {
+        Some(moved(ctx, node.id, f)?)
+    } else if let FeatureKind::Mirror(f) = &node.kind
+        && f.features.is_empty()
+        && mesh(f.source)
+    {
+        Some(mirrored(ctx, node.id, f)?)
+    } else if matches!(&node.kind, FeatureKind::LinearArray(_) | FeatureKind::CircularArray(_)) {
+        arrayed(ctx, &of, &node.kind)?
+    } else {
+        part_again(ctx, node)?
+    };
+    if made.is_some() {
+        isolation(ctx, node)?;
+    }
+    Ok(made)
+}
+
+/// A node working on a mesh: its id and the seat its axis is read by.
+struct MeshNode<'s> {
+    id: Id<Node>,
+    seat: Option<&'s ForeignSeat>,
+}
+
+/// The mesh the move `f` carries, itself or a copy beside it.
+fn moved(ctx: &Ctx<'_>, node: Id<Node>, f: &MoveFeature) -> Result<MeshStands, Refusal> {
+    let by = Affine3::from(move_placement(ctx, node)?);
+    let by = match f.keeps {
+        MoveKeeps::Moved => StandsBy::Carried(by),
+        MoveKeeps::Both => StandsBy::Copy(CopyOf { by, number: 1 }),
+    };
+    Ok(MeshStands { stands: vec![MeshStand { of: BodyKey::from(f.source), by }], found: Vec::new() })
+}
+
+/// The mesh the mirror `f` reflects; its image united with it is refused.
+fn mirrored(ctx: &Ctx<'_>, node: Id<Node>, f: &MirrorFeature) -> Result<MeshStands, Refusal> {
+    if f.keeps == DocKeeps::Both {
+        return Err(RebuildRefusal::MeshNotUnited.of_node(node));
+    }
+    let of = BodyKey::from(f.source);
+    let read = feature_plane(ctx, &f.plane, || Ok(of))?;
+    let by = StandsBy::Carried(Affine3::mirror(read.plane));
+    Ok(MeshStands { stands: vec![MeshStand { of, by }], found: read.found })
+}
+
+/// The copies an array of the kind `kind` stands beside the mesh it repeats whole; `None` for one of features, or of an
+/// exact body. Copies united with the mesh are refused.
+fn arrayed(ctx: &Ctx<'_>, node: &MeshNode<'_>, kind: &FeatureKind) -> Result<Option<MeshStands>, Refusal> {
+    let whole = |source: BodyRef, features: &[Id<Node>]| features.is_empty() && ctx.is_mesh(BodyKey::from(source));
+    let apart = |keeps: ArrayKeeps| match keeps {
+        ArrayKeeps::Apart => Ok(()),
+        ArrayKeeps::United => Err(RebuildRefusal::MeshNotUnited.of_node(node.id)),
+    };
+    if let FeatureKind::LinearArray(f) = kind
+        && whole(f.source, &f.features)
+    {
+        apart(f.keeps)?;
+        return copies_apart(node.id, f.source, linear_copies(ctx, node.id, f)?).map(Some);
+    }
+    if let FeatureKind::CircularArray(f) = kind
+        && whole(f.source, &f.features)
+    {
+        apart(f.keeps)?;
+        return copies_apart(node.id, f.source, circular_copies(ctx, node.id, f, node.seat)?).map(Some);
+    }
+    Ok(None)
+}
+
+/// The bodies of another part that `node` stands again, reflected or one to one, where they are meshes: a mirrored part
+/// of exact bodies, and one of both kinds, goes to the kernel, which refuses the mesh in words. `None` for a node that
+/// repeats no part.
+fn part_again(ctx: &Ctx<'_>, node: &Node) -> Result<Option<MeshStands>, Refusal> {
+    let by = if let FeatureKind::MirrorPart(f) = &node.kind {
+        StandsBy::Carried(Affine3::mirror(Plane { origin: Point3::ORIGIN, normal: f.normal }))
+    } else if let FeatureKind::Instance(_) = &node.kind {
+        StandsBy::Itself
+    } else {
+        return Ok(None);
+    };
+    let bodies = ctx.other_bodies(node.id)?;
+    let meshes = bodies.iter().filter(|body| ctx.is_mesh(**body)).count();
+    let taken = match by {
+        StandsBy::Itself => meshes > 0,
+        StandsBy::Carried(_) | StandsBy::Copy(_) => meshes > 0 && meshes == bodies.len(),
+    };
+    let stands = bodies.into_iter().map(|of| MeshStand { of, by }).collect();
+    Ok(taken.then_some(MeshStands { stands, found: Vec::new() }))
+}
+
+/// The copies `laid` of `source` that the node `node` stands beside it, the first placement being the body copied in
+/// its own place. A pattern of the body alone is refused as the kernel refuses it.
+fn copies_apart(node: Id<Node>, source: BodyRef, laid: Copies) -> Result<MeshStands, Refusal> {
+    let Copies { copies, found } = laid;
+    if copies.len() < 2 {
+        let refused =
+            KernelRefusal { op: OpKind::Pattern, reason: RefusalReason::NothingNamed { what: Named::Copies } };
+        return Err(crate::ctx::kernel_refusal(refused, node));
+    }
+    let of = BodyKey::from(source);
+    let stands = (0u16..).zip(copies).skip(1);
+    let stands =
+        stands.map(|(number, by)| MeshStand { of, by: StandsBy::Copy(CopyOf { by: Affine3::from(by), number }) });
+    Ok(MeshStands { stands: stands.collect(), found })
 }

@@ -186,7 +186,7 @@ The length of a source file: past 800 lines a file holds more than one thing, an
 A name of a face, an edge or a vertex enters the table of names only in the functions that name by recipe. A name
 
 - `struct MintPlace` - A function allowed to file names into the table: its file, its name (`*` - every function of the file), and why.
-- `const PLACES: [MintPlace; 8]` - The places that file names, each with why it may.
+- `const PLACES: [MintPlace; 9]` - The places that file names, each with why it may.
 - `struct Mint` - A call that files a name, met in a source.
 - `struct MintFinder` - Finds the calls that file names in one file, each with the function it stands in.
 - `impl MintFinder`
