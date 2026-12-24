@@ -29,7 +29,7 @@ use crate::{
 
 /// The most rings a pocket is cleared by: a region a thousand times its stepover across, past any part of a router's
 /// table cleared by a cutter of a millimetre; more is a stepover typed far too small.
-const MOST_RINGS: usize = 1000;
+pub(crate) const MOST_RINGS: usize = 1000;
 
 /// How a pocket is cleared. Kept by the record of an operation in the document.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -208,7 +208,7 @@ impl<T: Copy> PocketJob<'_, T> {
     /// The moves that clear one region by rings.
     fn by_rings(&self, writer: &mut ToolpathWriter, clearing: Clearing<'_, T>) -> Result<(), PocketRefusal> {
         let Clearing { region, keep, levels } = clearing;
-        let rings = self.rings(region, keep)?;
+        let rings = self.rings(region, keep, &[])?;
         let mut spurs = self.spurs(region, keep)?;
         let lines = self.told_lines(region)?;
         let Some(finish) = self.finish else {
@@ -257,9 +257,14 @@ impl<T: Copy> PocketJob<'_, T> {
         (!self.leads.is_direct()).then_some(Leading { leads: self.leads, run, air })
     }
 
-    /// The ring `place` from the walls in: its walls from those of the ring before it, and from the walls of the
-    /// region, kept `keep` off them.
-    fn ring_at(&self, place: usize, keep: f64) -> RingAt {
+    /// What of `region` lies within the ring `at`; nothing past the last.
+    pub(crate) fn shrunk_to(&self, region: &Region<T>, at: RingPlace) -> Result<Vec<Region<T>>, PocketRefusal> {
+        region.shrunk(Length::mm(self.ring_at(at).off)).map_err(PocketRefusal::Offset)
+    }
+
+    /// How far the ring `at` stands from the ring before it, and from the walls of the region.
+    fn ring_at(&self, at: RingPlace) -> RingAt {
+        let RingPlace { place, keep } = at;
         let step = self.stepover.length();
         let real = |count: usize| f64::from(qymcad_value::count32(count));
         match (place, self.finish.map(FinishStock::length)) {
@@ -275,13 +280,21 @@ impl<T: Copy> PocketJob<'_, T> {
     /// loop of its own: one so narrow that no place of it stands further from that ring than the radius of the flat,
     /// within `tol::SAME_POINT` - a loop too small to go down a ramp along. Before a finishing pass the first ring cut
     /// by the step down is left out only where it is shorter than the cutter is wide too, within the same tolerance:
-    /// the ring round it is then run by the steps itself.
-    pub(crate) fn rings(&self, region: &Region<T>, keep: f64) -> Result<Rooms<T>, PocketRefusal> {
+    /// the ring round it is then run by the steps itself. `ahead` holds the first of the regions shrunk already
+    /// ([`PocketJob::shrunk_to`]); those past it are shrunk here.
+    pub(crate) fn rings(
+        &self,
+        region: &Region<T>,
+        keep: f64,
+        ahead: &[Vec<Region<T>>],
+    ) -> Result<Rooms<T>, PocketRefusal> {
         let mut rooms = Rooms::new();
-        let first = usize::from(self.finish.is_some());
         for place in 0..=MOST_RINGS {
-            let RingAt { apart, off } = self.ring_at(place, keep);
-            let shrunk = region.shrunk(Length::mm(off)).map_err(PocketRefusal::Offset)?;
+            let at = RingPlace { place, keep };
+            let shrunk = match ahead.get(place) {
+                Some(shrunk) => shrunk.clone(),
+                None => self.shrunk_to(region, at)?,
+            };
             if shrunk.is_empty() {
                 if rooms.is_empty() {
                     return Err(PocketRefusal::ToolTooBig { diameter: self.tool.diameter().length() });
@@ -290,21 +303,25 @@ impl<T: Copy> PocketJob<'_, T> {
             }
             let mut ring = Vec::new();
             for region in shrunk {
-                let across = region.outer.bounds().size();
-                // within `tol::SAME_POINT`: a piece exactly as narrow as the ring round it clears - a rectangle four
-                // radii of the cutter deep - reads up to 4e-15 mm either side of it by where the rectangle stands, and
-                // read strictly the same pocket is cut by one ring more at one place than at another
-                let clears = |apart: Length| 2.0 * (self.tool.flat_radius().mm - apart.mm) + tol::SAME_POINT.mm;
-                let narrow = |apart: Length| across.x.min(across.y) < clears(apart);
-                let short = || region.outer.length() < self.tool.diameter().length().mm + tol::SAME_POINT.mm;
-                if (place > first && narrow(apart)) || (place == first && place > 0 && narrow(apart) && short()) {
-                    continue;
+                if !self.cleared_round(&region, at) {
+                    ring.push(self.room(region)?);
                 }
-                ring.push(self.room(region)?);
             }
-            rooms.push_ring(ring, apart);
+            rooms.push_ring(ring, self.ring_at(at).apart);
         }
         Err(PocketRefusal::TooManyRings { most: qymcad_value::count32(MOST_RINGS) })
+    }
+
+    /// Whether `piece` of the ring at `at` is cleared whole by the ring round it ([`PocketJob::rings`]).
+    fn cleared_round(&self, piece: &Region<T>, at: RingPlace) -> bool {
+        let first = usize::from(self.finish.is_some());
+        let across = piece.outer.bounds().size();
+        // within `tol::SAME_POINT`: a piece exactly as narrow as the ring round it clears - a rectangle four radii of
+        // the cutter deep - reads up to 4e-15 mm either side of it by where the rectangle stands, and read strictly the
+        // same pocket is cut by one ring more at one place than at another
+        let clears = 2.0 * (self.tool.flat_radius().mm - self.ring_at(at).apart.mm) + tol::SAME_POINT.mm;
+        let short = || piece.outer.length() < self.tool.diameter().length().mm + tol::SAME_POINT.mm;
+        at.place > 0 && across.x.min(across.y) < clears && (at.place > first || (at.place == first && short()))
     }
 
     /// The room of the centres `region` with its walls as loops, each run the way round the direction asks.
@@ -565,6 +582,15 @@ fn back_over(writer: &mut ToolpathWriter, loops: &[Ready], z: f64) -> Result<(),
         }
     }
     Ok(())
+}
+
+/// A ring of a region by its place.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RingPlace {
+    /// Its place from the walls in.
+    pub(crate) place: usize,
+    /// How far the first one is kept off the walls, mm.
+    pub(crate) keep: f64,
 }
 
 /// Where a ring of a pocket stands.

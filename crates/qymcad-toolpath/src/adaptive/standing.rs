@@ -21,7 +21,7 @@ const BRIDGED: f64 = 2.0;
 
 /// What stands in a room and how its rings go.
 #[derive(Clone, Copy)]
-pub(crate) struct Stands<'a> {
+pub(crate) struct Stands<'a, T: Copy> {
     /// Whether material stands over the level at a place.
     pub(crate) at: &'a dyn Fn(Point2) -> bool,
     /// The box of the plane it stands in: past it all is air.
@@ -30,8 +30,19 @@ pub(crate) struct Stands<'a> {
     pub(crate) clears: Length,
     /// The way the rings go through it.
     pub(crate) rings: RingsGo,
+    /// The first of the rings shrunk already ([`PocketJob::rings`]); none where the plan shrinks them all.
+    pub(crate) ahead: &'a [Vec<Region<T>>],
     /// The thinnest layer on the walls that is cut, at most half the radius of the cutter; none (0) where every one is.
     pub(crate) ignored: Length,
+}
+
+/// The rings of a room to be run.
+#[derive(Clone, Copy)]
+struct Ringed<'a, T: Copy> {
+    room: &'a Region<T>,
+    go: RingsGo,
+    /// Those shrunk already.
+    ahead: &'a [Vec<Region<T>>],
 }
 
 /// What a room holds for the cutter.
@@ -82,7 +93,7 @@ impl<T: Copy> PocketJob<'_, T> {
     /// # Errors
     ///
     /// The refusals of [`PocketJob::toolpath`] for one region.
-    pub(crate) fn plan_standing(&self, room: &Region<T>, stands: Stands<'_>) -> Result<Standing, PocketRefusal> {
+    pub(crate) fn plan_standing(&self, room: &Region<T>, stands: Stands<'_, T>) -> Result<Standing, PocketRefusal> {
         let radius = self.tool.radius();
         let walls = self.room(room.clone())?;
         // a layer as thin on a wall stands past the reach of a cutter that much smaller run along the same walls
@@ -96,14 +107,15 @@ impl<T: Copy> PocketJob<'_, T> {
         let step = self.stepover.length().mm.min(radius.mm * super::STEP_OF_RADIUS).max(2.0 * sheet.cell());
         let centres = std::slice::from_ref(room);
         let walking = Walking { load: 0.0, step, material: self.material(), circle: self.circle_down() };
+        let ringed = Ringed { room, go: stands.rings, ahead: stands.ahead };
         let every = match self.clearing {
-            ClearBy::Rings => self.by_laps(Planner::new(sheet, centres, walking), room, stands.rings)?,
+            ClearBy::Rings => self.by_laps(Planner::new(sheet, centres, walking), ringed)?,
             ClearBy::Adaptive => {
                 let load = self.load_of(sheet.area(), Length::mm(step))?;
                 let planner = Planner::new(sheet.clone(), centres, Walking { load, ..walking });
                 match self.by_walk(planner, room, &walls) {
                     Err(PocketRefusal::HelixTooWide { .. } | PocketRefusal::NoRoomToEnter { .. }) => {
-                        self.by_laps(Planner::new(sheet, centres, walking), room, stands.rings)?
+                        self.by_laps(Planner::new(sheet, centres, walking), ringed)?
                     }
                     walked => walked?,
                 }
@@ -130,19 +142,15 @@ impl<T: Copy> PocketJob<'_, T> {
             planner.lap(wall.clone(), None, touched, &mut every);
         }
         if planner.leaves_ridges() {
-            every.append(&mut self.by_laps(planner, room, RingsGo::Outward)?);
+            every.append(&mut self.by_laps(planner, Ringed { room, go: RingsGo::Outward, ahead: &[] })?);
         }
         Ok(every)
     }
 
-    /// The stretches of the rings of `room` in their turn.
-    fn by_laps(
-        &self,
-        mut planner: Planner<'_, T>,
-        room: &Region<T>,
-        go: RingsGo,
-    ) -> Result<Vec<Stretch>, PocketRefusal> {
-        let rings = self.rings(room, 0.0)?;
+    /// The stretches of the rings of a room in their turn.
+    fn by_laps(&self, mut planner: Planner<'_, T>, of: Ringed<'_, T>) -> Result<Vec<Stretch>, PocketRefusal> {
+        let Ringed { room, go, ahead } = of;
+        let rings = self.rings(room, 0.0, ahead)?;
         let visits = match go {
             RingsGo::Outward => rings.turns(PocketWalls::All, None).map_err(|cause| match cause {
                 NotTurned::NotLaid => PocketRefusal::PieceNotLaid,

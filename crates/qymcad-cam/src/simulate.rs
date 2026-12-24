@@ -16,7 +16,7 @@ use std::sync::Arc;
 use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Length, Point3, Span3};
 use qymcad_mesh::Triangle3;
-use qymcad_threads::ThreadBudget;
+use qymcad_threads::{Handed, ThreadBudget, map_until};
 use qymcad_toolpath::{
     AxisFeeds, BlockLeft, CellAt, ChangeSeconds, Clocked, CutterShape, CutterSwept, DrillCycle, PathLink, Spent,
     SpindleNose, Stretch, Sweep3, TOUCHED, ToolReach,
@@ -252,7 +252,7 @@ struct LeftAt {
 pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
     let whole = whole_stock(ask.setup, ask.start)?;
     let parts = ask.parts.map(|parts| {
-        let asked = whole.left.standing(&parts.triangles);
+        let asked = whole.left.standing(&parts.triangles, ask.threads);
         let engraved = asked.drawn_in(parts.strays);
         PartsHeld { allowed: engraved.clone(), engraved, asked }
     });
@@ -284,10 +284,16 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
     let mut uncut: Option<OperationId> = None;
     let mut total = 0.0;
     let mut left_at: Option<LeftAt> = None;
-    for (one, reach) in ask.operations.iter().zip(reaches) {
+    // a path laid already waits for nothing the run finds: all of them are put against the clock at once
+    let clocked = |one: &SimOperation| clocked_laid(ask.setup, one, ask.rates);
+    let ready = map_until(ask.threads, ask.operations, Handed::OneByOne, ask.stopped, clocked);
+    let ready = ready.ok_or(CamRefusal::Stopped)?;
+    for ((one, reach), ready) in ask.operations.iter().zip(reaches).zip(ready) {
         running.wanted()?;
         let before = RestBefore { left: &running.now.left, frame: ask.setup.frame };
-        let mut clocked = match clocked_in(ask.setup, one, StockFound::after(before, uncut), ask.rates, ask.stopped) {
+        let found = StockFound::after(before, uncut);
+        let clocked = ready.unwrap_or_else(|| computed_in(ask.setup, one, found, ask.rates, ask.stopped));
+        let mut clocked = match clocked {
             Ok(clocked) => clocked,
             // a run given up is no operation left out
             Err(CamRefusal::Stopped) => return Err(CamRefusal::Stopped),
@@ -322,9 +328,7 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
 }
 
 /// THE PATH OF `one` OF THE SETUP `setup` against the clock of a machine that flies at `rates`, as a run cuts it
-/// finding the stock `found`: the one path of the simulation and of the stock an operation after it finds. A path laid
-/// already stands in the axes its own tool is touched off in, along the Z of the setup from the axes of the run: it is
-/// carried into them.
+/// finding the stock `found`: the one path of the simulation and of the stock an operation after it finds.
 fn clocked_in(
     setup: SetupLaid,
     one: &SimOperation,
@@ -332,13 +336,28 @@ fn clocked_in(
     rates: AxisFeeds,
     stopped: &dyn Fn() -> bool,
 ) -> Result<Clocked, CamRefusal> {
-    if let Some(laid) = &one.laid {
-        let clocked = laid.of_copy(&one.asked.copies, one.cut)?.clocked(rates);
-        if laid.frame == setup.frame {
-            return Ok(clocked);
-        }
-        return Ok(clocked.raised(setup.in_setup(laid.frame.point(Point3::ORIGIN)).z));
+    clocked_laid(setup, one, rates).unwrap_or_else(|| computed_in(setup, one, found, rates, stopped))
+}
+
+/// The path of `one` laid already against the clock; `None` for one still to be computed. It stands in the axes its own
+/// tool is touched off in, along the Z of the setup from the axes of the run: it is carried into them.
+fn clocked_laid(setup: SetupLaid, one: &SimOperation, rates: AxisFeeds) -> Option<Result<Clocked, CamRefusal>> {
+    let laid = one.laid.as_ref()?;
+    let clocked = laid.of_copy(&one.asked.copies, one.cut).map(|path| path.clocked(rates));
+    if laid.frame == setup.frame {
+        return Some(clocked);
     }
+    Some(clocked.map(|clocked| clocked.raised(setup.in_setup(laid.frame.point(Point3::ORIGIN)).z)))
+}
+
+/// The path of `one` computed in the setup `setup` over the stock `found`, against the clock.
+fn computed_in(
+    setup: SetupLaid,
+    one: &SimOperation,
+    found: StockFound<'_>,
+    rates: AxisFeeds,
+    stopped: &dyn Fn() -> bool,
+) -> Result<Clocked, CamRefusal> {
     let input = OperationInput { found, ..one.input_in(setup) };
     let path = match one.cut {
         CopyCut::Every => crate::laid_path(input, &one.asked.copies, stopped),

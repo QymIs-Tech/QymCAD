@@ -4,7 +4,9 @@
 use std::time::Duration;
 
 use qymcad_phrase::{MessageKey, Said, Tone};
-use qymcad_threads::{Closed, ItemFailed, ServiceName, StartRefused, ThreadCount, ThreadPool};
+use qymcad_threads::{
+    Closed, Handed, ItemFailed, ServiceName, StartRefused, ThreadCount, ThreadPool, map_dealt, map_until,
+};
 
 /// How long a check waits for the workers at the end.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -111,4 +113,77 @@ fn a_long_list_of_light_items_is_worked_on_more_than_the_calling_thread() {
     let threads: std::collections::HashSet<_> = on.into_iter().collect();
     assert!(threads.len() > 1, "every item was worked on one thread");
     assert_eq!(pool.close(PATIENCE), Closed::AllJoined);
+}
+
+/// Every way items are handed out, the heaviest by `weight`, by its name.
+fn every_way(weight: &dyn Fn(&u64) -> f64) -> [Way<'_>; 3] {
+    [
+        Way { name: "in runs", handed: Handed::InRuns },
+        Way { name: "one by one", handed: Handed::OneByOne },
+        Way { name: "the heaviest first", handed: Handed::Heaviest(weight) },
+    ]
+}
+
+/// A way items are handed out.
+struct Way<'a> {
+    name: &'static str,
+    handed: Handed<'a, u64>,
+}
+
+#[test]
+fn items_handed_out_in_any_way_are_answered_in_their_order_on_any_budget() {
+    let weight = |value: &u64| f64::from(u32::try_from(value * 7 % 11).unwrap());
+    for threads in [None, Some(1), Some(2), Some(5)] {
+        let pool = threads.map(|threads| ThreadPool::start(ThreadCount::new(threads)).unwrap());
+        let budget = pool.as_ref().map(ThreadPool::budget);
+        for count in [0_u64, 1, 2, 31, 32, 33, 200] {
+            let items: Vec<u64> = (0..count).collect();
+            let expected: Vec<u64> = items.iter().map(|value| value * value + 1).collect();
+            for Way { name, handed } in every_way(&weight) {
+                let answers = map_dealt(budget.as_ref(), &items, handed, |value| uneven(*value));
+                assert_eq!(answers, expected, "{count} items {name} on a budget of {threads:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_heaviest_items_are_begun_first() {
+    let pool = ThreadPool::start(ThreadCount::new(1)).unwrap();
+    let budget = pool.budget();
+    let begun = std::sync::Mutex::new(Vec::new());
+    let items = [3_u64, 9, 1, 7, 5];
+    let weight = |value: &u64| f64::from(u32::try_from(*value).unwrap());
+    let _answers = map_dealt(Some(&budget), &items, Handed::Heaviest(&weight), |value| {
+        begun.lock().unwrap().push(*value);
+        std::thread::sleep(Duration::from_millis(20));
+    });
+    // the caller and one helper take them two by two
+    let begun = begun.into_inner().unwrap();
+    assert!(begun[..2].contains(&9), "the heaviest was not among the first: {begun:?}");
+    assert!(begun[3..].contains(&1), "the lightest was not among the last: {begun:?}");
+}
+
+#[test]
+fn a_map_wanted_no_more_answers_nothing_and_leaves_items_unworked() {
+    for threads in [None, Some(1), Some(4)] {
+        let pool = threads.map(|threads| ThreadPool::start(ThreadCount::new(threads)).unwrap());
+        let budget = pool.as_ref().map(ThreadPool::budget);
+        let worked = std::sync::atomic::AtomicUsize::new(0);
+        let asked = std::cell::Cell::new(0);
+        let stopped = || {
+            asked.set(asked.get() + 1);
+            asked.get() > 3
+        };
+        let items: Vec<u64> = (0..2000).collect();
+        let answer = map_until(budget.as_ref(), &items, Handed::OneByOne, &stopped, |_| {
+            std::thread::sleep(Duration::from_micros(200));
+            worked.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        });
+        assert!(answer.is_none(), "a map given up answered on a budget of {threads:?}");
+        let worked = worked.into_inner();
+        assert!(worked < items.len() / 2, "{worked} items worked after the map was given up");
+        let usage = budget.map(|budget| budget.usage().held);
+        assert!(usage.unwrap_or(0) == 0, "a map given up kept {usage:?} permits");
+    }
 }

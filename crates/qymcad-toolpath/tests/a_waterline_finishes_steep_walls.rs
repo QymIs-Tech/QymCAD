@@ -290,6 +290,8 @@ fn a_waterline_is_the_same_on_any_number_of_threads() {
     let ring = parts.iter().find(|part| part.name == "ring").expect("the ring");
     let floors = floors(ring);
     for how in hows() {
-        kit::same_on_threads(&ring.triangles, |surface, stopped| job(surface, &floors, how).toolpath(stopped));
+        kit::same_on_threads(&ring.triangles, kit::Tries::Alike, |surface, stopped| {
+            job(surface, &floors, how).toolpath(stopped)
+        });
     }
 }

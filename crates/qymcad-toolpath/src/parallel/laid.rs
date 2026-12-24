@@ -5,6 +5,7 @@ use qymcad_curve2::Span;
 use qymcad_math::{Point3, Vec2, Vec3};
 
 use super::frame::{RowFrame, RowPlace};
+use crate::plain::Plain;
 use crate::sweep::CutterSwept;
 
 /// A run of a row: the places of the tip from its lower station up, two at least.
@@ -27,6 +28,16 @@ pub(crate) struct RowSet {
     pub(crate) apart: f64,
     /// The runs.
     pub(crate) runs: Vec<RowRun>,
+    /// The runs of every offset, by the offsets.
+    rows: Vec<Row>,
+}
+
+/// The runs of one offset: their places among all.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Row {
+    offset: f64,
+    first: usize,
+    past: usize,
 }
 
 /// A place over the part weighed against rows: the place itself, and the place and the way of the surface under the tip
@@ -59,13 +70,34 @@ impl RowRun {
 }
 
 impl RowSet {
-    /// The set with `more` laid among its rows.
-    pub(crate) fn with(mut self, more: Vec<RowRun>) -> RowSet {
-        self.runs.extend(more);
-        self.runs.sort_by(|one, other| {
+    /// The set of `runs`, in any order, along `frame`, those laid first `apart` from each other.
+    pub(crate) fn of(frame: RowFrame, apart: f64, mut runs: Vec<RowRun>) -> RowSet {
+        runs.sort_by(|one, other| {
             one.offset.total_cmp(&other.offset).then(one.stations.from.total_cmp(&other.stations.from))
         });
-        self
+        let mut rows: Vec<Row> = Vec::new();
+        for (first, run) in runs.iter().enumerate() {
+            match rows.last_mut().filter(|row| row.offset.total_cmp(&run.offset).is_eq()) {
+                Some(row) => row.past = first + 1,
+                None => rows.push(Row { offset: run.offset, first, past: first + 1 }),
+            }
+        }
+        RowSet { frame, apart, runs, rows }
+    }
+
+    /// The set with `more` laid among its rows.
+    pub(crate) fn with(self, more: Vec<RowRun>) -> RowSet {
+        let RowSet { frame, apart, mut runs, .. } = self;
+        runs.extend(more);
+        RowSet::of(frame, apart, runs)
+    }
+
+    /// The runs of `row` that may cover `station`: the last begun before it, and the one before that where the two
+    /// meet - the runs of a row do not overlap.
+    fn beside(&self, row: Row, station: f64) -> &[RowRun] {
+        let runs = self.runs.get(row.first..row.past).unwrap_or(&[]);
+        let past = runs.partition_point(|run| run.stations.from <= station);
+        runs.get(past.saturating_sub(2)..past).unwrap_or(&[])
     }
 
     /// WHETHER A ROW TAKES OFF the place weighed: the cutter `form` passes through it. Each row is read where it comes
@@ -79,17 +111,31 @@ impl RowSet {
         let steep = up * up + along * along;
         let lean = if steep > 0.0 { -along * across / steep } else { 0.0 };
         let reach = form.radius.mm;
-        let first = self.runs.partition_point(|run| run.offset < tip.offset - reach);
-        let mut near = self.runs.iter().skip(first).take_while(|run| run.offset <= tip.offset + reach);
-        near.any(|run| {
-            let shift = (run.offset - tip.offset) * lean;
+        let takes = |row: &Row| {
+            let shift = (row.offset - tip.offset) * lean;
             [tip.station, tip.station + shift].into_iter().any(|station| {
-                run.height(self.frame, station).is_some_and(|height| {
-                    let at = self.frame.at(RowPlace { station, offset: run.offset });
-                    let off = at.distance(weighed.over.flat());
-                    off <= reach && height + form.over(off) <= weighed.over.z
-                })
+                let at = self.frame.at(RowPlace { station, offset: row.offset });
+                let off = (weighed.over.flat() - at).long();
+                if off > reach {
+                    return false;
+                }
+                let low = weighed.over.z - form.over(off);
+                let mut runs = self.beside(*row, station).iter();
+                runs.any(|run| run.height(self.frame, station).is_some_and(|height| height <= low))
             })
-        })
+        };
+        // the nearest rows first: one of the two beside the place takes it off, if any does, all but always
+        let (under, over) = self.rows.split_at(self.rows.partition_point(|row| row.offset < tip.offset));
+        let mut under = under.iter().rev().take_while(|row| row.offset >= tip.offset - reach);
+        let mut over = over.iter().take_while(|row| row.offset <= tip.offset + reach);
+        loop {
+            let beside = [under.next(), over.next()];
+            if beside.iter().flatten().any(|row| takes(row)) {
+                return true;
+            }
+            if beside == [None; 2] {
+                return false;
+            }
+        }
     }
 }

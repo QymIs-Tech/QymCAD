@@ -6,19 +6,21 @@
 
 mod ahead;
 mod levels;
+mod rings_ahead;
 
 use qymcad_curve2::arrange::Region;
 use qymcad_math::{Length, Span2, tol};
+use qymcad_threads::Handed;
 
 use crate::adaptive::Standing;
 use crate::input::positive;
 use crate::link::{TooHigh, under_flight};
-use crate::stock_rooms::{Looked, Planned, RoomsRefusal, StockRooms, Weighed};
+use crate::stock_rooms::{Begun, Looked, Planned, RoomsRefusal, StockRooms, Weighed};
 use crate::{
     Between, BlockLeft, ClearBy, Direction, Dropped, EndMill, Entry, FeedTable, FreeAsk, Heights, InputRefusal, Leave,
     MoveRefusal, PocketRefusal, SpindleTurn, StepDown, Stepover, Surface, SurfaceRefusal, Toolpath, ToolpathWriter,
 };
-use ahead::{Descent, Found, Place, dealt};
+use ahead::{Descent, Found, Place};
 use levels::{LevelAsk, levels};
 
 /// Whether the level floors of the part are given levels of their own. Kept by the record of an operation in the
@@ -232,7 +234,10 @@ impl RoughJob<'_> {
             },
             least_floor: std::f64::consts::PI * self.tool.flat_radius().mm.powi(2),
         };
-        let descent = Descent { levels: levels(ask, self.part)?, part: self.over_part(rooms)?, rooms };
+        let levels = levels(ask, self.part)?;
+        let part = self.over_part(rooms)?;
+        let read = self.levels_ahead(&levels, &part, stopped)?;
+        let descent = Descent { levels, part, rooms, read };
         let mut planned = Planned::default();
         let mut place = Place::first(self.stock.clone());
         loop {
@@ -241,36 +246,26 @@ impl RoughJob<'_> {
                 return Ok(planned);
             }
             let plans = self.plans(&found, rooms, stopped)?;
-            for (mut found, standing) in found.into_iter().zip(plans) {
-                let Some(standing) = standing.transpose()? else { continue };
-                let looked = std::mem::replace(&mut found.looked, Looked::Clear);
-                let sinks = looked.sunk().is_some();
-                let Some(at) = found.at() else { continue };
-                let sunk = rooms.settle(&mut planned, at, Weighed { looked, standing });
-                let as_looked = sunk.is_some() == sinks;
-                place = Place::past(&found, sunk.unwrap_or(place.stock));
-                if !as_looked {
-                    break;
-                }
-            }
+            place = settled(rooms, &mut planned, place, Ahead { found, plans })?;
         }
     }
 
-    /// The plans of the rooms `found` ahead, each in its place, made hand by hand on the threads of the part; `None`
-    /// for a room of no place.
+    /// The plans of the rooms `found` ahead, each in its place, made on the threads of the part, the widest first;
+    /// `None` for a room of no place.
     fn plans(
         &self,
         found: &[Found],
         rooms: StockRooms,
         stopped: &dyn Fn() -> bool,
     ) -> Result<Vec<Option<Result<Standing, RoomsRefusal>>>, RoughRefusal> {
-        let hands = dealt(found);
-        let plan = |place: &usize| found.get(*place).and_then(|one| Some(rooms.plan(one.at()?.ask, &one.looked)));
-        let of_hand = |hand: &Vec<usize>| hand.iter().map(plan).collect::<Vec<_>>();
-        let made = self.part.abreast(&hands, stopped, of_hand).ok_or(RoughRefusal::Stopped)?;
-        let mut plans: Vec<_> = hands.into_iter().flatten().zip(made.into_iter().flatten()).collect();
-        plans.sort_by_key(|(place, _)| *place);
-        Ok(plans.into_iter().map(|(_, plan)| plan).collect())
+        let begun = self.rings_ahead(found, rooms, stopped)?;
+        let ready: Vec<Ready<'_>> = found.iter().zip(begun).map(|(found, begun)| Ready { found, begun }).collect();
+        let weight = |one: &Ready<'_>| one.found.around();
+        let plan = |one: &Ready<'_>| {
+            let at = one.found.at()?;
+            Some(rooms.plan(at.ask, &one.found.looked, one.begun.as_ref()))
+        };
+        self.part.abreast(&ready, Handed::Heaviest(&weight), stopped, plan).ok_or(RoughRefusal::Stopped)
     }
 
     /// Where the centre of the cutter may stand over `part` with its tip at the level of `at`.
@@ -286,6 +281,36 @@ impl RoughJob<'_> {
         let ask = FreeAsk { z, over, tolerance: Length::mm(self.tolerance.mm - off.mm) };
         part.free_drawn(ask, off, stopped).map_err(RoughRefusal::from)
     }
+}
+
+/// The rooms looked at ahead and their plans, each in its place.
+struct Ahead {
+    found: Vec<Found>,
+    plans: Vec<Option<Result<Standing, RoomsRefusal>>>,
+}
+
+/// The rooms `ahead` of `place` taken into `planned` one after another, up to the first whose plan leaves the stock
+/// another than it was looked at with: the place to look on from.
+fn settled(rooms: StockRooms, planned: &mut Planned, mut place: Place, ahead: Ahead) -> Result<Place, RoughRefusal> {
+    for (mut found, standing) in ahead.found.into_iter().zip(ahead.plans) {
+        let Some(standing) = standing.transpose()? else { continue };
+        let looked = std::mem::replace(&mut found.looked, Looked::Clear);
+        let sinks = looked.sunk().is_some();
+        let Some(at) = found.at() else { continue };
+        let sunk = rooms.settle(planned, at, Weighed { looked, standing });
+        let as_looked = sunk.is_some() == sinks;
+        place = Place::past(&found, sunk.unwrap_or(place.stock));
+        if !as_looked {
+            break;
+        }
+    }
+    Ok(place)
+}
+
+/// A room to be planned, begun where its rings were shrunk ahead.
+struct Ready<'a> {
+    found: &'a Found,
+    begun: Option<Begun>,
 }
 
 /// A level the rooms are read at, and the box they are read in.

@@ -4,7 +4,7 @@
 
 use qymcad_math::{Length, Placement};
 use qymcad_threads::ThreadBudget;
-use qymcad_toolpath::{AxisFeeds, BlockLeft, RestRefusal, RoughRefusal, SweepTurn};
+use qymcad_toolpath::{AxisFeeds, BlockLeft, RestRefusal, RoughRefusal, Sweep3, SweepTurn};
 
 use super::batch::MOVES_IN_BATCH;
 use super::{RestBefore, SimOperation, SimRun, StockStart, cell_of, clocked_in, untouched, whole_stock};
@@ -110,7 +110,8 @@ pub fn left_after(ask: LeaveAsk<'_>) -> Result<StockLeft, CamRefusal> {
         };
         for moves in run.clocked.stretches().chunks(MOVES_IN_BATCH) {
             wanted()?;
-            let turns: Vec<SweepTurn> = moves.iter().map(|stretch| SweepTurn::Cuts(run.swept(stretch))).collect();
+            let swept: Vec<Sweep3> = moves.iter().map(|stretch| run.swept(stretch)).collect();
+            let turns: Vec<SweepTurn<'_>> = swept.iter().map(SweepTurn::Cuts).collect();
             let _taken = stock.left.cut_in_turn(&turns, &[], threads);
         }
     }

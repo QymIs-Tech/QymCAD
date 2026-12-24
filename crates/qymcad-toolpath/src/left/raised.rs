@@ -5,8 +5,9 @@
 use std::sync::Arc;
 
 use qymcad_curve2::{Segment2, Span};
-use qymcad_math::{Length, Point2, Point3, Span2, Span3, Vec3, single, tol, work};
+use qymcad_math::{Length, Point2, Point3, Span2, Vec3, single, tol, work};
 use qymcad_mesh::Triangle3;
+use qymcad_threads::{Handed, ThreadBudget, map_dealt};
 use qymcad_value::{CountRange, Stride, steps_of};
 
 use super::{BlockAsk, BlockLeft, BlockRefusal, CellAt, HeightTile, Kept, MOST_CELLS, TILE};
@@ -15,16 +16,54 @@ use crate::sweep::Reach;
 /// Straight up: a line along it from the plane of zero height meets a triangle at its height.
 const UP: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 1.0 };
 
+/// The fewest triangles raised at a time by one thread: laying a block for them is worth about as many.
+const TRIANGLES_RAISED: usize = 20_000;
+
+/// The box of some cells of a grid, by its two corners.
+#[derive(Clone, Copy)]
+struct CellsOver {
+    low: CellAt,
+    high: CellAt,
+}
+
+impl CellsOver {
+    /// The box with the cell `at` in it.
+    fn with(self, at: CellAt) -> CellsOver {
+        let CellsOver { low, high } = self;
+        CellsOver {
+            low: CellAt { column: low.column.min(at.column), row: low.row.min(at.row) },
+            high: CellAt { column: high.column.max(at.column), row: high.row.max(at.row) },
+        }
+    }
+}
+
 impl BlockLeft {
     /// THE BODY OF `triangles` ON THE GRID OF THIS BLOCK: over the middle of every cell the highest of them, held to
-    /// the bottom of the block; at the bottom where none is.
+    /// the bottom of the block; at the bottom where none is. Raised on `threads`, each a share of the triangles; the
+    /// highest of a cell is the same in any order.
     #[must_use]
-    pub fn standing(&self, triangles: &[Triangle3]) -> BlockLeft {
-        let mut body = self.laid(|_| self.bottom);
-        for triangle in triangles {
-            body.raise(*triangle);
+    pub fn standing(&self, triangles: &[Triangle3], threads: Option<&ThreadBudget>) -> BlockLeft {
+        let lanes = threads.map_or(1, |threads| threads.threads().get());
+        let shares: Vec<&[Triangle3]> =
+            triangles.chunks(triangles.len().div_ceil(lanes).max(TRIANGLES_RAISED)).collect();
+        let raised = map_dealt(threads, &shares, Handed::OneByOne, |share| {
+            let mut body = self.laid(|_| self.bottom);
+            for triangle in *share {
+                body.raise(*triangle);
+            }
+            body
+        });
+        raised.into_iter().reduce(BlockLeft::or_higher).unwrap_or_else(|| self.laid(|_| self.bottom))
+    }
+
+    /// The higher of this and `other`, a block of the same grid, over every cell.
+    fn or_higher(mut self, other: BlockLeft) -> BlockLeft {
+        for (own, other) in self.tiles.iter_mut().zip(other.tiles) {
+            for (own, other) in Arc::make_mut(own).heights.iter_mut().zip(&other.heights) {
+                *own = own.max(*other);
+            }
         }
-        body
+        self
     }
 
     /// A BLOCK OF THE BOX `ask` WITH A TOP OF ITS OWN: over the middle of every cell the height `top` gives there, held
@@ -70,22 +109,22 @@ impl BlockLeft {
         top.map(f64::from)
     }
 
-    /// WHAT OF THE BLOCK STANDS OVER `level`: the box of those cells and the highest of them; `None` where none does.
-    pub(crate) fn over_level(&self, level: f64) -> Option<Span3> {
-        let mut over: Option<Span3> = None;
-        for number in 0..self.tiles.len() {
-            let Some(tile) = self.tiles.get(number) else { continue };
-            for (place, height) in tile.heights.iter().enumerate() {
-                let at = self.grid.tile_cell(super::TilePlace { number, place });
-                if f64::from(*height) <= level || self.grid.kept(at).is_none() {
+    /// WHERE THE BLOCK STANDS OVER `level`: the box of the middles of those cells; `None` where none does.
+    pub(crate) fn over_level(&self, level: f64) -> Option<Span2> {
+        // the cells are told by their places first: a middle is worked out for the two corners of the box alone
+        let mut over: Option<CellsOver> = None;
+        for (number, tile) in self.tiles.iter().enumerate() {
+            for (place, height) in tile.heights.iter().copied().enumerate() {
+                if f64::from(height) <= level {
                     continue;
                 }
-                let stands = Point3::at(self.grid.middle_of(at), f64::from(*height));
-                let one = Span3 { min: stands, max: stands };
-                over = Some(over.map_or(one, |all| all.union(one)));
+                let at = self.grid.tile_cell(super::TilePlace { number, place });
+                if self.grid.kept(at).is_some() {
+                    over = Some(over.map_or(CellsOver { low: at, high: at }, |all| all.with(at)));
+                }
             }
         }
-        over
+        over.map(|CellsOver { low, high }| Span2 { min: self.grid.middle_of(low), max: self.grid.middle_of(high) })
     }
 
     /// THE BODY DRAWN IN FROM ITS WALLS by `by` and one cell more: every cell at the lowest of those about it that far

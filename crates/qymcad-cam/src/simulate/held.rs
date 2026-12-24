@@ -2,7 +2,7 @@
 //! cuts meant to go into them leave them, whether a cut goes in further, and what is spoilt by then.
 
 use qymcad_math::{Box2, Length, tol};
-use qymcad_threads::{ThreadBudget, map_counted};
+use qymcad_threads::ThreadBudget;
 use qymcad_toolpath::{BlockLeft, CellAt, HoleCutter, Sweep3, SweepTurn};
 
 use super::GOUGED;
@@ -82,11 +82,10 @@ impl PartsHeld {
     /// Whether each of the cuts `swept` of an operation that goes in as `into` goes into the parts further, on
     /// `threads`. The cone of a drill is weighed against the parts without those of the strokes before it, so steps
     /// down are weighed together. What is meant to go in leaves the parts as it cuts them.
-    pub(super) fn gouged(&mut self, swept: &[Sweep3], into: GoesIn, threads: Option<&ThreadBudget>) -> Vec<bool> {
-        let cuts = |swept: &[Sweep3]| swept.iter().copied().map(SweepTurn::Cuts).collect::<Vec<_>>();
+    pub(super) fn gouged(&mut self, swept: &[&Sweep3], into: GoesIn, threads: Option<&ThreadBudget>) -> Vec<bool> {
         let most = match into {
             GoesIn::Meant => {
-                let turns = cuts(swept);
+                let turns = cuts_of(swept);
                 for parts in [&mut self.engraved, &mut self.allowed, &mut self.asked] {
                     let _taken = parts.cut_in_turn(&turns, &[], threads);
                 }
@@ -95,13 +94,14 @@ impl PartsHeld {
             GoesIn::UpTo(most) => most.mm + GOUGED,
             GoesIn::Never => GOUGED,
         };
-        let engraved = &self.engraved;
-        let deepest = map_counted(threads, swept, 1, |one| engraved.met(one).deepest);
+        let weighed: Vec<SweepTurn<'_>> = swept.iter().copied().map(SweepTurn::Weighed).collect();
+        let deepest: Vec<f64> =
+            self.engraved.cut_in_turn(&weighed, &[], threads).done.into_iter().map(|done| done.deepest).collect();
         if matches!(into, GoesIn::UpTo(_)) {
             let within = |deepest: f64| deepest > 0.0 && deepest <= most;
-            let held: Vec<Sweep3> =
+            let held: Vec<&Sweep3> =
                 swept.iter().zip(&deepest).filter(|(_, deepest)| within(**deepest)).map(|(one, _)| *one).collect();
-            let turns = cuts(&held);
+            let turns = cuts_of(&held);
             for parts in [&mut self.allowed, &mut self.asked] {
                 let _taken = parts.cut_in_turn(&turns, &[], threads);
             }
@@ -135,6 +135,11 @@ impl PartsHeld {
         self.allowed = self.allowed.with_cells_of(&before.allowed, spoilt);
         self.asked = self.asked.with_cells_of(&before.asked, spoilt);
     }
+}
+
+/// The turns that take off what each of `swept` does.
+fn cuts_of<'a>(swept: &[&'a Sweep3]) -> Vec<SweepTurn<'a>> {
+    swept.iter().copied().map(SweepTurn::Cuts).collect()
 }
 
 /// Whether the cell `at` of the stock `left` stands under the parts `parts`.

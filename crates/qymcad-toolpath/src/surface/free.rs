@@ -19,11 +19,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Curve, Segment2, TaggedEdge, Winding};
 use qymcad_math::{Length, Point2, Point3, Span2, Unit2, Vec2, tol};
+use qymcad_mesh::HighestAsk;
+use qymcad_threads::Handed;
 use qymcad_value::{CountRange, Stride, steps_of};
 
 use super::form::TouchForm;
 use super::lowered::thinned;
-use super::{Dropped, FreeAsk, SurfaceRefusal, Touch, sound};
+use super::short::WayOver;
+use super::touch::Touch;
+use super::{Dropped, FreeAsk, Sought, SurfaceRefusal, sound};
 
 /// The most cells of the first cutting along a side.
 const FIRST_CELLS: CountRange = CountRange { min: 1, max: 4096 };
@@ -36,6 +40,9 @@ const MOST_CELLS: usize = 8_000_000;
 /// How near the edge is closed on, as a share of the tolerance; the points of a straight wall then stand on one line
 /// within it.
 const CLOSED_SHARE: f64 = 5e-3;
+/// How near it is closed on at least, as a share of how coarse it is drawn: closed on nearer, the edge of a roughing
+/// drawn 0.017 mm off took two tries more of every side of a cell than its points left out ever show.
+const CLOSED_OF_DRAWN: f64 = 0.04;
 /// How far off a straight way a point is left out, as a share of the tolerance.
 pub(super) const THINNED_SHARE: f64 = 0.02;
 /// How far over the height asked a place may rest and still be free, as a share of the tolerance: a floor lying at that
@@ -74,8 +81,8 @@ struct Cell {
 /// How near the edge of the free places is drawn, mm.
 #[derive(Clone, Copy, Debug)]
 struct Drawn {
-    /// How near it was found.
-    tolerance: f64,
+    /// How near it was closed on.
+    close: f64,
     /// How far off a straight way a point of it is left out.
     off: f64,
 }
@@ -169,6 +176,8 @@ struct Asked<'a> {
     dropped: &'a Dropped<'a>,
     z: f64,
     tolerance: f64,
+    /// How near the edge is closed on, mm.
+    close: f64,
     lattice: Lattice,
 }
 
@@ -232,10 +241,11 @@ pub(super) fn free_at(
     let lattice = Lattice::over(over, Fineness { room: dropped.form.room(tolerance), tolerance })?;
     let z = z + (tolerance * LEVEL_SHARE).max(tol::EXTREME_SAME.mm);
     let read = AtomicUsize::new(0);
-    let mut walk = Walk::new(Asked { dropped, z, tolerance, lattice }, &read);
+    let close = (tolerance * CLOSED_SHARE).max(off.mm * CLOSED_OF_DRAWN);
+    let mut walk = Walk::new(Asked { dropped, z, tolerance, close, lattice }, &read);
     walk.settle(stopped)?;
     let pieces = walk.pieces(stopped)?;
-    regions_of(&joined(&pieces)?, Drawn { tolerance, off: off.mm })
+    regions_of(&joined(&pieces)?, Drawn { close, off: off.mm })
 }
 
 impl Lattice {
@@ -367,7 +377,8 @@ impl<'a> Walk<'a> {
             }
             Ok(walk)
         };
-        let walked = asked.dropped.surface.abreast(&front, stopped, under).ok_or(SurfaceRefusal::Stopped)?;
+        let walked =
+            asked.dropped.surface.abreast(&front, Handed::OneByOne, stopped, under).ok_or(SurfaceRefusal::Stopped)?;
         for walk in walked {
             let Walk { stands, cells, .. } = walk?;
             self.cells.extend(cells);
@@ -512,17 +523,23 @@ impl<'a> Walk<'a> {
     /// THE LAST FREE PLACE on `way`, gone to from its stopped end. What stops the tip at a place stops it up to where
     /// the form is as wide as it is off the axis: the way is gone over to there at once, and tried right past it. Where
     /// that goes no further - a touch at the rim, on a wall or under the flat of a cutter on a slope - the way is
-    /// halved. Closed to [`CLOSED_SHARE`] of the tolerance.
+    /// halved. Closed to [`Asked::close`]. What stopped the tip at the try before is tried first: it most often stops
+    /// it still, and a place answered free is free of all the part.
     ///
     /// Asked by the heights at the ends of the way each try looked for the highest touch, 200 triangles of the wall of
     /// a housing of 52 thousand; asked whether anything stops the tip, 10 to 20.
     fn last_free(&self, way: Closing<Point2>) -> Point2 {
-        let close = self.asked.tolerance * CLOSED_SHARE;
+        let Asked { dropped: Dropped { surface, form, .. }, z, close, .. } = self.asked;
         let Closing { mut free, mut stopped } = way;
-        let bottom = self.asked.z - self.asked.dropped.form.lift();
+        let bottom = z - form.lift();
+        let ask = HighestAsk { over: bottom, enough: bottom };
         let mut at = stopped;
+        let mut near = None;
+        let short = surface.short(form, WayOver { way: Segment2 { from: free, to: stopped }, over: bottom });
         loop {
-            let went = match self.stopped(at) {
+            let found = surface.highest(Sought { form, at, ask, near, short: Some(&short) });
+            near = found.map_or(near, |found| Some(found.by));
+            let went = match found.map(|found| found.touch) {
                 None => {
                     free = at;
                     0.0
@@ -530,7 +547,7 @@ impl<'a> Walk<'a> {
                 Some(touch) => {
                     let Some(out) = (free - at).unit() else { return free };
                     let off = at - touch.at.flat();
-                    let clear = self.asked.dropped.form.wide_at(touch.at.z - bottom);
+                    let clear = form.wide_at(touch.at.z - bottom);
                     let along = off.dot(out.get());
                     let on = ((along * along - off.dot(off) + clear * clear).max(0.0).sqrt() - along).max(0.0);
                     stopped = at + out.get() * on.min(free.distance(at));
@@ -562,9 +579,11 @@ impl<'a> Walk<'a> {
         let side = |way: &Closing<Node>| Side::of(Run { from: way.free, to: way.stopped });
         sides.sort_unstable_by_key(side);
         sides.dedup_by_key(|way| side(way));
-        let found = surface.abreast(&sides, stopped, |way| self.crossed_at(*way)).ok_or(SurfaceRefusal::Stopped)?;
+        let found = surface.abreast(&sides, Handed::InRuns, stopped, |way| self.crossed_at(*way));
+        let found = found.ok_or(SurfaceRefusal::Stopped)?;
         self.crossings = sides.iter().map(side).zip(found).collect();
-        let pieces = surface.abreast(&rounded, stopped, |of| self.pieces_of(of)).ok_or(SurfaceRefusal::Stopped)?;
+        let pieces = surface.abreast(&rounded, Handed::InRuns, stopped, |of| self.pieces_of(of));
+        let pieces = pieces.ok_or(SurfaceRefusal::Stopped)?;
         Ok(pieces.into_iter().flatten().collect())
     }
 
@@ -739,7 +758,7 @@ fn regions_of(loops: &[Vec<Point2>], drawn: Drawn) -> Result<Vec<Region<()>>, Su
 /// The loop of `points` as a contour, its points on one straight line left out; `None` for a loop round nothing: no
 /// wider, all round, than the edge is closed on.
 fn contour_of(points: &[Point2], drawn: Drawn) -> Result<Option<Contour<()>>, SurfaceRefusal> {
-    let Drawn { tolerance, off } = drawn;
+    let Drawn { close, off } = drawn;
     // begun at its lowest place of the leftmost: a corner, or a place no straight side is lost by
     let start = points
         .iter()
@@ -754,7 +773,7 @@ fn contour_of(points: &[Point2], drawn: Drawn) -> Result<Option<Contour<()>>, Su
     let ends = || kept.iter().zip(kept.iter().cycle().skip(1));
     let round: f64 = ends().map(|(from, to)| from.distance(*to)).sum();
     let area: f64 = 0.5 * ends().map(|(from, to)| from.to_vec().cross(to.to_vec())).sum::<f64>();
-    if kept.len() < 3 || area.abs() <= round * tolerance * CLOSED_SHARE {
+    if kept.len() < 3 || area.abs() <= round * close {
         return Ok(None);
     }
     let edges = ends()

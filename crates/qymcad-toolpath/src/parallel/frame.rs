@@ -4,6 +4,8 @@
 use qymcad_curve2::{Segment2, Span};
 use qymcad_math::{Angle, Point2, Vec2};
 
+use crate::plain::Plain;
+
 /// Which way rows run: their length along `along`, their offsets to its left.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RowFrame {
@@ -36,7 +38,7 @@ impl RowFrame {
 
     /// The step `step` seen from the rows.
     pub(crate) fn seen(self, step: Vec2) -> RowPlace {
-        RowPlace { station: step.dot(self.along), offset: step.dot(self.along.left()) }
+        RowPlace { station: step.by(self.along), offset: step.by(self.along.left()) }
     }
 
     /// The place `at` seen from the rows.

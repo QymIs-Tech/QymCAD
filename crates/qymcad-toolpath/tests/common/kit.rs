@@ -13,17 +13,27 @@ use qymcad_toolpath::{
     SpindleTurn, Start, StepDown, Stepover, Surface, Toolpath,
 };
 
-/// `laid` over the part `triangles` is the same path on the thread of its caller and on four, by as many triangles
-/// tried under the cutter - and wanted no more in the middle of it, it is laid on neither.
+/// How the triangles a work tries on four threads stand to those it tries on one.
+#[derive(Clone, Copy)]
+pub(crate) enum Tries {
+    /// As many.
+    Alike,
+    /// More by a twentieth at most: levels are read ahead of the stock, and one come to with less of it is read again.
+    Ahead,
+}
+
+/// `laid` over the part `triangles` is the same path on the thread of its caller and on four, by the triangles tried
+/// under the cutter `tries` allows - and wanted no more in the middle of it, it is laid on neither.
 pub(crate) fn same_on_threads<E: std::fmt::Debug>(
     triangles: &[Triangle3],
+    tries: Tries,
     laid: impl Fn(&Surface, &dyn Fn() -> bool) -> Result<Toolpath, E>,
 ) {
     let pool = ThreadPool::start(ThreadCount::new(4)).expect("a pool");
     let threads = pool.budget();
     let surfaces = [None, Some(&threads)].map(|threads| Surface::of_on(triangles, threads).expect("a part"));
     let asked = std::cell::Cell::new(0_u32);
-    let [alone, abreast] = surfaces.each_ref().map(|surface| {
+    let of = |surface: &Surface| {
         asked.set(0);
         counted(|| {
             laid(surface, &|| {
@@ -31,20 +41,30 @@ pub(crate) fn same_on_threads<E: std::fmt::Debug>(
                 false
             })
         })
-    });
+    };
+    let alone = of(&surfaces[0]);
+    let alone_asked = asked.get();
+    let abreast = of(&surfaces[1]);
     let touched = [&alone, &abreast].map(|one| one.work.of(WorkKind::TriangleTouched));
     assert!(alone.answer.is_ok(), "GUARD: no path: {:?}", alone.answer.err());
     assert_eq!(alone.answer.ok(), abreast.answer.ok(), "the threads change the path");
-    assert_eq!(touched[0], touched[1], "the threads change the work");
-    let half = asked.get() / 2;
-    for surface in &surfaces {
+    let more = match tries {
+        Tries::Alike => 0,
+        Tries::Ahead => touched[0] / 20,
+    };
+    assert!((touched[0]..=touched[0] + more).contains(&touched[1]), "the threads change the work: {touched:?}");
+    // alone it is asked as often each time; on many threads between the items the calling one works itself, fewer or
+    // more of them as the others take: laid to its end there, it was asked no more often than it was wanted
+    for (surface, most) in surfaces.iter().zip([alone_asked / 2, 2.min(alone_asked / 2)]) {
         asked.set(0);
         let stopped = || {
             asked.set(asked.get() + 1);
-            asked.get() > half
+            asked.get() > most
         };
-        assert!(laid(surface, &stopped).is_err(), "a path wanted no more is laid to its end");
-        assert!(asked.get() <= half + 1, "a path wanted no more goes on: asked {} times past {half}", asked.get());
+        let given_up = laid(surface, &stopped).is_err();
+        let few = surface.threads().is_some() && asked.get() <= most;
+        assert!(given_up || few, "a path wanted no more is laid to its end");
+        assert!(asked.get() <= most + 1, "a path wanted no more goes on: asked {} times past {most}", asked.get());
     }
 }
 

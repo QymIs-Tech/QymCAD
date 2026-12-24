@@ -146,7 +146,7 @@ proptest! {
             let Box2::Spanned(span) = swept.bounds() else { panic!("a sweep with a point has a box") };
             prop_assert!(span.min.x - 1e-9 <= x && x <= span.max.x + 1e-9, "x {x} out of {span:?}");
             prop_assert!(span.min.y - 1e-9 <= y && y <= span.max.y + 1e-9, "y {y} out of {span:?}");
-            let runs: Vec<_> = swept.reaches_at(y).collect();
+            let runs: Vec<_> = swept.reaching().at(y).collect();
             prop_assert!(runs.iter().any(|run| run.from - 1e-9 <= x && x <= run.to + 1e-9), "x {x} out of {runs:?}");
         }
     }

@@ -9,10 +9,12 @@
 //! - [`Dropped`] - a cutter with what it leaves over a surface: [`Dropped::rest`] at one place, [`Dropped::lowered`]
 //!   along a line, [`Dropped::free_at`] the places the tip may stand at one height.
 
+use std::cell::Cell;
+
 use qymcad_curve2::{ContourRefusal, arrange::Region};
 use qymcad_math::{Box3, Length, Point2, Point3, Span2, Span3, Unit2, Unit3, Vec2, Vec3, tol, work};
 use qymcad_mesh::{Bvh, HighestAsk, Straightened, Triangle3};
-use qymcad_threads::{ThreadBudget, map_counted};
+use qymcad_threads::{Handed, ThreadBudget, map_until};
 
 use crate::sweep::CutterSwept;
 
@@ -20,15 +22,20 @@ mod floors;
 pub(crate) mod form;
 mod free;
 mod lowered;
+mod short;
+mod touch;
 
 pub use form::Leave;
-use form::{Climb, TouchForm};
+use form::TouchForm;
+pub use lowered::Followed;
+use short::{Short, most_of};
+use touch::{Faced, Over, Planed, Touch, TouchOn, touch_past};
 
 /// The part as triangles in the axes of the setup, searched by their boxes.
 #[derive(Clone, Debug)]
 pub struct Surface {
     /// In the order of the leaves of the hierarchy: the triangles of a leaf stand side by side.
-    triangles: Vec<Triangle3>,
+    triangles: Vec<Faced>,
     boxes: Bvh,
     span: Span3,
     /// The threads it was laid on: what is asked of many places of it is asked on them.
@@ -99,38 +106,30 @@ pub enum SurfaceRefusal {
     },
 }
 
-/// A place a form touches a triangle, and how high the bottom of the form stands there.
+/// A touch found, and what it is on.
 #[derive(Clone, Copy, Debug)]
-struct Touch {
-    height: f64,
-    at: Point3,
-    on: TouchOn,
+struct Found {
+    touch: Touch,
+    /// The place of the triangle among those of the surface.
+    by: u32,
 }
 
-/// What of a triangle is touched.
+/// What a triangle is looked for by: the form over a place, the heights asked, and the triangle tried first - the one
+/// that held the form a step before most often holds it still.
 #[derive(Clone, Copy, Debug)]
-enum TouchOn {
-    /// Its face, square to this.
-    Face(Vec3),
-    /// A side or a corner.
-    Edge,
+struct Sought<'a> {
+    form: &'a TouchForm,
+    at: Point2,
+    ask: HighestAsk,
+    near: Option<u32>,
+    /// The triangles picked for a way the place stands on; `None` where all of the part is looked through.
+    short: Option<&'a Short>,
 }
 
-/// A side of a triangle.
-#[derive(Clone, Copy, Debug)]
-struct SideOf {
-    from: Point3,
-    to: Point3,
-}
-
-/// A triangle whose normal leans this near the level, as a share of the normal, is a wall: seen from above it is a
-/// line, and the highest of it lies on its sides.
-const UPRIGHT: f64 = 1e-12;
 /// A way up whose level part is under this points straight up.
 const LEVEL: f64 = 1e-6;
-/// How many items a thread works between two questions of whether the path is still wanted: rows of a relief of a
-/// million triangles take about a millisecond each.
-const ITEMS_A_THREAD: usize = 32;
+/// The highest touch of all, however low.
+const HIGHEST: HighestAsk = HighestAsk { over: f64::NEG_INFINITY, enough: f64::INFINITY };
 
 impl Surface {
     /// THE SURFACE OF `triangles`, in the axes of the setup, in any order and any winding.
@@ -165,28 +164,21 @@ impl Surface {
         let Straightened { tree: boxes, order } = tree.straightened();
         let span = boxes.bounds().ok_or(SurfaceRefusal::NoTriangles)?;
         let place = |at: &u32| usize::try_from(*at).ok().and_then(|at| triangles.get(at)).copied();
-        let triangles = order.iter().filter_map(place).collect();
+        let triangles = order.iter().filter_map(place).map(Faced::of).collect();
         Ok(Surface { triangles, boxes, span, threads: threads.cloned() })
     }
 
-    /// `work` OF EVERY ONE OF `items` ON THE THREADS OF THE SURFACE, in their order; `None` once `stopped`, asked
-    /// between batches on the calling thread, says the answer is wanted no more.
+    /// `work` OF EVERY ONE OF `items` ON THE THREADS OF THE SURFACE, handed out as `handed` says, the answers in their
+    /// order; `None` once `stopped`, asked between items on the calling thread, says the answer is wanted no more
+    /// ([`map_until`]).
     pub(crate) fn abreast<In: Sync, Out: Send>(
         &self,
         items: &[In],
+        handed: Handed<'_, In>,
         stopped: &dyn Fn() -> bool,
         work: impl Fn(&In) -> Out + Sync,
     ) -> Option<Vec<Out>> {
-        let threads = self.threads.as_ref();
-        let batch = threads.map_or(1, |one| one.threads().get()).saturating_mul(ITEMS_A_THREAD);
-        let mut out = Vec::with_capacity(items.len());
-        for items in items.chunks(batch) {
-            if stopped() {
-                return None;
-            }
-            out.extend(map_counted(threads, items, 1, &work));
-        }
-        Some(out)
+        map_until(self.threads.as_ref(), items, handed, stopped, work)
     }
 
     /// The threads it was laid on; `None` for one laid on its caller's own.
@@ -201,129 +193,116 @@ impl Surface {
         self.span
     }
 
-    /// THE HIGHEST TOUCH of `form` with its axis over `at`, as `ask` bounds it; `None` where nothing is under the form
-    /// higher than asked.
-    fn highest(&self, form: &TouchForm, at: Point2, ask: HighestAsk) -> Option<Touch> {
-        let reach = form.reach();
-        let most = |span: &Span3| {
-            let off = long(Vec2 {
-                x: (span.min.x - at.x).max(at.x - span.max.x).max(0.0),
-                y: (span.min.y - at.y).max(at.y - span.max.y).max(0.0),
-            });
-            if off > reach { f64::NEG_INFINITY } else { span.max.z - form.over(off) }
-        };
-        let own = |triangle: &Triangle3| {
-            let [a, b, c] = triangle.corners;
-            most(&Span3 {
-                min: Point3 { x: a.x.min(b.x).min(c.x), y: a.y.min(b.y).min(c.y), z: a.z },
-                max: Point3 { x: a.x.max(b.x).max(c.x), y: a.y.max(b.y).max(c.y), z: a.z.max(b.z).max(c.z) },
-            })
-        };
-        let mut found: Option<Touch> = None;
-        let mut tried = 0_usize;
-        self.boxes.walk_highest(ask, most, |place, over| {
-            let triangle = usize::try_from(place).ok().and_then(|place| self.triangles.get(place));
-            let triangle = triangle.filter(|triangle| own(triangle) > over);
-            tried += usize::from(triangle.is_some());
-            match triangle.and_then(|triangle| touch_of(form, triangle, Over { at, height: over })) {
-                Some(touch) => {
-                    let height = touch.height;
-                    found = Some(touch);
-                    height
-                }
-                None => over,
+    /// THE HIGHEST TOUCH of the form of `sought` with its axis over the place, as the heights asked bound it; `None`
+    /// where nothing is under the form higher than asked. The triangle tried first is a triangle of the part like any
+    /// other, so the height found is the same with it and without: only fewer boxes are walked. Of triangles that hold
+    /// the form at one height the one tried first is told, so the touch may be on another of them.
+    fn highest(&self, sought: Sought<'_>) -> Option<Found> {
+        let ask = sought.ask;
+        let first = self.nearest(sought);
+        let over = first.map_or(ask.over, |first| first.touch.height);
+        if first.is_some() && over > ask.enough {
+            return first;
+        }
+        self.higher(Sought { ask: HighestAsk { over, ..ask }, ..sought }).or(first)
+    }
+
+    /// Whether the highest touch of `sought` stands over the lower of the heights asked and not over the higher.
+    fn held_within(&self, sought: Sought<'_>) -> bool {
+        let HighestAsk { enough, .. } = sought.ask;
+        let within = |found: Found| found.touch.height <= enough;
+        match self.nearest(sought) {
+            // one stands between them: what is left to ask is whether any stands over both
+            Some(first) => {
+                let over = HighestAsk { over: enough, enough };
+                within(first) && self.higher(Sought { ask: over, ..sought }).is_none()
             }
-        });
-        work::did(work::WorkKind::TriangleTouched, tried);
-        found
-    }
-}
-
-/// Where the axis of a form stands, and the height a touch must be over to be told.
-#[derive(Clone, Copy, Debug)]
-struct Over {
-    at: Point2,
-    height: f64,
-}
-
-/// WHERE `form` DROPPED WITH ITS AXIS OVER `over.at` TOUCHES `triangle`, if higher than `over.height`. The height left
-/// under the form is concave over the triangle, so a touch on its face is the only one, and where its plane is touched
-/// past the triangle the touch is on a side that faces that place, or at an end of one.
-fn touch_of(form: &TouchForm, triangle: &Triangle3, over: Over) -> Option<Touch> {
-    let square = triangle.area_vector();
-    let mut facing = [true; 3];
-    if square.z.abs() > UPRIGHT * long(Vec2 { x: square.x, y: square.y }) {
-        let climb = Vec2 { x: -square.x / square.z, y: -square.y / square.z };
-        let slope = long(climb);
-        let off = form.plane_touch(slope);
-        let foot = if slope > 0.0 { over.at + climb * (off / slope) } else { over.at };
-        let [first, ..] = triangle.corners;
-        let z = first.z + climb.dot(foot - first.flat());
-        let height = z - form.over(off);
-        // the whole plane holds the form no higher than that: a triangle of it holds it no higher either
-        if height <= over.height {
-            return None;
-        }
-        let [a, b, c] = triangle.corners.map(Point3::flat);
-        let past = |from: Point2, to: Point2| (to - from).cross(foot - from) * square.z < 0.0;
-        facing = [past(a, b), past(b, c), past(c, a)];
-        if facing == [false; 3] {
-            let up = if square.z < 0.0 { square * -1.0 } else { square };
-            return Some(Touch { height, at: Point3::at(foot, z), on: TouchOn::Face(up) });
+            None => self.higher(sought).is_some_and(within),
         }
     }
-    let [a, b, c] = triangle.corners;
-    let mut best: Option<Touch> = None;
-    let mut height = over.height;
-    let sides = [SideOf { from: a, to: b }, SideOf { from: b, to: c }, SideOf { from: c, to: a }];
-    for (side, _) in sides.into_iter().zip(facing).filter(|(_, facing)| *facing) {
-        if let Some(touch) = touch_of_side(form, side, Over { height, ..over }) {
-            height = touch.height;
-            best = Some(touch);
+
+    /// The touch of the triangle of `sought` tried first, higher than asked.
+    fn nearest(&self, sought: Sought<'_>) -> Option<Found> {
+        let mut highest = Highest { surface: self, sought, found: None, tried: 0 };
+        let _height = highest.held(sought.near?, sought.ask.over);
+        highest.told()
+    }
+
+    /// The highest touch of every triangle ([`Surface::highest`]). Among the triangles picked for a way nothing under
+    /// the height they were picked over is told, so a place held no higher is looked for through all of the part.
+    fn higher(&self, sought: Sought<'_>) -> Option<Found> {
+        let Some(short) = sought.short else { return self.walked(sought) };
+        let found = self.among(sought, short);
+        let best = found.map_or(sought.ask.over, |found| found.touch.height);
+        if best < short.over && best <= sought.ask.enough { self.walked(sought) } else { found }
+    }
+
+    /// The highest touch of `sought` through the boxes of the whole part.
+    fn walked(&self, sought: Sought<'_>) -> Option<Found> {
+        let mut highest = Highest { surface: self, sought, found: None, tried: 0 };
+        let asked = Cell::new(0_usize);
+        let most = |span: &Span3| {
+            asked.set(asked.get() + 1);
+            most_of(sought.form, span, spot(sought.at))
+        };
+        let _height = self.boxes.walk_highest(sought.ask, most, |by, over| highest.held(by, over));
+        work::did(work::WorkKind::BoxAsked, asked.get());
+        highest.told()
+    }
+
+    /// The highest touch of `sought` among the triangles of `short`.
+    fn among(&self, sought: Sought<'_>, short: &Short) -> Option<Found> {
+        let mut highest = Highest { surface: self, sought, found: None, tried: 0 };
+        let mut best = sought.ask.over;
+        for picked in &short.picked {
+            if picked.most <= best || best > sought.ask.enough {
+                break;
+            }
+            best = highest.held(picked.by, best);
         }
+        highest.told()
     }
-    best
+
+    /// The triangle at the place `by` among those of the surface.
+    fn faced(&self, by: u32) -> Option<&Faced> {
+        self.triangles.get(usize::try_from(by).ok()?)
+    }
 }
 
-/// How long `way` is. The root of the squares and not [`Vec2::length`]: what is read here stands far from where a
-/// square overflows, and `hypot` was a tenth of the time of a drop.
-fn long(way: Vec2) -> f64 {
-    (way.x * way.x + way.y * way.y).sqrt()
+/// The highest touch of a form over a place, triangle after triangle.
+struct Highest<'a> {
+    surface: &'a Surface,
+    sought: Sought<'a>,
+    found: Option<Found>,
+    /// How many triangles were tried.
+    tried: usize,
 }
 
-/// Where `form` touches a side of a triangle, its ends included, if higher than `over.height`.
-fn touch_of_side(form: &TouchForm, side: SideOf, over: Over) -> Option<Touch> {
-    let SideOf { from, to } = side;
-    let way = to.flat() - from.flat();
-    let length = long(way);
-    let reach = form.reach();
-    let low = if from.z < to.z { from } else { to };
-    let high = if from.z < to.z { to } else { from };
-    let touched = |at: Point3, off: f64| {
-        let height = at.z - form.over(off);
-        (height > over.height).then_some(Touch { height, at, on: TouchOn::Edge })
-    };
-    if length <= tol::DIRECTION {
-        let off = high.flat().distance(over.at);
-        return if off <= reach { touched(high, off) } else { None };
+impl Highest<'_> {
+    /// The height the triangle `by` holds the form at where it is over `over`; `over` where it is not.
+    fn held(&mut self, by: u32, over: f64) -> f64 {
+        let Sought { form, at, .. } = self.sought;
+        let Some(faced) = self.surface.faced(by) else { return over };
+        let on = faced.on_plane(form, at);
+        if on.is_some_and(|on| on.height <= over) || most_of(form, &faced.span(), spot(at)) <= over {
+            return over;
+        }
+        self.tried += 1;
+        let Some(touch) = touch_past(form, Planed { faced, on }, Over { at, height: over }) else { return over };
+        self.found = Some(Found { touch, by });
+        touch.height
     }
-    // seen from above, up the side from the foot of the axis on its line
-    let up = (high.flat() - low.flat()) * (1.0 / length);
-    let to_low = low.flat() - over.at;
-    let aside = up.cross(to_low).abs();
-    if aside > reach || high.z - form.over(aside) <= over.height {
-        return None;
+
+    /// What was found, the triangles tried counted.
+    fn told(self) -> Option<Found> {
+        work::did(work::WorkKind::TriangleTouched, self.tried);
+        self.found
     }
-    let start = up.dot(to_low);
-    let half = (reach * reach - aside * aside).sqrt();
-    let near = start.max(-half);
-    let far = (start + length).min(half);
-    if near > far {
-        return None;
-    }
-    let climb = Climb { aside, slope: (high.z - low.z) / length };
-    let along = form.line_touch(climb).clamp(near, far);
-    touched(low.lerp(high, ((along - start) / length).clamp(0.0, 1.0)), long(Vec2 { x: aside, y: along }).min(reach))
+}
+
+/// The place `at` as a box of no size.
+fn spot(at: Point2) -> Span2 {
+    Span2 { min: at, max: at }
 }
 
 impl<'a> Dropped<'a> {
@@ -358,9 +337,24 @@ impl<'a> Dropped<'a> {
     /// HOW LOW THE TIP MAY STAND AT `at` without going into the part; `None` where no part is under the cutter.
     #[must_use]
     pub fn rest(&self, at: Point2) -> Option<Rest> {
-        let ask = HighestAsk { over: f64::NEG_INFINITY, enough: f64::INFINITY };
-        let touch = self.surface.highest(&self.form, at, ask)?;
+        self.rest_near(at, &Cell::new(None))
+    }
+
+    /// [`Dropped::rest`] of one of many places near each other: the triangle that held the tip at the place before is
+    /// tried first, and that of this one put by in `near`.
+    pub(crate) fn rest_near(&self, at: Point2, near: &Cell<Option<u32>>) -> Option<Rest> {
+        let sought = Sought { form: &self.form, at, ask: HIGHEST, near: near.get(), short: None };
+        let Found { touch, by } = self.surface.highest(sought)?;
+        near.set(Some(by));
         Some(Rest { z: touch.height + self.form.lift(), touch: touch.at, normal: self.held_up(at, touch) })
+    }
+
+    /// Whether anything of the part lies under the cutter at `at`: the first found, where [`Dropped::rest`] looks for
+    /// the highest.
+    #[must_use]
+    pub(crate) fn meets_at(&self, at: Point2) -> bool {
+        let any = HighestAsk { over: f64::NEG_INFINITY, enough: f64::NEG_INFINITY };
+        self.surface.highest(Sought { form: &self.form, at, ask: any, near: None, short: None }).is_some()
     }
 
     /// WHETHER THE TIP MAY STAND AT `at` with the part cut into by `within` at most, sideways or in height, whichever
@@ -398,7 +392,8 @@ impl<'a> Dropped<'a> {
     /// highest; `None` where it may stand there.
     fn stopped_by(&self, form: &TouchForm, at: Point2, z: f64) -> Option<Touch> {
         let bottom = z - self.form.lift();
-        self.surface.highest(form, at, HighestAsk { over: bottom, enough: bottom })
+        let ask = HighestAsk { over: bottom, enough: bottom };
+        self.surface.highest(Sought { form, at, ask, near: None, short: None }).map(|found| found.touch)
     }
 
     /// THE WAY THE TIP GOES DOWN from `at` off the `touch` that stops it, seen from above: down the slope it is held up
@@ -438,14 +433,22 @@ impl<'a> Dropped<'a> {
     }
 
     /// THE LINE `line` LOWERED ONTO THE PART, as the runs of it the cutter stands over the part on: between two points
-    /// of a run the cutter goes straight, and stands off the part by no more than `tolerance` and in it by no more,
-    /// sideways or in height, whichever is less ([`lowered`]).
+    /// of a run the cutter goes straight, and stands off the part by no more than the tolerance of `followed` - this
+    /// cutter's own, [`Dropped::followed`] - and in it by no more, sideways or in height, whichever is less
+    /// ([`lowered`]).
+    #[must_use]
+    pub fn lowered(&self, line: &[Point2], followed: Followed) -> Vec<Vec<Point3>> {
+        lowered::lowered(self, line, followed)
+    }
+
+    /// How lines are followed to `tolerance` by this cutter: worked out once for all the lines of a job.
     ///
     /// # Errors
     ///
     /// [`SurfaceRefusal::NoTolerance`] for a tolerance that is no length above zero.
-    pub fn lowered(&self, line: &[Point2], tolerance: Length) -> Result<Vec<Vec<Point3>>, SurfaceRefusal> {
-        lowered::lowered(self, line, tolerance)
+    pub fn followed(&self, tolerance: Length) -> Result<Followed, SurfaceRefusal> {
+        let tolerance = Length::mm(sound(tolerance)?);
+        Ok(Followed::of(tolerance, self.apart(tolerance)))
     }
 }
 

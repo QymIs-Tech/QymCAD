@@ -56,6 +56,13 @@ The bounding volume hierarchy of the program: over the items of a scene, over th
 - `pub struct Visited` - How much was looked at to answer a question: nodes of the hierarchies walked and triangles or segments tested.
 - `pub struct HighestAsk` - What a walk for the highest starts from and stops at.
 - `struct Waiting` - A node waiting to be walked, and the most anything in it may come to.
+- `const WAITING_HELD: usize` - How many boxes wait at once in a hierarchy of a million entries, with room to spare: a box more for every level walked down.
+- `struct WaitingBoxes` - The nodes waiting to be walked, the last to come first out.
+- `impl WaitingBoxes`
+  - `fn none() -> WaitingBoxes` - None waiting.
+  - `fn push(&mut self, waiting: Waiting)`
+  - `fn push_halves(&mut self, halves: [Waiting; 2], best: f64)` - The two halves of a box, the one that may come higher to be walked first; one that may not come over `best` is not walked.
+  - `fn pop(&mut self) -> Option<Waiting>`
 - `struct Slab` - One axis of a box against a line.
 - `struct Range` - A range of a list, being split.
 - `struct Placed` - An entry being placed: where the centre of its box stands, and its place in the list of the boxes.

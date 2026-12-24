@@ -31,32 +31,53 @@ pub(crate) enum Went {
 }
 
 /// A way low: the moves of it, in their order.
-struct Low {
+pub(crate) struct Low {
     moves: Vec<Move>,
 }
 
+/// From the end of a cut to the beginning of the next.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Gap {
+    /// Where the cut before ends.
+    pub(crate) from: Point3,
+    /// Where the next one begins.
+    pub(crate) to: Point3,
+}
+
+impl Low {
+    /// Its moves written.
+    pub(crate) fn run(self, writer: &mut ToolpathWriter) -> Result<(), MoveRefusal> {
+        self.moves.into_iter().try_for_each(|step| writer.push(step))
+    }
+}
+
 impl Links<'_> {
-    /// THE WAY LOW to `to` from where the cutter stands: straight where it does not go down steeper than along, else
-    /// up to the higher of the two, across and straight down; each checked against the part, nothing moved where
-    /// neither keeps off it.
-    pub(crate) fn low(&self, writer: &mut ToolpathWriter, to: Point3) -> Result<Went, MoveRefusal> {
-        let (Some(within), Start::At(from)) = (self.low_within, writer.at()) else { return Ok(Went::Nowhere) };
+    /// THE WAY LOW over `gap`: straight where it does not go down steeper than along, else up to the higher of the two,
+    /// across and straight down, each checked against the part; `None` where neither keeps off it, or it is too long or
+    /// not asked. Nothing is moved, so the ways of many gaps are looked for at once.
+    pub(crate) fn way_low(&self, gap: Gap) -> Result<Option<Low>, MoveRefusal> {
+        let Gap { from, to } = gap;
         let along = from.flat().distance(to.flat());
-        if along > within.mm {
-            return Ok(Went::Nowhere);
+        if self.low_within.is_none_or(|within| along > within.mm) {
+            return Ok(None);
         }
         let stays = |from, to| self.over.stays(Course::Straight { from, to });
-        let low = if from.z - to.z <= along && stays(from, to) {
-            Low { moves: vec![fed(MoveKind::LeadIn, to)?] }
-        } else {
-            let high = from.z.max(to.z);
-            let (up, over) = (Point3::at(from.flat(), high), Point3::at(to.flat(), high));
-            if !stays(up, over) {
-                return Ok(Went::Nowhere);
-            }
-            Low { moves: vec![fed(MoveKind::Retract, up)?, fed(MoveKind::LeadIn, over)?, down(to)?] }
-        };
-        low.moves.into_iter().try_for_each(|step| writer.push(step))?;
+        if from.z - to.z <= along && stays(from, to) {
+            return Ok(Some(Low { moves: vec![fed(MoveKind::LeadIn, to)?] }));
+        }
+        let high = from.z.max(to.z);
+        let (up, over) = (Point3::at(from.flat(), high), Point3::at(to.flat(), high));
+        if !stays(up, over) {
+            return Ok(None);
+        }
+        Ok(Some(Low { moves: vec![fed(MoveKind::Retract, up)?, fed(MoveKind::LeadIn, over)?, down(to)?] }))
+    }
+
+    /// To `to` from where the cutter stands by the way low ([`Links::way_low`]); nothing moved where there is none.
+    pub(crate) fn low(&self, writer: &mut ToolpathWriter, to: Point3) -> Result<Went, MoveRefusal> {
+        let Start::At(from) = writer.at() else { return Ok(Went::Nowhere) };
+        let Some(low) = self.way_low(Gap { from, to })? else { return Ok(Went::Nowhere) };
+        low.run(writer)?;
         Ok(Went::Low)
     }
 

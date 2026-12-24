@@ -35,7 +35,7 @@ impl<'a> Under<'a> {
 
     /// Whether anything of the part lies under `at`.
     pub(crate) fn holds(&self, at: Point2) -> bool {
-        self.needle.rest(at).is_some()
+        self.needle.meets_at(at)
     }
 
     /// The box of the part.

@@ -4,9 +4,9 @@
 //! whole at. A relief of 500 x 500 mm is three million moves: 39 s cut one after another.
 
 use qymcad_math::{Box2, tol};
-use qymcad_threads::map_counted;
+use qymcad_threads::{Handed, map_counted, map_dealt};
 use qymcad_toolpath::{
-    CutDone, CutterShape, Ground, PieceSweep, Pieces, Spent, Stretch, SweepTurn, TOUCHED, ToolPiece,
+    CutDone, CutterShape, Ground, PieceSweep, Pieces, Spent, Stretch, Sweep3, SweepTurn, TOUCHED, ToolPiece,
 };
 
 use super::held::GoesIn;
@@ -17,6 +17,10 @@ use crate::clash::{self, ClashGrounds, ClashKind};
 /// How many places the stock is kept whole at one batch lays: each is a part of a tile's own work, and between two
 /// batches the run is asked whether it is still wanted.
 const KEPT_IN_BATCH: u16 = 256;
+/// How many moves are read ahead at once for how many cells each may cover: a batch often ends within the first.
+const MOVES_READ: usize = 1 << 14;
+/// The fewest moves read by a thread at a time: each is a fraction of a microsecond.
+const MOVES_A_RUN: usize = 256;
 /// How many moves a batch holds: their sweeps are held at once, and a run of short ones is given up between two
 /// batches as soon as a run of long ones.
 pub(super) const MOVES_IN_BATCH: usize = 1 << 18;
@@ -30,12 +34,19 @@ struct Batch {
 }
 
 /// The turns of the moves of a batch over the stock.
-struct Turns {
-    swept: Vec<SweepTurn>,
+struct Turns<'a> {
+    swept: Vec<SweepTurn<'a>>,
     /// The turn each move cuts in.
     cuts: Vec<usize>,
     /// The pieces of the tool past its flutes weighed against the stock, the lowest of a move first.
     past: Vec<PastFlutes>,
+}
+
+/// The sweeps of one move over the stock.
+struct MoveSwept {
+    /// Those of the pieces past the flutes, the lowest first.
+    past: Vec<PieceSweep>,
+    cut: Sweep3,
 }
 
 /// A piece past the flutes weighed on a move.
@@ -82,29 +93,24 @@ impl Running<'_> {
         let mut covered = 0.0;
         // however far apart the places kept stand, a long run is given up as soon as a short one
         let most = f64::from(KEPT_IN_BATCH) * CELLS_BETWEEN;
-        for (place, stretch) in ahead.iter().enumerate().take(MOVES_IN_BATCH) {
-            batch.moves = place + 1;
-            let cells = self.cells_under(run, stretch);
-            covered += cells;
-            self.tried += cells;
-            if self.tried >= self.between {
-                self.tried = 0.0;
-                batch.kept.push(place);
-            }
-            if batch.kept.len() == usize::from(KEPT_IN_BATCH) || covered >= most {
-                break;
+        let stock = PlanOf { plan: self.plan(), cell: self.now.left.grid().cell().size() };
+        for ahead in ahead.get(..MOVES_IN_BATCH).unwrap_or(ahead).chunks(MOVES_READ) {
+            let under = map_counted(self.threads, ahead, MOVES_A_RUN, |stretch| cells_under(run, stretch, stock));
+            for cells in under {
+                let place = batch.moves;
+                batch.moves += 1;
+                covered += cells;
+                self.tried += cells;
+                if self.tried >= self.between {
+                    self.tried = 0.0;
+                    batch.kept.push(place);
+                }
+                if batch.kept.len() == usize::from(KEPT_IN_BATCH) || covered >= most {
+                    return batch;
+                }
             }
         }
         batch
-    }
-
-    /// How many cells of the stock the cutter of `run` may cover on `stretch`, at most.
-    fn cells_under(&self, run: &SimRun, stretch: &Stretch) -> f64 {
-        let size = run.swept(stretch).bounds().common(self.plan()).size();
-        let wide = 2.0 * run.cutter.swept().radius.mm;
-        let under = (size.x * size.y).min(wide * (stretch.course.length() + wide));
-        let cell = self.now.left.grid().cell().size();
-        under / (cell * cell)
     }
 
     /// The box of the stock from above.
@@ -121,14 +127,15 @@ impl Running<'_> {
         against: Against<'_>,
     ) -> Vec<Option<SimEventKind>> {
         let Against { into, grounds } = against;
-        let Turns { swept: turns, cuts, past } = self.turns(run, moves);
+        let swept = self.swept(run, moves);
+        let Turns { swept: turns, cuts, past } = turns_of(&swept);
         let places: Vec<usize> = kept.iter().filter_map(|place| cuts.get(*place).copied()).collect();
         let taken = self.now.left.cut_in_turn(&turns, &places, self.threads);
         let mut wrong = self.on_clamps(run, moves, grounds);
         past_flutes(&past, &taken.done, &mut wrong);
         // what took nothing off is held against no part
         let done: Vec<CutDone> = cuts.iter().map(|turn| taken.done.get(*turn).copied().unwrap_or_default()).collect();
-        self.gouges(run, moves, Weighing { into, done: &done }, &mut wrong);
+        self.gouges(moves, Weighing { into, done: &done, turns: &turns, cuts: &cuts }, &mut wrong);
         for (wrong, (stretch, done)) in wrong.iter_mut().zip(moves.iter().zip(done)) {
             *wrong = wrong.or_else(|| wrong_with(stretch, run.cutter, done));
         }
@@ -145,7 +152,7 @@ impl Running<'_> {
 
     /// The moves of `moves` that go into the parts marked in `wrong`: of those cut at feed that took material off and
     /// have struck nothing yet.
-    fn gouges(&mut self, run: &SimRun, moves: &[Stretch], of: Weighing<'_>, wrong: &mut [Option<SimEventKind>]) {
+    fn gouges(&mut self, moves: &[Stretch], of: Weighing<'_>, wrong: &mut [Option<SimEventKind>]) {
         let Some(parts) = &mut self.parts else { return };
         let weighed: Vec<usize> = (0..moves.len())
             .filter(|at| {
@@ -154,7 +161,8 @@ impl Running<'_> {
                     && of.done.get(*at).is_some_and(|done| done.deepest > TOUCHED)
             })
             .collect();
-        let sweeps: Vec<_> = weighed.iter().filter_map(|at| moves.get(*at)).map(|stretch| run.swept(stretch)).collect();
+        let turn_of = |at: &usize| of.turns.get(*of.cuts.get(*at)?);
+        let sweeps: Vec<&Sweep3> = weighed.iter().filter_map(turn_of).map(|turn| turn.sweep()).collect();
         for (at, _) in weighed.iter().zip(parts.gouged(&sweeps, of.into, self.threads)).filter(|(_, gouged)| *gouged) {
             if let Some(wrong) = wrong.get_mut(*at) {
                 *wrong = Some(SimEventKind::Gouge);
@@ -162,20 +170,16 @@ impl Running<'_> {
         }
     }
 
-    /// The turns of `moves` over the stock: on each the pieces past the flutes weighed against it as the moves before
-    /// left it - the part in it with it -, then the cut.
-    fn turns(&self, run: &SimRun, moves: &[Stretch]) -> Turns {
-        let mut laid = Turns { swept: Vec::new(), cuts: Vec::new(), past: Vec::new() };
+    /// The sweeps of `moves` over the stock, in runs of [`MOVES_A_RUN`]: the sweeps of a batch are some 60 MB, laid
+    /// where the thread that worked them out put them and copied nowhere.
+    fn swept(&self, run: &SimRun, moves: &[Stretch]) -> Vec<Vec<MoveSwept>> {
         let stock = Ground { left: &self.now.left, plan: self.plan(), top: self.block.max.z };
-        for (at, stretch) in moves.iter().enumerate() {
-            for PieceSweep { piece, swept } in run.reach.sweeps_over(stretch.course, stock, Pieces::PastFlutes) {
-                laid.past.push(PastFlutes { turn: laid.swept.len(), at, piece });
-                laid.swept.push(SweepTurn::Weighed(swept));
-            }
-            laid.cuts.push(laid.swept.len());
-            laid.swept.push(SweepTurn::Cuts(run.swept(stretch)));
-        }
-        laid
+        let of_move = |stretch: &Stretch| MoveSwept {
+            past: run.reach.sweeps_over(stretch.course, stock, Pieces::PastFlutes).collect(),
+            cut: run.swept(stretch),
+        };
+        let runs: Vec<&[Stretch]> = moves.chunks(MOVES_A_RUN).collect();
+        map_dealt(self.threads, &runs, Handed::OneByOne, |run| run.iter().map(of_move).collect())
     }
 
     /// What of the tool goes into a clamp on each of `moves`: it says more than anything in the stock.
@@ -217,6 +221,38 @@ impl Running<'_> {
     }
 }
 
+/// The turns of the moves `swept` over the stock: on each the pieces past the flutes weighed against it as the moves
+/// before left it - the part in it with it -, then the cut.
+fn turns_of(swept: &[Vec<MoveSwept>]) -> Turns<'_> {
+    let mut laid = Turns { swept: Vec::new(), cuts: Vec::new(), past: Vec::new() };
+    for (at, one) in swept.iter().flatten().enumerate() {
+        for PieceSweep { piece, swept } in &one.past {
+            laid.past.push(PastFlutes { turn: laid.swept.len(), at, piece: *piece });
+            laid.swept.push(SweepTurn::Weighed(swept));
+        }
+        laid.cuts.push(laid.swept.len());
+        laid.swept.push(SweepTurn::Cuts(&one.cut));
+    }
+    laid
+}
+
+/// The stock from above.
+#[derive(Clone, Copy)]
+struct PlanOf {
+    plan: Box2,
+    /// The side of its cells, mm.
+    cell: f64,
+}
+
+/// How many cells of the stock `over` the cutter of `run` may cover on `stretch`, at most.
+fn cells_under(run: &SimRun, stretch: &Stretch, over: PlanOf) -> f64 {
+    let PlanOf { plan, cell } = over;
+    let size = run.swept(stretch).bounds().common(plan).size();
+    let wide = 2.0 * run.cutter.swept().radius.mm;
+    let under = (size.x * size.y).min(wide * (stretch.course.length() + wide));
+    under / (cell * cell)
+}
+
 /// What the moves of an operation are held against: how it goes into the parts, and the clamps.
 #[derive(Clone, Copy)]
 struct Against<'a> {
@@ -230,6 +266,9 @@ struct Against<'a> {
 struct Weighing<'a> {
     into: GoesIn,
     done: &'a [CutDone],
+    /// The turns of the batch over the stock, and the turn each move cuts in.
+    turns: &'a [SweepTurn<'a>],
+    cuts: &'a [usize],
 }
 
 /// The moves the pieces `past` the flutes went into the stock on marked in `wrong`, those that struck something before

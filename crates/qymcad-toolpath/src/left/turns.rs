@@ -5,21 +5,31 @@
 use std::sync::Arc;
 
 use qymcad_math::{Box2, work};
-use qymcad_threads::{ThreadBudget, map_counted};
-use qymcad_value::count32;
+use qymcad_threads::{Handed, ThreadBudget, map_dealt};
+use qymcad_value::{count32, real};
 
 use super::{
     BlockLeft, CellAt, CellOn, CellRun, CutDone, HeightTile, Hollows, RowRun, SweptOver, TILE, TileHollows, TilePlace,
 };
 use crate::sweep::{Reach, Sweep3};
 
+/// How many turns are sorted into the tiles they reach at a time by one thread: about a millisecond of them.
+const TURNS_SORTED: usize = 16_384;
+
+/// A run of turns to be sorted into the tiles they reach.
+struct TurnsFrom<'a> {
+    /// The place of the first of them.
+    first: usize,
+    turns: &'a [SweepTurn<'a>],
+}
+
 /// A sweep in its turn.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum SweepTurn {
+pub enum SweepTurn<'a> {
     /// It takes the material off ([`BlockLeft::cut`]).
-    Cuts(Sweep3),
+    Cuts(&'a Sweep3),
     /// It is weighed against the block as it stands by then, nothing taken ([`BlockLeft::met`]).
-    Weighed(Sweep3),
+    Weighed(&'a Sweep3),
 }
 
 /// What sweeps taken one after another leave.
@@ -74,9 +84,10 @@ struct TileAfter {
     hollows: Hollows,
 }
 
-impl SweepTurn {
+impl<'a> SweepTurn<'a> {
     /// The sweep.
-    fn sweep(&self) -> &Sweep3 {
+    #[must_use]
+    pub fn sweep(self) -> &'a Sweep3 {
         match self {
             SweepTurn::Cuts(sweep) | SweepTurn::Weighed(sweep) => sweep,
         }
@@ -92,8 +103,9 @@ impl TileCut<'_> {
         let Box2::Spanned(over) = swept.bounds() else { return 0 };
         let rows = grid.run(Reach { from: over.min.y - grid.corner.y, to: over.max.y - grid.corner.y }, grid.rows);
         let mut cells = 0;
+        let reaching = swept.reaching();
         for row in rows.from.max(self.rows.from)..rows.past.min(self.rows.past) {
-            for RowRun { row, columns } in grid.row_runs(swept, row) {
+            for RowRun { row, columns } in grid.row_runs(&reaching, row) {
                 let from = columns.from.max(self.columns.from);
                 let past = columns.past.min(self.columns.past);
                 if from < past {
@@ -111,20 +123,22 @@ impl TileCut<'_> {
     }
 
     /// What `turn` takes off the tile, or meets in it.
-    fn taken(&mut self, turn: &SweepTurn) -> CutDone {
+    fn taken(&mut self, turn: SweepTurn<'_>) -> CutDone {
         let swept = turn.sweep();
         let grid = self.block.grid;
         let bottom = self.block.bottom;
         let over = SweptOver::new(swept, bottom);
         let tried = self.lay_runs(swept);
         let mut done = CutDone { tried: count32(tried), ..CutDone::default() };
+        let mut read = 0;
         let runs = std::mem::take(&mut self.runs);
         for RowRun { row, columns } in runs.iter().copied() {
             let first = self.place(CellAt { column: columns.from, row });
             for at in (columns.from..columns.past).map(|column| CellAt { column, row }) {
                 let place = first + at.column - columns.from;
                 let was = self.tile.heights.get(place).copied();
-                let Some(cut) = was.and_then(|was| over.meets(was, || grid.middle_of(at))) else { continue };
+                let met = was.and_then(|was| over.meets(was, || grid.middle_of(at)).cut(&mut read));
+                let Some(cut) = met else { continue };
                 match turn {
                     SweepTurn::Weighed(_) => done.lower(cut.depth()),
                     SweepTurn::Cuts(_) => {
@@ -139,11 +153,12 @@ impl TileCut<'_> {
         }
         self.runs = runs;
         work::did(work::WorkKind::CellSwept, tried);
+        work::did(work::WorkKind::CellRead, read);
         done
     }
 
     /// THE TILE THROUGH those of `turns` that `places` names for it.
-    fn through(mut self, turns: &[SweepTurn], places: &TilePlaces<'_>) -> TileDone {
+    fn through(mut self, turns: &[SweepTurn<'_>], places: &TilePlaces<'_>) -> TileDone {
         let TilePlaces { own, kept } = *places;
         let before = self.hollows.clone();
         let mut done = Vec::with_capacity(own.len());
@@ -152,7 +167,7 @@ impl TileCut<'_> {
             while kept.get(after.len()).is_some_and(|place| *place < turn) {
                 after.push(self.after());
             }
-            let Some(one) = turns.get(turn) else { continue };
+            let Some(one) = turns.get(turn).copied() else { continue };
             let took = self.taken(one);
             if took.tried > 0 {
                 done.push(TurnDone { turn, done: took });
@@ -174,10 +189,16 @@ impl BlockLeft {
     /// THE BLOCK TAKEN THROUGH `turns` ONE AFTER ANOTHER on `threads`: what each of them took off or met by then, and
     /// the block after each of the places `kept` names, the lowest first - as [`BlockLeft::cut`] and [`BlockLeft::met`]
     /// called in turn, whatever the threads. The tries are counted as [`work::WorkKind::CellSwept`].
-    pub fn cut_in_turn(&mut self, turns: &[SweepTurn], kept: &[usize], threads: Option<&ThreadBudget>) -> TurnsTaken {
-        let over = self.turns_over(turns);
+    pub fn cut_in_turn(
+        &mut self,
+        turns: &[SweepTurn<'_>],
+        kept: &[usize],
+        threads: Option<&ThreadBudget>,
+    ) -> TurnsTaken {
+        let over = self.turns_over(turns, threads);
         let tiles: Vec<usize> = (0..over.len()).filter(|number| !over[*number].is_empty()).collect();
-        let worked = map_counted(threads, &tiles, 1, |number| {
+        let turns_of = |number: &usize| over.get(*number).map_or(0.0, |own| real(own.len()));
+        let worked = map_dealt(threads, &tiles, Handed::Heaviest(&turns_of), |number| {
             let own = over.get(*number).map_or(&[][..], Vec::as_slice);
             self.tile_cut(*number).map(|cut| cut.through(turns, &TilePlaces { own, kept }))
         });
@@ -202,11 +223,26 @@ impl BlockLeft {
         TurnsTaken { done, kept: blocks }
     }
 
-    /// The turns over every tile, in their order.
-    fn turns_over(&self, turns: &[SweepTurn]) -> Vec<Vec<usize>> {
+    /// The turns over every tile, in their order, sorted on `threads`.
+    fn turns_over(&self, turns: &[SweepTurn<'_>], threads: Option<&ThreadBudget>) -> Vec<Vec<usize>> {
+        let first = (0..turns.len()).step_by(TURNS_SORTED);
+        let runs: Vec<TurnsFrom<'_>> =
+            first.zip(turns.chunks(TURNS_SORTED)).map(|(first, turns)| TurnsFrom { first, turns }).collect();
+        let sorted = map_dealt(threads, &runs, Handed::OneByOne, |run| self.sorted(run));
+        let mut over = vec![Vec::new(); self.tiles.len()];
+        for run in sorted {
+            for (all, own) in over.iter_mut().zip(run) {
+                all.extend(own);
+            }
+        }
+        over
+    }
+
+    /// The turns of `run` over every tile, in their order.
+    fn sorted(&self, run: &TurnsFrom<'_>) -> Vec<Vec<usize>> {
         let grid = self.grid;
         let mut over = vec![Vec::new(); self.tiles.len()];
-        for (turn, one) in turns.iter().enumerate() {
+        for (turn, one) in (run.first..).zip(run.turns) {
             let Box2::Spanned(span) = one.sweep().bounds() else { continue };
             let columns =
                 grid.run(Reach { from: span.min.x - grid.corner.x, to: span.max.x - grid.corner.x }, grid.columns);

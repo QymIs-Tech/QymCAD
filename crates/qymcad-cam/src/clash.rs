@@ -124,7 +124,7 @@ fn held(ground: &BlockLeft, triangles: &[Triangle3], strays: Length) -> Option<B
     let corners = || triangles.iter().flat_map(|triangle| triangle.corners);
     let top = corners().map(|at| at.z).reduce(f64::max)?;
     let plan = Box2::of_points(corners().map(qymcad_math::Point3::flat));
-    let standing = ground.standing(triangles);
+    let standing = ground.standing(triangles, None);
     let left = if strays.mm > 0.0 { standing.drawn_in(strays) } else { standing };
     Some(BodyHeld::of(left, plan, top))
 }

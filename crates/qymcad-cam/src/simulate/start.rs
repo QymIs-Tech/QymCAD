@@ -39,7 +39,7 @@ pub(crate) fn untouched(setup: SetupLaid, cell: Length, start: StockStart<'_>) -
     let ask = BlockAsk { span: setup.block, cell };
     match (start, setup.form) {
         // what is told of the stock stands before the form it was sawn to
-        (StockStart::Body(triangles), _) => Ok(BlockLeft::whole(ask).map_err(refused)?.standing(triangles)),
+        (StockStart::Body(triangles), _) => Ok(BlockLeft::whole(ask).map_err(refused)?.standing(triangles, None)),
         (StockStart::Rest(before), _) => {
             let reading = RestReading::of(setup, before, cell);
             BlockLeft::columned(ask, |at| reading.column(at)).map_err(refused)

@@ -401,6 +401,6 @@ proptest! {
 #[test]
 fn a_pencil_is_the_same_on_any_number_of_threads() {
     for Known { triangles, tool, .. } in known() {
-        kit::same_on_threads(&triangles, |surface, stopped| job(surface, tool).toolpath(stopped));
+        kit::same_on_threads(&triangles, kit::Tries::Alike, |surface, stopped| job(surface, tool).toolpath(stopped));
     }
 }

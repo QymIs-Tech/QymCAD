@@ -12,11 +12,13 @@ mod order;
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Curve, Segment2, TaggedEdge};
 use qymcad_math::{Box2, Length, Point2, Point3, Span2, tol};
+use qymcad_threads::ThreadBudget;
 
 use crate::adaptive::{LevelFrom, Plan, RingsGo, Standing, Stands, swept_at};
 use crate::cut::{Along, Layer, rapid, run};
 use crate::link::away;
 use crate::piece::length_of;
+use crate::pocket::RingPlace;
 use crate::rings::Room;
 use crate::{
     Between, BlockLeft, Bottom, ClearBy, CutterSwept, Direction, EndMill, Entry, FeedRef, FeedTable, Heights,
@@ -167,6 +169,13 @@ impl Looked {
     }
 }
 
+impl OpenRoom {
+    /// Whether anything of its stock stands over the level `z` at `at`.
+    fn stands_over(&self, z: f64, at: Point2) -> bool {
+        self.stock.height_over(at).is_some_and(|height| f64::from(height) > clear_at(&self.stock, z))
+    }
+}
+
 /// A room looked at and its plan.
 pub(crate) struct Weighed {
     pub(crate) looked: Looked,
@@ -194,8 +203,8 @@ impl StockRooms {
         planned: &mut Planned,
         at: RoomAt<'_>,
     ) -> Result<(), RoomsRefusal> {
-        let looked = self.look(left, at.ask)?;
-        let standing = self.plan(at.ask, &looked)?;
+        let looked = self.look(left, at.ask, None)?;
+        let standing = self.plan(at.ask, &looked, None)?;
         if let Some(sunk) = self.settle(planned, at, Weighed { looked, standing }) {
             *left = sunk;
         }
@@ -203,14 +212,20 @@ impl StockRooms {
     }
 
     /// WHAT THE STOCK `left` HOLDS FOR THE ROOM of `ask`, and that stock with the room cleared: the quick half of a
-    /// room, enough to look at the next one as if this one were cut.
-    pub(crate) fn look(&self, left: &BlockLeft, ask: RoomAsk<'_>) -> Result<Looked, RoomsRefusal> {
+    /// room, enough to look at the next one as if this one were cut. Its walls are looked along on `threads`.
+    pub(crate) fn look(
+        &self,
+        left: &BlockLeft,
+        ask: RoomAsk<'_>,
+        threads: Option<&ThreadBudget>,
+    ) -> Result<Looked, RoomsRefusal> {
         let RoomAsk { room, z, .. } = ask;
         let walls = self.pocket(Layer { above: self.heights.top(), z })?;
         let walls = walls.room(room.clone()).map_err(RoomsRefusal::Pocket)?;
         let mut sunk = left.clone();
         let floor = clear_at(left, z);
-        let Some(tops) = self.sunk(&mut sunk, &walls, z).filter(|tops| tops.all > floor) else {
+        let along = Walls { room: &walls, threads };
+        let Some(tops) = self.sunk(&mut sunk, along, z).filter(|tops| tops.all > floor) else {
             return Ok(Looked::Clear);
         };
         let above = tops.over(floor).min(self.heights.top());
@@ -223,21 +238,48 @@ impl StockRooms {
         Ok(Looked::Open(Box::new(OpenRoom { layer: Layer { above, z }, walls, stock: left.clone(), sunk })))
     }
 
+    /// The room of `ask`, with the material `open` to clear, begun: opened for its rings, none of them shrunk.
+    pub(crate) fn begin(&self, ask: RoomAsk<'_>, open: &OpenRoom) -> Result<Begun, RoomsRefusal> {
+        let opened = self.opened(ask, &|p| open.stands_over(ask.z, p))?;
+        Ok(Begun { opened, rings: Vec::new() })
+    }
+
+    /// The ring `place` of the room of `ask` begun as `begun`, from its wall in; nothing past the last.
+    pub(crate) fn ring(&self, ask: RoomAsk<'_>, begun: &Begun, place: usize) -> Result<Vec<Region<()>>, RoomsRefusal> {
+        let job = self.pocket(Layer { above: self.heights.top(), z: ask.z })?;
+        job.shrunk_to(begun.room(ask), RingPlace { place, keep: 0.0 }).map_err(RoomsRefusal::Pocket)
+    }
+
     /// How the room of `ask` is cleared of what `looked` found in it: the slow half, of nothing but the two of them.
-    pub(crate) fn plan(&self, ask: RoomAsk<'_>, looked: &Looked) -> Result<Standing, RoomsRefusal> {
+    /// `begun` is the room begun ahead; it is begun here where it was not.
+    pub(crate) fn plan(
+        &self,
+        ask: RoomAsk<'_>,
+        looked: &Looked,
+        begun: Option<&Begun>,
+    ) -> Result<Standing, RoomsRefusal> {
         let open = match looked {
             Looked::Clear => return Ok(Standing::TooThin),
             Looked::Shut => return Ok(Standing::NotReached),
             Looked::Open(open) => open,
         };
         let job = self.pocket(Layer { above: self.heights.top(), z: ask.z })?;
-        let floor = clear_at(&open.stock, ask.z);
-        let stands = |p: Point2| open.stock.height_over(p).is_some_and(|height| f64::from(height) > floor);
-        let opened = self.opened(ask, &stands)?;
-        let go = opened.as_ref().map_or(RingsGo::Outward, |opened| opened.go);
-        let ringed = opened.as_ref().map_or(ask.room, |opened| &opened.room);
-        let stands = Stands { at: &stands, over: ask.over, clears: self.clears(), rings: go, ignored: self.ignored };
-        match job.plan_standing(ringed, stands) {
+        let own;
+        let begun = if let Some(begun) = begun {
+            begun
+        } else {
+            own = self.begin(ask, open)?;
+            &own
+        };
+        let stands = Stands {
+            at: &|p| open.stands_over(ask.z, p),
+            over: ask.over,
+            clears: self.clears(),
+            rings: begun.opened.as_ref().map_or(RingsGo::Outward, |opened| opened.go),
+            ahead: &begun.rings,
+            ignored: self.ignored,
+        };
+        match job.plan_standing(begun.room(ask), stands) {
             Err(PocketRefusal::ToolTooBig { .. }) => Ok(Standing::NotReached),
             standing => standing.map_err(RoomsRefusal::Pocket),
         }
@@ -273,7 +315,8 @@ impl StockRooms {
 
     /// The stock `left` sunk to `z` under the cutter going everywhere in the room `walls`; how high what it took from
     /// stood.
-    fn sunk(&self, left: &mut BlockLeft, walls: &Room<()>, z: f64) -> Option<Tops> {
+    fn sunk(&self, left: &mut BlockLeft, walls: Walls<'_>, z: f64) -> Option<Tops> {
+        let Walls { room: walls, threads } = walls;
         let cutter = self.cutter();
         let radius = cutter.radius.mm;
         let cell = left.grid().cell().size();
@@ -282,8 +325,8 @@ impl StockRooms {
             walls.loops.iter().flatten().filter_map(|piece| swept_at(*piece, z, cutter)).collect()
         };
         let whole = along(cutter);
-        let at_rim = left.highest_under(&whole);
-        let within = left.highest_under(&along(slim));
+        let at_rim = left.highest_under(&whole, threads);
+        let within = left.highest_under(&along(slim), threads);
         left.cut_by_all(&whole);
         let inside = match walls.region.outer.bounds() {
             Box2::Spanned(over) => left.sink(over, z, |y| walls.region.runs_at(y)),
@@ -424,6 +467,13 @@ pub(crate) struct RoomAt<'a> {
     pub(crate) turn: usize,
 }
 
+/// The walls of a room, and the threads they are looked along on.
+#[derive(Clone, Copy)]
+struct Walls<'a> {
+    room: &'a Room<()>,
+    threads: Option<&'a ThreadBudget>,
+}
+
 /// How high the stock of a room stood before it was sunk.
 #[derive(Clone, Copy)]
 struct Tops {
@@ -447,6 +497,30 @@ impl Tops {
 struct Opened {
     room: Region<()>,
     go: RingsGo,
+}
+
+/// A ROOM BEGUN: opened for its rings, with the first of them shrunk ahead of its plan.
+pub(crate) struct Begun {
+    opened: Option<Opened>,
+    /// From its wall in; the empty one past the last ends them.
+    rings: Vec<Vec<Region<()>>>,
+}
+
+impl Begun {
+    /// The room its rings go through: that of `ask`, or the one opened for them.
+    pub(crate) fn room<'a>(&'a self, ask: RoomAsk<'a>) -> &'a Region<()> {
+        self.opened.as_ref().map_or(ask.room, |opened| &opened.room)
+    }
+
+    /// How many of its rings are shrunk.
+    pub(crate) fn shrunk(&self) -> usize {
+        self.rings.len()
+    }
+
+    /// Its next ring put by; one refused is left for the plan to ask.
+    pub(crate) fn put(&mut self, ring: Option<Vec<Region<()>>>) {
+        self.rings.extend(ring);
+    }
 }
 
 /// A way over a floor at the level `z`.

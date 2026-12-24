@@ -84,6 +84,55 @@ struct Waiting {
     most: f64,
 }
 
+/// How many boxes wait at once in a hierarchy of a million entries, with room to spare: a box more for every level
+/// walked down.
+const WAITING_HELD: usize = 32;
+
+/// The nodes waiting to be walked, the last to come first out. The first of them are held in place: a relief asks tens
+/// of millions of walks, and a list taken from the memory for each cost as much as a box of every walk.
+struct WaitingBoxes {
+    held: [Waiting; WAITING_HELD],
+    count: usize,
+    /// Those past the held ones.
+    past: Vec<Waiting>,
+}
+
+impl WaitingBoxes {
+    /// None waiting.
+    fn none() -> WaitingBoxes {
+        WaitingBoxes { held: [Waiting { node: 0, most: 0.0 }; WAITING_HELD], count: 0, past: Vec::new() }
+    }
+
+    fn push(&mut self, waiting: Waiting) {
+        if let Some(slot) = self.held.get_mut(self.count) {
+            *slot = waiting;
+            self.count += 1;
+        } else {
+            self.past.push(waiting);
+        }
+    }
+
+    /// The two halves of a box, the one that may come higher to be walked first; one that may not come over `best` is
+    /// not walked.
+    fn push_halves(&mut self, halves: [Waiting; 2], best: f64) {
+        let [one, other] = halves;
+        let halves = if one.most >= other.most { [other, one] } else { [one, other] };
+        for half in halves {
+            if half.most > best {
+                self.push(half);
+            }
+        }
+    }
+
+    fn pop(&mut self) -> Option<Waiting> {
+        if let Some(last) = self.past.pop() {
+            return Some(last);
+        }
+        self.count = self.count.checked_sub(1)?;
+        self.held.get(self.count).copied()
+    }
+}
+
 /// One axis of a box against a line.
 struct Slab {
     origin: f64,
@@ -416,7 +465,7 @@ impl Bvh {
         mut value: impl FnMut(u32, f64) -> f64,
     ) -> Option<f64> {
         let mut best = ask.over;
-        let mut stack: Vec<Waiting> = Vec::with_capacity(32);
+        let mut stack = WaitingBoxes::none();
         if let Some(root) = self.nodes.first() {
             stack.push(Waiting { node: 0, most: most(&root.bounds) });
         }
@@ -435,9 +484,7 @@ impl Bvh {
                 }
                 Content::Split { left, right } => {
                     let waiting = |node: u32| Waiting { node, most: most(&self.nodes[place(node)].bounds) };
-                    let (one, other) = (waiting(left), waiting(right));
-                    let (near, far) = if one.most >= other.most { (one, other) } else { (other, one) };
-                    stack.extend([far, near].into_iter().filter(|child| child.most > best));
+                    stack.push_halves([waiting(left), waiting(right)], best);
                 }
             }
         }

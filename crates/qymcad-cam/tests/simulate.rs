@@ -17,9 +17,8 @@ use proptest::test_runner::TestRunner;
 use qymcad_cam::{
     CamRefusal, CamTool, ContourRecord, CopyCut, CopyPick, CurveRun, CurvesFrom, CurvesTaken, DrillCycleKind,
     DrillRecord, EngraveRecord, FaceRecord, FixturesLaid, HeightAt, HeightFrom, HoleEndKept, HoleMouthKept, HoleTaken,
-    HolesFrom, HolesTaken, OpCopies, OperationId, OperationInput, OperationKind, PathOf, PocketRecord, SetupId,
-    SetupSide, SimAsk, SimEventKind, SimOperation, SimStep, Simulation, SketchSource, StockAt, StockFound, StockStart,
-    laid_path, simulate,
+    HolesFrom, HolesTaken, OpCopies, OperationId, OperationKind, PathOf, PocketRecord, SetupId, SetupSide, SimAsk,
+    SimEventKind, SimOperation, SimStep, Simulation, SketchSource, StockAt, StockStart, simulate,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{IdAlloc, PatternNumbers, RowNumbers};
@@ -68,15 +67,7 @@ impl Bench {
 
     /// The path of `one` at all its copies, as the view shows it.
     fn path(&self, one: &SimOperation) -> Arc<PathOf> {
-        let input = OperationInput {
-            kind: &one.asked.kind,
-            tool: &one.asked.tool,
-            setup: self.setup,
-            parts: &one.parts,
-            turn: one.asked.turn,
-            found: StockFound::AsSetup,
-        };
-        Arc::new(laid_path(input, &one.asked.copies, &|| false).expect("a path"))
+        common::path_shown(self.setup, one)
     }
 
     /// The runs `runs` cut as [`Bench::grooves`] are.

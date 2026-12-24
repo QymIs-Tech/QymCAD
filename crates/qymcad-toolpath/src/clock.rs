@@ -196,8 +196,9 @@ impl Clocked {
         clock.flown_on(Course::Straight { from: up, to: over });
         clock.flown_on(Course::Straight { from: over, to: first });
         let led = clock.now;
-        clock.stretches.extend(self.starting(led).stretches);
-        clock.finish()
+        let mut stretches = self.starting(led).stretches;
+        stretches.splice(..0, clock.stretches);
+        Clocked { stretches }
     }
 
     /// The stretches, in order.

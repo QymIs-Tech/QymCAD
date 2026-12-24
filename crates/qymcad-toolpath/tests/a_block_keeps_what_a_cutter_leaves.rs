@@ -101,13 +101,13 @@ fn roof(ridge: f64) -> Vec<Triangle3> {
 fn a_body_stands_on_the_grid_as_its_triangles_do_and_drawn_in_it_stands_inside() {
     let left = block(0.5);
     let triangles = roof(-2.0);
-    let body = left.standing(&triangles);
+    let body = left.standing(&triangles, None);
     let turned: Vec<Triangle3> = triangles
         .iter()
         .rev()
         .map(|one| Triangle3 { corners: [one.corners[1], one.corners[0], one.corners[2]] })
         .collect();
-    assert_eq!(heights(&body), heights(&left.standing(&turned)));
+    assert_eq!(heights(&body), heights(&left.standing(&turned, None)));
     let over = |x: f64, ridge: f64| ridge - 8.0 * (x - 15.0).abs() / 20.0;
     for at in body.grid().cells() {
         let wanted = over(body.grid().middle_of(at).x, -2.0);
@@ -387,8 +387,8 @@ proptest! {
         ways in proptest::collection::vec((cut(), any::<bool>()), 1..12),
         places in proptest::collection::btree_set(0_usize..12, 0..4),
     ) {
-        let turns: Vec<SweepTurn> =
-            ways.iter().map(|(one, cuts)| if *cuts { SweepTurn::Cuts(*one) } else { SweepTurn::Weighed(*one) }).collect();
+        let turns: Vec<SweepTurn<'_>> =
+            ways.iter().map(|(one, cuts)| if *cuts { SweepTurn::Cuts(one) } else { SweepTurn::Weighed(one) }).collect();
         let kept: Vec<usize> = places.into_iter().filter(|place| *place < turns.len()).collect();
         let mut alone = hollowed(&hollow);
         let mut stood = Vec::new();
@@ -421,6 +421,92 @@ proptest! {
                     prop_assert_eq!(got.gaps(at), wanted.gaps(at), "{:?}", at);
                 }
             }
+        }
+    }
+}
+
+/// What moves took off a block, the block after the places asked and at the end, and the work of it.
+#[derive(PartialEq)]
+struct TakenBy {
+    done: Vec<CutDone>,
+    kept: Vec<Vec<f32>>,
+    work: work::WorkDone,
+}
+
+/// A pool of four threads.
+fn four() -> ThreadPool {
+    ThreadPool::start(ThreadCount::new(4)).expect("a pool")
+}
+
+/// `count` short moves of a ball in rows over the block, each on from the one before.
+fn short_moves(count: u32) -> Vec<Sweep3> {
+    let radius = Length::mm(3.0);
+    let cutter = CutterSwept { radius, bottom: Bottom::Rounded { corner: radius } };
+    let at = |step: u32| {
+        let (row, along) = (f64::from(step / 400), f64::from(step % 400) * 0.1);
+        Point3 { x: -5.0 + along, y: 2.0 + row * 0.2, z: -2.0 + (0.3 * along).sin() }
+    };
+    let way = |step: u32| Course::Straight { from: at(step), to: at(step + 1) };
+    (0..count).map(|step| Sweep3::new(way(step), cutter)).collect()
+}
+
+#[test]
+fn many_more_moves_than_a_thread_sorts_at_once_leave_the_block_as_on_one_thread() {
+    let moves = short_moves(40_000);
+    let turns: Vec<SweepTurn<'_>> = moves.iter().map(SweepTurn::Cuts).collect();
+    let pool = four();
+    let budget = pool.budget();
+    let [alone, abreast] = [None, Some(&budget)].map(|threads| {
+        let mut left = block(0.5);
+        let taken = work::counted(|| left.cut_in_turn(&turns, &[17, 20_000], threads));
+        let kept: Vec<Vec<f32>> = taken.answer.kept.iter().chain([&left]).map(heights).collect();
+        TakenBy { done: taken.answer.done, kept, work: taken.work }
+    });
+    assert!(alone == abreast, "the threads change what the moves take off, or the work of it");
+}
+
+#[test]
+fn most_cells_under_short_moves_of_a_ball_are_passed_over_without_reading_the_way() {
+    let moves = short_moves(4_000);
+    let mut left = block(0.5);
+    let turns: Vec<SweepTurn<'_>> = moves.iter().map(SweepTurn::Cuts).collect();
+    let done = work::counted(|| left.cut_in_turn(&turns, &[], None));
+    let [swept, read] = [work::WorkKind::CellSwept, work::WorkKind::CellRead].map(|kind| done.work.of(kind));
+    assert!(read > 0 && read * 3 < swept, "{read} cells read of {swept} swept");
+}
+
+#[test]
+fn a_body_of_many_triangles_stands_on_the_grid_as_on_one_thread() {
+    let at = |i: u32, j: u32| {
+        let (x, y) = (-7.0 + 0.3 * f64::from(i), 0.0 + 0.25 * f64::from(j));
+        Point3 { x, y, z: -5.0 + 3.0 * (0.5 * x).sin() * (0.4 * y).cos() }
+    };
+    let square = |i: u32, j: u32| {
+        let (near, far) = (at(i, j), at(i + 1, j + 1));
+        [Triangle3 { corners: [near, at(i + 1, j), far] }, Triangle3 { corners: [near, far, at(i, j + 1)] }]
+    };
+    let triangles: Vec<Triangle3> = (0..150).flat_map(|i| (0..140).flat_map(move |j| square(i, j))).collect();
+    let pool = four();
+    let left = block(0.25);
+    let alone = left.standing(&triangles, None);
+    assert!(heights(&alone).iter().any(|height| *height > -4.0), "GUARD: nothing stands");
+    assert_eq!(heights(&alone), heights(&left.standing(&triangles, Some(&pool.budget()))));
+}
+
+#[test]
+fn the_highest_under_a_long_loop_is_the_highest_under_any_of_its_moves() {
+    let mut left = block(0.5);
+    for one in short_moves(9_000).iter().step_by(7) {
+        left.cut(one);
+    }
+    let pool = four();
+    for skip in [0, 300, 2_000, 5_000] {
+        let moves: Vec<Sweep3> = short_moves(9_000).split_off(skip);
+        let highest = moves.iter().filter_map(|one| left.highest_under(std::slice::from_ref(one), None));
+        let highest = highest.reduce(f64::max);
+        assert!(highest.is_some(), "GUARD: the loop passes over the block");
+        for threads in [None, Some(&pool.budget())] {
+            assert_eq!(left.highest_under(&moves, threads), highest, "from the move {skip} on");
         }
     }
 }

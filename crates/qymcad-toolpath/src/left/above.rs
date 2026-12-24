@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use qymcad_math::{Box2, single, work};
+use qymcad_threads::{Handed, ThreadBudget, map_dealt};
 
 use super::{BlockLeft, CellAt, CellRun, RowRun, TilePlace};
 use crate::sweep::{Reach, Sweep3};
@@ -12,6 +13,10 @@ use crate::sweep::{Reach, Sweep3};
 /// Cells of a row laid at once: a run of a cutter lies in one or two of them. A row laid whole read 4 * 10^6 cells for
 /// one ring about a relief of 500 mm, whose cutter passes over some 10^5.
 const CHUNK: usize = 64;
+
+/// How many sweeps of a loop are looked under together: short chords of one lie over nearly the same cells, and as many
+/// of them reach far past the width of a cutter.
+const SWEEPS_TOGETHER: usize = 256;
 
 /// The cells of a block standing over a floor under some sweeps, by chunks of its rows: for every column the next one
 /// of its chunk that stands. A chunk is laid when it is first asked.
@@ -196,10 +201,17 @@ impl BlockLeft {
         taken
     }
 
-    /// The highest cell any of `sweeps` passes over, whatever they take off it; `None` where they pass over none. A
-    /// cell is read once, by the first that covers it. The tries are counted as [`work::WorkKind::CellSwept`].
+    /// The highest cell any of `sweeps` passes over, whatever they take off it, looked for on `threads`; `None` where
+    /// they pass over none. The tries are counted as [`work::WorkKind::CellSwept`].
     #[must_use]
-    pub fn highest_under(&self, sweeps: &[Sweep3]) -> Option<f64> {
+    pub fn highest_under(&self, sweeps: &[Sweep3], threads: Option<&ThreadBudget>) -> Option<f64> {
+        let runs: Vec<&[Sweep3]> = sweeps.chunks(SWEEPS_TOGETHER).collect();
+        let tops = map_dealt(threads, &runs, Handed::OneByOne, |run| self.highest_of(run));
+        tops.into_iter().flatten().reduce(f64::max)
+    }
+
+    /// The highest cell any of `sweeps` passes over: a cell is read once, by the first that covers it.
+    fn highest_of(&self, sweeps: &[Sweep3]) -> Option<f64> {
         let mut over = StandingOver::of(self, f32::NEG_INFINITY, sweeps.iter());
         let mut top: Option<f32> = None;
         let mut tried = 0_usize;

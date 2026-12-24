@@ -10,19 +10,22 @@
 //! Beside an inner corner the cutter jumps from one side of it to the other, and slivers of a higher ridge stay there:
 //! at the foot of a dome 0.3 % of the places kept up to 1.6 times the ridge asked. A corner is finished along itself.
 
+use std::cell::Cell;
+
 use qymcad_curve2::{OffsetSide, Span};
 use qymcad_math::{Angle, Length, Point2, Point3, Unit2, Vec2, Vec3, tol};
+use qymcad_threads::Handed;
 use qymcad_value::{CountRange, Stride, steps_of};
 
 use crate::cut::{Stand, Way, way_round};
 use crate::entry::plunge;
 use crate::input::positive;
-use crate::link::{Links, TooHigh, away, fed_along, under_flight};
+use crate::link::{Gap, Links, Low, TooHigh, away, fed_along, under_flight};
 use crate::over::{Over, held_over};
-use crate::surface::{Dropped, Leave, Rest, SurfaceRefusal};
+use crate::surface::{Dropped, Followed, Leave, Rest, SurfaceRefusal};
 use crate::{
     CutterSwept, Direction, FaceRows, FeedTable, Heights, InputRefusal, MoveKind, MoveRefusal, Scallop, SlopeRange,
-    SpindleTurn, Start, Stepover, Toolpath, ToolpathWriter,
+    SpindleTurn, Stepover, Toolpath, ToolpathWriter,
 };
 
 mod bounds;
@@ -142,10 +145,23 @@ struct Laying<'a, 'j> {
     ridge: f64,
     /// How far the rows stray at most.
     stray: Length,
+    /// How a row is followed to that.
+    followed: Followed,
 }
 
-/// Whether the surface under a place is cut, asked by the threads the rows are laid on.
-type CutAt<'a> = &'a (dyn Fn(Point2) -> bool + Sync);
+/// How far apart the rows laid first stand, the ridge held and how far the rows stray, mm.
+struct Spaced {
+    apart: f64,
+    ridge: f64,
+    stray: f64,
+}
+
+/// Whether the surface under a place is cut, asked by the threads the rows are laid on; given what held the cutter at
+/// the place of the line before ([`Dropped::rest_near`]).
+type CutAt<'a> = &'a (dyn Fn(Point2, &Near) -> bool + Sync);
+
+/// The triangle that held the cutter at the place before.
+type Near = Cell<Option<u32>>;
 
 /// Where rows are laid, and whether they are wanted no more.
 #[derive(Clone, Copy)]
@@ -182,13 +198,13 @@ impl ParallelJob<'_> {
     pub fn toolpath(&self, stopped: &dyn Fn() -> bool) -> Result<Toolpath, ParallelRefusal> {
         self.checked()?;
         let stands = Stands::of(&self.over)?;
-        let laying = Laying::of(self, stands);
+        let laying = Laying::of(self, stands)?;
         let rows = laying.every_row(stopped)?;
         if rows.runs.is_empty() {
             return Err(ParallelRefusal::NothingToCut);
         }
         let mut writer = ToolpathWriter::new(self.feeds);
-        laying.cut(&mut writer, &rows).map_err(ParallelRefusal::Move)?;
+        laying.cut(&mut writer, &rows, stopped)?;
         Ok(writer.finish())
     }
 
@@ -234,40 +250,52 @@ fn stood_off(leave: Leave, up: Vec3) -> Vec3 {
 
 impl<'a, 'j> Laying<'a, 'j> {
     /// What the rows of `job` are laid by, the centre kept to `stands`.
-    fn of(job: &'j ParallelJob<'a>, stands: Stands<'a>) -> Laying<'a, 'j> {
+    ///
+    /// # Errors
+    ///
+    /// The refusal of [`Dropped::followed`].
+    fn of(job: &'j ParallelJob<'a>, stands: Stands<'a>) -> Result<Laying<'a, 'j>, ParallelRefusal> {
         let form = job.over.cutter();
         let asked = job.tolerance.mm;
-        match job.apart {
+        let Spaced { apart, ridge, stray } = match job.apart {
             RowsApart::Step(step) => {
                 let apart = step.length().mm;
                 let ridge = form.over((apart / 2.0).min(form.radius.mm));
-                Laying { job, stands, apart, ridge, stray: Length::mm(asked) }
+                Spaced { apart, ridge, stray: asked }
             }
             RowsApart::Scallop(scallop) => {
                 let stray = asked.min(scallop.height().mm * STRAY_OF_SCALLOP);
                 let ridge = scallop.height().mm - stray;
                 // the rows stray too: a level floor laid for a ridge lower by that asks no row more
                 let apart = 2.0 * form.wide_at(ridge - SLACK * stray);
-                Laying { job, stands, apart, ridge, stray: Length::mm(stray) }
+                Spaced { apart, ridge, stray }
             }
-        }
+        };
+        let stray = Length::mm(stray);
+        let followed = job.over.followed(stray).map_err(ParallelRefusal::Surface)?;
+        Ok(Laying { job, stands, apart, ridge, stray, followed })
     }
 
     /// The rows evenly apart and those laid between them.
     fn every_row(&self, stopped: &dyn Fn() -> bool) -> Result<RowSet, ParallelRefusal> {
-        let cut = |at: Point2| self.cuts(at);
+        let cut = |at: Point2, near: &Near| self.cuts(at, near);
         let where_cut = Where { cut: &cut, stopped };
         self.filled(self.rows(RowFrame::at_angle(self.job.angle), where_cut)?, where_cut)
     }
 
-    /// Whether the surface under the tip at `at` is of a slope cut and the centre may stand there.
-    fn cuts(&self, at: Point2) -> bool {
-        self.cut_at(at).is_some()
+    /// Whether the surface under the tip at `at` is of a slope cut and the centre may stand there: with every slope cut
+    /// any part under the cutter says so, and the highest of it is not looked for.
+    fn cuts(&self, at: Point2, near: &Near) -> bool {
+        if self.job.slopes == SlopeRange::EVERY {
+            self.stands.holds(at) && self.job.over.meets_at(at)
+        } else {
+            self.cut_at(at, near).is_some()
+        }
     }
 
     /// Where the cutter rests at `at`, if the surface there is of a slope cut and the centre may stand there.
-    fn cut_at(&self, at: Point2) -> Option<Rest> {
-        let rest = self.stands.holds(at).then(|| self.job.over.rest(at)).flatten();
+    fn cut_at(&self, at: Point2, near: &Near) -> Option<Rest> {
+        let rest = self.stands.holds(at).then(|| self.job.over.rest_near(at, near)).flatten();
         rest.filter(|rest| self.job.slopes.takes(slope_of(*rest)))
     }
 
@@ -288,7 +316,7 @@ impl<'a, 'j> Laying<'a, 'j> {
     /// THE ROWS EVENLY APART over all that may be stood at, where the surface is cut.
     fn rows(&self, frame: RowFrame, on: Where<'_>) -> Result<Even, ParallelRefusal> {
         let Some(all) = frame.round(self.stands.corners()) else {
-            let rows = RowSet { frame, apart: self.apart, runs: Vec::new() };
+            let rows = RowSet::of(frame, self.apart, Vec::new());
             return Ok(Even { rows, middles: Vec::new() });
         };
         let wide = all.offsets.to - all.offsets.from;
@@ -299,40 +327,40 @@ impl<'a, 'j> Laying<'a, 'j> {
         let lines: Vec<Line> = (0..=count).map(|row| line(f64::from(row))).collect();
         let runs = self.all_laid(frame, &lines, on)?;
         let middles = (0..count).map(|row| line(f64::from(row) + 0.5)).collect();
-        Ok(Even { rows: RowSet { frame, apart, runs }, middles })
+        Ok(Even { rows: RowSet::of(frame, apart, runs), middles })
     }
 
     /// The runs of every one of `lines`, laid on the threads of the surface, in the order of the lines.
     fn all_laid(&self, frame: RowFrame, lines: &[Line], on: Where<'_>) -> Result<Vec<RowRun>, ParallelRefusal> {
         let Where { cut, stopped } = on;
-        let laid = self.job.over.surface().abreast(lines, stopped, |line| self.laid(frame, line, cut));
-        let runs: Result<Vec<Vec<RowRun>>, ParallelRefusal> =
-            laid.ok_or(ParallelRefusal::Stopped)?.into_iter().collect();
-        Ok(runs?.into_iter().flatten().collect())
+        let long = |line: &Line| line.within.to - line.within.from;
+        let handed = Handed::Heaviest(&long);
+        let laid = self.job.over.surface().abreast(lines, handed, stopped, |line| self.laid(frame, line, cut));
+        Ok(laid.ok_or(ParallelRefusal::Stopped)?.into_iter().flatten().collect())
     }
 
     /// The runs of one line where `cut` holds, each lowered onto the part.
-    fn laid(&self, frame: RowFrame, line: &Line, cut: CutAt<'_>) -> Result<Vec<RowRun>, ParallelRefusal> {
+    fn laid(&self, frame: RowFrame, line: &Line, cut: CutAt<'_>) -> Vec<RowRun> {
         let Line { offset, within, apart } = *line;
-        let holds = |station| cut(frame.at(RowPlace { station, offset }));
+        let near = Near::new(None);
+        let holds = |station| cut(frame.at(RowPlace { station, offset }), &near);
         let mut out = Vec::new();
         for stations in runs_where(within, self.look(apart), holds) {
             let run = frame.row(offset, stations);
-            for path in self.lowered(&[run.from, run.to])? {
+            for path in self.lowered(&[run.from, run.to]) {
                 let station = |tip: Option<&Point3>| tip.map(|tip| frame.of(tip.flat()).station);
                 if let (Some(from), Some(to)) = (station(path.first()), station(path.last())) {
                     out.push(RowRun { offset, stations: Span { from, to }, path });
                 }
             }
         }
-        Ok(out)
+        out
     }
 
     /// The line `line` lowered onto the part, no lower than the bottom: its runs over the part.
-    fn lowered(&self, line: &[Point2]) -> Result<Vec<Vec<Point3>>, ParallelRefusal> {
-        let runs = self.job.over.lowered(line, self.stray).map_err(ParallelRefusal::Surface)?;
+    fn lowered(&self, line: &[Point2]) -> Vec<Vec<Point3>> {
         let floor = self.job.heights.bottom();
-        Ok(runs.iter().map(|run| held_over(run, floor)).collect())
+        self.job.over.lowered(line, self.followed).iter().map(|run| held_over(run, floor)).collect()
     }
 
     /// `even` with rows laid between its rows where they leave higher ridges than asked; as it is where the distance
@@ -352,11 +380,13 @@ impl<'a, 'j> Laying<'a, 'j> {
             // so for one the places aside are asked too
             let aside = set.frame.step(RowPlace { station: 0.0, offset: apart / 2.0 });
             let beside = [aside, aside * -1.0].into_iter().filter(|_| self.has_flat());
-            let left = |at: Point2| {
-                let Some(rest) = self.cut_at(at).filter(|rest| slope_of(*rest).to_radians() <= steepest) else {
+            let left = |at: Point2, near: &Near| {
+                let Some(rest) = self.cut_at(at, near).filter(|rest| slope_of(*rest).to_radians() <= steepest) else {
                     return false;
                 };
-                let held = |place: Point2| self.job.over.rest(place).is_none_or(|rest| self.held(place, rest, &set));
+                let held = |place: Point2| {
+                    self.job.over.rest_near(place, near).is_none_or(|rest| self.held(place, rest, &set))
+                };
                 !self.held(at, rest, &set) || beside.clone().any(|off| !held(at + off))
             };
             let laid = self.all_laid(set.frame, &lines, Where { cut: &left, stopped })?;
@@ -387,26 +417,37 @@ impl<'a, 'j> Laying<'a, 'j> {
         rows.takes(weighed, over.cutter())
     }
 
-    /// The moves of `rows`: low from run to run where the way there is short, over the part and off it.
-    fn cut(&self, writer: &mut ToolpathWriter, rows: &RowSet) -> Result<(), MoveRefusal> {
+    /// The moves of `rows`: low from run to run where the way there is short, over the part and off it. A gap is told
+    /// by its two ends alone, so all of them are read against the part at once and the moves are written after.
+    fn cut(
+        &self,
+        writer: &mut ToolpathWriter,
+        rows: &RowSet,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<(), ParallelRefusal> {
         let ParallelJob { heights, low_within, .. } = *self.job;
         let links = Links { over: Over::new(&self.job.over, self.stray), heights, low_within: Some(low_within) };
-        for path in in_order(rows, self.job.way(), low_within) {
-            let Some(first) = path.first().copied() else { continue };
-            if self.kept_to(writer.at(), first) {
-                links.to(writer, first)?;
-            } else {
-                links.above(writer, first.flat())?;
-                plunge(writer, first)?;
-            }
-            fed_along(writer, MoveKind::Cut, &path)?;
+        let mut paths = in_order(rows, self.job.way(), low_within);
+        paths.retain(|path| !path.is_empty());
+        let ends = |pair: &[Vec<Point3>]| {
+            let [before, next] = pair else { return None };
+            Some(Gap { from: *before.last()?, to: *next.first()? })
+        };
+        let gaps: Vec<Gap> = paths.windows(2).filter_map(ends).collect();
+        let way = |gap: &Gap| if self.kept_to(*gap) { links.way_low(*gap) } else { Ok(None) };
+        let ways = self.job.over.surface().abreast(&gaps, Handed::InRuns, stopped, way);
+        let ways: Result<Vec<Option<Low>>, MoveRefusal> = ways.ok_or(ParallelRefusal::Stopped)?.into_iter().collect();
+        // the first path is come to from the clearance
+        let come = std::iter::once(None).chain(ways.map_err(ParallelRefusal::Move)?);
+        for (path, way) in paths.iter().zip(come) {
+            run_cut(writer, path, way, links).map_err(ParallelRefusal::Move)?;
         }
-        away(writer, links.heights)
+        away(writer, links.heights).map_err(ParallelRefusal::Move)
     }
 
-    /// Whether the centre keeps to where it may stand going straight from `start` to `to`.
-    fn kept_to(&self, start: Start, to: Point3) -> bool {
-        let Start::At(from) = start else { return false };
+    /// Whether the centre keeps to where it may stand going straight over `gap`.
+    fn kept_to(&self, gap: Gap) -> bool {
+        let Gap { from, to } = gap;
         let (from, to) = (from.flat(), to.flat());
         let long = from.distance(to);
         if long > self.job.low_within.mm {
@@ -418,6 +459,23 @@ impl<'a, 'j> Laying<'a, 'j> {
         long <= tol::SAME_POINT.mm
             || matches!(kept.as_slice(), [run] if run.from <= tol::WELD.mm && run.to >= long - tol::WELD.mm)
     }
+}
+
+/// The run `path` cut, come to by `way`, or from above where there is no way low.
+fn run_cut(
+    writer: &mut ToolpathWriter,
+    path: &[Point3],
+    way: Option<Low>,
+    links: Links<'_>,
+) -> Result<(), MoveRefusal> {
+    let Some(first) = path.first().copied() else { return Ok(()) };
+    if let Some(low) = way {
+        low.run(writer)?;
+    } else {
+        links.above(writer, first.flat())?;
+        plunge(writer, first)?;
+    }
+    fed_along(writer, MoveKind::Cut, path)
 }
 
 /// THE LINES EITHER SIDE OF `laid`, half of `apart` off: the rows laid `apart` from their neighbours leave a ridge

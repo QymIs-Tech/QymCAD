@@ -20,8 +20,13 @@ impl Surface {
     #[must_use]
     pub fn floors(&self, least: f64) -> Vec<f64> {
         let level = |one: &&Triangle3| one.area_vector().unit().is_some_and(|way| way.get().z >= 1.0 - tol::SAME_WAY);
-        let mut faces: Vec<Floor> =
-            self.triangles.iter().filter(level).map(|one| Floor { z: one.centroid().z, area: one.area() }).collect();
+        let mut faces: Vec<Floor> = self
+            .triangles
+            .iter()
+            .map(|one| &one.triangle)
+            .filter(level)
+            .map(|one| Floor { z: one.centroid().z, area: one.area() })
+            .collect();
         faces.sort_by(|one, other| one.z.total_cmp(&other.z));
         let mut floors: Vec<Floor> = Vec::new();
         for one in faces {

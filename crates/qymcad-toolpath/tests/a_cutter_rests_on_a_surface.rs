@@ -4,7 +4,7 @@
 //! very height, is the exact one.
 
 use proptest::prelude::*;
-use qymcad_math::{Length, Point2, Point3, Span2, Span3, Vec3, work};
+use qymcad_math::{Length, Point2, Point3, Span2, Span3, Vec2, Vec3, work};
 use qymcad_mesh::Triangle3;
 use qymcad_toolpath::{Bottom, CutterSwept, Dropped, FreeAsk, Leave, Surface, SurfaceRefusal};
 
@@ -13,6 +13,9 @@ const ALONG: u32 = 40;
 /// The most triangles read for the free places of a level round a finely meshed wall: 5.5 million are, 36 million with
 /// every way along the wall bent until it is as short as the tolerance.
 const MOST_READ: u64 = 10_000_000;
+/// The most boxes asked for a point of a line lowered over a fine mesh: 153 are, 903 with every place looked for
+/// through all of the part.
+const MOST_A_POINT: u64 = 300;
 /// Steps the outline of a cutter is laid in.
 const OUTLINE: u32 = 3000;
 
@@ -251,6 +254,28 @@ proptest! {
         }
     }
 
+    /// Every point of a line lowered onto any triangles stands where the cutter rests by itself, or over it where it
+    /// goes straight up before a wall: no triangle that holds it is missed for being looked for along the line.
+    #[test]
+    fn no_point_of_a_line_lowered_onto_any_triangles_is_in_them(
+        triangles in prop::collection::vec(triangle(), 1..24),
+        cutter in cutter(),
+        ends in (-14.0..14.0, -14.0..14.0, -14.0..14.0, -14.0..14.0),
+        tolerance in 0.002..0.05,
+    ) {
+        let surface = Surface::of(&triangles).expect("triangles");
+        let dropped = Dropped::new(&surface, cutter, Leave::NONE).expect("a cutter");
+        let line = [Point2 { x: ends.0, y: ends.1 }, Point2 { x: ends.2, y: ends.3 }];
+        let runs = dropped.lowered(&line, dropped.followed(mm(tolerance)).expect("a tolerance"));
+        let mut on = 0_usize;
+        for at in runs.iter().flatten() {
+            let rest = dropped.rest(at.flat()).map_or(f64::NEG_INFINITY, |rest| rest.z);
+            prop_assert!(at.z >= rest - 1e-9, "{at:?} is {} in the part", rest - at.z);
+            on += usize::from(at.z <= rest + 1e-9);
+        }
+        prop_assert!(2 * on >= runs.iter().map(Vec::len).sum::<usize>(), "{on} points on the part of {runs:?}");
+    }
+
     /// Between any two points of a line lowered the straight way stands on the part within the tolerance.
     #[test]
     fn a_line_lowered_follows_the_part(
@@ -262,7 +287,7 @@ proptest! {
         let surface = Surface::of(&pocketed(rib)).expect("a plate");
         let dropped = Dropped::new(&surface, cutter, Leave::NONE).expect("a cutter");
         let line = [Point2 { x: -20.0, y: from_y }, Point2 { x: 80.0, y: to_y }];
-        let runs = dropped.lowered(&line, mm(tolerance)).expect("a line");
+        let runs = dropped.lowered(&line, dropped.followed(mm(tolerance)).expect("a tolerance"));
         prop_assert_eq!(runs.len(), 1);
         let height = |at: Point2| dropped.rest(at).map_or(f64::NEG_INFINITY, |rest| rest.z);
         for ends in runs.iter().flat_map(|run| run.windows(2)) {
@@ -302,7 +327,7 @@ fn a_flat_cutter_goes_straight_up_before_a_wall_and_a_floor_is_one_move() {
     let cutter = CutterSwept { radius: mm(3.0), bottom: Bottom::Flat };
     let dropped = Dropped::new(&surface, cutter, Leave::NONE).expect("a cutter");
     let line = [Point2 { x: -2.0, y: 28.0 }, Point2 { x: 62.0, y: 28.0 }];
-    let runs = dropped.lowered(&line, mm(0.01)).expect("a line");
+    let runs = dropped.lowered(&line, dropped.followed(mm(0.01)).expect("a tolerance"));
     let run = runs.first().expect("a run");
     let jumps: Vec<f64> = run
         .windows(2)
@@ -429,4 +454,51 @@ fn what_is_no_surface_or_no_cutter_is_refused() {
     assert_eq!(dropped.free_at(ask, &|| false).err(), Some(SurfaceRefusal::NoBox));
     let ask = FreeAsk { over: Span2 { max: Point2 { x: 1e7, y: 1e7 }, ..over }, tolerance: mm(1e-6), ..ask };
     assert!(matches!(dropped.free_at(ask, &|| false), Err(SurfaceRefusal::TooFine { .. })));
+}
+
+#[test]
+fn a_line_lowered_over_a_fine_mesh_looks_through_its_boxes_once_a_stretch() {
+    let surface = waves(400);
+    let cutter = CutterSwept { radius: mm(3.0), bottom: Bottom::Rounded { corner: mm(3.0) } };
+    let dropped = Dropped::new(&surface, cutter, Leave::NONE).expect("a cutter");
+    let line = [Point2 { x: 5.0, y: 47.3 }, Point2 { x: 95.0, y: 51.9 }];
+    let followed = dropped.followed(mm(0.002)).expect("a tolerance");
+    let done = work::counted(|| dropped.lowered(&line, followed).iter().map(Vec::len).sum::<usize>());
+    let points = u64::try_from(done.answer).expect("a count");
+    let read = done.work.of(work::WorkKind::BoxAsked);
+    assert!(points > 300, "GUARD: {points} points of a line over waves");
+    assert!(read < points * MOST_A_POINT, "{read} boxes asked for {points} points");
+}
+
+/// A floor of 80 x 80 mm at nothing and a wall 10 mm high over the line through the origin at `turn`, 40 mm of it.
+fn floor_and_wall(turn: f64) -> Vec<Triangle3> {
+    let along = Vec2 { x: turn.cos(), y: turn.sin() };
+    let on = |by: f64, z: f64| Point3::at(Point2::ORIGIN + along * by, z);
+    let corner = |x: f64, y: f64| Point3 { x, y, z: 0.0 };
+    let quad = |[a, b, c, d]: [Point3; 4]| [Triangle3 { corners: [a, b, c] }, Triangle3 { corners: [a, c, d] }];
+    let floor = quad([corner(-40.0, -40.0), corner(40.0, -40.0), corner(40.0, 40.0), corner(-40.0, 40.0)]);
+    let wall = quad([on(-20.0, 0.0), on(20.0, 0.0), on(20.0, 10.0), on(-20.0, 10.0)]);
+    floor.into_iter().chain(wall).collect()
+}
+
+#[test]
+fn a_line_with_the_rim_of_the_cutter_along_a_wall_is_one_run_on_the_part() {
+    for leave in [-0.5, 0.0, 0.3] {
+        for turn in 0..300 {
+            let turn = 0.0209 * f64::from(turn);
+            let surface = Surface::of(&floor_and_wall(turn)).expect("a floor and a wall");
+            let cutter = CutterSwept { radius: mm(3.0), bottom: Bottom::Flat };
+            let dropped = Dropped::new(&surface, cutter, Leave::even(mm(leave))).expect("a cutter");
+            let (along, off) = (Vec2 { x: turn.cos(), y: turn.sin() }, Vec2 { x: -turn.sin(), y: turn.cos() });
+            for aside in [-4e-16, 0.0, 4e-16, 1e-12] {
+                let at = |by: f64| Point2::ORIGIN + along * by + off * (3.0 + leave + aside);
+                let runs = dropped.lowered(&[at(-15.0), at(15.0)], dropped.followed(mm(0.01)).expect("a tolerance"));
+                assert_eq!(runs.len(), 1, "turned {turn}, {aside} aside, leave {leave}: {runs:?}");
+                for at in runs.iter().flatten() {
+                    let rest = dropped.rest(at.flat()).expect("the floor").z;
+                    assert!(at.z >= rest - 1e-9, "turned {turn}, {aside} aside, leave {leave}: {at:?} under {rest}");
+                }
+            }
+        }
+    }
 }

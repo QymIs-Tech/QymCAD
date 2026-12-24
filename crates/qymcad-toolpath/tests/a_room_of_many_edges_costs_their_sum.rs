@@ -179,7 +179,7 @@ proptest! {
         let grid = stands.grid();
         let covered = grid.cells().filter(|at| sweeps.iter().any(|one| one.lowest_over(grid.middle_of(*at)).is_some()));
         let highest = covered.filter_map(|at| stands.height(at)).reduce(f32::max).map(f64::from);
-        prop_assert_eq!(stands.highest_under(&sweeps), highest);
+        prop_assert_eq!(stands.highest_under(&sweeps, None), highest);
 
         let mut at_once = stands.clone();
         at_once.cut_by_all(&sweeps);

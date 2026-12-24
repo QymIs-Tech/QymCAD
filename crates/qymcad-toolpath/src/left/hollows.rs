@@ -9,7 +9,7 @@ use std::sync::Arc;
 use qymcad_math::{Point2, Point3, single};
 
 use super::{BlockAsk, BlockGrid, BlockLeft, BlockRefusal, CellAt, TILE, TilePlace};
-use crate::sweep::{Reach, Sweep3};
+use crate::sweep::{Passing, Reach, Sweep3};
 
 /// A GAP OF AIR in a column, between two heights.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -159,6 +159,28 @@ impl CellCut {
     }
 }
 
+/// What a sweep does with a cell.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum CellMet {
+    /// It leaves it alone, told without looking for the lowest it passes there.
+    Passed,
+    /// It was read against it and stands as low already.
+    Read,
+    /// It is cut.
+    Cut(CellCut),
+}
+
+impl CellMet {
+    /// The cut, where there is one; a cell read counted into `read`.
+    pub(super) fn cut(self, read: &mut usize) -> Option<CellCut> {
+        *read += usize::from(!matches!(self, CellMet::Passed));
+        match self {
+            CellMet::Passed | CellMet::Read => None,
+            CellMet::Cut(cut) => Some(cut),
+        }
+    }
+}
+
 /// Where a cell stands: its place in its grid, and the bottom of its block.
 #[derive(Clone, Copy)]
 pub(super) struct CellOn {
@@ -188,15 +210,20 @@ impl<'a> SweptOver<'a> {
         SweptOver { swept, bottom, floor: single(swept.lowest()).max(bottom) }
     }
 
-    /// WHAT IT DOES WITH A CELL standing at `was` whose middle is `middle`; `None` for one it leaves alone. A cell no
-    /// higher than the lowest it goes anywhere is not read against it: of a step of an adaptive pass 0.3 mm long, all
-    /// but the crescent ahead - 3.0 s of 3.5 s of the walk of a pocket 56 x 36 read them.
-    pub(super) fn meets(self, was: f32, middle: impl FnOnce() -> Point2) -> Option<CellCut> {
+    /// WHAT IT DOES WITH A CELL standing at `was` whose middle is `middle`. A cell no higher than the lowest it goes
+    /// anywhere is not read against it: of a step of an adaptive pass 0.3 mm long, all but the crescent ahead - 3.0 s
+    /// of 3.5 s of the walk of a pocket 56 x 36 read them. Nor is one it passes over ([`Sweep3::passing`]).
+    pub(super) fn meets(self, was: f32, middle: impl FnOnce() -> Point2) -> CellMet {
         if was <= self.floor {
-            return None;
+            return CellMet::Passed;
         }
-        let level = single(self.swept.lowest_over(middle())?).max(self.bottom);
-        CellCut { was, level }.down()
+        match self.swept.passing(middle(), f64::from(was)) {
+            Passing::Over => CellMet::Passed,
+            Passing::Lowest(lowest) => {
+                let level = single(lowest).max(self.bottom);
+                CellCut { was, level }.down().map_or(CellMet::Read, CellMet::Cut)
+            }
+        }
     }
 }
 

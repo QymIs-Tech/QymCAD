@@ -337,7 +337,7 @@ fn rows_wanted_no_more_are_not_laid() {
 
 #[test]
 fn rows_are_the_same_on_any_number_of_threads() {
-    kit::same_on_threads(&Relief::Waves { high: 2.0, long: 8.0 }.triangles(), |surface, stopped| {
+    kit::same_on_threads(&Relief::Waves { high: 2.0, long: 8.0 }.triangles(), kit::Tries::Alike, |surface, stopped| {
         job(surface, &ball(2.0), step(0.5)).toolpath(stopped)
     });
 }

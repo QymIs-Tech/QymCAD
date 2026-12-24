@@ -57,7 +57,7 @@ mod whole;
 
 pub use count::ThreadCount;
 pub use lane::{Asked, CallNumber, Heard, InLane, Lane, Numbers, heard};
-pub use map::{ItemFailed, map_counted, map_on};
+pub use map::{Handed, ItemFailed, map_counted, map_dealt, map_on, map_until};
 pub use pool::{Closed, StartRefused, ThreadBudget, ThreadPool, Usage};
 pub use service::{Paused, ServiceEnd, ServiceHandle, ServiceName, ServiceStop, service};
 pub use stack::THREAD_STACK;

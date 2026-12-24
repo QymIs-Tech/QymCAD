@@ -8,12 +8,13 @@
 
 use qymcad_curve2::{Closure, Contour};
 use qymcad_math::{Length, Point2, Point3, tol};
+use qymcad_threads::{Handed, map_dealt};
 
 use crate::entry::plunge;
 use crate::input::{Cut, passes, positive};
 use crate::link::{Links, TooHigh, away, fed_along, under_flight};
 use crate::over::{Over, held_over};
-use crate::surface::{Dropped, SurfaceRefusal};
+use crate::surface::{Dropped, Followed, SurfaceRefusal};
 use crate::{Between, FeedTable, Heights, InputRefusal, MoveKind, MoveRefusal, StepDown, Toolpath, ToolpathWriter};
 
 /// How deep an engraving goes under the surface it is laid on, along the axis of the cutter: finite and above zero.
@@ -100,7 +101,7 @@ struct Groove {
 impl<T: Copy + Sync> ProjectJob<'_, T> {
     /// THE TOOLPATH OF THE ENGRAVING: every curve in its turn, the stretches of it over the part, each to its whole
     /// depth pass by pass; from the clearance over the first to the clearance over the last. What stands off the part
-    /// is left out ([`ProjectJob::left_out`]). `stopped` is asked between batches of curves, 32 for each thread.
+    /// is left out ([`ProjectJob::left_out`]). `stopped` is asked between curves.
     ///
     /// # Errors
     ///
@@ -118,9 +119,10 @@ impl<T: Copy + Sync> ProjectJob<'_, T> {
         under_flight(&self.over, self.heights)
             .map_err(|TooHigh { part, feed }| ProjectRefusal::PartOverRetract { part, feed })?;
         let depths = self.depths().map_err(ProjectRefusal::Input)?;
-        let laid = self.over.surface().abreast(self.chains, stopped, |chain| self.grooves(chain));
-        let laid: Result<Vec<Vec<Groove>>, SurfaceRefusal> = laid.ok_or(ProjectRefusal::Stopped)?.into_iter().collect();
-        let grooves: Vec<Groove> = laid.map_err(ProjectRefusal::Surface)?.into_iter().flatten().collect();
+        let followed = self.over.followed(self.half()).map_err(ProjectRefusal::Surface)?;
+        let of = |chain: &Contour<T>| self.grooves(chain, followed);
+        let laid = self.over.surface().abreast(self.chains, Handed::OneByOne, stopped, of);
+        let grooves: Vec<Groove> = laid.ok_or(ProjectRefusal::Stopped)?.into_iter().flatten().collect();
         if grooves.is_empty() {
             return Err(ProjectRefusal::OffPart);
         }
@@ -133,20 +135,20 @@ impl<T: Copy + Sync> ProjectJob<'_, T> {
     ///
     /// # Errors
     ///
-    /// The refusal of [`Dropped::lowered`].
+    /// The refusal of [`Dropped::followed`].
     pub fn left_out(&self) -> Result<Length, SurfaceRefusal> {
-        let off = |chain: &Contour<T>| -> Result<f64, SurfaceRefusal> {
+        let followed = self.over.followed(self.half())?;
+        let off = |chain: &Contour<T>| {
             let line = self.line(chain);
-            let runs = self.over.lowered(&line, self.half())?;
+            let runs = self.over.lowered(&line, followed);
             if crossed_whole(&line, &runs) {
-                return Ok(0.0);
+                return 0.0;
             }
             let seen: f64 = runs.iter().map(|run| length(&flat(run))).sum();
-            Ok((length(&line) - seen).max(0.0))
+            (length(&line) - seen).max(0.0)
         };
-        let off = self.over.surface().abreast(self.chains, &|| false, off).unwrap_or_default();
-        let off: f64 = off.into_iter().collect::<Result<Vec<f64>, SurfaceRefusal>>()?.into_iter().sum();
-        Ok(Length::mm(off))
+        let off = map_dealt(self.over.surface().threads(), self.chains, Handed::OneByOne, off);
+        Ok(Length::mm(off.into_iter().sum()))
     }
 
     /// How deep under the surface each pass goes, the last the whole depth.
@@ -175,15 +177,15 @@ impl<T: Copy + Sync> ProjectJob<'_, T> {
 
     /// The stretches of `chain` over the part, lowered onto it. A closed curve over the part at its start is cut on
     /// through it.
-    fn grooves(&self, chain: &Contour<T>) -> Result<Vec<Groove>, SurfaceRefusal> {
+    fn grooves(&self, chain: &Contour<T>, followed: Followed) -> Vec<Groove> {
         let line = self.line(chain);
-        let mut runs = self.over.lowered(&line, self.half())?;
+        let mut runs = self.over.lowered(&line, followed);
         let open = |path| Groove { path, closure: Closure::Open };
         if chain.closure() == Closure::Open {
-            return Ok(runs.into_iter().map(open).collect());
+            return runs.into_iter().map(open).collect();
         }
         if crossed_whole(&line, &runs) {
-            return Ok(runs.into_iter().map(|path| Groove { path, closure: Closure::Closed }).collect());
+            return runs.into_iter().map(|path| Groove { path, closure: Closure::Closed }).collect();
         }
         if runs.len() > 1 && begins(&line, runs.first()) && ends(&line, runs.last()) {
             let first = runs.remove(0);
@@ -191,7 +193,7 @@ impl<T: Copy + Sync> ProjectJob<'_, T> {
                 last.extend(first.into_iter().skip(1));
             }
         }
-        Ok(runs.into_iter().map(open).collect())
+        runs.into_iter().map(open).collect()
     }
 
     /// The moves of `grooves`, each through all of `depths`; from one groove to the next up and over.

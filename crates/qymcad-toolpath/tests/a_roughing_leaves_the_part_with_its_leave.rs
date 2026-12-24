@@ -459,9 +459,20 @@ fn every_refusal_of_a_roughing_is_met_by_its_own_input_and_said_by_its_own_key()
 
 #[test]
 fn a_roughing_is_the_same_on_any_number_of_threads() {
-    let case = plain();
-    let block = stock(case.stock);
-    kit::same_on_threads(&case.part.triangles(), |surface, stopped| {
-        job(&case, surface, &block).toolpath(stopped).map(|laid| laid.path)
-    });
+    let hollow = Part::Hollow { floor: 3.0, post: 9.0 };
+    let cases = [
+        plain(),
+        // rings from beside a wide sheet in to the part, and a room in the part with a post in it
+        Case { part: hollow, stock: StockOf::Sheet, ..plain() },
+        Case { part: hollow, stock: StockOf::Rest, clearing: ClearBy::Adaptive, ..plain() },
+        // steps cut from the lower level up find less over them than the untouched stock holds
+        Case { part: Part::Dome { radius: 12.0 }, fine: Some(0.8), ..plain() },
+        Case { part: Part::Terraces { low: 4.0, high: 9.0 }, stock: StockOf::LyingBar, ..plain() },
+    ];
+    for case in cases {
+        let block = stock(case.stock);
+        kit::same_on_threads(&case.part.triangles(), kit::Tries::Ahead, |surface, stopped| {
+            job(&case, surface, &block).toolpath(stopped).map(|laid| laid.path)
+        });
+    }
 }

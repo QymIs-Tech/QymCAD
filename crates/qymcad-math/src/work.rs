@@ -80,6 +80,8 @@ pub enum WorkKind {
     LegsWeighed,
     /// A cell of a block of material tried under a cutter swept along a move.
     CellSwept,
+    /// A cell read against a swept cutter for how low its bottom passes there: one the cutter may lower.
+    CellRead,
     /// The bytes of a section of an add-on read into its data.
     SectionRead,
     /// The file of a library of cutters, holders, materials or templates read into its records.
@@ -101,6 +103,8 @@ pub enum WorkKind {
     EdgeBanded,
     /// A triangle of a part tried under a cutter dropped onto it.
     TriangleTouched,
+    /// A box of the triangles of a part asked how high it may hold a cutter dropped over it.
+    BoxAsked,
     /// A square of the heights of a part opened in the search of its place nearest to a place of the stock.
     SquareOpened,
     /// A corner of a polygon tried for whether it stops an ear being cut off the polygon.
@@ -195,6 +199,8 @@ impl WorkKind {
         WorkKind::TriangleBoxed,
         WorkKind::EdgeMeasured,
         WorkKind::EdgeCrossed,
+        WorkKind::CellRead,
+        WorkKind::BoxAsked,
     ];
 
     fn place(self) -> usize {
@@ -257,12 +263,14 @@ impl WorkKind {
             WorkKind::TriangleBoxed => 55,
             WorkKind::EdgeMeasured => 56,
             WorkKind::EdgeCrossed => 57,
+            WorkKind::CellRead => 58,
+            WorkKind::BoxAsked => 59,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 58;
+const KINDS: usize = 60;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

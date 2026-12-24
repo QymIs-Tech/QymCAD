@@ -9,7 +9,7 @@ use std::sync::Arc;
 use qymcad_math::{Box2, Length, Point2, Span2, Span3, single, work};
 use qymcad_value::{CellSide, CountRange, Stride, count32, grid_cell, real, steps_of};
 
-use crate::sweep::{Reach, Sweep3};
+use crate::sweep::{Reach, Reaching, Sweep3};
 
 mod above;
 mod hollows;
@@ -226,20 +226,20 @@ impl BlockGrid {
         let Box2::Spanned(Span2 { min, max }) = swept.bounds() else { return Vec::new() };
         let rows = self.run(Reach { from: min.y - self.corner.y, to: max.y - self.corner.y }, self.rows);
         let mut runs = Vec::with_capacity(rows.past.saturating_sub(rows.from));
+        let reaching = swept.reaching();
         for row in rows.from..rows.past {
-            runs.extend(self.row_runs(swept, row));
+            runs.extend(self.row_runs(&reaching, row));
         }
         runs
     }
 
-    /// The runs of cells of the row `row` whose middles the band of the cutter `swept` may cover, no cell in two of
-    /// them.
-    fn row_runs(&self, swept: &Sweep3, row: usize) -> impl Iterator<Item = RowRun> + use<> {
+    /// The runs of cells of the row `row` whose middles the sweep of `reaching` may cover, no cell in two of them.
+    fn row_runs(&self, reaching: &Reaching, row: usize) -> impl Iterator<Item = RowRun> + use<> {
         let grid = *self;
         let y = self.middle_of(CellAt { column: 0, row }).y;
         // the two sides of a narrow ring may reach into one cell: it is tried once
         let mut free = 0;
-        swept.reaches_at(y).map(move |reach| {
+        reaching.at(y).map(move |reach| {
             let reach = Reach { from: reach.from - grid.corner.x, to: reach.to - grid.corner.x };
             let columns = grid.run(reach, grid.columns);
             let columns = CellRun { from: columns.from.max(free), past: columns.past };
@@ -340,11 +340,13 @@ impl BlockLeft {
         let mut done = CutDone::default();
         let grid = self.grid;
         let over = SweptOver::new(swept, self.bottom);
+        let mut read = 0;
         done.tried = grid.covered(swept, |at, middle| {
-            if let Some(cut) = self.height(at).and_then(|was| over.meets(was, || middle)) {
+            if let Some(cut) = self.height(at).and_then(|was| over.meets(was, || middle).cut(&mut read)) {
                 done.lower(self.take(at, cut));
             }
         });
+        work::did(work::WorkKind::CellRead, read);
         done
     }
 
@@ -353,11 +355,13 @@ impl BlockLeft {
     pub fn met(&self, swept: &Sweep3) -> CutDone {
         let mut done = CutDone::default();
         let over = SweptOver::new(swept, self.bottom);
+        let mut read = 0;
         done.tried = self.grid.covered(swept, |at, middle| {
-            if let Some(cut) = self.height(at).and_then(|was| over.meets(was, || middle)) {
+            if let Some(cut) = self.height(at).and_then(|was| over.meets(was, || middle).cut(&mut read)) {
                 done.lower(cut.depth());
             }
         });
+        work::did(work::WorkKind::CellRead, read);
         done
     }
 

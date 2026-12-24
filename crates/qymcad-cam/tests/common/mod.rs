@@ -12,8 +12,8 @@ use qymcad_cam::{
     HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, ImportAsk, KitAsk, KitBytes, KitCopy, KitHome, KitPart, Made,
     OperationDraft, OperationId, OperationInput, OperationKind, OperationParts, PartCopyId, PartSource, PathOf,
     PocketRecord, RecordOp, ResourceText, Setup, SetupAsk, SetupId, SetupKit, SetupLaid, SetupSide, ShapeSource,
-    StockForm, SurfaceRecord, SurfaceWay, TablePlace, ThreadKept, ThreadRecord, apply, kit_name, read_section,
-    write_section,
+    SimOperation, StockForm, StockFound, SurfaceRecord, SurfaceWay, TablePlace, ThreadKept, ThreadRecord, apply,
+    kit_name, read_section, write_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId, SectionChange, SideFile, SidePut};
@@ -230,6 +230,19 @@ impl SetUp {
     }
 }
 
+/// The path of `one` in `setup` at all its copies, as the view shows it.
+pub(crate) fn path_shown(setup: SetupLaid, one: &SimOperation) -> Arc<PathOf> {
+    let input = OperationInput {
+        kind: &one.asked.kind,
+        tool: &one.asked.tool,
+        setup,
+        parts: &one.parts,
+        turn: one.asked.turn,
+        found: StockFound::AsSetup,
+    };
+    Arc::new(qymcad_cam::laid_path(input, &one.asked.copies, &|| false).expect("a path"))
+}
+
 /// The path of `kind` as it is computed, or why it is not.
 pub(crate) fn path_asked(held: &SetUp, side: SetupSide, kind: &OperationKind) -> Result<PathOf, CamRefusal> {
     path_by(held, Cut { side, kind, tool: &CamTool::fresh_end_mill() })
@@ -273,14 +286,7 @@ fn laid_as(
     let laid = held.section.measured(&setup).expect("measured");
     let parts = OperationParts::of(&held.section, cut.kind);
     qymcad_cam::laid_path(
-        OperationInput {
-            kind: cut.kind,
-            tool: cut.tool,
-            setup: laid,
-            parts: &parts,
-            turn,
-            found: qymcad_cam::StockFound::AsSetup,
-        },
+        OperationInput { kind: cut.kind, tool: cut.tool, setup: laid, parts: &parts, turn, found: StockFound::AsSetup },
         copies,
         &|| false,
     )

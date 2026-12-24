@@ -1290,21 +1290,26 @@ THE SETUP SHEET OF A SETUP AS DATA: what the operator needs at the machine to wo
 THE MOVES OF AN OPERATION RUN IN BATCHES, each cut tile by tile on the threads of the machine
 
 - `const KEPT_IN_BATCH: u16` - How many places the stock is kept whole at one batch lays: each is a part of a tile's own work, and between two batches the run is asked whether it is still wanted.
+- `const MOVES_READ: usize` - How many moves are read ahead at once for how many cells each may cover: a batch often ends within the first.
+- `const MOVES_A_RUN: usize` - The fewest moves read by a thread at a time: each is a fraction of a microsecond.
 - `pub(super) const MOVES_IN_BATCH: usize` - How many moves a batch holds: their sweeps are held at once, and a run of short ones is given up between two batches as soon as a run of long ones.
 - `struct Batch` - A batch of the moves ahead.
 - `struct Turns` - The turns of the moves of a batch over the stock.
+- `struct MoveSwept` - The sweeps of one move over the stock.
 - `struct PastFlutes` - A piece past the flutes weighed on a move.
 - `impl Running<'_>`
   - `pub(super) fn run(&mut self, run: &SimRun, going: Going<'_>, grounds: &ClashGrounds) -> Result<(), CamRefusal>` - One operation cut, its events noted: one for moves in a row that go wrong alike.
   - `fn batch(&mut self, run: &SimRun, ahead: &[Stretch]) -> Batch` - THE NEXT BATCH of the moves `ahead` of `run`: the stock is kept after the move the cells tried since it was last kept come to [`Running::between`] with, the cells of a move counted as those its cutter may cover.
-  - `fn cells_under(&self, run: &SimRun, stretch: &Stretch) -> f64` - How many cells of the stock the cutter of `run` may cover on `stretch`, at most.
   - `fn plan(&self) -> Box2` - The box of the stock from above.
   - `fn batch_cut(&mut self, run: &SimRun, moves: &[Stretch], kept: &[usize], against: Against<'_>) -> Vec<Option<SimEventKind>>` - THE MOVES `moves` OF A BATCH CUT, the stock kept after each of `kept`: what goes wrong on each of them.
-  - `fn gouges(&mut self, run: &SimRun, moves: &[Stretch], of: Weighing<'_>, wrong: &mut [Option<SimEventKind>])` - The moves of `moves` that go into the parts marked in `wrong`: of those cut at feed that took material off and have struck nothing yet.
-  - `fn turns(&self, run: &SimRun, moves: &[Stretch]) -> Turns` - The turns of `moves` over the stock: on each the pieces past the flutes weighed against it as the moves before left it - the part in it with it -, then the cut.
+  - `fn gouges(&mut self, moves: &[Stretch], of: Weighing<'_>, wrong: &mut [Option<SimEventKind>])` - The moves of `moves` that go into the parts marked in `wrong`: of those cut at feed that took material off and have struck nothing yet.
+  - `fn swept(&self, run: &SimRun, moves: &[Stretch]) -> Vec<Vec<MoveSwept>>` - The sweeps of `moves` over the stock, in runs of [`MOVES_A_RUN`]: the sweeps of a batch are some 60 MB, laid where the thread that worked them out put them and copied nowhere.
   - `fn on_clamps(&self, run: &SimRun, moves: &[Stretch], grounds: &ClashGrounds) -> Vec<Option<SimEventKind>>` - What of the tool goes into a clamp on each of `moves`: it says more than anything in the stock.
   - `fn noted(&mut self, run: &SimRun, stretch: &Stretch, noted: Noted)` - What went wrong on `stretch` noted: the event of the move before it goes on where it went wrong alike.
   - `fn keep(&mut self, now: StockAt)` - THE STOCK `now` KEPT; past [`MOST_KEPT`] places every second is let go and the next stand twice as far.
+- `fn turns_of(swept: &[Vec<MoveSwept>]) -> Turns<'_>` - The turns of the moves `swept` over the stock: on each the pieces past the flutes weighed against it as the moves before left it - the part in it with it -, then the cut.
+- `struct PlanOf` - The stock from above.
+- `fn cells_under(run: &SimRun, stretch: &Stretch, over: PlanOf) -> f64` - How many cells of the stock `over` the cutter of `run` may cover on `stretch`, at most.
 - `struct Against` - What the moves of an operation are held against: how it goes into the parts, and the clamps.
 - `struct Weighing` - What the moves of a batch are weighed against the parts by: how the operation goes into them, and what each move took off the stock.
 - `fn past_flutes(past: &[PastFlutes], done: &[CutDone], wrong: &mut [Option<SimEventKind>])` - The moves the pieces `past` the flutes went into the stock on marked in `wrong`, those that struck something before left as they are; `done` is what every turn of the batch took off or met.
@@ -1321,9 +1326,10 @@ THE PARTS A RUN IS HELD AGAINST and how far an operation may go into them. The o
 - `fn under_its_level(bottom: HeightAt) -> bool` - Whether `bottom` stands under the level of the cut it is counted from by more than [`tol::HELD`]: past that the tool of the cut says how deep it goes into the part.
 - `pub(super) struct PartsHeld` - THE PARTS A RUN IS HELD AGAINST, drawn in from their walls but for [`PartsHeld::asked`].
 - `impl PartsHeld`
-  - `pub(super) fn gouged(&mut self, swept: &[Sweep3], into: GoesIn, threads: Option<&ThreadBudget>) -> Vec<bool>` - Whether each of the cuts `swept` of an operation that goes in as `into` goes into the parts further, on `threads`.
+  - `pub(super) fn gouged(&mut self, swept: &[&Sweep3], into: GoesIn, threads: Option<&ThreadBudget>) -> Vec<bool>` - Whether each of the cuts `swept` of an operation that goes in as `into` goes into the parts further, on `threads`.
   - `pub(super) fn ask_hollows(&mut self, hollows: &[Hollow], stopped: &dyn Fn() -> bool) -> Result<(), CamRefusal>` - THE HOLLOWS A POCKET WAS DRAWN AS asked of the parts whole: what its cutter left in their corners is material left, not the shape asked for.
   - `pub(super) fn after(&mut self, before: &PartsHeld, stock: &BlockLeft)` - The parts after an operation, `before` as they stood before it with `stock` over them: what was spoilt then stays spoilt, however deep the operation was meant to go there.
+- `fn cuts_of<'a>(swept: &[&'a Sweep3]) -> Vec<SweepTurn<'a>>` - The turns that take off what each of `swept` does.
 - `pub(super) fn stands_in(parts: &BlockLeft, at: CellAt, left: &BlockLeft) -> bool` - Whether the cell `at` of the stock `left` stands under the parts `parts`.
 
 ## `qymcad_cam::simulate::hollows`
@@ -1394,6 +1400,8 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
 - `struct LeftAt` - Where an operation run leaves the machine: the place of its cutter and the number of its tool.
 - `pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal>` - THE SETUP `ask` RUN from its first operation to its last.
 - `fn clocked_in(setup: SetupLaid, one: &SimOperation, found: StockFound<'_>, rates: AxisFeeds, stopped: &dyn Fn() -> bool) -> Result<Clocked, CamRefusal>` - THE PATH OF `one` OF THE SETUP `setup` against the clock of a machine that flies at `rates`, as a run cuts it finding the stock `found`: the one path of the simulation and of the stock an operation after it finds.
+- `fn clocked_laid(setup: SetupLaid, one: &SimOperation, rates: AxisFeeds) -> Option<Result<Clocked, CamRefusal>>` - The path of `one` laid already against the clock; `None` for one still to be computed.
+- `fn computed_in(setup: SetupLaid, one: &SimOperation, found: StockFound<'_>, rates: AxisFeeds, stopped: &dyn Fn() -> bool) -> Result<Clocked, CamRefusal>` - The path of `one` computed in the setup `setup` over the stock `found`, against the clock.
 - `impl SimOperation`
   - `fn input_in(&self, setup: SetupLaid) -> OperationInput<'_>` - What its path is computed from in the setup `setup`, its stock whole.
 - `struct Going` - How an operation goes into the parts, and the hollows it is drawn as.
