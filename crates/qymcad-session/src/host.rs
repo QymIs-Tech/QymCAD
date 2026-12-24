@@ -96,12 +96,23 @@ pub(crate) struct OpenGesture {
     /// What a drag of sketch points holds from frame to frame, once its first frame that follows the frame before
     /// ran ([`qymcad_ops::DragHold`]).
     pub(crate) hold: Option<qymcad_ops::DragHold>,
+    /// The turn held and not written, while what it turns goes by itself.
+    pub(crate) turned: Option<Turned>,
     /// What shows each frame: the assembly solved in the frame, or a run of the rebuild ([`qymcad_ops::SolveOf`]).
     pub(crate) solve: qymcad_ops::SolveOf,
     /// The derived data when it began: the facts a tool reads while its frames are solved in the frame.
     pub(crate) began: Arc<Derived>,
     /// Whether the rows of the document are read again for its frames ([`qymcad_ops::RowsDuring`]).
     pub(crate) rows: qymcad_ops::RowsDuring,
+}
+
+/// A turn of curves held by its gesture: drawn turned, written once when the gesture is let go.
+#[derive(Clone, Debug)]
+pub(crate) struct Turned {
+    /// The request of the last frame.
+    pub(crate) request: qymcad_ops::OpRequest,
+    /// What it carries and where.
+    pub(crate) carried: qymcad_ops::CarriedSketch,
 }
 
 /// Which revision the frames of a gesture apply its request to.

@@ -401,6 +401,7 @@ The host of one open document: everything that belongs to it and to nothing else
   - `pub fn dirty_for(self, head: DocKey) -> Dirty` - Whether a head of `head` is the revision marked.
 - `pub struct DocFile` - The file state of the open document.
 - `pub(crate) struct OpenGesture` - The gesture open on the history, with what its request is and what its last update made.
+- `pub(crate) struct Turned` - A turn of curves held by its gesture: drawn turned, written once when the gesture is let go.
 - `pub(crate) enum Frames` - Which revision the frames of a gesture apply its request to.
 - `pub(crate) enum GestureOf` - Whose gesture is open.
 - `pub(crate) struct HostJobs` - The ids of the jobs started for this host, so a landing of a job of a host already replaced is dropped.
@@ -863,6 +864,19 @@ The context a session works in: the scope of the sketch open, the face sheet of 
   - `fn keep_selected(&mut self, keep: impl Fn(qymcad_doc::DocView<'_>, ItemRef) -> bool)` - The selection kept to the items `keep` answers yes for, read on the document shown; unchanged when all stay.
   - `fn step_context(&mut self, change: ContextChange) -> Navigated` - The active context moved by `change`, and the views of the levels kept and given back.
 
+## `qymcad_session::session::gestures`
+
+THE GESTURES OF THE SESSION: drags, values tried while typed and joints being edited, one step of the history each.
+
+- `enum FrameWrite` - Whether a frame may be held where what it changes goes by itself.
+- `impl Session`
+  - `pub fn gesture(&mut self, step: GestureStep) -> OpOutcome` - A step of a gesture: the one door of drags, values tried while typed and joints being edited.
+  - `fn finished(&mut self, open: &OpenGesture) -> Committed` - Commits the gesture `open` as one step: one whose frames followed one another is first made final ([`qymcad_ops::after_frames`]).
+  - `fn land_turn(&mut self) -> Result<(), Refusal>` - Writes the turn the open gesture holds ([`Turned`]), its last request run once from where the gesture began; nothing where it holds none.
+  - `pub(super) fn finish_following(&mut self)` - Finishes a gesture whose frames followed one another, or are held and not written, before anything else moves the history: the history would commit its last frame as it stands.
+  - `fn gesture_update(&mut self, request: &OpRequest, write: FrameWrite) -> OpOutcome` - The whole request of the open gesture applied again to where the gesture began; a turn that goes by itself is held instead ([`CarriedSketch::turned`]), as `write` lets it.
+  - `fn solved_in_frame(&mut self, solve: SolveOf, frame: FrameOf)` - The assembly of the revision shown solved in this frame and shown at once, for a gesture that changes only what the solve reads ([`SolveOf::Frame`]): a run of the rebuild per frame lands after the next frame has laid a newer revision, so a dragged mechanism stood still until the button was let go (`qymcad_rebuild::Rebuilder::moved`).
+
 ## `qymcad_session::session`
 
 THE SESSION: the one owner of the open document and the doors that change it.
@@ -891,11 +905,6 @@ THE SESSION: the one owner of the open document and the doors that change it.
   - `fn changed(&mut self, effect: OpEffect)` - After the history moved: the rebuild follows what is shown; a change of topology revalidates.
   - `pub(crate) fn revalidate(&mut self, was: &DocState)` - Drops from the selection and the active context what the document shown no longer holds, and says each; `was` is the revision shown before the move, where a component no longer worked in is still found to be named.
   - `fn revalidate_saying(&mut self, saying: Saying, was: Option<&DocState>)` - The same, saying what `saying` names: after a step the person made, what the step took out of the document leaves the selection unsaid - the released program said what the step did ("Deleted"), never that the things it deleted left the selection.
-  - `pub fn gesture(&mut self, step: GestureStep) -> OpOutcome` - A step of a gesture: the one door of drags, values tried while typed and joints being edited.
-  - `fn finished(&mut self, open: &OpenGesture) -> Committed` - Commits the gesture `open` as one step: one whose frames followed one another is first made final ([`qymcad_ops::after_frames`]).
-  - `fn finish_following(&mut self)` - Finishes a gesture whose frames followed one another before anything else moves the history: the history would commit its last frame as it stands.
-  - `fn gesture_update(&mut self, request: &OpRequest) -> OpOutcome` - The whole request of the open gesture applied again to where the gesture began.
-  - `fn solved_in_frame(&mut self, solve: SolveOf, frame: FrameOf)` - The assembly of the revision shown solved in this frame and shown at once, for a gesture that changes only what the solve reads ([`SolveOf::Frame`]): a run of the rebuild per frame lands after the next frame has laid a newer revision, so a dragged mechanism stood still until the button was let go (`qymcad_rebuild::Rebuilder::moved`).
   - `pub fn select(&mut self, change: SelectionChange, order: &dyn RowOrder)` - Changes the selection: the one door, never a step.
   - `pub fn hand_show(&mut self, tick: qymcad_scene::HandShown)` - Shows or hides an item by its tick in the tree: the one door, never a step, not saved; the tick of the same item before it is replaced.
   - `pub fn view(&mut self, change: CameraChange) -> qymcad_view::Applied` - Changes the view of the document: never a step.
@@ -998,7 +1007,7 @@ What the window, the tools and the harness read of the session: the document sho
   - `pub fn state(&self) -> &'s DocState` - The revision shown: the pending revision of an open gesture, else the head.
   - `pub fn replaced(&self) -> u64` - HOW MANY TIMES THE DOCUMENT WAS REPLACED by another since the session started, opened or made new: a reader keeps it and tells by it that the document it worked in is gone.
   - `pub fn rows_key(&self) -> RowsKey` - THE KEY THE ROWS OF THE DOCUMENT ARE READ FOR (the tree, the cards of the properties): the revision shown and its derived data, or, while a gesture whose frames change nothing a row reads is open ([`qymcad_ops::RowsDuring::Kept`]), those it began on - a placement dragged in a large assembly read the rows of the card of its component again for every frame.
-  - `pub fn carried_sketch(&self) -> Option<qymcad_ops::CarriedSketch>` - WHAT A DRAG CARRIES OF A SKETCH and how far from where the document shown holds it ([`qymcad_ops::DragHold::carried`]): what the view draws moved, none while no drag carries anything.
+  - `pub fn carried_sketch(&self) -> Option<qymcad_ops::CarriedSketch>` - WHAT A DRAG OR A TURN CARRIES OF A SKETCH and where from where the document shown holds it ([`qymcad_ops::DragHold::carried`], [`qymcad_ops::CarriedSketch::turned`]): what the view draws moved, none while no gesture carries anything.
   - `pub fn head(&self) -> &'s DocState` - The committed head: what a save writes and dirty is measured on.
   - `pub fn doc(&self) -> DocView<'s>` - The document shown.
   - `pub fn derived(&self) -> &'s Derived` - The latest derived data installed: of the head, or of an older revision while the rebuild of the head runs.

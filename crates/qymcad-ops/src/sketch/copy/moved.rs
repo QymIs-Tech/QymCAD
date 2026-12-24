@@ -4,7 +4,7 @@
 use super::{
     Angle, AnyId, Applied, BTreeMap, BTreeSet, ConstraintKind, ConstraintRec, DimMode, Dimension, Edit, EntityKind,
     EntityRec, FigureShape, Id, IdMap, IdMove, Length, Map2, Point2, Record, Refusal, SketchPointRec, StoreEdit,
-    ValueInput, Work, tol,
+    ValueInput, Vec2, Work, carry_tangents, tol,
 };
 
 /// A scale about a point.
@@ -97,18 +97,17 @@ fn detach(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], goes: &dyn Fn(Poi
 /// one shape. Left behind, its centre held the middle of the diagonal back, and a rectangle moved by 5 came out moved
 /// by 4. A pinned point stays where it was pinned and holds what it ties, as the released sketch held it (`movable_of`
 /// left out its `held_points`), and the step says the shape was held.
-pub(super) fn moved_points(work: &Work<'_, '_>, entities: &[Id<EntityRec>]) -> BTreeSet<Id<SketchPointRec>> {
-    let held = super::super::translate::held_points(&work.sketch);
+pub(super) fn moved_points(sketch: &qymcad_doc::SketchRec, entities: &[Id<EntityRec>]) -> BTreeSet<Id<SketchPointRec>> {
+    let held = super::super::translate::held_points(sketch);
     let mut moved: BTreeSet<Id<SketchPointRec>> = entities
         .iter()
-        .filter_map(|e| work.sketch.entities.get(*e))
+        .filter_map(|e| sketch.entities.get(*e))
         .flat_map(|e| e.kind.points())
         .filter(|p| !held.contains(p))
         .collect();
     // a curve not taken whose two ends both go (the arc of a rounded corner between two sides moved) goes whole, its
     // centre with it: left behind, the centre held the arc back and the solve bent it
-    let spanned: Vec<Id<SketchPointRec>> = work
-        .sketch
+    let spanned: Vec<Id<SketchPointRec>> = sketch
         .entities
         .iter()
         .filter(|e| !entities.contains(&e.id))
@@ -120,10 +119,9 @@ pub(super) fn moved_points(work: &Work<'_, '_>, entities: &[Id<EntityRec>]) -> B
         .filter(|p| !held.contains(p))
         .collect();
     moved.extend(spanned);
-    let kept = kept_points_going(work, &MovedPoints { moved: &moved, held: &held });
+    let kept = kept_points_going(sketch, &MovedPoints { moved: &moved, held: &held });
     moved.extend(kept);
-    let centres: Vec<_> = work
-        .sketch
+    let centres: Vec<_> = sketch
         .figures
         .iter()
         .filter_map(|f| match &f.shape {
@@ -171,19 +169,18 @@ struct MovedPoints<'a> {
 /// moved were let go of and they stayed: a rounded rectangle moved by its sides left its four sharps where they were. A
 /// point made for a dimension ([`qymcad_doc::SketchRec::dimension_anchors`]) goes by its place alone: its dimension is
 /// its own measure, not a tie to what stays, and the solve after the move keeps it.
-fn kept_points_going(work: &Work<'_, '_>, points: &MovedPoints<'_>) -> BTreeSet<Id<SketchPointRec>> {
+fn kept_points_going(sketch: &qymcad_doc::SketchRec, points: &MovedPoints<'_>) -> BTreeSet<Id<SketchPointRec>> {
     let MovedPoints { moved, held } = *points;
-    let standing: BTreeSet<Id<SketchPointRec>> = work.sketch.entities.iter().flat_map(|e| e.kind.points()).collect();
-    let lone: BTreeSet<Id<SketchPointRec>> = work
-        .sketch
+    let standing: BTreeSet<Id<SketchPointRec>> = sketch.entities.iter().flat_map(|e| e.kind.points()).collect();
+    let lone: BTreeSet<Id<SketchPointRec>> = sketch
         .points
         .iter()
         .map(|p| p.id)
         .filter(|p| !standing.contains(p) && !held.contains(p) && !moved.contains(p))
         .collect();
-    let anchors = work.sketch.dimension_anchors().points;
+    let anchors = sketch.dimension_anchors().points;
     let mut ties: BTreeMap<Id<SketchPointRec>, Vec<Tie>> = BTreeMap::new();
-    for c in work.sketch.constraints.iter() {
+    for c in sketch.constraints.iter() {
         let mut named = Vec::new();
         c.kind.each_point(&mut |q| named.push(q));
         let measures_an_anchor = |p: &Id<SketchPointRec>| c.dimension.is_some() && anchors.contains(p);
@@ -240,6 +237,29 @@ pub(in crate::sketch) fn move_points(work: &mut Work<'_, '_>, going: &BTreeSet<I
     for point in going.iter().copied() {
         if let Some(at) = work.at(point) {
             work.move_point(point, map.point(at));
+        }
+    }
+}
+
+/// Takes the tangents given at the points `going` through `how`, as a turn or a scale takes the points
+/// ([`carry_tangents`]). Reported behaviour: an imported drawing turned by the tool had its nodes turned and its
+/// tangents left standing, and every spline of it came out bent.
+pub(super) fn take_tangents(work: &mut Work<'_, '_>, going: &BTreeSet<Id<SketchPointRec>>, how: &dyn Fn(Vec2) -> Vec2) {
+    let splines: Vec<Id<EntityRec>> = work
+        .sketch
+        .entities
+        .iter()
+        .filter(
+            |e| matches!(&e.kind, EntityKind::Spline { nodes, .. } if nodes.iter().any(|n| going.contains(&n.point))),
+        )
+        .map(|e| e.id)
+        .collect();
+    let mut store = StoreEdit::over(&mut work.sketch.entities);
+    for spline in splines {
+        if let Some(entity) = store.get_mut(spline)
+            && let EntityKind::Spline { nodes, .. } = &mut entity.kind
+        {
+            nodes.iter_mut().filter(|node| going.contains(&node.point)).for_each(|node| carry_tangents(node, how));
         }
     }
 }

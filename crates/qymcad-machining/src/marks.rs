@@ -284,7 +284,9 @@ pub(crate) fn stock_shape(setup: &Setup, read: ShapeRead<'_>, rates: &mut Machin
             match drawn_of(BodiesOf { held, sides: from.sides }, facts, &[body.copy], &viewed) {
                 PartsRead::Drawn(drawn) => {
                     let marks = drawn.first().and_then(|one| body_veil(one, facts));
-                    marks.map_or(StockShape::Waiting, |marks| StockShape::Body(KeptList::new(marks, by)))
+                    marks.map_or(StockShape::Waiting, |marks| {
+                        StockShape::Body(KeptList::new(marks, Placement::shift(by)))
+                    })
                 }
                 PartsRead::Waiting | PartsRead::Unread => StockShape::Waiting,
             }

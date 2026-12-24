@@ -185,23 +185,19 @@ impl Camera {
     /// and shifted.
     #[must_use]
     pub fn in_level(&self) -> Camera {
-        let back = self.frame.inverse();
+        Camera { frame: Placement::IDENTITY, ..self.on_placed(self.frame) }
+    }
+
+    /// THE CAMERA THAT SHOWS A THING UNMOVED AS THIS ONE SHOWS IT PLACED BY `by`: the picture is one, its depth among
+    /// it. A drawing carried by a drag or a turn is laid by it without a point of it moved.
+    #[must_use]
+    pub fn on_placed(&self, by: Placement) -> Camera {
+        let back = by.inverse();
         let scene = match self.scene {
             SceneExtent::Sphere { centre, radius } => SceneExtent::Sphere { centre: back.point(centre), radius },
             SceneExtent::Unmeasured => SceneExtent::Unmeasured,
         };
-        Camera { frame: Placement::IDENTITY, target: back.point(self.target), scene, ..*self }
-    }
-
-    /// THE CAMERA MOVED BY `by` OF THE WORLD, looking the same way: what it shows is the picture of everything moved
-    /// the other way, its depth among it. A drawing carried by a drag is laid by it without a point of it moved.
-    #[must_use]
-    pub fn moved(&self, by: Vec3) -> Camera {
-        let scene = match self.scene {
-            SceneExtent::Sphere { centre, radius } => SceneExtent::Sphere { centre: centre + by, radius },
-            SceneExtent::Unmeasured => SceneExtent::Unmeasured,
-        };
-        Camera { target: self.target + by, scene, ..*self }
+        Camera { frame: self.frame.then(back), target: back.point(self.target), scene, ..*self }
     }
 
     /// `1 / d_eye`, the inverse distance from the eye to the centre; zero in orthographic. `d_eye` is the distance at

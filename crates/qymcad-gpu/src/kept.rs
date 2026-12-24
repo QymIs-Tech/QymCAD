@@ -211,7 +211,9 @@ impl KeptRun {
             self.make(gpu, ask, &from, OverDepth::OnTop);
         }
         self.of = held.of;
-        self.stands = Placement::shift(self.origin.unwrap_or(Point3::ORIGIN) + held.list.by() - ask.camera.target);
+        let by = held.list.by();
+        let origin = by.point(self.origin.unwrap_or(Point3::ORIGIN));
+        self.stands = Placement { rotation: by.rotation, shift: origin - ask.camera.target };
     }
 
     /// The instances of the marks of the depth `over` of the list of `from` written anew, laid on the threads of `ask`:

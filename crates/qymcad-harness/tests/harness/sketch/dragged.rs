@@ -767,7 +767,7 @@ fn dragged_as_one(select: impl FnOnce(&mut Driver)) {
     }
     let Some(carried) = carried else { panic!("the drawing was not carried whole") };
     let moved = before.iter().zip(&after).filter(|pair| pair.0.at.distance(pair.1.at) > 1.0).count();
-    let off = before.iter().zip(&after).filter(|pair| (pair.0.at + carried.by).distance(pair.1.at) < 1e-6).count();
+    let off = before.iter().zip(&after).filter(|pair| carried.by.point(pair.0.at).distance(pair.1.at) < 1e-6).count();
     if moved == 0 || moved != off {
         faults.push(format!("{moved} points moved, {off} of them by {:?}", carried.by));
     }

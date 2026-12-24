@@ -1,16 +1,18 @@
-//! A DRAWING DRAGGED WHOLE, OR A PART OF IT NOTHING TIES TO THE REST, IS CARRIED AND WRITTEN ONCE: while a drag moves
-//! it, a frame writes, solves and finds nothing, and says how far it went; let go, the sketch is the one the same drag
-//! run at once leaves, in one step. What is held or tied is dragged as ever, frame by frame.
+//! A DRAWING DRAGGED OR TURNED WHOLE, OR A PART OF IT NOTHING TIES TO THE REST, IS CARRIED AND WRITTEN ONCE: while it
+//! moves, a frame writes, solves and finds nothing, and says how far it went; let go, the sketch is the one the same
+//! drag run at once leaves, in one step. What is held or tied is dragged as ever, frame by frame.
 
+use qymcad_curve2::{BSpline, Closure, Curve, Map2, NodeTangents, Segment2, SplineThrough};
 use qymcad_doc::{
     ConstraintKind, EntityKind, EntityRec, Id, PathFill, PathTurn, RowFrom, RowWay, SketchPointRec, SketchRec,
     UndoOutcome, ValueInput,
 };
 use qymcad_math::work::WorkKind;
-use qymcad_math::{Point2, Vec2};
+use qymcad_math::{Angle, Point2, Vec2};
 use qymcad_ops::{
-    AddConstraint, DragPoints, HeldTie, LineBy, LinearLayout, OffsetItems, OffsetTie, OpRequest, PathLayout,
-    PatternLayout, PatternRowBy, RectBy, RowDirectionBy, Shape, SketchOp, SketchPattern, Spot,
+    AddConstraint, DragPoints, HeldTie, ItemTransform, LineBy, LinearLayout, OffsetItems, OffsetTie, OpRequest,
+    PathLayout, PatternLayout, PatternRowBy, RectBy, RowDirectionBy, Shape, SketchOp, SketchPattern, Spot,
+    TransformItems,
 };
 use qymcad_session::{GestureStep, OpOutcome};
 
@@ -55,8 +57,8 @@ fn frames(drawn: &mut Drawn, grip: &Grip) {
     }
 }
 
-/// How far the session says the drag has carried the sketch.
-fn carried(drawn: &Drawn) -> Option<Vec2> {
+/// Where the session says the gesture has carried the sketch.
+fn carried(drawn: &Drawn) -> Option<Map2> {
     let read = drawn.bench.session.read();
     read.carried_sketch().filter(|carried| carried.sketch == drawn.sketch).map(|carried| carried.by)
 }
@@ -93,7 +95,7 @@ fn a_drag_of_the_whole_drawing_writes_nothing_until_it_is_let_go() {
     for kind in [WorkKind::PartWorked, WorkKind::PairTried, WorkKind::CurveArranged, WorkKind::PointPosed] {
         assert_eq!(work.of(kind), 0, "{kind:?} while the drawing is carried");
     }
-    assert_eq!(carried(&whole), Some(BY), "how far the drawing is carried");
+    assert_eq!(carried(&whole), Some(Map2::shift(BY)), "how far the drawing is carried");
     assert_eq!(whole.bench.sketch_held(whole.sketch), was, "the sketch while it is carried");
 
     let finished = whole.bench.session.gesture(GestureStep::Finish);
@@ -150,6 +152,154 @@ fn a_drag_whose_grip_changes_on_the_way_writes_how_far_the_drawing_went_first() 
     assert!(went.is_some_and(|off| off < 1e-6), "the rest of the drawing stands {went:?} from where it was carried");
 }
 
+/// Where the turns of these checks are about.
+const ABOUT: Point2 = Point2 { x: 12.0, y: -7.0 };
+
+/// The turn of every curve of the sketch by `degrees`.
+fn turn_by(drawn: &Drawn, degrees: f64) -> OpRequest {
+    let entities = drawn.bench.sketch_held(drawn.sketch).entities.ids().collect();
+    let how = ItemTransform::Rotate { about: ABOUT, by: ValueInput::Literal(degrees) };
+    let (texts, points) = (Vec::new(), Vec::new());
+    OpRequest::Sketch(SketchOp::Transform(TransformItems { sketch: drawn.sketch, entities, texts, points, how }))
+}
+
+/// The frames of an angle typed digit by digit up to 125 degrees, the tool still in hand.
+fn angle_typed(drawn: &mut Drawn) {
+    for (k, degrees) in [1.0, 12.0, 125.0].into_iter().enumerate() {
+        let request = turn_by(drawn, degrees);
+        let step = if k == 0 { GestureStep::Begin(request) } else { GestureStep::Update(request) };
+        let framed = drawn.bench.session.gesture(step);
+        assert!(matches!(framed, OpOutcome::Pending), "{degrees} deg: {framed:?}");
+    }
+}
+
+/// The sketch of `make` turned at once, through the door of every run.
+fn turned_at_once(make: &dyn Fn(&str) -> Drawn) -> Drawn {
+    let mut once = make("turned-once");
+    let request = turn_by(&once, 125.0);
+    let _outcome = once.bench.outcome(&request);
+    once.bench.settle();
+    once
+}
+
+/// A drawing of a file landed: two lines aslant of each other and a spline by its nodes and the tangents of its curve.
+fn with_a_drawn_spline(name: &str) -> Drawn {
+    let at = |x: f64, y: f64| Point2 { x, y };
+    let tangent = |x: f64, y: f64| Some(NodeTangents { arrive: Vec2 { x, y }, leave: Vec2 { x, y } });
+    let through = SplineThrough {
+        nodes: vec![at(60.0, 0.0), at(75.0, 12.0), at(90.0, 3.0)],
+        handles: vec![tangent(4.0, 25.0), tangent(22.0, -3.0), tangent(6.0, -24.0)],
+        closure: Closure::Open,
+    };
+    let file = vec![
+        Curve::Line(Segment2 { from: at(3.0, 4.0), to: at(20.0, 9.0) }),
+        Curve::Line(Segment2 { from: at(30.0, 2.0), to: at(41.0, 13.0) }),
+        Curve::Spline(BSpline::through(&through).expect("a spline")),
+    ];
+    let landed = crate::sketch_scale::landed(name, file);
+    Drawn { bench: landed.bench, sketch: landed.sketch }
+}
+
+/// A DRAWING TURNED IS HELD TURNED WHILE ITS ANGLE IS TYPED AND WRITTEN ONCE, as the drag of it is. Reported behaviour:
+/// every figure of the angle typed over a drawing of 3 236 curves held the window.
+#[test]
+fn a_turn_of_the_whole_drawing_writes_nothing_until_it_is_let_go() {
+    let makes: [fn(&str) -> Drawn; 2] = [drawn, with_a_rectangle];
+    for make in makes {
+        let mut whole = make("turned-whole");
+        let was = whole.bench.sketch_held(whole.sketch);
+        let steps = whole.bench.session.read().names().undo.len();
+        let work = work_of(|| angle_typed(&mut whole));
+        for kind in [WorkKind::PartWorked, WorkKind::PairTried, WorkKind::CurveArranged, WorkKind::PointPosed] {
+            assert_eq!(work.of(kind), 0, "{kind:?} while the angle is typed");
+        }
+        let turn = Map2::turn(ABOUT, Angle::degrees(125.0));
+        assert_eq!(carried(&whole), Some(turn), "where the drawing is held");
+        assert_eq!(whole.bench.sketch_held(whole.sketch), was, "the sketch while it is held");
+        let finished = whole.bench.session.gesture(GestureStep::Finish);
+        assert!(matches!(finished, OpOutcome::Done { .. }), "{finished:?}");
+        whole.bench.settle();
+        assert_eq!(carried(&whole), None, "let go, nothing is held");
+        assert_eq!(whole.bench.session.read().names().undo.len(), steps + 1, "one step");
+        let far = whole.apart(&turned_at_once(&make));
+        assert!(far < SAME, "the drawing let go stands {far} mm from the turn run at once");
+        assert!(matches!(whole.bench.session.undo(), UndoOutcome::Undone { .. }), "undone");
+        assert_eq!(whole.bench.sketch_held(whole.sketch), was, "undone, the drawing stands where it stood");
+    }
+}
+
+/// A TURN HELD IS WRITTEN BEFORE ANYTHING ELSE MOVES THE HISTORY: another request run while the angle stands in the box
+/// finds the drawing turned.
+#[test]
+fn a_turn_held_is_written_before_another_request_runs() {
+    let mut whole = drawn("turned-overtaken");
+    angle_typed(&mut whole);
+    let line = LineBy { from: Spot::At(Point2 { x: 300.0, y: 0.0 }), to: Spot::At(Point2 { x: 310.0, y: 7.0 }) };
+    let once = turned_at_once(&drawn);
+    let _line = whole.bench.draw(whole.sketch, Shape::Line(line));
+    let now = whole.bench.sketch_held(whole.sketch);
+    let want = once.bench.sketch_held(once.sketch);
+    let far = want.points.iter().filter_map(|p| Some(now.point_at(p.id)?.distance(p.at))).fold(0.0, f64::max);
+    assert!(far < SAME, "a point of the drawing stands {far} mm from where the turn puts it");
+}
+
+/// WHAT THE SHEET HOLDS IS NOT HELD TURNED: a level line, turned, is brought level again by the solve, and each frame
+/// shows it so; the document let go is the one the turn run at once leaves.
+#[test]
+fn a_turn_of_what_the_axes_of_the_sheet_hold_is_written_frame_by_frame() {
+    let level = |name: &str| {
+        tied(name, |made| {
+            let held = made.bench.sketch_held(made.sketch);
+            match held.entities.get(last_line(made)).map(|e| e.kind.clone()) {
+                Some(EntityKind::Line(ends)) => ConstraintKind::Horizontal { first: ends.start, second: ends.end },
+                other => panic!("a line: {other:?}"),
+            }
+        })
+    };
+    let mut whole = level("turned-level");
+    angle_typed(&mut whole);
+    assert_eq!(carried(&whole), None, "a level tie is broken by the turn: its frames are written");
+    let _finished = whole.bench.session.gesture(GestureStep::Finish);
+    whole.bench.settle();
+    let far = whole.apart(&turned_at_once(&level));
+    assert!(far < SAME, "the drawing let go stands {far} mm from the turn run at once");
+}
+
+/// A SPLINE TURNED IS THE SAME SPLINE TURNED: the tangents given at its nodes turn with them, held by the gesture and
+/// run at once alike, over the whole round. Reported behaviour: every spline of an imported drawing turned by the tool
+/// came out bent.
+#[test]
+fn a_spline_with_tangents_of_its_own_is_turned_whole() {
+    let splines = |held: &SketchRec| -> Vec<Curve> {
+        let curves = held.entities.iter().filter(|e| matches!(e.kind, EntityKind::Spline { .. }));
+        curves.filter_map(|e| held.curve(e)).collect()
+    };
+    for degrees in [-170.0, -90.0, 33.0, 125.0, 180.0] {
+        let mut made = with_a_drawn_spline("turned-spline");
+        let was = splines(&made.bench.sketch_held(made.sketch));
+        assert!(!was.is_empty(), "GUARD: a spline is drawn");
+        let request = turn_by(&made, degrees);
+        let framed = made.bench.session.gesture(GestureStep::Begin(request));
+        assert!(matches!(framed, OpOutcome::Pending), "{framed:?}");
+        let held = made.bench.sketch_held(made.sketch);
+        let shown = made.bench.session.read().carried_sketch().map(|carried| carried.shown(&held)).expect("held");
+        let _finished = made.bench.session.gesture(GestureStep::Finish);
+        made.bench.settle();
+        let now = made.bench.sketch_held(made.sketch);
+        let turn = Map2::turn(ABOUT, Angle::degrees(degrees));
+        for (what, sketch) in [("shown", &shown), ("let go", &now)] {
+            for (one, other) in was.iter().zip(splines(sketch)) {
+                let range = one.range();
+                for k in 0..=16_u32 {
+                    let want = turn.point(one.at(range.from + (range.to - range.from) * f64::from(k) / 16.0));
+                    let far = other.nearest(want).point.distance(want);
+                    assert!(far < 1e-6, "{degrees} deg, {what}: the spline stands {far} mm off at {k}/16");
+                }
+            }
+        }
+    }
+}
+
 /// The points of the last line, circle and arc of the chain: three curves nothing ties to the rest.
 fn three_apart(drawn: &Drawn) -> Vec<Id<SketchPointRec>> {
     let held = drawn.bench.sketch_held(drawn.sketch);
@@ -178,7 +328,7 @@ fn a_part_nothing_ties_to_the_rest_is_carried_and_the_rest_stands() {
     for kind in [WorkKind::PartWorked, WorkKind::PairTried, WorkKind::CurveArranged, WorkKind::PointPosed] {
         assert_eq!(work.of(kind), 0, "{kind:?} while the part is carried");
     }
-    assert_eq!(carried(&part), Some(BY), "how far the part is carried");
+    assert_eq!(carried(&part), Some(Map2::shift(BY)), "how far the part is carried");
     assert_eq!(part.bench.sketch_held(part.sketch), was, "the sketch while its part is carried");
     let shown = part.bench.session.read().carried_sketch().map(|carried| carried.shown(&was)).expect("carried");
 
@@ -437,7 +587,7 @@ fn a_frame_refused_leaves_the_drawing_carried_where_the_frame_before_did() {
     let nowhere = DragPoints { sketch: whole.sketch, grip: grip.points[..1].to_vec(), to };
     let refused = whole.bench.session.gesture(GestureStep::Update(OpRequest::Sketch(SketchOp::DragPoints(nowhere))));
     assert!(matches!(refused, OpOutcome::Refused(_)), "GUARD: the frame is refused: {refused:?}");
-    assert_eq!(carried(&whole), Some(BY), "carried after the frame refused");
+    assert_eq!(carried(&whole), Some(Map2::shift(BY)), "carried after the frame refused");
     let _finished = whole.bench.session.gesture(GestureStep::Finish);
     whole.bench.settle();
     let now = whole.bench.sketch_held(whole.sketch);

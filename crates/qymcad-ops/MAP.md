@@ -2196,13 +2196,14 @@ What a move, a turn or a scale takes and how: the frame left behind, the points 
 - `pub(super) fn leave_the_frame_scaled(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], scaling: Scaling) -> Result<(), Refusal>` - [`leave_the_frame`] for a scale: a point of the frame other than the point scaled about is taken elsewhere.
 - `pub(super) fn leave_the_frame(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], map: Map2) -> Result<(), Refusal>` - Gives each of the curves `entities` that stands on a point of the sketch's frame a point of its own there, where the map takes that point elsewhere: the frame never moves, so a shape drawn on the origin and moved by the tool leaves the origin instead of being torn at it.
 - `fn detach(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], goes: &dyn Fn(Point2) -> bool) -> Result<(), Refusal>` - Gives the curves `entities` a point of their own in place of every frame point they stand on that `goes` says the transform takes elsewhere.
-- `pub(super) fn moved_points(work: &Work<'_, '_>, entities: &[Id<EntityRec>]) -> BTreeSet<Id<SketchPointRec>>` - THE POINTS A MOVE, A TURN OR A SCALE TAKES: the points the curves stand on, the held points left out (the frame, the points a person pinned, the points a projection or an offset lays - [`super::super::translate::held_points`]); the points of a curve not taken whose two ends both go; the points standing on no curve that go with them ([`kept_points_going`]); and the centre of every rectangle whose four corners are among them: a rectangle moves as one shape.
+- `pub(super) fn moved_points(sketch: &qymcad_doc::SketchRec, entities: &[Id<EntityRec>]) -> BTreeSet<Id<SketchPointRec>>` - THE POINTS A MOVE, A TURN OR A SCALE TAKES: the points the curves stand on, the held points left out (the frame, the points a person pinned, the points a projection or an offset lays - [`super::super::translate::held_points`]); the points of a curve not taken whose two ends both go; the points standing on no curve that go with them ([`kept_points_going`]); and the centre of every rectangle whose four corners are among them: a rectangle moves as one shape.
 - `struct Tie` - A tie of a point standing on no curve: the other points it names, and what it holds the point by.
 - `enum Holds` - What a tie of a point standing on no curve holds it by.
 - `struct MovedPoints` - The points a move takes and the points a tie holds where they stood, the two sets [`kept_points_going`] reads.
-- `fn kept_points_going(work: &Work<'_, '_>, points: &MovedPoints<'_>) -> BTreeSet<Id<SketchPointRec>>` - THE POINTS STANDING ON NO CURVE THAT GO WITH WHAT MOVES: the points no curve stands on (the sharps a rounding keeps of its corners), not held, every tie of which names only points that move, the moved ones or others of them, and that a tie places on a moved curve or point, or that a tie of any kind binds to another such point (the width of a rounded rectangle measured between two sharps).
+- `fn kept_points_going(sketch: &qymcad_doc::SketchRec, points: &MovedPoints<'_>) -> BTreeSet<Id<SketchPointRec>>` - THE POINTS STANDING ON NO CURVE THAT GO WITH WHAT MOVES: the points no curve stands on (the sharps a rounding keeps of its corners), not held, every tie of which names only points that move, the moved ones or others of them, and that a tie places on a moved curve or point, or that a tie of any kind binds to another such point (the width of a rounded rectangle measured between two sharps).
 - `pub(super) fn lift(edit: &mut Edit<'_>, mut applied: Applied, lifted: &[AnyId]) -> Result<Applied, Refusal>` - Takes out the ties a move lets go of ([`ties_to_what_stays`]), by the one delete policy.
 - `pub(in crate::sketch) fn move_points(work: &mut Work<'_, '_>, going: &BTreeSet<Id<SketchPointRec>>, map: Map2)` - Takes the points `going` through `map`.
+- `pub(super) fn take_tangents(work: &mut Work<'_, '_>, going: &BTreeSet<Id<SketchPointRec>>, how: &dyn Fn(Vec2) -> Vec2)` - Takes the tangents given at the points `going` through `how`, as a turn or a scale takes the points ([`carry_tangents`]).
 - `pub(super) fn turn_sides(work: &mut Work<'_, '_>, moved: &BTreeSet<Id<SketchPointRec>>, by: Angle)` - Turns the sides of turned rectangles whose both ends were turned, and the turn a polygon holds whose every corner was turned: their held turn goes with them.
 - `pub(super) fn scale_circles(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], factor: f64)` - Scales the radii of the circles among the curves.
 - `pub(super) fn scaled_dimensions(work: &Work<'_, '_>, moved: &BTreeSet<Id<SketchPointRec>>) -> Vec<Scaled>` - The driving length dimensions whose points were all scaled, with their numbers: a scale scales them too, or the solve would pull the scaled curves back to their dimensions.
@@ -2225,7 +2226,7 @@ A pattern of a sketch laid and taken apart: the copies of what it holds at the p
 
 The points standing alone of a transform: moved, turned and scaled with the curves, their ties to what stays let
 
-- `pub(super) fn moving(work: &Work<'_, '_>, op: &TransformItems) -> BTreeSet<Id<SketchPointRec>>` - The points a move, a turn or a scale of `op` takes: the points of its curves ([`moved_points`]) and the points standing alone it names, but the points no solve moves ([`held_points`]: the frame, a pinned point, what a projection or an offset lays).
+- `pub(in crate::sketch) fn moving(sketch: &SketchRec, op: &TransformItems) -> BTreeSet<Id<SketchPointRec>>` - The points a move, a turn or a scale of `op` takes: the points of its curves ([`moved_points`]) and the points standing alone it names, but the points no solve moves ([`held_points`]: the frame, a pinned point, what a projection or an offset lays).
 - `pub(super) fn copy_points(edit: &mut Edit<'_>, op: &TransformItems, by: Vec2) -> Result<Applied, Refusal>` - COPIES THE POINTS STANDING ALONE of a copy: a free point at the image of each, the source left where it stands.
 - `pub(in crate::sketch) fn images(work: &mut Work<'_, '_>, points: &[Id<SketchPointRec>], map: Map2) -> Result<Vec<Id<SketchPointRec>>, Refusal>` - LAYS A FREE POINT AT THE IMAGE OF EACH OF `points` through `map`, the sources left where they stand: what a copy, a mirror and a pattern make of the points standing alone they take.
 
@@ -2242,6 +2243,7 @@ A transform of a sketch: its curves, its texts and its points standing alone mov
 Curves copied, moved, turned, scaled and mirrored, and the patterns of curves. A copy is made shape for shape
 
 - `pub(super) fn copied_kind(work: &mut Work<'_, '_>, kind: &EntityKind, points: &mut BTreeMap<Id<SketchPointRec>, Id<SketchPointRec>>, map: Option<Map2>) -> Result<EntityKind, Refusal>` - The copy of a curve's shape: each of its points taken through `points` (made at the image of the source point through `map`, or at the same place when there is no map, the first time it is met), an arc through a mirror run the other way, the tangents of a spline taken through the map.
+- `pub(super) fn carry_tangents(node: &mut SplineNode, how: &dyn Fn(Vec2) -> Vec2)` - The tangents given to `node` taken through `how`: they stand in the axes of the sketch, not on its points, so what turns or scales the points of a spline takes them along.
 - `fn reverse(turning: Turning) -> Turning` - The other way round.
 - `pub(super) enum Carry` - What a copy carries of the constraints among what it copies.
 - `fn wholes(sketch: &qymcad_doc::SketchRec, entities: &[Id<EntityRec>]) -> Vec<FigureRec>` - A FIGURE COPIED IS A FIGURE: the figures of the sketch taken whole by `entities` (a rectangle by its four sides, any other figure by all of its curves), each carried with its record, its points beyond its curves (the centre of a rectangle) and its other curves (the diagonals of a rectangle drawn from its centre).
@@ -3130,12 +3132,13 @@ Where a drawn shape stands, worked out from what the tool placed: the corners of
 
 ## `qymcad_ops::sketch::shifted`
 
-A PART OF A DRAWING CARRIED BY A DRAG. The one job owned here: whether a drag moves some curves of its sketch, or
+A PART OF A DRAWING CARRIED BY A DRAG OR A TURN. The one job owned here: whether a drag or the Rotate tool takes
 
-- `pub struct CarriedSketch` - WHAT A DRAG CARRIES OF A SKETCH and how far from where its document still holds it: what the view draws moved.
+- `pub struct CarriedSketch` - WHAT A DRAG OR A TURN CARRIES OF A SKETCH and where from where its document still holds it: what the view draws moved.
 - `impl CarriedSketch`
   - `pub fn takes(&self, points: &[Id<SketchPointRec>]) -> bool` - Whether what stands on `points` of the sketch is carried: a curve goes with all of its points or stays with all.
-  - `pub fn shown(&self, sketch: &SketchRec) -> SketchRec` - `sketch` with the points carried where the drag has carried them: what is laid over it stands on.
+  - `pub fn turned(request: &OpRequest, ctx: &CheckCtx<'_>) -> Result<Option<CarriedSketch>, Refusal>` - WHAT THE TURN `request` CARRIES BY ITSELF, asked of the revision its gesture began on; `None` for any other request, and for a turn whose frames are to be written: one taking a text, or curves that do not go by themselves ([`goes_by_itself`]) or that something holds by the axes of the sheet ([`held_by_the_sheet`]).
+  - `pub fn shown(&self, sketch: &SketchRec) -> SketchRec` - `sketch` with the points carried where the frames have carried them, the tangents given at them turned as they are: what is laid over it stands on.
 - `pub(super) struct Carry` - A drag that carries what it grips: the points gripped, where the first of them stood, and how far they went.
 - `impl Carry`
   - `pub(super) fn of(sketch: &SketchRec, op: &DragPoints) -> Option<Carry>` - The carry of `op` over `sketch`, when what it grips goes by itself ([`goes_by_itself`]).
@@ -3143,7 +3146,9 @@ A PART OF A DRAWING CARRIED BY A DRAG. The one job owned here: whether a drag mo
   - `pub(super) fn carried(&self) -> CarriedSketch` - What it carries and how far.
   - `pub(super) fn write(&self, edit: &mut Edit<'_>) -> Result<(), Refusal>` - The shift written: every point carried moved by it.
 - `fn goes_by_itself(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> bool` - WHETHER THE POINTS `gripped` OF `sketch` GO BY THEMSELVES: more than one curve, each curve of the sketch gripped by all of its points or by none ([`curves_going`]), no point held still ([`super::translate::held_points`]: the frame of the sketch among them), nothing tying what goes to what stays ([`tied_to_the_rest`], [`figure_split`]) and nothing laid from it ([`laid_from`]).
-- `struct Going` - What a drag would carry of a sketch.
+- `fn held_by_the_sheet(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> bool` - WHETHER ANYTHING HOLDS THE POINTS `gripped` OF `sketch` BY THE AXES OF THE SHEET, so that a turn of them breaks it and the solve answers something else than the drawing turned: a level or an upright tie, a size along an axis, the turn typed of a polygon or of an ellipse.
+- `fn by_the_axes(kind: &ConstraintKind) -> bool` - Whether a constraint reads the axes of the sheet: not turned with what it ties.
+- `struct Going` - What a drag or a turn would carry of a sketch.
 - `fn curves_going(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> Option<BTreeSet<Id<EntityRec>>>` - The curves of `sketch` standing on the points `gripped`; `None` where one stands on points that stay as well.
 - `fn tied_to_the_rest(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> bool` - Whether a constraint of `sketch` ties a point `gripped` to one that stays.
 - `fn figure_split(sketch: &SketchRec, going: &Going<'_>) -> bool` - Whether a figure of `sketch` holds curves that go beside curves that stay.

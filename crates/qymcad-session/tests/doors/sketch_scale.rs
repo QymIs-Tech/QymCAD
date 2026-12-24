@@ -439,9 +439,9 @@ fn a_pattern_across_a_pattern_lays_its_copies_with_one_pass() {
 
 /// A drawing landed as a sketch in a bench of its own: the work of the landing, and how many points and curves of the
 /// drawing the sketch holds.
-struct Landed {
-    bench: Bench,
-    sketch: Id<SketchRec>,
+pub(crate) struct Landed {
+    pub(crate) bench: Bench,
+    pub(crate) sketch: Id<SketchRec>,
     work: WorkDone,
     points: usize,
     curves: usize,
@@ -498,7 +498,7 @@ fn letters_landed(plates: u32) -> Landed {
 }
 
 /// `drawn` landed as a sketch in a bench named `name`.
-fn landed(name: &str, drawn: Vec<Curve>) -> Landed {
+pub(crate) fn landed(name: &str, drawn: Vec<Curve>) -> Landed {
     let mut bench = Bench::new(name);
     let land = LandDrawing {
         curves: DrawingCurves { curves: drawn },

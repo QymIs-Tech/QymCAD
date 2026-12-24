@@ -388,8 +388,8 @@ fn a_pattern_of_components_past_the_limit_is_refused_in_words_of_the_limit() {
 }
 
 /// THE AXIS OF A PATTERN OF COMPONENTS IS CAPTIONED ON ITS ROW, as the released box laid "Axis  X Y Z" over the copies:
-/// the pattern taken on the first of two blocks - the word "Axis" stands left of the button X, on its line. Red before:
-/// the buttons of the axis stood with no caption.
+/// the pattern taken on the first of two blocks - the word "Axis" stands left of the list showing X, on its line. Red
+/// before: the choices of the axis stood with no caption.
 #[test]
 fn the_axis_of_a_pattern_of_components_is_captioned_on_its_row() {
     let mut driver = start("comp-pattern-axis-caption");
@@ -401,12 +401,12 @@ fn the_axis_of_a_pattern_of_components_is_captioned_on_its_row() {
     driver.settle().expect("settled");
     let at = |driver: &Driver, words: &str| driver.widgets(words).iter().filter_map(|node| node.bounds).next_back();
     let caption = at(&driver, &driver.say(qymcad_phrase::key!("box-axis")));
-    let x = at(&driver, "X");
+    let x = driver.list_showing("X");
     driver.quit();
     let lined = caption
         .zip(x)
         .is_some_and(|(caption, x)| caption.right() <= x.left() && (caption.center().y - x.center().y).abs() < 4.0);
-    assert!(lined, "the caption {caption:?} and the button X {x:?} of the axis");
+    assert!(lined, "the caption {caption:?} and the list showing X {x:?} of the axis");
 }
 
 /// EVERY NUMBER OF A PATTERN OF COMPONENTS HAS ITS "REF.", as the released box ticked its copies and its pitch: the

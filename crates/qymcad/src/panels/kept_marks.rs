@@ -1,13 +1,13 @@
 //! THE MARKS OF THE VIEW KEPT from the frame that laid them. The one job owned here: the datums and the sketches, the
 //! selection and what the tool in hand holds as overlays, each laid again only when what it is laid from changes,
-//! handed to the view as kept lists ([`qymcad_raster::KeptList`]), what a drag carries of the open sketch moved by how
-//! far it has.
+//! handed to the view as kept lists ([`qymcad_raster::KeptList`]), what a drag or a turn carries of the open sketch
+//! drawn where it has carried it.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use qymcad_doc::{AnyId, EntityRec, Id, ItemRef, SketchPointRec, SketchRec};
-use qymcad_math::{Length, Point2, Vec3, tol};
+use qymcad_math::{Length, Placement, Point2, Rotation3, Vec2, tol};
 use qymcad_ops::CarriedSketch;
 use qymcad_raster::{KeptList, Overlay, OverlayList};
 use qymcad_scene::{ContourEdge, Scene};
@@ -117,7 +117,7 @@ impl KeptMarks {
         let sag = tol::sag_on_screen(shown.px_per_mm());
         let one = OneScene(Arc::clone(scene));
         let carry = read.carried_sketch();
-        let by = carry.as_ref().map_or(Vec3::ZERO, |carried| carried_by(carried, scene));
+        let by = carry.as_ref().map_or(Placement::IDENTITY, |carried| carried_by(carried, scene));
         let carried = carry.as_ref().map(|carried| Arc::clone(&carried.points));
         let moved = |marks: &Arc<OverlayList>| Overlay::Kept(KeptList::new(Arc::clone(marks), by));
 
@@ -190,9 +190,12 @@ fn goes_with(carried: &CarriedSketch, scene: &Scene, picked: &Picked) -> bool {
     }
 }
 
-/// How far a drag has carried what it carries, in the world.
-fn carried_by(carried: &CarriedSketch, scene: &Scene) -> Vec3 {
-    scene
-        .sketch(carried.sketch)
-        .map_or(Vec3::ZERO, |sketch| sketch.frame.lift(Point2::ORIGIN + carried.by) - sketch.frame.origin)
+/// Where a drag or a turn has carried what it carries, in the world: the turn about the normal of the sheet, the zero
+/// of the sheet going where the map takes it.
+fn carried_by(carried: &CarriedSketch, scene: &Scene) -> Placement {
+    let Some(sketch) = scene.sketch(carried.sketch) else { return Placement::IDENTITY };
+    let turn = carried.by.vector(Vec2 { x: 1.0, y: 0.0 }).heading();
+    let rotation = Rotation3::about(sketch.frame.normal(), turn);
+    let zero = sketch.frame.lift(carried.by.point(Point2::ORIGIN));
+    Placement { rotation, shift: zero.to_vec() - rotation.apply(sketch.frame.origin.to_vec()) }
 }

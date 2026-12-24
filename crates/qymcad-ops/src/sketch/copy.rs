@@ -13,7 +13,7 @@ use qymcad_doc::{
     AnyId, ArriveTangent, Axis2, CircularPattern, ConstraintKind, ConstraintRec, DimMode, Dimension, DimensionValue,
     DistanceAxis, Edit, EllipseSpan, EntityKind, EntityRec, FigureRec, FigureShape, Id, IdMap, IdMove, LabelStand,
     LeaveTangent, LinearPattern, PatternKind, PatternRec, PatternRow, Record, Refusal, RowDirection, RowFrom,
-    SketchPointRec, StoreEdit, Turning, Value, ValueInput, ValueKey, set_value,
+    SketchPointRec, SplineNode, StoreEdit, Turning, Value, ValueInput, ValueKey, set_value,
 };
 use qymcad_math::{Angle, Handedness, Length, Point2, Vec2, tol};
 
@@ -28,7 +28,7 @@ mod moved;
 pub(super) use moved::move_points;
 use moved::{
     Scaled, Scaling, leave_the_frame, leave_the_frame_scaled, lift, moved_points, scale_circles, scaled_dimensions,
-    turn_sides,
+    take_tangents, turn_sides,
 };
 
 mod pattern;
@@ -94,17 +94,23 @@ pub(super) fn copied_kind(
             for node in nodes {
                 to(&mut node.point, points);
                 if let Some(m) = map {
-                    if let ArriveTangent::Given(v) = node.arrive {
-                        node.arrive = ArriveTangent::Given(m.vector(v));
-                    }
-                    if let LeaveTangent::Given(v) = node.leave {
-                        node.leave = LeaveTangent::Given(m.vector(v));
-                    }
+                    carry_tangents(node, &|v| m.vector(v));
                 }
             }
         }
     }
     Ok(copy)
+}
+
+/// The tangents given to `node` taken through `how`: they stand in the axes of the sketch, not on its points, so what
+/// turns or scales the points of a spline takes them along. An automatic one follows the nodes by itself.
+pub(super) fn carry_tangents(node: &mut SplineNode, how: &dyn Fn(Vec2) -> Vec2) {
+    if let ArriveTangent::Given(v) = node.arrive {
+        node.arrive = ArriveTangent::Given(how(v));
+    }
+    if let LeaveTangent::Given(v) = node.leave {
+        node.leave = LeaveTangent::Given(how(v));
+    }
 }
 
 /// The other way round.

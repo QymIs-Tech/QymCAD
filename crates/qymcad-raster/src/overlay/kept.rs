@@ -1,31 +1,32 @@
 //! A DISPLAY LIST KEPT FROM FRAME TO FRAME, drawn moved. The one job owned here: a list shared by the frames that draw
-//! it, how far it is drawn from where its marks stand, and which of its marks a graphics card holds in a buffer of the
+//! it, where it is drawn from where its marks stand, and which of its marks a graphics card holds in a buffer of the
 //! model, so a frame that only moves the list or the camera lays none of them again.
 
 use std::sync::Arc;
 
-use qymcad_math::Vec3;
+use qymcad_math::Placement;
 
 use super::{Anchor, GlyphPiece, OverDepth, Overlay, OverlayList};
 
-/// A display list kept from frame to frame and how far it is drawn moved in the world.
+/// A display list kept from frame to frame and the placement it is drawn by in the world.
 #[derive(Clone, Debug)]
 pub struct KeptList {
     marks: Arc<OverlayList>,
-    by: Vec3,
+    by: Placement,
 }
 
 impl KeptList {
-    /// `marks` drawn moved by `by`.
+    /// `marks` drawn placed by `by`: a shift, or a turn as well. A mark sized on the screen (a point, a letter) keeps
+    /// its own upright.
     #[must_use]
-    pub fn new(marks: Arc<OverlayList>, by: Vec3) -> KeptList {
+    pub fn new(marks: Arc<OverlayList>, by: Placement) -> KeptList {
         KeptList { marks, by }
     }
 
     /// `marks` drawn where they stand.
     #[must_use]
     pub fn standing(marks: &Arc<OverlayList>) -> KeptList {
-        KeptList::new(Arc::clone(marks), Vec3::ZERO)
+        KeptList::new(Arc::clone(marks), Placement::IDENTITY)
     }
 
     /// The marks, where they stand unmoved.
@@ -34,9 +35,9 @@ impl KeptList {
         &self.marks
     }
 
-    /// How far they are drawn moved.
+    /// The placement they are drawn by.
     #[must_use]
-    pub fn by(&self) -> Vec3 {
+    pub fn by(&self) -> Placement {
         self.by
     }
 }

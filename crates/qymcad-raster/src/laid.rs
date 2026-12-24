@@ -489,10 +489,10 @@ fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOver
     Counted::ByItsMarks
 }
 
-/// The marks of a kept list drawn moved: laid by the camera moved the other way, so each lands where it would with the
-/// marks themselves moved; those the card draws from its buffer left to it.
+/// The marks of a kept list drawn placed: laid by the camera placed the other way, so each lands where it would with
+/// the marks themselves moved; those the card draws from its buffer left to it.
 fn lay_kept(work: &Work<'_>, kept: &KeptList, depth: u32, laid: &mut LaidOverlays) {
-    let camera = work.ask.camera.moved(-kept.by());
+    let camera = work.ask.camera.on_placed(kept.by());
     let ask = LayAsk { camera: &camera, ..*work.ask };
     let at = if depth == 0 { Place { of: ListOf::Kept, ..work.at } } else { work.nested().at };
     let moved = Work { ask: &ask, projector: Projector::new(&camera, work.projector.grid), at };

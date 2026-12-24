@@ -205,7 +205,7 @@ THE OVERLAYS LAID OUT: every item of a display list placed by the camera into ma
 - `fn model_line(work: &Work<'_>, space: Space, points: &[Point3], look: LineLook, marks: &mut Vec<LaidMark>)` - The marks of the line through `points` given in `space`; none where the scene does not show what the space is of.
 - `fn smooth_line(work: &Work<'_>, space: Space, line: &SmoothLine, look: LineLook, marks: &mut Vec<LaidMark>)` - The marks of a line with curves in it, each curve laid for the scale of the camera; none where the scene does not show what the space is of.
 - `fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays) -> Counted` - The marks of one overlay, by its kind.
-- `fn lay_kept(work: &Work<'_>, kept: &KeptList, depth: u32, laid: &mut LaidOverlays)` - The marks of a kept list drawn moved: laid by the camera moved the other way, so each lands where it would with the marks themselves moved; those the card draws from its buffer left to it.
+- `fn lay_kept(work: &Work<'_>, kept: &KeptList, depth: u32, laid: &mut LaidOverlays)` - The marks of a kept list drawn placed: laid by the camera placed the other way, so each lands where it would with the marks themselves moved; those the card draws from its buffer left to it.
 - `struct Shaded` - Faces of an item shaded: the item, the faces, and the fill they take.
 - `fn fill_faces(work: &Work<'_>, shaded: Shaded<'_>, marks: &mut Vec<LaidMark>)` - The triangles of the faces of an item shown, filled; none for a heavy body filled whole, lit by its paint ([`crate::light_whole`]).
 - `struct FilledRegion` - A region of a sketch shown and how it is filled.
@@ -310,12 +310,12 @@ THE NUMBERS THE 3D VIEW IS DRAWN WITH: the floor, the shading of ghosts and of t
 
 A DISPLAY LIST KEPT FROM FRAME TO FRAME, drawn moved. The one job owned here: a list shared by the frames that draw
 
-- `pub struct KeptList` - A display list kept from frame to frame and how far it is drawn moved in the world.
+- `pub struct KeptList` - A display list kept from frame to frame and the placement it is drawn by in the world.
 - `impl KeptList`
-  - `pub fn new(marks: Arc<OverlayList>, by: Vec3) -> KeptList` - `marks` drawn moved by `by`.
+  - `pub fn new(marks: Arc<OverlayList>, by: Placement) -> KeptList` - `marks` drawn placed by `by`: a shift, or a turn as well.
   - `pub fn standing(marks: &Arc<OverlayList>) -> KeptList` - `marks` drawn where they stand.
   - `pub fn marks(&self) -> &Arc<OverlayList>` - The marks, where they stand unmoved.
-  - `pub fn by(&self) -> Vec3` - How far they are drawn moved.
+  - `pub fn by(&self) -> Placement` - The placement they are drawn by.
 - `pub struct HeldList` - A kept list as a card draws it ([`OverlayList::held_lists`]).
 - `pub enum HeldOf` - What of a kept list a card draws.
 - `impl PartialEq for KeptList`

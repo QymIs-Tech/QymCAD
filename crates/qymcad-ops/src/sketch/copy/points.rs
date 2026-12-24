@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use qymcad_doc::{Id, SketchPointRec};
+use qymcad_doc::{Id, SketchPointRec, SketchRec};
 use qymcad_math::Vec2;
 
 use super::{Applied, Edit, Map2, Refusal, TransformItems, Work, moved_points};
@@ -12,10 +12,10 @@ use crate::held_points;
 /// The points a move, a turn or a scale of `op` takes: the points of its curves ([`moved_points`]) and the points
 /// standing alone it names, but the points no solve moves ([`held_points`]: the frame, a pinned point, what a
 /// projection or an offset lays).
-pub(super) fn moving(work: &Work<'_, '_>, op: &TransformItems) -> BTreeSet<Id<SketchPointRec>> {
-    let held = held_points(&work.sketch);
-    let mut moved = moved_points(work, &op.entities);
-    moved.extend(op.points.iter().copied().filter(|p| work.sketch.points.get(*p).is_some() && !held.contains(p)));
+pub(in crate::sketch) fn moving(sketch: &SketchRec, op: &TransformItems) -> BTreeSet<Id<SketchPointRec>> {
+    let held = held_points(sketch);
+    let mut moved = moved_points(sketch, &op.entities);
+    moved.extend(op.points.iter().copied().filter(|p| sketch.points.get(*p).is_some() && !held.contains(p)));
     moved
 }
 

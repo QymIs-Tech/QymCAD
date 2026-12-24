@@ -843,7 +843,7 @@ THE MARKS OF THE VIEW KEPT from the frame that laid them. The one job owned here
 - `struct LitOf` - What the marks of the selection are told apart by: the tool in hand, which lights what it holds, and what a drag carries.
 - `fn selection_marks(read: SessionView<'_>, scene: &Scene, of: LitOf<'_>) -> SelectionMarks` - The marks of the selection beside what the tool in hand lights ([`crate::scene::selection_lit_beside`]).
 - `fn goes_with(carried: &CarriedSketch, scene: &Scene, picked: &Picked) -> bool` - Whether `picked` goes with what a drag carries: a point carried, a curve standing on one, a contour every curve of which does.
-- `fn carried_by(carried: &CarriedSketch, scene: &Scene) -> Vec3` - How far a drag has carried what it carries, in the world.
+- `fn carried_by(carried: &CarriedSketch, scene: &Scene) -> Placement` - Where a drag or a turn has carried what it carries, in the world: the turn about the normal of the sheet, the zero of the sheet going where the map takes it.
 
 ## `qymcad::panels::laid_sheet`
 

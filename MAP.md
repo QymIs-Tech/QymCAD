@@ -2597,7 +2597,7 @@ Must not:
 | `qymcad_ops::sketch::runs` | THE CURVES OF A SKETCH AS THE CAD READS THEM NOW, in runs: a curve picked stands for the run of curves end to end | `RegionRuns`, `RunsAsk`, `RunsRefused`, `SketchRead`, `SketchRun`, `SketchRuns` | `run_of_curve`, `sketch_picked`, `sketch_runs` |
 | `qymcad_ops::sketch::seat` | A sketch as a whole: made on a plane of the world, a datum plane, a face of its own part or a face of another |  |  |
 | `qymcad_ops::sketch::shapes` | Where a drawn shape stands, worked out from what the tool placed: the corners of a rectangle, the circle through |  |  |
-| `qymcad_ops::sketch::shifted` | A PART OF A DRAWING CARRIED BY A DRAG. The one job owned here: whether a drag moves some curves of its sketch, or | `CarriedSketch` | `shown`, `takes` |
+| `qymcad_ops::sketch::shifted` | A PART OF A DRAWING CARRIED BY A DRAG OR A TURN. The one job owned here: whether a drag or the Rotate tool takes | `CarriedSketch` | `shown`, `takes`, `turned` |
 | `qymcad_ops::sketch::sizes` | The sizes of corner requests judged and changed, and the dimension each size of a sketch request is kept as. |  |  |
 | `qymcad_ops::sketch::solve::back` | The answer of a solve written back into the sketch - its points, radii and the values its dimensions read - and the |  |  |
 | `qymcad_ops::sketch::solve::judge` | The judge of a constraint against the sketch it is put in: solved with it, the rank of the rows at the solution | `RepeatedPins` | `excess`, `repeated_pins` |
@@ -3811,7 +3811,7 @@ Must not:
 | Module | Holds | Types | Functions |
 |---|---|---|---|
 | `qymcad_view::arrow` | An arrow of a constant size on the screen at a point of the world: the handles of a tool, the axes of the zero of a | `ArrowAt`, `ScreenArrow` | `points_per_mm`, `screen_arrow` |
-| `qymcad_view::camera` | THE camera of the 3D view and all of its projection math: where a model point lands on screen, the ray under a | `Basis`, `Camera`, `Facing`, `Lens`, `Orbit`, `Projected`, `Projection`, `Ray`, `SceneExtent` | `at`, `basis`, `depth_ndc`, `eye`, `facing_triangle`, `forward`, `in_level`, `inv_d_eye`, `lens`, `moved`, `near`, `on_ray_at_depth`, `project`, `ray`, `scene_extent`, `seat_in`, `towards_eye` |
+| `qymcad_view::camera` | THE camera of the 3D view and all of its projection math: where a model point lands on screen, the ray under a | `Basis`, `Camera`, `Facing`, `Lens`, `Orbit`, `Projected`, `Projection`, `Ray`, `SceneExtent` | `at`, `basis`, `depth_ndc`, `eye`, `facing_triangle`, `forward`, `in_level`, `inv_d_eye`, `lens`, `near`, `on_placed`, `on_ray_at_depth`, `project`, `ray`, `scene_extent`, `seat_in`, `towards_eye` |
 | `qymcad_view::cube` | The view cube: 26 zones - 6 faces, 12 edges, 8 corners - of one truncated cube, each mapped to its standard view. | `Caption`, `CubeLayout`, `ViewCubeZone`, `ZoneKind` | `bounds`, `depth`, `faces_eye`, `home_button`, `middle`, `of`, `project`, `viewcube_zone_at`, `viewcube_zones` |
 | `qymcad_view::gesture` | The pointer as navigation reads it, the matching of a frame's pointer against a layout's table, and the typed state | `Began`, `Drag`, `GestureState`, `GestureZoom`, `Over`, `PointerInput` | `action`, `grip_or`, `nav_action`, `pivot_or`, `sheet_action`, `sheet_rows`, `zoom_steps` |
 | `qymcad_view::gpu` | The numbers the graphics card projects with, made from the same camera math as [`Camera::project`] and | `CameraUniforms`, `GpuDepth`, `GpuLens`, `GpuVec4` | `uniforms` |
@@ -3965,7 +3965,8 @@ Must not:
 | `qymcad_session::seats` | THE QUESTION WHEN AN OPERATION LEAVES A SKETCH OR A DATUM WITHOUT ITS SUPPORT: the face or the plane a sketch stood | `SeatLostQuestion` | `seat_lost`, `seats_answered` |
 | `qymcad_session::section_view` | THE VIEW OF ANOTHER SECTION OF THE PROGRAM. A section worked in beside the CAD (an add-on: the Machining) shows | `SectionView` | `section_view` |
 | `qymcad_session::session::context` | The context a session works in: the scope of the sketch open, the face sheet of a sketch on a face, the way into |  | `drag_lead`, `joint_acts_here`, `navigate`, `sketch_scope` |
-| `qymcad_session::session` | THE SESSION: the one owner of the open document and the doors that change it. | `NewKind`, `Session`, `SessionStart`, `SketchScoped` | `ask_kernel`, `faults`, `gesture`, `hand_show`, `let_trials_go`, `new`, `new_event`, `rebuild_everything`, `run`, `say`, `select`, `settings_changed`, `stop_rebuild`, `view` |
+| `qymcad_session::session::gestures` | THE GESTURES OF THE SESSION: drags, values tried while typed and joints being edited, one step of the history each. |  | `gesture` |
+| `qymcad_session::session` | THE SESSION: the one owner of the open document and the doors that change it. | `NewKind`, `Session`, `SessionStart`, `SketchScoped` | `ask_kernel`, `faults`, `hand_show`, `let_trials_go`, `new`, `new_event`, `rebuild_everything`, `run`, `say`, `select`, `settings_changed`, `stop_rebuild`, `view` |
 | `qymcad_session::side_kernel` | The kernel a side job of the session asks: a job that holds no lock of the document (a count of the surfaces of a |  |  |
 | `qymcad_session::stood` | THE CONTEXT A STEP STOOD IN: the component worked in when a step of the document was laid, and the one worked in |  |  |
 | `qymcad_session::tick` | The tick of the session, once per frame: the jobs that ended land, the rebuild follows the head, a trial whose |  | `tick` |

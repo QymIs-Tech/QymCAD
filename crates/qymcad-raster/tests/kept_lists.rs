@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use qymcad_math::{Length, Point3, Vec3};
+use qymcad_math::{Angle, Length, Placement, Point3, Rotation3, Unit3, Vec3};
 use qymcad_raster::{
     Anchor, Dash, DiscShape, GlyphPiece, GlyphShape, HeldOf, KeptList, LaidMark, LayAsk, MarkDash, MarksAsked,
     ModelAsk, ModelEnd, ModelPiece, OverDepth, Overlay, OverlayList, OverlayRole, PieceLook, PixelSize, Space, Stroke,
@@ -20,21 +20,23 @@ use laid_scene::{camera, scene_of_laid};
 
 const PIXELS: PixelSize = PixelSize { width: 96, height: 72 };
 /// How far the lists are drawn moved.
-const BY: Vec3 = Vec3 { x: 3.0, y: -2.0, z: 1.5 };
+const SHIFT: Vec3 = Vec3 { x: 3.0, y: -2.0, z: 1.5 };
+/// The same as a placement.
+const BY: Placement = Placement { rotation: Rotation3::IDENTITY, shift: SHIFT };
 /// Two places closer than this, points, are one: the rounding of a camera moved against that of points moved.
 const SAME: f64 = 1e-6;
 
-/// The marks of a drawing moved by `by`: a solid and a dashed line of three points, a dot, a ring and a cross about
+/// The marks of a drawing placed by `by`: a solid and a dashed line of three points, a dot, a ring and a cross about
 /// points, a line of the grid of a sheet, and a line a body may hide.
-fn drawing(by: Vec3) -> OverlayList {
+fn drawing(by: Placement) -> OverlayList {
     let line = |y: f64, role: OverlayRole, dash: Dash, depth: OverDepth| Overlay::Lines {
         space: Space::World,
-        points: [0.0, 7.0, 11.0].into_iter().map(|x| Point3 { x, y: y + 0.1 * x * x, z: 2.0 } + by).collect(),
+        points: [0.0, 7.0, 11.0].into_iter().map(|x| by.point(Point3 { x, y: y + 0.1 * x * x, z: 2.0 })).collect(),
         role,
         stroke: Stroke { width: 1.5, dash, depth },
     };
     let glyph = |x: f64, piece: GlyphPiece| Overlay::Glyph {
-        at: Anchor::World { at: Point3 { x, y: 4.0, z: 1.0 } + by, shift: ScreenVec { x: 1.0, y: -2.0 } },
+        at: Anchor::World { at: by.point(Point3 { x, y: 4.0, z: 1.0 }), shift: ScreenVec { x: 1.0, y: -2.0 } },
         glyph: Arc::new(GlyphShape { pieces: vec![piece] }),
         role: OverlayRole::SketchPointFree,
     };
@@ -56,7 +58,7 @@ fn drawing(by: Vec3) -> OverlayList {
 /// The views the marks are laid in: square and in perspective.
 fn views() -> [Camera; 2] {
     let square = camera(Point3 { x: 5.0, y: 3.0, z: 2.0 }, PIXELS);
-    [square, Camera { projection: Projection::Perspective { fov: qymcad_math::Angle::degrees(35.0) }, ..square }]
+    [square, Camera { projection: Projection::Perspective { fov: Angle::degrees(35.0) }, ..square }]
 }
 
 /// The marks `asked` of `overlays` over `scene` seen by `camera`.
@@ -149,23 +151,27 @@ fn farthest(marks: &Against<'_>) -> f64 {
     want.iter().zip(got).map(|(a, b)| a.apart(b)).fold(0.0, f64::max)
 }
 
-/// The list `marks` kept, drawn moved by `by`, alone in a display list.
-fn kept(marks: OverlayList, by: Vec3) -> OverlayList {
+/// The list `marks` kept, drawn placed by `by`, alone in a display list.
+fn kept(marks: OverlayList, by: Placement) -> OverlayList {
     OverlayList { items: vec![Overlay::Kept(KeptList::new(Arc::new(marks), by))] }
 }
 
 #[test]
-fn a_kept_list_drawn_moved_lands_where_its_marks_moved_land() {
+fn a_kept_list_drawn_moved_or_turned_lands_where_its_marks_moved_or_turned_land() {
     let scene = scene_of_laid(&[]);
+    let about_z = Rotation3::about(Unit3::Z, Angle::degrees(37.0));
+    let tilted = Rotation3::about(Unit3::X, Angle::degrees(-20.0)).after(about_z);
+    let turned = [about_z, tilted].map(|rotation| Placement { rotation, shift: SHIFT });
     for camera in views() {
-        {
+        for by in [BY].into_iter().chain(turned) {
             let asked = MarksAsked::All;
-            let want = numbers(&laid(&scene, &camera, &drawing(BY), asked));
+            let want = numbers(&laid(&scene, &camera, &drawing(by), asked));
             assert!(!want.is_empty(), "GUARD: {asked:?} has marks");
-            let got = numbers(&laid(&scene, &camera, &kept(drawing(Vec3::ZERO), BY), asked));
+            let got = numbers(&laid(&scene, &camera, &kept(drawing(Placement::IDENTITY), by), asked));
             let far = farthest(&Against { want: &want, got: &got });
             assert!(far < SAME, "{:?}, {asked:?}: a mark stands {far} off", camera.projection);
-            let still = numbers(&laid(&scene, &camera, &kept(drawing(Vec3::ZERO), Vec3::ZERO), asked));
+            let still =
+                numbers(&laid(&scene, &camera, &kept(drawing(Placement::IDENTITY), Placement::IDENTITY), asked));
             assert!(farthest(&Against { want: &want, got: &still }) > 1.0, "GUARD: the move is seen");
         }
     }
@@ -179,7 +185,7 @@ fn the_pieces_of_a_card_are_the_marks_the_window_leaves_to_it() {
     let palette = qymcad_scheme::dark();
     for camera in views() {
         let marks = drawing(BY);
-        let list = kept(marks.clone(), Vec3::ZERO);
+        let list = kept(marks.clone(), Placement::IDENTITY);
         let depths = [(MarksAsked::OnTop, OverDepth::OnTop), (MarksAsked::Hidden, OverDepth::Hidden)];
         for (asked, over) in depths {
             let beside = laid(&scene, &camera, &list, asked);
@@ -226,7 +232,8 @@ fn a_kept_list_after_a_mark_of_the_window_is_painted_by_the_window_over_it() {
         cover: qymcad_raster::Cover::Tinted,
         depth: OverDepth::OnTop,
     };
-    let [first, second] = [Vec3::ZERO, BY].map(|by| Overlay::Kept(KeptList::new(Arc::new(drawing(by)), Vec3::ZERO)));
+    let [first, second] =
+        [Placement::IDENTITY, BY].map(|by| Overlay::Kept(KeptList::new(Arc::new(drawing(by)), Placement::IDENTITY)));
     let list = OverlayList { items: vec![first, fill.clone(), second] };
     let held: Vec<HeldOf> = list.held_lists().map(|held| held.of).collect();
     assert_eq!(held, [HeldOf::Whole, HeldOf::HiddenAlone], "what the card draws of the lists");
@@ -259,7 +266,7 @@ fn the_marks_within_a_mark_of_a_kept_list_are_laid_by_the_window() {
         ("a kept list", Overlay::standing(&Arc::new(drawing(BY)))),
     ];
     for (what, inside) in rows {
-        let list = kept(OverlayList { items: vec![inside] }, Vec3::ZERO);
+        let list = kept(OverlayList { items: vec![inside] }, Placement::IDENTITY);
         for asked in [MarksAsked::OnTop, MarksAsked::Hidden] {
             let want = laid(&scene, &camera, &drawing(BY), asked);
             assert!(!want.is_empty(), "GUARD: {asked:?} has marks");

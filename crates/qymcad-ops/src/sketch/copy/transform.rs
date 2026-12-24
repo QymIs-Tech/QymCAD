@@ -3,7 +3,8 @@
 use super::{
     Angle, AnyId, Applied, Carry, Copying, DimensionValue, Edit, ItemTransform, Map2, Refusal, Scaled, Scaling, Specs,
     StoreEdit, TransformItems, ValueInput, ValueKey, Vec2, Work, copy_through, leave_the_frame, leave_the_frame_scaled,
-    lift, move_points, points, scale_circles, scaled_dimensions, set_value, ties_to_what_stays, turn_sides,
+    lift, move_points, points, scale_circles, scaled_dimensions, set_value, take_tangents, ties_to_what_stays,
+    turn_sides,
 };
 
 /// Moves, copies, turns or scales curves.
@@ -62,7 +63,7 @@ fn transform_curves(edit: &mut Edit<'_>, op: &TransformItems) -> Result<Applied,
         }
         ItemTransform::Move { by } => {
             leave_the_frame(&mut work, &op.entities, Map2::shift(by))?;
-            let going = points::moving(&work, op);
+            let going = points::moving(&work.sketch, op);
             let lifted = ties_to_what_stays(&work.sketch, &going);
             move_points(&mut work, &going, Map2::shift(by));
             let applied = work.close()?;
@@ -75,10 +76,12 @@ fn transform_curves(edit: &mut Edit<'_>, op: &TransformItems) -> Result<Applied,
             leave_the_frame(&mut work, &op.entities, Map2::turn(about, by))?;
             // one set of points goes round, the curves' and the lone ones': its ties to what stays let go of, the
             // dimensions of its whole sides read before it turns and laid along after, its sides turned
-            let going = points::moving(&work, op);
+            let going = points::moving(&work.sketch, op);
             let lifted = ties_to_what_stays(&work.sketch, &going);
             let along = super::super::rect::axis_dims_of_whole_sides(&work.sketch, &going);
-            move_points(&mut work, &going, Map2::turn(about, by));
+            let map = Map2::turn(about, by);
+            move_points(&mut work, &going, map);
+            take_tangents(&mut work, &going, &|v| map.vector(v));
             turn_sides(&mut work, &going, by);
             super::super::rect::lay_along(&mut work.sketch, &along, by);
             let applied = work.close()?;
@@ -86,12 +89,13 @@ fn transform_curves(edit: &mut Edit<'_>, op: &TransformItems) -> Result<Applied,
         }
         ItemTransform::Scale { about, factor } => {
             leave_the_frame_scaled(&mut work, &op.entities, Scaling { about, factor })?;
-            let moved = points::moving(&work, op);
+            let moved = points::moving(&work.sketch, op);
             for point in &moved {
                 if let Some(at) = work.at(*point) {
                     work.move_point(*point, about + (at - about) * factor);
                 }
             }
+            take_tangents(&mut work, &moved, &|v| v * factor);
             scale_circles(&mut work, &op.entities, factor);
             let sketch = work.sketch.id;
             let lengths = scaled_dimensions(&work, &moved);
