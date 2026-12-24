@@ -565,8 +565,9 @@ fn reaches(bench: &Bench, part: qymcad_doc::Id<qymcad_doc::ComponentRec>, z: Alo
 /// A CURVED FACE OF ANOTHER PART IS RUN UP TO OR FOLLOWED AS ITSELF: a ball of radius 10 about (0, 0, 20) in one part;
 /// in another a circle of radius 3 on XY extruded up to the ball's round runs from z 0 to where the round stands over
 /// the circle's rim, 20 - sqrt(100 - 9) = 10.461; along the round 2 deep it keeps the layer under the ball's bottom,
-/// from 10 at the middle to 20 - sqrt(64 - 9) = 12.584 at the rim. The ball's part moved 5 up, both follow it. Reported
-/// behaviour: a curved face of another part was refused as not flat; only its plane could be reached.
+/// from 10 at the middle to 20 - sqrt(64 - 9) = 12.584 at the rim, and with its walls to the centre to 20 - 0.8
+/// sqrt(91) = 12.369 there. The ball's part moved 5 up, both follow it. Reported behaviour: a curved face of another
+/// part was refused as not flat; only its plane could be reached.
 #[test]
 fn a_curved_face_of_another_part_is_run_up_to_or_followed_as_itself() {
     let rows = [
@@ -586,10 +587,22 @@ fn a_curved_face_of_another_part_is_run_up_to_or_followed_as_itself() {
                 body: round.body,
                 face: round.face.clone(),
                 depth: Value::literal(2.0),
+                walls: qymcad_doc::LayerWalls::Straight,
             },
             what: "along the round",
             reach: Along { from: 10.0, to: 20.0 - 55.0_f64.sqrt() },
             moved: Along { from: 15.0, to: 25.0 - 55.0_f64.sqrt() },
+        },
+        ToBall {
+            extent: |round| Extent::AlongFace {
+                body: round.body,
+                face: round.face.clone(),
+                depth: Value::literal(2.0),
+                walls: qymcad_doc::LayerWalls::NormalToFace,
+            },
+            what: "along the round, the walls to its centre",
+            reach: Along { from: 10.0, to: 20.0 - 0.8 * 91.0_f64.sqrt() },
+            moved: Along { from: 15.0, to: 25.0 - 0.8 * 91.0_f64.sqrt() },
         },
     ];
     let mut failures = Vec::new();

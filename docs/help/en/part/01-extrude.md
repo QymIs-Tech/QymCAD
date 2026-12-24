@@ -44,7 +44,10 @@ In the bar above, two groups.
   takes the place of those picked.
 - **Along a face** - click a face: the contour is cut into a layer that follows the face, as deep under it as the
   **Length** says. A rectangle cut 2 deep on a ball takes a curved plate off its round; a negative length lays the
-  layer on the face instead.
+  layer on the face instead. The list **Walls** at the figure says how the side walls run: **Straight** - along the
+  normal of the sketch, the contour as wide all the way down; **Normal to the face** - the contour is laid on the face
+  and the walls leave it at a right angle: on a cylinder toward its axis, on a ball toward its centre. When a layer
+  normal to the face is not built, make the depth smaller: it cannot pass the radius the face bends by.
 
 The side is the sign of the length: a positive length goes along the normal of the sketch, a negative one the other
 way (type `-5`, or drag the arrow back past the sketch). A cut on a face of the body opens negative, into the body.

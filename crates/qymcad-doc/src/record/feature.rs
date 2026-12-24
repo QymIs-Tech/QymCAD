@@ -273,7 +273,8 @@ fn profiles(w: &mut dyn Walker, kind: &mut FeatureKind) {
                 | Extent::TwoSides { first: _, second: _ }
                 | Extent::ThroughAll { side: _ }
                 | Extent::ThroughAllBothSides => {}
-                Extent::ToFace { body, face, side: _, crossing: _ } | Extent::AlongFace { body, face, depth: _ } => {
+                Extent::ToFace { body, face, side: _, crossing: _ }
+                | Extent::AlongFace { body, face, depth: _, walls: _ } => {
                     walk_body(w, body);
                     topo(w, face);
                 }

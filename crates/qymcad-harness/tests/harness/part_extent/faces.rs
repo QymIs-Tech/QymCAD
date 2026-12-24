@@ -353,14 +353,14 @@ fn contours_of_two_sketches_in_one_plane_are_one_profile_and_one_off_it_is_refus
 
 /// The path to an extrusion onto a base, the extrusion in hand: the driver, and the volume of the base by its mesh
 /// before.
-struct OntoABase {
-    driver: qymcad_harness::Driver,
+pub(super) struct OntoABase {
+    pub(super) driver: qymcad_harness::Driver,
     base: f64,
 }
 
 /// A sphere R50 about the origin, a datum plane 60 above XY picked by the row of XY, a circle R10 about the axis drawn
 /// on a sketch made from the card of the datum plane; the sketch selected and the extrusion taken.
-fn onto_a_sphere(name: &str) -> OntoABase {
+pub(super) fn onto_a_sphere(name: &str) -> OntoABase {
     onto_a_base(name, Base::Sphere)
 }
 

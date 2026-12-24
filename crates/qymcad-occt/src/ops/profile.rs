@@ -2,9 +2,10 @@
 //! its tool alone, measures it, and combines it with the source by one boolean, so the door judges the intent against
 //! the tool the person drew.
 
+use qymcad_curve2::wire::ProfileWire;
 use qymcad_kernel_port::{
-    Combine, FaceOn, InputBody, Joining, LoftAsk, LoftResult, NameId, Named, PrimitiveAsk, PrismAsk, PrismReach,
-    RefusalReason, RevolveAsk, SolidIndex, SweepAsk, SweepPath, ToolEnds, Way,
+    Combine, FaceOn, InputBody, Joining, LayerWalls, LoftAsk, LoftResult, NameId, Named, PrimitiveAsk, PrismAsk,
+    PrismReach, RefusalReason, RevolveAsk, SolidIndex, SweepAsk, SweepPath, ToolEnds, Way,
 };
 
 use super::{Made, NamedList, OpCx, carried, on_edges, on_faces, tool_volume};
@@ -65,8 +66,8 @@ pub(super) fn prism(ocx: &mut OpCx<'_>, ask: &PrismAsk) -> Result<Made, Refused>
                 bridge::prism(ocx.cx, PrismTool { profiles: set, reach })
             })?
         }
-        PrismReach::AlongFace { face, carry, depth } => {
-            along_face(ocx, set, AlongFace { face: *face, carry: *carry, depth: *depth })?
+        PrismReach::AlongFace { face, carry, depth, walls } => {
+            along_face(ocx, set, AlongFace { face: *face, carry: *carry, depth: *depth, walls: *walls })?
         }
         PrismReach::UpToPlane { start, plane, way } => {
             let reach = bridge::PrismReach::UpToPlane { start: *start, plane: *plane, way: *way };
@@ -76,60 +77,90 @@ pub(super) fn prism(ocx: &mut OpCx<'_>, ask: &PrismAsk) -> Result<Made, Refused>
     combined(ocx, tool, ask.combine)
 }
 
-/// A layer under a face a prism keeps: the face, where its body stands, how deep.
+/// A layer under a face a prism keeps: the face, where its body stands, how deep and which way its walls stand.
 #[derive(Clone, Copy)]
 struct AlongFace {
     face: FaceOn,
     carry: Placement,
     depth: Length,
+    walls: LayerWalls,
 }
 
 /// THE TOOL OF A PRISM ALONG A FACE: the plates the face makes `depth` into its material (a negative thickness against
 /// the face's outward normal), one for each sheet of it that looks one way along the push, less what of it another
 /// sheet hides from the sketch, kept where the regions pushed through them both ways stand - the regions cut into a
-/// layer that follows the face. A face of another part is met where that part stands in this one. Reported behaviour:
-/// a contour wider than the hole of a tube, pushed 1 mm along its round, cut the tube through.
+/// layer that follows the face. Straight walls are the regions' own sides, the plates cut by them; walls normal to the
+/// face are raised with the plates, the sheets cut by them first. A face of another part is met where that part stands
+/// in this one. Reported behaviour: a contour wider than the hole of a tube, pushed 1 mm along its round, cut the tube
+/// through.
 fn along_face(ocx: &OpCx<'_>, set: ProfileSet<'_>, along: AlongFace) -> Result<Shape, Refused> {
-    let layers = layers_seen(ocx, set, along)?;
+    let held = ocx.held(along.face.body, InputBody::Source)?;
+    let moved = carried(ocx, held, along.carry)?;
+    let body = moved.as_ref().unwrap_or(held);
+    let pieces = match along.walls {
+        LayerWalls::Straight => straight_layers(ocx, body, set, along)?,
+        LayerWalls::NormalToFace => normal_layers(ocx, body, set, along)?,
+    };
     let mut tool: Option<Shape> = None;
-    for region in set.regions {
-        let one = ProfileSet { plane: set.plane, regions: core::slice::from_ref(region) };
-        let cut = cut_of(ocx, one, &layers)?;
-        if cut.is_empty() {
-            return Err(Refused::of(RefusalReason::NothingInCommon, "prism/along-face"));
-        }
-        for one in cut {
-            tool = Some(match tool {
-                None => one,
-                Some(base) => bridge::boolean(ocx.cx, Combined { base: &base, tool: &one, joining: Joining::Add })?,
-            });
-        }
+    for one in pieces {
+        tool = Some(match tool {
+            None => one,
+            Some(base) => bridge::boolean(ocx.cx, Combined { base: &base, tool: &one, joining: Joining::Add })?,
+        });
     }
     tool.ok_or_else(|| Refused::of(RefusalReason::NothingInCommon, "prism/along-face"))
 }
 
-/// The layers under the face `along` names that the sketch of `set` sees, each a solid of its own.
-fn layers_seen(ocx: &OpCx<'_>, set: ProfileSet<'_>, along: AlongFace) -> Result<Vec<Shape>, Refused> {
-    let held = ocx.held(along.face.body, InputBody::Source)?;
-    let moved = carried(ocx, held, along.carry)?;
-    let body = moved.as_ref().unwrap_or(held);
-    let plate = bridge::Plate {
-        face: along.face.face,
-        thickness: Length::mm(-along.depth.mm),
-        join: None,
-        of: bridge::PlateOf::Parted { along: set.plane.normal(), from: set.plane.origin },
-    };
+/// The pieces of the layers under the face `along` names of `body` that each region of `set` cuts out; a region that
+/// meets none refuses the whole.
+fn straight_layers(ocx: &OpCx<'_>, body: &Shape, set: ProfileSet<'_>, along: AlongFace) -> Result<Vec<Shape>, Refused> {
+    let of = bridge::PlateOf::Parted { along: set.plane.normal(), from: set.plane.origin };
+    let layers = layers_of(ocx, body, along, of)?;
+    let mut pieces = Vec::new();
+    for region in set.regions {
+        let cut = cut_of(ocx, one_of(set, region), &layers)?;
+        if cut.is_empty() {
+            return Err(Refused::of(RefusalReason::NothingInCommon, "prism/along-face"));
+        }
+        pieces.extend(cut);
+    }
+    Ok(pieces)
+}
+
+/// The layers raised from what of the face `along` names of `body` stands within the regions of `set`.
+fn normal_layers(ocx: &OpCx<'_>, body: &Shape, set: ProfileSet<'_>, along: AlongFace) -> Result<Vec<Shape>, Refused> {
+    let columns = set.regions.iter().map(|region| column_through(ocx, one_of(set, region), body));
+    let columns = columns.collect::<Result<Vec<Shape>, Refused>>()?;
+    let of = bridge::PlateOf::Within { along: set.plane.normal(), from: set.plane.origin, columns: &columns };
+    let layers = layers_of(ocx, body, along, of)?;
+    // every region met the face, else the plates are refused: none of them left is a layer too deep for the face
+    if layers.is_empty() { Err(Refused::of(RefusalReason::ThickenNotBuilt, "prism/along-face")) } else { Ok(layers) }
+}
+
+/// The one `region` of `set`, on its plane.
+fn one_of<'a>(set: ProfileSet<'a>, region: &'a ProfileWire) -> ProfileSet<'a> {
+    ProfileSet { plane: set.plane, regions: core::slice::from_ref(region) }
+}
+
+/// The layers under the face `along` names of `body`, raised from what `of` it says, each a solid of its own.
+fn layers_of(ocx: &OpCx<'_>, body: &Shape, along: AlongFace, of: bridge::PlateOf<'_>) -> Result<Vec<Shape>, Refused> {
+    let plate = bridge::Plate { face: along.face.face, thickness: Length::mm(-along.depth.mm), join: None, of };
     let plates = on_faces(ocx.cx, body, &[along.face.face], || bridge::thicken(ocx.cx, body, plate))?;
     let count = qymcad_value::count32(bridge::solids(ocx.cx, &plates)?.len());
     (0..count).map(|index| bridge::take_solid(ocx.cx, &plates, SolidIndex { index })).collect()
+}
+
+/// The regions of `one` pushed both ways through `against`.
+fn column_through(ocx: &OpCx<'_>, one: ProfileSet<'_>, against: &Shape) -> Result<Shape, Refused> {
+    let reach = bridge::PrismReach::ThroughAll { way: Way::BothWays, against };
+    bridge::prism(ocx.cx, PrismTool { profiles: one, reach })
 }
 
 /// What the one region of `one`, pushed through both ways, cuts out of each of `layers` it meets.
 fn cut_of(ocx: &OpCx<'_>, one: ProfileSet<'_>, layers: &[Shape]) -> Result<Vec<Shape>, Refused> {
     let mut cut = Vec::new();
     for layer in layers {
-        let reach = bridge::PrismReach::ThroughAll { way: Way::BothWays, against: layer };
-        let column = bridge::prism(ocx.cx, PrismTool { profiles: one, reach })?;
+        let column = column_through(ocx, one, layer)?;
         let common = Combined { base: &column, tool: layer, joining: Joining::Intersect };
         match bridge::boolean(ocx.cx, common) {
             Ok(shape) => cut.push(shape),

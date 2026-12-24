@@ -1344,6 +1344,15 @@ THE PATTERN OF THE CHAIN OF REAL USE: the cap copied by a linear pattern of comp
 - `pub(super) struct AlongEdge` - The two parts the pattern reads: the part copied and the part whose edge the row runs along.
 - `pub(super) fn cap_along_the_housing(driver: &mut Driver, parts: AlongEdge) -> Result<StepKind, DriverError>` - THE CAP COPIED ALONG AN EDGE OF THE HOUSING: the linear pattern of components by its command, "Edge" chosen for the first direction, the cap selected before it as the part to copy, the top front edge of the housing clicked as the line the row runs along, two copies 40 apart typed, Enter.
 
+## `qymcad_harness::user_case::round`
+
+THE BALL OF THE CHAIN OF REAL USE: a pocket cut along a round, its walls normal to it. The one job owned here: the
+
+- `const RADIUS: f64` - The radius of the ball about the origin.
+- `const HALF: f64` - Half the side of the pocket.
+- `pub(super) fn pocket_to_the_centre(driver: &mut Driver, watch: &mut Watch)` - A POCKET TO THE CENTRE OF A BALL, each move checked as a step: a square on XY in a new part, a ball about it, the square cut 1 deep along the round of the ball with its walls normal to it.
+- `fn pocket(driver: &mut Driver) -> Result<StepKind, DriverError>` - The square, chosen by its row, cut along the round of the ball.
+
 ## `qymcad_harness::user_case::shelled`
 
 THE SHELLS OF THE CHAIN OF REAL USE AND THE INNER EDGES THEY LEAVE: a shell made only where it stands in the

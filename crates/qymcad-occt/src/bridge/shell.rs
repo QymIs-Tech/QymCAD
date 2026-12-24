@@ -10,8 +10,8 @@ use qymcad_kernel_port::{ChainReach, NameId, ShellSide};
 use qymcad_math::{Length, Point3, Unit3};
 
 use crate::ffi::{
-    Code, QymOffsetAsk, QymPlateJoin, QymPlateOf, QymShellAsk, QymShellNotes, QymShellSide, QymSlice, QymThickenAsk,
-    qym_build_offset_faces, qym_build_shell, qym_build_thicken,
+    Code, QymOffsetAsk, QymPlateJoin, QymPlateOf, QymShape, QymShellAsk, QymShellNotes, QymShellSide, QymSlice,
+    QymThickenAsk, qym_build_offset_faces, qym_build_shell, qym_build_thicken,
 };
 
 use super::blend::chain_record;
@@ -70,9 +70,16 @@ pub(crate) fn thicken(cx: &Context, source: &Shape, plate: Plate<'_>) -> Result<
         None => QymPlateJoin::Apart,
         Some(body) => QymPlateJoin::Into { body: body.ptr() },
     };
+    let pointers: Vec<*const QymShape> = match plate.of {
+        PlateOf::Within { columns, .. } => columns.iter().map(Shape::ptr).collect(),
+        PlateOf::Whole | PlateOf::Parted { .. } => Vec::new(),
+    };
     let of = match plate.of {
         PlateOf::Whole => QymPlateOf::Whole,
         PlateOf::Parted { along, from } => QymPlateOf::Parted { along: unit_record(along), from: point_record(from) },
+        PlateOf::Within { along, from, columns: _ } => {
+            QymPlateOf::Within { along: unit_record(along), from: point_record(from), columns: QymSlice::of(&pointers) }
+        }
     };
     let thickness = plate.thickness.mm;
     let ask = QymThickenAsk { source: source.ptr(), face: name_record(plate.face), thickness, join, of };
@@ -84,7 +91,7 @@ pub(crate) fn thicken(cx: &Context, source: &Shape, plate: Plate<'_>) -> Result<
 
 /// What of a face a plate is raised from.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum PlateOf {
+pub(crate) enum PlateOf<'a> {
     /// The face whole.
     Whole,
     /// The face divided along its outline seen along a direction: each sheet of it that looks one way is a solid of its
@@ -95,6 +102,16 @@ pub(crate) enum PlateOf {
         along: Unit3,
         /// A point of the plane it is seen from.
         from: Point3,
+    },
+    /// Those sheets kept within columns before they are raised, so the walls stand along the normal of the face; a
+    /// column that meets none of them refuses the whole ([`qymcad_kernel_port::RefusalReason::NothingInCommon`]).
+    Within {
+        /// The direction.
+        along: Unit3,
+        /// A point of the plane it is seen from.
+        from: Point3,
+        /// The columns, one at least.
+        columns: &'a [Shape],
     },
 }
 
@@ -108,7 +125,7 @@ pub(crate) struct Plate<'a> {
     /// The body it joins.
     pub(crate) join: Option<&'a Shape>,
     /// What of the face it is raised from.
-    pub(crate) of: PlateOf,
+    pub(crate) of: PlateOf<'a>,
 }
 
 /// `faces` of `source` offset by `distance` into a sheet, each labelled `Instance` after its face.

@@ -5,14 +5,15 @@ use qymcad_curve2::polygon::{RegularCorner, RegularRing};
 use qymcad_curve2::wire::{ProfileWire, encode_curves};
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{
-    Axis2, Crossing as DocCrossing, Extent, FaceRef, FeatureField, Id, LoftFeature, LoftResult as DocLoftResult,
-    LoftSection, LoftWalls as DocLoftWalls, Node, PrimitiveFeature, PrimitiveShape as DocShape, PrismFeature, Refusal,
-    RevolveAxis, RevolveFeature, Sides, SweepFeature, SweepPath as DocSweepPath, Way as DocWay,
+    Axis2, Crossing as DocCrossing, Extent, FaceRef, FeatureField, Id, LayerWalls as DocLayerWalls, LoftFeature,
+    LoftResult as DocLoftResult, LoftSection, LoftWalls as DocLoftWalls, Node, PrimitiveFeature,
+    PrimitiveShape as DocShape, PrismFeature, Refusal, RevolveAxis, RevolveFeature, Sides, SweepFeature,
+    SweepPath as DocSweepPath, Way as DocWay,
 };
 use qymcad_kernel_port::{
-    BlockSize, Combine, Crossing, FaceOn, FacesOn, LoftAsk, LoftResult, LoftWalls, PlacedWire, PrimitiveAsk,
-    PrimitiveShape, PrismAsk, PrismReach, Profiles, RevolveAsk, RevolveTurn, RoleSources, SideSource, SweepAsk,
-    SweepPath, ToolEnds, ToolSpan, UpToWay, Way, Work,
+    BlockSize, Combine, Crossing, FaceOn, FacesOn, LayerWalls, LoftAsk, LoftResult, LoftWalls, PlacedWire,
+    PrimitiveAsk, PrimitiveShape, PrismAsk, PrismReach, Profiles, RevolveAsk, RevolveTurn, RoleSources, SideSource,
+    SweepAsk, SweepPath, ToolEnds, ToolSpan, UpToWay, Way, Work,
 };
 use qymcad_math::{Angle, AxisLine, Frame3, Length, Placement, Point2, Vec3};
 use qymcad_ops::{PlateAsk, plate_contours};
@@ -126,10 +127,14 @@ fn reach(on: &PrismOn<'_, '_>, extent: &Extent, ends: ToolEnds, found: &mut Vec<
         Extent::ToFace { body, face, side, crossing } => {
             up_to_face(on, UpToFace { body: *body, face, side: *side, crossing: *crossing }, found)?
         }
-        Extent::AlongFace { body, face, depth: _ } => {
+        Extent::AlongFace { body, face, depth: _, walls } => {
             let depth = Length::mm(on.ctx.number(node, FeatureField::Distance)?);
             let met = face_met(on, *body, face, found)?;
-            PrismReach::AlongFace { face: met.face, carry: met.carry, depth }
+            let walls = match walls {
+                DocLayerWalls::Straight => LayerWalls::Straight,
+                DocLayerWalls::NormalToFace => LayerWalls::NormalToFace,
+            };
+            PrismReach::AlongFace { face: met.face, carry: met.carry, depth, walls }
         }
         Extent::ToPlane { plane, side } => {
             // a face picked is an up-to-face of its own body, never a plane read here
@@ -475,10 +480,10 @@ pub(super) fn primitive(ctx: &Ctx<'_>, node: Id<Node>, f: &PrimitiveFeature) -> 
 /// already there adds nothing, so its depth is turned to stand outside. A positive number then adds and cuts alike, a
 /// negative one goes the other side. Reported behaviour: along a face, adding material asked -10 and a cut 10.
 fn outward_when_added(reach: PrismReach, combine: Combine) -> PrismReach {
-    if let PrismReach::AlongFace { face, carry, depth } = &reach
+    if let PrismReach::AlongFace { face, carry, depth, walls } = &reach
         && combine == Combine::Add
     {
-        return PrismReach::AlongFace { face: *face, carry: *carry, depth: Length::mm(-depth.mm) };
+        return PrismReach::AlongFace { face: *face, carry: *carry, depth: Length::mm(-depth.mm), walls: *walls };
     }
     reach
 }

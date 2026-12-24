@@ -5,8 +5,8 @@
 
 use qymcad_curve2::arrange::Pieces;
 use qymcad_doc::{
-    Combine, ContourRec, Crossing, Extent, FeatureCode, FeatureField, FeatureKind, LaidCurves, PrismFeature, Refusal,
-    Sides, SketchPlane, Value, ValueInput,
+    Combine, ContourRec, Crossing, Extent, FeatureCode, FeatureField, FeatureKind, LaidCurves, LayerWalls,
+    PrismFeature, Refusal, Sides, SketchPlane, Value, ValueInput,
 };
 use qymcad_math::{Point2, Point3, Unit3};
 use qymcad_notice::Notice;
@@ -31,7 +31,7 @@ use crate::common::{
     PartFault, article, bare, bench, builtin, captioned, element_of, follows_unchanged, plane_of, plane_slot,
     plane_value, put_ref, seen_ref, sketch_on, tool_id,
 };
-use qymcad_tool::{BoxPlace, FrameHooks};
+use qymcad_tool::{BoxLayout, BoxOption, BoxPlace, BoxRow, BoxSection, FrameHooks};
 
 /// The keys of the extrusion's spec, the hooks read them back.
 #[derive(Clone, Debug)]
@@ -46,6 +46,9 @@ pub(super) struct Keys {
     through_both: ChoiceKey,
     to_face: ChoiceKey,
     along_face: ChoiceKey,
+    walls: ModeKey,
+    straight: ChoiceKey,
+    normal_to_face: ChoiceKey,
     face: SlotKey,
     flip: SwitchKey,
     last: SwitchKey,
@@ -68,6 +71,9 @@ impl Keys {
             through_both: ChoiceKey::new("through-both")?,
             to_face: ChoiceKey::new("to-face")?,
             along_face: ChoiceKey::new("along-face")?,
+            walls: ModeKey::new("walls")?,
+            straight: ChoiceKey::new("straight")?,
+            normal_to_face: ChoiceKey::new("normal-to-face")?,
             face: SlotKey::new("face")?,
             flip: SwitchKey::new("flip")?,
             last: SwitchKey::new("last")?,
@@ -134,6 +140,18 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
                     ),
                 )
             },
+            // in the box at the figure, by the depth (`layout`)
+            ModeGroup {
+                shown: Shown::When(mode_is(&keys.extent, &keys.along_face)),
+                ..modes(
+                    &keys.walls,
+                    &keys.straight,
+                    vec![
+                        choice(&keys.straight, builtin(key!("cmd-walls-straight"))),
+                        choice(&keys.normal_to_face, builtin(key!("cmd-walls-normal"))),
+                    ],
+                )
+            },
         ],
         switches: vec![
             SwitchSpec {
@@ -167,6 +185,12 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
         reopens: vec![Reopens::Node(FeatureCode::Prism)],
         // the box stands at the tip of the arrow of the length, as the released box did; in the corner until it shows
         box_place: BoxPlace::ByHandle(keys.arrow.clone()),
+        layout: BoxLayout {
+            sections: vec![BoxSection::plain(vec![
+                BoxRow::captioned(builtin(key!("cmd-walls"))).option(BoxOption::Mode(keys.walls.clone())),
+            ])],
+            foot: Vec::new(),
+        },
         ..command_spec(tool_id(&bench()?, EXTRUDE)?, head, ProductKind::Operation(OpKind::Feature(FeatureCode::Prism)))
     })
 }
@@ -431,7 +455,12 @@ impl Keys {
             // a layer follows a face: a base or a datum plane is no face to follow
             Some(c) if *c == self.along_face => {
                 let element = inputs.items(&self.face).iter().find_map(element_of)?;
-                Extent::AlongFace { body: element.body, face: seen_ref(read, element), depth: value(&self.distance) }
+                let walls = match inputs.choice(&self.walls) {
+                    Some(c) if *c == self.normal_to_face => LayerWalls::NormalToFace,
+                    Some(_) | None => LayerWalls::Straight,
+                };
+                let face = seen_ref(read, element);
+                Extent::AlongFace { body: element.body, face, depth: value(&self.distance), walls }
             }
             Some(_) | None => Extent::Length { value: value(&self.distance) },
         })
@@ -490,7 +519,12 @@ impl Hooks for Keys {
                 put_ref(&mut state, &self.face, *body, face, qymcad_doc::TopoKind::Face);
                 &self.to_face
             }
-            Extent::AlongFace { body, face, depth: _ } => {
+            Extent::AlongFace { body, face, depth: _, walls } => {
+                let walls = match walls {
+                    LayerWalls::Straight => &self.straight,
+                    LayerWalls::NormalToFace => &self.normal_to_face,
+                };
+                state.modes.insert(self.walls.clone(), walls.clone());
                 state.slots.remove(&self.face);
                 put_ref(&mut state, &self.face, *body, face, qymcad_doc::TopoKind::Face);
                 &self.along_face

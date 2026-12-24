@@ -1,7 +1,9 @@
 //! AN EXTRUSION UP TO A FACE OR A PLANE RUNS TO IT TOWARD IT OR THE WAY TURNED, at the crossing asked.
 //! Reported behaviour: an extrusion up to a face did not work; a face behind the sketch was refused as not ahead.
 
-use qymcad_kernel_port::{BodyKey, Combine, Crossing, FaceOn, FacesOn, Intent, PrismAsk, PrismReach, UpToWay, Work};
+use qymcad_kernel_port::{
+    BodyKey, Combine, Crossing, FaceOn, FacesOn, Intent, LayerWalls, PrismAsk, PrismReach, UpToWay, Work,
+};
 use qymcad_math::{Angle, Length, Placement, Plane, Point2, Point3, Span2, Unit3, Vec3};
 
 use super::fixture::{Ask, Kernel, Lands, Within, block_at, near, on_table, rectangle};
@@ -382,7 +384,12 @@ fn an_extrusion_along_a_sphere_keeps_the_layer_under_its_round_on_the_side_of_th
         k.apply(Ask::new_body(BALL, ball)).expect("the ball");
         let round = k.faces(BALL).first().map(|f| f.name).expect("the round of the ball");
         let face = FaceOn { body: BodyKey::from_bits(BALL), face: round };
-        let reach = PrismReach::AlongFace { face, carry: Placement::IDENTITY, depth: Length::mm(row.depth) };
+        let reach = PrismReach::AlongFace {
+            face,
+            carry: Placement::IDENTITY,
+            depth: Length::mm(row.depth),
+            walls: LayerWalls::Straight,
+        };
         let mut profiles =
             on_table(rectangle(Span2 { min: Point2 { x: -5.0, y: -5.0 }, max: Point2 { x: 5.0, y: 5.0 } }));
         profiles.plane.origin = Point3 { x: 0.0, y: 0.0, z: 30.0 };
@@ -633,7 +640,12 @@ fn an_extrusion_along_a_round_stays_on_the_side_of_the_sketch_however_wide_its_c
                 let ends = turn.rotation.apply(Vec3 { x: 0.0, y: 1.0, z: 0.0 });
                 let round = k.faces(ROLL).into_iter().find(|f| f.normal.get().dot(ends).abs() < 0.5);
                 let face = FaceOn { body: BodyKey::from_bits(ROLL), face: round.expect("the round").name };
-                let reach = PrismReach::AlongFace { face, carry: Placement::IDENTITY, depth: Length::mm(depth) };
+                let reach = PrismReach::AlongFace {
+                    face,
+                    carry: Placement::IDENTITY,
+                    depth: Length::mm(depth),
+                    walls: LayerWalls::Straight,
+                };
                 let wire =
                     rectangle(Span2 { min: Point2 { x: -half_width, y: -1.0 }, max: Point2 { x: half_width, y: 1.0 } });
                 let plane = qymcad_math::Frame3::WORLD.moved(turn);

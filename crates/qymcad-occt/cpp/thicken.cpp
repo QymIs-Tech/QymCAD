@@ -6,6 +6,7 @@
 #include <BOPTools_AlgoTools3D.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepLib.hxx>
@@ -14,6 +15,7 @@
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
 #include <BRepOffsetAPI_MakeOffsetShape.hxx>
@@ -49,6 +51,7 @@
 #include <gp_Cylinder.hxx>
 #include <gp_Lin.hxx>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <optional>
@@ -69,11 +72,16 @@
 constexpr double THICKEN_TOLERANCE = 1.0e-4;
 
 /// THE WALLS A FACE IS PARTED BY: the outline of the face and the shade of its nearer sheets cut it along edges no
-/// recipe named, and a wall raised on one is `ThickenWall` after the face, numbered in the order the sheets are walked,
-/// so an edit of the depth or of the sketch leaves it its name.
+/// recipe named, and a wall raised on one is `ThickenWall` after the face. The number holds two such walls of one layer
+/// apart while it is built and is no part of their names: like the pieces of any face, they are named by what stands
+/// beside them.
 struct OutlineWalls {
-    QymName face;
+    /// The label of the face; no wall is numbered after one with no name.
+    QymLabel face;
     uint32_t next;
+    /// The edges a column cut the sheets along, each with the label of the side of the column it lies on: the wall
+    /// raised on one is that side, by the name the side has where the column itself cuts the layer.
+    QymShapeMap<QymLabel> cut;
 };
 
 /// THE LABELS OF A THICKENED PLATE, by its recipe: `from` (the faces it was raised from, in `source`) keeps each its
@@ -95,10 +103,12 @@ static void label_plate(QymShape& q, const QymShape& source, const TopoDS_Shape&
     TopExp::MapShapesAndAncestors(q.shape, TopAbs_EDGE, TopAbs_FACE, e2f);
     for (TopExp_Explorer ex(from, TopAbs_EDGE); ex.More(); ex.Next()) {
         const QymLabel edge = qym_label_of(source.edges, ex.Current());
-        const bool named = edge.kind == QymLabelKind::Named;
-        if (!named && outline == nullptr) continue;
-        const QymLabel wall = named ? qym_role_after(QymFaceRole::ThickenWall, 0, 0, edge.name)
-                                    : qym_role_after(QymFaceRole::ThickenWall, outline->next, 0, outline->face);
+        const QymLabel* side = outline == nullptr ? nullptr : outline->cut.Seek(ex.Current());
+        const bool named = side != nullptr || edge.kind == QymLabelKind::Named;
+        if (!named && (outline == nullptr || outline->face.kind != QymLabelKind::Named)) continue;
+        const QymLabel wall = side != nullptr ? *side
+                              : named         ? qym_role_after(QymFaceRole::ThickenWall, 0, 0, edge.name)
+                                      : qym_role_after(QymFaceRole::ThickenWall, outline->next, 0, outline->face.name);
         bool raised = false;
         const auto bind = [&](const TopoDS_Shape& face) {
             if (face.ShapeType() != TopAbs_FACE || q.faces.IsBound(face)) return;
@@ -353,6 +363,24 @@ static bool wide_enough(const TopoDS_Shape& face) {
     return 2.0 * std::abs(area.Mass()) > SLIVER_WIDTH * round.Mass();
 }
 
+/// What `algo` left of `sheet`, as connected sheets added to `left`, the edges and the faces of it keeping in `laid`
+/// their labels.
+template <class Algo>
+static void add_left(QymShape& laid, const TopoDS_Shape& sheet, Algo& algo, std::vector<TopoDS_Shape>& left) {
+    edges_kept(laid, laid, sheet, algo);
+    for (TopExp_Explorer ex(sheet, TopAbs_FACE); ex.More(); ex.Next()) {
+        const QymLabel own = qym_label_of(laid.faces, ex.Current());
+        for (QymShapeList::Iterator it(algo.Modified(ex.Current())); it.More(); it.Next())
+            if (!laid.faces.IsBound(it.Value())) laid.faces.Bind(it.Value(), own);
+    }
+    BRep_Builder builder;
+    TopoDS_Compound wide;
+    builder.MakeCompound(wide);
+    for (TopExp_Explorer ex(algo.Shape(), TopAbs_FACE); ex.More(); ex.Next())
+        if (wide_enough(ex.Current())) builder.Add(wide, ex.Current());
+    add_connected(wide, left);
+}
+
 /// WHAT OF THE SHEET `index` IS SEEN from the plane, as connected sheets added to `seen`: the whole of it, nothing, or
 /// what the solids behind the nearer sheets leave. False where the cut by them fails.
 static bool add_seen(const QymContext& cx, QymShape& laid, const Sheets& sheets, size_t index, const LookedFrom& look,
@@ -367,33 +395,63 @@ static bool add_seen(const QymContext& cx, QymShape& laid, const Sheets& sheets,
     QymShapeList whole;
     whole.Append(sheet);
     if (!qym_boolean_many(cut, cx, whole, shade, QymGaps::Kept)) return false;
-    edges_kept(laid, laid, sheet, cut);
-    BRep_Builder builder;
-    TopoDS_Compound left;
-    builder.MakeCompound(left);
-    for (TopExp_Explorer ex(sheet, TopAbs_FACE); ex.More(); ex.Next()) {
-        const QymLabel own = qym_label_of(laid.faces, ex.Current());
-        for (QymShapeList::Iterator it(cut.Modified(ex.Current())); it.More(); it.Next())
-            if (!laid.faces.IsBound(it.Value())) laid.faces.Bind(it.Value(), own);
-    }
-    for (TopExp_Explorer ex(cut.Shape(), TopAbs_FACE); ex.More(); ex.Next())
-        if (wide_enough(ex.Current())) builder.Add(left, ex.Current());
-    add_connected(left, seen);
+    add_left(laid, sheet, cut, seen);
     return true;
 }
 
-/// THE PLATES OF A FACE SEEN FROM A PLANE: the face divided along its outline seen along the look, and each connected
-/// sheet that looks one way, less what of it another hides, thickened alone, side by side in one shape. The plate of a
-/// whole round is one ring, and a column wider than the hole of the ring meets its front and its back as one piece.
-/// Null where a sheet does not take its thickness, or its hidden part is not cut away.
-static std::unique_ptr<QymShape> parted_plate(const QymContext& cx, const QymShape& source, const TopoDS_Face& face,
-                                              double thickness, LookedFrom look) {
-    const TopoDS_Compound outline = outline_of(face, look.along);
-    // a face that looks one way all over is one sheet, and hides nothing of itself
-    if (!TopExp_Explorer(outline, TopAbs_EDGE).More()) return sheet_plate(source, face, thickness, nullptr);
-    QymShape laid;
+/// The columns a face is kept within, and which of them met it once every sheet of it was tried.
+struct Columns {
+    std::vector<const QymShape*> solids;
+    std::vector<bool> met;
+    bool tried = false;
+
+    /// Whether one of them met no sheet; never while a sheet is untried.
+    bool missed() const { return tried && std::find(met.begin(), met.end(), false) != met.end(); }
+};
+
+/// WHAT OF `sheet` STANDS WITHIN THE COLUMNS, as connected sheets added to `kept`: the columns meet it all at once, so
+/// two side by side leave one sheet. An edge a side of a column cut goes to `walls` with the label of that side. False
+/// where the boolean fails.
+static bool add_within(const QymContext& cx, QymShape& laid, const TopoDS_Shape& sheet, Columns& columns,
+                       OutlineWalls& walls, std::vector<TopoDS_Shape>& kept) {
+    BRepAlgoAPI_Common common;
+    QymShapeList whole;
+    QymShapeList solids;
+    whole.Append(sheet);
+    for (const QymShape* column : columns.solids) solids.Append(column->shape);
+    if (!qym_boolean_many(common, cx, whole, solids, QymGaps::Kept)) return false;
+    const size_t first = kept.size();
+    add_left(laid, sheet, common, kept);
+    for (const QymShape* column : columns.solids)
+        for (TopExp_Explorer ex(column->shape, TopAbs_FACE); ex.More(); ex.Next()) {
+            const QymLabel side = qym_label_of(column->faces, ex.Current());
+            for (QymShapeList::Iterator it(common.Generated(ex.Current())); it.More(); it.Next())
+                if (it.Value().ShapeType() == TopAbs_EDGE && !laid.edges.IsBound(it.Value()) &&
+                    !walls.cut.IsBound(it.Value()))
+                    walls.cut.Bind(it.Value(), side);
+        }
+    const occ::handle<IntTools_Context> context = new IntTools_Context();
+    for (size_t index = 0; index < columns.solids.size(); ++index) {
+        BRepClass3d_SolidClassifier inside(columns.solids[index]->shape);
+        for (size_t at = first; at < kept.size() && !columns.met[index]; ++at)
+            for (TopExp_Explorer ex(kept[at], TopAbs_FACE); ex.More(); ex.Next()) {
+                gp_Pnt place;
+                gp_Pnt2d uv;
+                if (BOPTools_AlgoTools3D::PointInFace(TopoDS::Face(ex.Current()), place, uv, context) != 0) continue;
+                inside.Perform(place, Precision::Confusion());
+                if (inside.State() != TopAbs_OUT) columns.met[index] = true;
+            }
+    }
+    return true;
+}
+
+/// THE SHEETS OF A FACE SEEN FROM A PLANE, added to `seen`: the face divided along its outline seen along the look,
+/// each connected sheet that looks one way, less what of it another hides; `laid` holds their labels. False where the
+/// face is not divided, or a hidden part is not cut away.
+static bool add_parted(const QymContext& cx, const QymShape& source, const TopoDS_Face& face, LookedFrom look,
+                       const TopoDS_Compound& outline, QymShape& laid, std::vector<TopoDS_Shape>& seen) {
     BRepAlgoAPI_Splitter split;
-    if (!qym_split_by(split, cx, face, outline, QymCutterAs::Whole)) return nullptr;
+    if (!qym_split_by(split, cx, face, outline, QymCutterAs::Whole)) return false;
     laid.shape = split.Shape();
     edges_kept(laid, source, face, split);
     const QymLabel own = qym_label_of(source.faces, face);
@@ -420,17 +478,75 @@ static std::unique_ptr<QymShape> parted_plate(const QymContext& cx, const QymSha
     BRepBndLib::Add(face, box);
     box.Add(look.at);
     look.reach = 2.0 * std::sqrt(box.SquareExtent());
-    std::vector<TopoDS_Shape> seen;
     for (size_t index = 0; index < sheets.shapes.size(); ++index)
-        if (!add_seen(cx, laid, sheets, index, look, seen)) return nullptr;
-    OutlineWalls walls{own.name, 0};
+        if (!add_seen(cx, laid, sheets, index, look, seen)) return false;
+    return true;
+}
+
+/// THE PLATES OF A FACE SEEN FROM A PLANE: each sheet of it ([`add_parted`]) thickened alone, side by side in one
+/// shape. The plate of a whole round is one ring, and a column wider than the hole of the ring meets its front and its
+/// back as one piece. With `columns` each sheet is first kept within them, so its walls stand along the normal of the
+/// face. Null where a sheet does not take its thickness, or its hidden part is not cut away, or a column met nothing.
+static std::unique_ptr<QymShape> parted_plate(const QymContext& cx, const QymShape& source, const TopoDS_Face& face,
+                                              double thickness, const LookedFrom& look, Columns* columns) {
+    const TopoDS_Compound outline = outline_of(face, look.along);
+    // a face that looks one way all over is one sheet, and hides nothing of itself
+    const bool one_way = !TopExp_Explorer(outline, TopAbs_EDGE).More();
+    if (one_way && columns == nullptr) return sheet_plate(source, face, thickness, nullptr);
+    const QymLabel own = qym_label_of(source.faces, face);
+    OutlineWalls walls{own, 0, {}};
+    QymShape laid;
+    std::vector<TopoDS_Shape> seen;
+    if (one_way) {
+        laid.shape = face;
+        laid.faces.Bind(face, own);
+        for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next())
+            if (!laid.edges.IsBound(ex.Current()))
+                laid.edges.Bind(ex.Current(), qym_label_of(source.edges, ex.Current()));
+        seen.push_back(face);
+    } else if (!add_parted(cx, source, face, look, outline, laid, seen)) {
+        return nullptr;
+    }
+    if (columns != nullptr) {
+        std::vector<TopoDS_Shape> kept;
+        for (const TopoDS_Shape& sheet : seen)
+            if (!add_within(cx, laid, sheet, *columns, walls, kept)) return nullptr;
+        columns->tried = true;
+        if (columns->missed()) return nullptr;
+        seen.swap(kept);
+    }
     std::vector<std::unique_ptr<QymShape>> plates;
     for (const TopoDS_Shape& sheet : seen) {
-        plates.push_back(sheet_plate(laid, sheet, thickness, own.kind == QymLabelKind::Named ? &walls : nullptr));
+        plates.push_back(sheet_plate(laid, sheet, thickness, &walls));
         if (!plates.back()) return nullptr;
     }
     if (plates.empty()) return nullptr;
     return qym_side_by_side(plates, QymLabelsKept::Every);
+}
+
+/// The plates of `face` as `of` parts it, into `plate`; null in it where they are not built.
+static QymStatus parted_as_asked(const QymContext& cx, const QymShape& source, const TopoDS_Face& face,
+                                 double thickness, const QymPlateOf& of, std::unique_ptr<QymShape>& plate) {
+    const bool within = of.tag == QymPlateOfTag::Within;
+    const QymPlateParted& parted = within ? of.within.parted : of.parted;
+    gp_Dir along;
+    if (!qym_dir(parted.along, along)) return qym_fault("thicken/parted", "the direction has no length");
+    const LookedFrom look{qym_pnt(parted.from), along, 0.0};
+    if (!within) {
+        plate = parted_plate(cx, source, face, thickness, look, nullptr);
+        return qym_ok();
+    }
+    Columns columns;
+    for (const QymShape* column : qym_items(of.within.columns)) {
+        if (!qym_alive(column)) return qym_not_held(QymInput::Tool, "thicken/columns");
+        columns.solids.push_back(column);
+    }
+    if (columns.solids.empty()) return qym_fault("thicken/columns", "no column to keep the face within");
+    columns.met.assign(columns.solids.size(), false);
+    plate = parted_plate(cx, source, face, thickness, look, &columns);
+    if (columns.missed())
+        return qym_refuse(QymReason::NothingInCommon, "thicken/columns", "a contour does not meet the face");
+    return qym_ok();
 }
 
 extern "C" QymStatus qym_build_thicken(const QymContext* cx, const QymThickenAsk* ask, QymShape** out) noexcept {
@@ -445,7 +561,7 @@ extern "C" QymStatus qym_build_thicken(const QymContext* cx, const QymThickenAsk
         if (!(std::abs(ask->thickness) > 0.0)) return qym_not_above_zero(QymSizeName::Thickness, "thicken");
         const QymShape source = qym_own_copy(*cx, *ask->source);
         std::unique_ptr<QymShape> plate;
-        const bool parted = ask->of.tag == QymPlateOfTag::Parted;
+        const bool parted = ask->of.tag != QymPlateOfTag::Whole;
         if (qym_kind_of(source.shape) == QymBodyKind::Sheet && !parted) {
             // A SHEET IS THICKENED WHOLE: on a surface sewn out of pieces, thickening face by face gives a stack of
             // plates instead of a cover
@@ -457,11 +573,8 @@ extern "C" QymStatus qym_build_thicken(const QymContext* cx, const QymThickenAsk
             if (found.empty()) return qym_names_lost(QymReason::FacesNotFound, lost, "thicken/face");
             const TopoDS_Face face = TopoDS::Face(found.front());
             if (parted) {
-                gp_Dir along;
-                if (!qym_dir(ask->of.parted.along, along))
-                    return qym_fault("thicken/parted", "the direction has no length");
-                const LookedFrom look{qym_pnt(ask->of.parted.from), along, 0.0};
-                plate = parted_plate(*cx, source, face, ask->thickness, look);
+                const QymStatus made = parted_as_asked(*cx, source, face, ask->thickness, ask->of, plate);
+                if (!qym_is_ok(made)) return made;
             } else {
                 plate = sheet_plate(source, face, ask->thickness, nullptr);
             }

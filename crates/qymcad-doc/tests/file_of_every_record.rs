@@ -197,3 +197,19 @@ fn the_z_of_the_part_written_part_z_by_an_earlier_build_reads_as_part_of_z() {
     let opened = reopened(&earlier).expect("the file of an earlier build opens");
     assert_eq!(opened.document.authored_key(), doc.authored_key(), "PartZ read as another axis than Part(Z)");
 }
+
+/// AN EXTRUSION ALONG A FACE WRITTEN WITHOUT ITS WALLS READS THEM STRAIGHT, as it was built; written with them normal
+/// to the face it reads them back.
+#[test]
+fn a_layer_along_a_face_written_without_its_walls_reads_them_straight() {
+    let body = BodyRef { node: ron::from_str("7").expect("an id reads from a number"), slot: BodySlot::OWN };
+    let of = |walls| Extent::AlongFace { body, face: edge_picks(1), depth: Value::literal(1.0), walls };
+    let straight = of(LayerWalls::Straight);
+    let written = ron::to_string(&straight).expect("the extent is written");
+    let old = written.replace(",walls:Straight", "");
+    assert_ne!(old, written, "the walls are written under their name: {written}");
+    assert_eq!(ron::from_str::<Extent>(&old).expect("an extent with no walls reads"), straight);
+    let normal = of(LayerWalls::NormalToFace);
+    let text = ron::to_string(&normal).expect("the extent is written");
+    assert_eq!(ron::from_str::<Extent>(&text).expect("the extent reads back"), normal);
+}

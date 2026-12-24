@@ -27,8 +27,8 @@ pub use faces::{
     SplitFacesAsk, StitchAsk, ThickenAsk, TrimAsk,
 };
 pub use profile::{
-    Crossing, FaceOn, FacesOn, LoftAsk, LoftResult, LoftWalls, PlacedWire, PrismAsk, PrismReach, Profiles, RevolveAsk,
-    RevolveTurn, SweepAsk, SweepPath, ToolEnds, ToolSpan, UpToWay, Way,
+    Crossing, FaceOn, FacesOn, LayerWalls, LoftAsk, LoftResult, LoftWalls, PlacedWire, PrismAsk, PrismReach, Profiles,
+    RevolveAsk, RevolveTurn, SweepAsk, SweepPath, ToolEnds, ToolSpan, UpToWay, Way,
 };
 pub use solids::{
     BlockSize, Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, PrimitiveAsk,

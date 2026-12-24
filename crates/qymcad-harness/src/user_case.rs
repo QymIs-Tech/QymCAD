@@ -17,7 +17,8 @@
 //! 6. two drilled blocks brought into the Machining and set up together, the holes of both drilled by one command;
 //! 7. out of the Machining, in a new assembly, a block as high as a variable says, saved into the library and put into
 //!    another document: the variable comes with it, and changed there makes the block higher;
-//! 8. every tool of the registry a step of its own: its contract's fixture built, the tool taken, each of its
+//! 8. a ball in a new part, a pocket cut along its round with the walls to its centre;
+//! 9. every tool of the registry a step of its own: its contract's fixture built, the tool taken, each of its
 //!    ordinary clicks made, applied ([`user_tour`], run in parts of the registry so each part fits the time a check
 //!    is given, each part on a program of its own).
 //!
@@ -41,6 +42,7 @@ mod cap;
 mod library;
 mod machining;
 mod patterns;
+mod round;
 mod shelled;
 mod sketches;
 use shelled::{floor_rounded, inner_bevelled, inner_rounded, shelled};
@@ -109,6 +111,7 @@ pub fn user_case(driver: &mut Driver) -> Result<CaseReport, DriverError> {
     let left = press_machining(driver).map(|()| StepKind::Look);
     watch.step(driver, "the Machining left for the parts", left);
     library::part_of_a_variable(driver, &mut watch);
+    round::pocket_to_the_centre(driver, &mut watch);
     let steps = watch.steps();
     Ok(CaseReport { steps, faults: watch.into_faults() })
 }

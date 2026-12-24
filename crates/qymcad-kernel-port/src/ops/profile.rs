@@ -36,6 +36,15 @@ pub enum Crossing {
     Last,
 }
 
+/// WHICH WAY THE WALLS OF A LAYER ALONG A FACE STAND ([`PrismReach::AlongFace`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LayerWalls {
+    /// Straight, along the normal of the profile's plane.
+    Straight,
+    /// Along the normal of the face at each point of the contour laid on it.
+    NormalToFace,
+}
+
 /// WHICH WAY A TOOL UP TO A FACE OR A PLANE RUNS: toward the target, on whichever side of the start it lies, or the way
 /// the person turned it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,7 +136,8 @@ pub enum PrismReach {
         crossing: Crossing,
     },
     /// Along a face, `depth` under it: the regions pushed both ways through the face keep the plate the face makes
-    /// `depth` into the material it bounds - a layer that follows the face. A negative depth lays the plate outside.
+    /// `depth` into the material it bounds - a layer that follows the face. With walls normal to the face what of
+    /// it stands within the regions is raised instead. A negative depth lays the plate outside.
     AlongFace {
         /// The face the layer follows.
         face: FaceOn,
@@ -135,6 +145,8 @@ pub enum PrismReach {
         carry: Placement,
         /// How deep under the face, not zero.
         depth: Length,
+        /// Which way the walls of the layer stand.
+        walls: LayerWalls,
     },
     /// From `start` the way asked up to a plane; a plane only on the other side, through the start or along the tool,
     /// is refused.

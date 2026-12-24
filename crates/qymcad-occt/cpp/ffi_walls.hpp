@@ -1,6 +1,6 @@
 #pragma once
 // THE REQUESTS OF THE WALLS, C++ side: a shell, a plate thickened, faces offset - the twins of their records in
-// `src/ffi/asks.rs`, read as those of `ffi_asks.hpp` are.
+// `src/ffi/walls.rs`, read as those of `ffi_asks.hpp` are.
 
 #include "ffi_records.hpp"
 
@@ -45,19 +45,25 @@ struct QymPlateParted {
     QymVec3 along;   ///< The direction the face is looked at along.
     QymPoint3 from;  ///< A point of the plane it is looked at from.
 };
-enum class QymPlateOfTag : uint32_t { Whole = 1, Parted = 2 };
-/// What of the face a plate is raised from: the face whole, or each sheet of it that looks one way along a direction, a
-/// solid of its own, less what stands behind another sheet as seen from the plane.
+struct QymPlateWithin {
+    QymPlateParted parted;              ///< How the face is parted.
+    QymSlice<const QymShape*> columns;  ///< The solids each sheet is kept within before it is raised (Tool), one at least.
+};
+enum class QymPlateOfTag : uint32_t { Whole = 1, Parted = 2, Within = 3 };
+/// What of the face a plate is raised from: the face whole, each sheet of it that looks one way along a direction, a
+/// solid of its own, less what stands behind another sheet as seen from the plane, or what of those sheets stands
+/// within the columns, its walls along the normal of the face.
 struct QymPlateOf {
     QymPlateOfTag tag;
     union {
         QymPlateParted parted;
+        QymPlateWithin within;
     };
 };
-QYM_LAYOUT(QymPlateOf, 56, 8);
+QYM_LAYOUT(QymPlateOf, 72, 8);
 
 /// `qym_build_thicken`: `source` (Source); `thickness` signed, positive along the face's normal; of a sheet the
-/// whole is thickened where `of` is `Whole`, its named face where it is parted.
+/// whole is thickened where `of` is `Whole`, its named face where it is parted or kept within columns.
 struct QymThickenAsk {
     const QymShape* source;
     QymName face;
@@ -65,7 +71,7 @@ struct QymThickenAsk {
     QymPlateJoin join;
     QymPlateOf of;
 };
-QYM_LAYOUT(QymThickenAsk, 96, 8);
+QYM_LAYOUT(QymThickenAsk, 112, 8);
 QYM_AT(QymThickenAsk, face, 8);
 QYM_AT(QymThickenAsk, thickness, 16);
 QYM_AT(QymThickenAsk, join, 24);

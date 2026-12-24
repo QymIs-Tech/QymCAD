@@ -14,6 +14,7 @@ use crate::part_profile::{HOLE_RADIUS, block_with_circle_on_top, last_kind, refu
 use crate::{start, value_names};
 
 mod faces;
+mod layer_walls;
 mod letter_rewritten;
 mod letters_on_a_tube;
 mod lost;

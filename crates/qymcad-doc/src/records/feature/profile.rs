@@ -69,7 +69,8 @@ pub enum Extent {
     },
     /// Along a face, this deep under it (key [`crate::FeatureField::Distance`]): the profile pushed through the face
     /// keeps the layer the face bounds - a rectangle cut 2 deep into a ball follows the ball's round. The depth goes
-    /// into the material the face bounds; a negative depth builds the layer outside it.
+    /// into the material the face bounds; a negative depth builds the layer outside it. The walls of the layer stand
+    /// as [`LayerWalls`] says.
     AlongFace {
         /// The body the face is of.
         body: BodyRef,
@@ -77,6 +78,9 @@ pub enum Extent {
         face: TopoRef,
         /// How deep under the face.
         depth: Value,
+        /// Which way the walls of the layer stand; a file that holds none reads them straight.
+        #[serde(default)]
+        walls: LayerWalls,
     },
     /// Up to a base plane or a datum plane. A face picked is a [`Extent::ToFace`], never a plane of this.
     ToPlane {
@@ -85,6 +89,17 @@ pub enum Extent {
         /// The side of the sketch plane it goes to; `None` toward the plane, on whichever side it lies.
         side: Option<Sides>,
     },
+}
+
+/// WHICH WAY THE WALLS OF A LAYER ALONG A FACE STAND ([`Extent::AlongFace`]): on a round, straight walls keep the
+/// width of the contour all the way down, walls normal to the face run toward the centre of the round.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LayerWalls {
+    /// Straight, along the normal of the sketch.
+    #[default]
+    Straight,
+    /// Along the normal of the face at each point of the contour laid on it.
+    NormalToFace,
 }
 
 /// WHICH CROSSING OF A FACE AN EXTRUSION UP TO IT STOPS AT ([`Extent::ToFace`]): a curved face the extrusion runs into

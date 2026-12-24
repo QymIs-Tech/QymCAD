@@ -45,7 +45,7 @@ Building:
   the kind a refusal or a step is told under
 - `Combine`, `Combine::joining`, `Joining` - how a profile tool or a primitive meets the source body
 - `PrismAsk`, `RevolveAsk`, `SweepAsk`, `LoftAsk`, `Profiles`, `PlacedWire`, `ToolSpan`, `PrismReach`, `UpToWay`,
-  `Crossing`, `FacesOn` - plane profiles swept into a body; a prism up to a face or to several of one body (each
+  `Crossing`, `LayerWalls`, `FacesOn` - plane profiles swept into a body; a prism up to a face or to several of one body (each
   region on the face its run meets) or along one (the layer a depth under it), a face of another part carried to where
   that part stands; a loft through its sections alone or along a path, sections
   of different counts of holes closing a hole without a pair to a point

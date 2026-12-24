@@ -352,7 +352,7 @@ What the workbench worked in, or the tool in hand in its place, lays in the view
 - `fn block_seen(facts: &dyn DerivedFacts, body: &LaidBody) -> BlockSeen` - THE BLOCK OF `body`, made once by a job where it is the heavy copy of a part: the first frame of a mesh of a million triangles held the window for as long as its hierarchy was grown.
 - `pub(crate) struct Turned` - What a workbench lays, turned into the bodies a scene lays.
 - `pub(crate) fn turned(facts: &dyn DerivedFacts, laid: &qymcad_tool::BenchLaid) -> Turned` - THE BODIES `laid` NAMES: every shape drawn through the session's seat of drawings, a shape the kernel refused left out; the one turning of what a workbench lays, for the view and for a picture of it.
-- `pub(crate) fn let_go_unlaid(world: &mut World)` - THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no pick of it standing, invisible and acted on by nothing; a face, an edge or a vertex of a copy brought in again that the new copy does not draw is let go too, and a record with no body its add-on names no more.
+- `pub(crate) fn let_go_unlaid(world: &mut World)` - THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no pick of it standing, invisible and acted on by nothing; a face, an edge or a vertex of a copy brought in again that the new copy does not draw is let go too, and a record its add-on names no more.
 
 ## `qymcad`
 

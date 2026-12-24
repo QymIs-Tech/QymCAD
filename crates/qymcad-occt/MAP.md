@@ -585,7 +585,7 @@ The requests and answers of the entries that tessellate, name and exchange: the 
 
 ## `qymcad_occt::ffi::asks`
 
-The requests of the entries that work on held shapes: booleans and copies, blends, shells, the face layer, the
+The requests of the entries that work on held shapes: booleans and copies, blends, the face layer, the helix, a mesh
 
 - `pub(crate) struct QymBooleanAsk` - `qym_build_boolean`: a boolean of two shapes, faces that a union leaves split along its seam merged.
 - `pub(crate) struct QymPatternAsk` - `qym_build_pattern`: copies placed and united by one fuse.
@@ -615,12 +615,6 @@ The requests of the entries that work on held shapes: booleans and copies, blend
 - `pub(crate) struct QymBlendLimitAsk` - `qym_build_blend_limit`: the exact construction of a blend refused at its size, for straight edges between planar faces meeting convexly and sharing no vertex; anything else is refused with `BlendNotBuilt`.
 - `pub(crate) struct QymAloneTry` - One edge rounded alone at one radius, for `qym_fillet_alone`.
 - `pub(crate) struct QymAloneAsk` - `qym_fillet_alone`: every edge of `tries` rounded alone at its radius, as `qym_build_fillet` of it alone would round it; whether each took is written to the place of its try (1 took, 0 refused).
-- `pub(crate) struct QymShellAsk` - `qym_build_shell`: faces opened, walls left; each inner wall labelled `ShellWall` after the name of the face it is the image of.
-- `pub(crate) struct QymShellNotes` - What `qym_build_shell` tells beside the body it hands out.
-- `pub(crate) enum QymPlateJoin` - Where a thickened plate goes: [`qymcad_kernel_port::PlateJoin`].
-- `pub(crate) enum QymPlateOf` - What of a face a plate is raised from.
-- `pub(crate) struct QymThickenAsk` - `qym_build_thicken`: a face made a plate; the offset side labelled `Thickened` after the face, each wall `ThickenWall` after the boundary edge it is swept from.
-- `pub(crate) struct QymOffsetAsk` - `qym_build_offset_faces`: faces offset into a sheet, each labelled `Instance` `index 0` after its source face.
 - `pub(crate) struct QymDraftAsk` - `qym_build_draft`: faces tilted about a neutral plane; each side face a tilt makes labelled `DraftSide` after the face tilted.
 - `pub(crate) struct QymPushAsk` - `qym_build_push_face`: one face pushed along its own normal.
 - `pub(crate) struct QymFaceSetAsk` - A set of faces of a body: `qym_build_remove_faces`, `qym_build_copy_faces` (copies labelled `Instance` `index 0` after their source face).
@@ -832,6 +826,17 @@ The request of `qym_build_recognised` and `qym_try_recognised`: a [`qymcad_meshf
 - `pub(crate) struct QymFaceTriedRow` - A row of `qym_try_recognised`: what one face of the ask came to ([`qymcad_meshfit::FaceTried`]), in the order of the ask's faces.
 - `impl QymRow for QymFaceTriedRow`
   - `const KIND: QymRowKind`
+
+## `qymcad_occt::ffi::walls`
+
+The requests of the walls of a thickness: a shell, a plate thickened, faces offset - the twins of
+
+- `pub(crate) struct QymShellAsk` - `qym_build_shell`: faces opened, walls left; each inner wall labelled `ShellWall` after the name of the face it is the image of.
+- `pub(crate) struct QymShellNotes` - What `qym_build_shell` tells beside the body it hands out.
+- `pub(crate) enum QymPlateJoin` - Where a thickened plate goes: [`qymcad_kernel_port::PlateJoin`].
+- `pub(crate) enum QymPlateOf` - What of a face a plate is raised from.
+- `pub(crate) struct QymThickenAsk` - `qym_build_thicken`: a face made a plate; the offset side labelled `Thickened` after the face, each wall `ThickenWall` after the boundary edge it is swept from.
+- `pub(crate) struct QymOffsetAsk` - `qym_build_offset_faces`: faces offset into a sheet, each labelled `Instance` `index 0` after its source face.
 
 ## `qymcad_occt::ffi::wire`
 
@@ -1223,9 +1228,13 @@ The operations that sweep plane profiles and make primitives: prism, revolve, sw
 - `fn combined(ocx: &OpCx<'_>, tool: Shape, combine: Combine) -> Result<Made, Refused>` - The tool combined with the source as asked: a new body is the tool itself.
 - `fn profiles(ask: &qymcad_kernel_port::Profiles) -> Result<ProfileSet<'_>, Refused>` - A profile set with at least one region; none is no profile.
 - `pub(super) fn prism(ocx: &mut OpCx<'_>, ask: &PrismAsk) -> Result<Made, Refused>` - A prism: the regions pushed along the normal of their plane.
-- `struct AlongFace` - A layer under a face a prism keeps: the face, where its body stands, how deep.
+- `struct AlongFace` - A layer under a face a prism keeps: the face, where its body stands, how deep and which way its walls stand.
 - `fn along_face(ocx: &OpCx<'_>, set: ProfileSet<'_>, along: AlongFace) -> Result<Shape, Refused>` - THE TOOL OF A PRISM ALONG A FACE: the plates the face makes `depth` into its material (a negative thickness against the face's outward normal), one for each sheet of it that looks one way along the push, less what of it another sheet hides from the sketch, kept where the regions pushed through them both ways stand - the regions cut into a layer that follows the face.
-- `fn layers_seen(ocx: &OpCx<'_>, set: ProfileSet<'_>, along: AlongFace) -> Result<Vec<Shape>, Refused>` - The layers under the face `along` names that the sketch of `set` sees, each a solid of its own.
+- `fn straight_layers(ocx: &OpCx<'_>, body: &Shape, set: ProfileSet<'_>, along: AlongFace) -> Result<Vec<Shape>, Refused>` - The pieces of the layers under the face `along` names of `body` that each region of `set` cuts out; a region that meets none refuses the whole.
+- `fn normal_layers(ocx: &OpCx<'_>, body: &Shape, set: ProfileSet<'_>, along: AlongFace) -> Result<Vec<Shape>, Refused>` - The layers raised from what of the face `along` names of `body` stands within the regions of `set`.
+- `fn one_of<'a>(set: ProfileSet<'a>, region: &'a ProfileWire) -> ProfileSet<'a>` - The one `region` of `set`, on its plane.
+- `fn layers_of(ocx: &OpCx<'_>, body: &Shape, along: AlongFace, of: bridge::PlateOf<'_>) -> Result<Vec<Shape>, Refused>` - The layers under the face `along` names of `body`, raised from what `of` it says, each a solid of its own.
+- `fn column_through(ocx: &OpCx<'_>, one: ProfileSet<'_>, against: &Shape) -> Result<Shape, Refused>` - The regions of `one` pushed both ways through `against`.
 - `fn cut_of(ocx: &OpCx<'_>, one: ProfileSet<'_>, layers: &[Shape]) -> Result<Vec<Shape>, Refused>` - What the one region of `one`, pushed through both ways, cuts out of each of `layers` it meets.
 - `fn exact_box_known(ocx: &mut OpCx<'_>, body: &Shape) -> Result<(), Refused>` - THE EXACT BOX OF THE BODY A CUT THROUGH ALL READS, told to it from the session's memory where a body of the same blob was boxed before, else asked of it (the bridge keeps it on the shape) and kept: the reach of the tool is the one the exact box gives either way.
 - `const EXACT_BOX: u8` - The tag of the key of an exact box in the session's memory.

@@ -49,6 +49,9 @@ msg-up-to-faces-one-body = Shift тек бір дененің беттерін �
 # Extrude: the extent that ends at a face, and its ask.
 cmd-to-face = Бетке дейін
 cmd-along-face = Бет бойымен
+cmd-walls = Қабырғалар
+cmd-walls-straight = Тік
+cmd-walls-normal = Бет нормалі бойымен
 part-pick-face-up-to = Созу жететін бетті шертіңіз
 # Thread: switches that replace the standard values with own ones.
 # Measure: two items that give no distance and no angle.

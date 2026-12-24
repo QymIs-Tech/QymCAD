@@ -49,6 +49,9 @@ msg-up-to-faces-one-body = Hold Shift to add faces of one body only, up to a fac
 # Extrude: the extent that ends at a face, and its ask.
 cmd-to-face = Up to a face
 cmd-along-face = Along a face
+cmd-walls = Walls
+cmd-walls-straight = Straight
+cmd-walls-normal = Normal to the face
 part-pick-face-up-to = Click the face the extrusion goes up to
 # Thread: switches that replace the standard values with own ones.
 # Measure: two items that give no distance and no angle.

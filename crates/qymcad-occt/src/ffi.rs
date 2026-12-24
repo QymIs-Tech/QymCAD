@@ -92,6 +92,7 @@ mod facts;
 mod profile;
 mod questions;
 mod recognised;
+mod walls;
 mod wire;
 
 pub(crate) use answers::{
@@ -111,10 +112,9 @@ pub(crate) use asks::{
     QymAloneAsk, QymAloneTry, QymBlendLimit, QymBlendLimitAsk, QymBooleanAsk, QymBytesAsk, QymChamferAsk,
     QymChamferSize, QymDraftAsk, QymEdgeChamferRow, QymEdgeRadii, QymEdgeRadiusRow, QymEdgeSpanRow, QymFaceSetAsk,
     QymFilletAsk, QymFilletRadius, QymFromMeshAsk, QymGatherAsk, QymHelicalAsk, QymHelixPitch, QymHelixRun,
-    QymLegAndAngle, QymMirrorAsk, QymMoveAsk, QymOffsetAsk, QymPatchAsk, QymPatternAsk, QymPlaneAsk, QymPlateJoin,
-    QymPlateOf, QymPushAsk, QymRadiusAlong, QymRadiusAt, QymReferenceFace, QymReplaceAsk, QymScaleAsk, QymShellAsk,
-    QymShellNotes, QymSliverAsk, QymStitchAsk, QymStraysAsk, QymTakeSolidAsk, QymTessellateAsk, QymThickenAsk,
-    QymTiltedChord, QymTrimAsk, QymTwoLegs, QymVertexRadii,
+    QymLegAndAngle, QymMirrorAsk, QymMoveAsk, QymPatchAsk, QymPatternAsk, QymPlaneAsk, QymPushAsk, QymRadiusAlong,
+    QymRadiusAt, QymReferenceFace, QymReplaceAsk, QymScaleAsk, QymSliverAsk, QymStitchAsk, QymStraysAsk,
+    QymTakeSolidAsk, QymTessellateAsk, QymTiltedChord, QymTrimAsk, QymTwoLegs, QymVertexRadii,
 };
 pub(crate) use base::{
     QYM_DETAIL_TEXT, QymAxis, QymContext, QymDetail, QymFrame3, QymLabel, QymName, QymOptIndex, QymOptRgb, QymOptShape,
@@ -157,6 +157,7 @@ pub(crate) use recognised::{
     QymRecognisedOut, QymRoundHelixFace, QymRunWay, QymScrew, QymSphere, QymSplineFace, QymSplineFrame, QymTorus,
     QymTriangle3,
 };
+pub(crate) use walls::{QymOffsetAsk, QymPlateJoin, QymPlateOf, QymShellAsk, QymShellNotes, QymThickenAsk};
 pub(crate) use wire::{Code, CodeOf};
 
 // The bridge is laid out for 64-bit targets only: every offset above counts 8-byte pointers and `usize`s.

@@ -247,6 +247,7 @@ The ask records of the operations that sweep a plane profile into a body: prism,
 - `pub struct PlacedWire` - A wire on the plane of its sketch: the frame lifts the wire's 2D coordinates into the world.
 - `pub struct Profiles` - The regions a profile operation sweeps, all on one sketch plane.
 - `pub enum Crossing` - WHICH CROSSING OF A FACE A TOOL STOPS AT: a curved face the tool runs into and out of (a cylinder lying across it) is crossed twice; a plane, or a face crossed once, is the same either way.
+- `pub enum LayerWalls` - WHICH WAY THE WALLS OF A LAYER ALONG A FACE STAND ([`PrismReach::AlongFace`]).
 - `pub enum UpToWay` - WHICH WAY A TOOL UP TO A FACE OR A PLANE RUNS: toward the target, on whichever side of the start it lies, or the way the person turned it.
 - `pub enum Way` - Which way a tool grows from its sketch plane.
 - `pub enum ToolEnds` - What becomes of the ends of a prism tool where they meet the body it cuts.

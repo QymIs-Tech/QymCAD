@@ -1647,6 +1647,7 @@ The operations that make a solid from a profile or from nothing: prism, revolve,
 
 - `pub struct PrismFeature` - Regions of sketches pushed along the normal of their plane (an extrusion, a boss or a cut by extrusion: one kind, the boolean being [`Combine`]).
 - `pub enum Extent` - How far a prism reaches from its sketch plane.
+- `pub enum LayerWalls` - WHICH WAY THE WALLS OF A LAYER ALONG A FACE STAND ([`Extent::AlongFace`]): on a round, straight walls keep the width of the contour all the way down, walls normal to the face run toward the centre of the round.
 - `pub enum Crossing` - WHICH CROSSING OF A FACE AN EXTRUSION UP TO IT STOPS AT ([`Extent::ToFace`]): a curved face the extrusion runs into and out of (a cylinder lying across it) is crossed twice.
 - `pub enum Sides` - Which side of the sketch plane an extrusion through everything or up to a face or a plane goes to ([`Extent::ThroughAll`], [`Extent::ToFace`], [`Extent::ToPlane`]): the extents with no number to carry their side by a sign.
 - `pub struct RevolveFeature` - Regions of a sketch turned about an axis.
