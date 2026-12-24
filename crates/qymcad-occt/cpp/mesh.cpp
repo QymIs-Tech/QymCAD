@@ -78,12 +78,7 @@ constexpr double QYM_PARAMETER_SLACK = 1e-9;
 bool qym_keeps_its_triangles(const TopoDS_Face& f) {
     TopLoc_Location loc;
     if (BRep_Tool::Triangulation(f, loc).IsNull()) return false;
-    if (BRepAdaptor_Surface(f, false).GetType() != GeomAbs_Plane) return false;
-    for (TopExp_Explorer ex(f, TopAbs_EDGE); ex.More(); ex.Next()) {
-        if (BRep_Tool::Degenerated(TopoDS::Edge(ex.Current()))) continue;
-        if (BRepAdaptor_Curve(TopoDS::Edge(ex.Current())).GetType() != GeomAbs_Line) return false;
-    }
-    return true;
+    return qym_flat_and_straight(f);
 }
 
 /// How far the step of a body may stand from the step its triangles were laid at and still be the step of the same body
@@ -454,7 +449,9 @@ QymStatus qym_mesh_tessellate(const QymContext* cx, const QymTessellateAsk* ask,
         // a body that carries its triangles is not given to the mesher, which would lay anew every face whose step
         // differs by a tenth; a face its original could not mesh is tried on its own
         const QymTrianglesHeld held = kept == 0 ? QymTrianglesHeld::Dropped : QymTrianglesHeld::Carried;
-        qym_lay_triangles(*cx, s.shape, QymLayStep{ask->deflection, ask->angle, ask->fallback, held, QymParallel::Pool});
+        const QymLayStep step{ask->deflection, ask->angle, ask->fallback, held, QymParallel::Pool};
+        // the mesher walks every face and edge of a body it has nothing to lay on: a second for 20 645 faces
+        if (laid > 0) qym_lay_triangles(*cx, s.shape, step);
         auto mesh = std::make_unique<QymMesh>();
         for (int i = 1; i <= faces.Extent(); ++i) {
             const QymLabel* label = s.faces.Seek(faces(i));

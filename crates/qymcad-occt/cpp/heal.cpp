@@ -511,13 +511,21 @@ bool fixing_takes(const TopoDS_Face& face, double width) {
 /// 4e-8 wide; a triangle of a mesh as small as 2e-4 mm^2 is 1e-2 wide, and the area alone took thousands of those for
 /// cracks over a body made of a mesh (800 of 800 faces of a 0.2 mm ball). A crack wider than 1e-5 is told by the step
 /// back that left it: a strip as wide as the step, along a side of up to a metre.
-bool qym_crack_face(const TopoDS_Shape& f, double width) {
+bool qym_crack_face(const QymContext& cx, const TopoDS_Shape& f, double width) {
     const double most = std::max(1e-3, width * 1e3);
+    // a flat face of straight edges is cleared by its corners: a body made of a mesh has thousands too small for the
+    // outline below to clear (20 645 of a handle, 1.5 s of every landing of it on the pool). A corner may stand off its
+    // edges by its tolerance, so a face the corners do not show clearly wider than that is measured as any other
+    if (const std::optional<QymFlatFace> flat = qym_flat_face(TopoDS::Face(f))) {
+        const double area = flat->area.Modulus();
+        if (area >= 10.0 * most || 2.0 * area >= (width + 10.0 * flat->off) * flat->border) return false;
+    }
     // the outline first: every face of an imported engine, 39159 of them, was integrated over its whole surface to be
     // told no crack, a fifth of all the work of the import
     if (area_by_outline(TopoDS::Face(f)) >= 100.0 * most) return false;
     // then a rough area: the full integration over the fitted walls of a simplified handle took 1.4 s of an 11.6 s
     // node for 162 faces none of which was a crack
+    if (cx.tally != nullptr) cx.tally->faces_integrated.fetch_add(1, std::memory_order_relaxed);
     GProp_GProps rough;
     BRepGProp::SurfaceProperties(f, rough, 0.1);
     if (rough.Mass() >= 10.0 * most) return false;
@@ -619,7 +627,7 @@ std::optional<uint32_t> qym_drop_slivers(const QymContext& cx, QymShape& s, doub
     const uint32_t before = static_cast<uint32_t>(faces.size());
     std::vector<char> crack(faces.size(), 0);
     const auto ask_one = [&](int i) {
-        crack[static_cast<size_t>(i)] = qym_crack_face(faces[static_cast<size_t>(i)], width) ? 1 : 0;
+        crack[static_cast<size_t>(i)] = qym_crack_face(cx, faces[static_cast<size_t>(i)], width) ? 1 : 0;
     };
     if (cx.parallel == QymParallel::Pool && faces.size() > 1)
         OSD_Parallel::For(0, static_cast<int>(faces.size()), ask_one);

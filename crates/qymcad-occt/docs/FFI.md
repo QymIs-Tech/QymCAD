@@ -21,15 +21,33 @@ when one of them finds the contract wrong or missing something, it stops and say
 | `cpp/ffi.hpp` | the contract in words, the role table, the 82 entry declarations | contract |
 | `cpp/ffi_codes.hpp` | the codes, written from the Rust lists | contract |
 | `cpp/ffi_records.hpp`, `cpp/ffi_asks.hpp`, `cpp/ffi_walls.hpp`, `cpp/ffi_recognised.hpp`, `cpp/ffi_answers.hpp` | the C++ twins of the records | contract |
-| `cpp/common.hpp` | the helpers every C++ file is written with: status and guard, checks, conversions, labels, the shape, the one lookup of faces and edges by name (`qym_find_by_name`), the one middle of a face (`qym_face_middle`) and the point and normal of a face at its parameters (`qym_face_at`), the one asking of a skin offset into a solid (`qym_skin_offset_asked`), the order of the legs of a chamfer by the axes (`qym_leg_faces`), rows, booleans, locks, the naming door, the one heal of a shape (`qym_healed`), the largest tolerance (`qym_largest_tolerance`), the one check of soundness (`qym_sound`), whether a face is a crack (`qym_crack_face`), whether a boolean came clean (`qym_came_clean`) and the ceiling of its tolerance (`qym_boolean_ceiling`), a solid turned to face out (`qym_face_out`), whether an edge can carry a blend (`qym_bladeable`), the tolerance of the derivatives a normal or a curvature is read with (`QYM_NORMAL_TOLERANCE`), the shared declarations; the one laying of display triangles on a shape (`qym_lay_triangles`, `mesh.cpp`) | contract |
-| `cpp/histories.hpp` | what became of an element in an algorithm: the history records the carrying of labels reads (included by `common.hpp`) | contract |
-| `cpp/build.hpp` | the declarations shared by the split files of half A: `qym_chain_build`, `qym_islands_swept` (`build.cpp`), `qym_blend_seams_moved_off`, `QymSeamTurn`, `QymSeamWhere`, `QymSeamNear` and `QYM_SEAM_ON_END` (`blend_seams.cpp`; the wall moves seams too, `shell.cpp`), `qym_chord_rounding`, `qym_spine_parameter_at`, `qym_crossings_of` (`blend_chord.cpp`; the inner rounding of a wall reads them too, `shell_inner.cpp`), `qym_runout_rounding` (`blend_runout.cpp`), `qym_smooth_step` (the law 3u^2 - 2u^3 of both) | half A |
-| `cpp/blend_job.hpp` | the job of a blend (`BlendJob`), the edges of a body carrying the names asked, and the one build of a blend (`blend`, its way of running off a face chosen in `blend_overflow.cpp`), the radii of a varied fillet laid on its contours (`qym_varied_rounding`, `blend_varied.cpp`) - shared by `blend.cpp` and `blend_alone.cpp` | half A |
-| `cpp/recognised.hpp` | what the split recognised files share: `QymRecognisedFaces`, `qym_recognised_faces`, `qym_recognised_surface`, `qym_not_filled` (the faces the drawing of a body leaves with a hole, `recognised_drawn.cpp`) | half B |
-| `cpp/naming.hpp` | what the split naming files share: `qym_round_faces_laid` (`naming_surfaces.cpp`), run by the merging of faces in `naming.cpp` | half B |
-| `cpp/exchange.hpp` | what the split exchange files share: `qym_step_name`, `qym_iges_name`, `qym_iges_own_name` | half B |
-| `cpp/exchange_tree.hpp` | the tree of a file as it is read, shared by the reading of STEP (`exchange.cpp`) and of IGES (`exchange_iges.cpp`): `QymTree`, its colours, `qym_iges_tree`, `qym_iges_shape` | half B |
-| `build.rs` | compiles every `cpp/*.cpp`, links OCCT and the C++ runtime | contract |
+| `cpp/common.hpp` | the helpers every C++ file is written with: status and guard, checks, conversions, labels, the
+shape, the one lookup of faces and edges by name (`qym_find_by_name`), the one middle of a face (`qym_face_middle`) and
+the point and normal of a face at its parameters (`qym_face_at`), the one asking of a skin offset into a solid
+(`qym_skin_offset_asked`), the order of the legs of a chamfer by the axes (`qym_leg_faces`), rows, booleans, locks, the
+naming door, the one heal of a shape (`qym_healed`), the largest tolerance (`qym_largest_tolerance`), the one check of
+soundness (`qym_sound`), whether a face is a crack (`qym_crack_face`), a flat face of straight edges measured by its
+corners (`qym_flat_face`, `flat.cpp`), whether a boolean came clean (`qym_came_clean`) and the ceiling of its tolerance
+(`qym_boolean_ceiling`), a solid turned to face out (`qym_face_out`), whether an edge can carry a blend
+(`qym_bladeable`), the tolerance of the derivatives a normal or a curvature is read with (`QYM_NORMAL_TOLERANCE`), the
+shared declarations; the one laying of display triangles on a shape (`qym_lay_triangles`, `mesh.cpp`) | contract | |
+`cpp/histories.hpp` | what became of an element in an algorithm: the history records the carrying of labels reads
+(included by `common.hpp`) | contract | | `cpp/build.hpp` | the declarations shared by the split files of half A:
+`qym_chain_build`, `qym_islands_swept` (`build.cpp`), `qym_blend_seams_moved_off`, `QymSeamTurn`, `QymSeamWhere`,
+`QymSeamNear` and `QYM_SEAM_ON_END` (`blend_seams.cpp`; the wall moves seams too, `shell.cpp`), `qym_chord_rounding`,
+`qym_spine_parameter_at`, `qym_crossings_of` (`blend_chord.cpp`; the inner rounding of a wall reads them too,
+`shell_inner.cpp`), `qym_runout_rounding` (`blend_runout.cpp`), `qym_smooth_step` (the law 3u^2 - 2u^3 of both) | half A
+| | `cpp/blend_job.hpp` | the job of a blend (`BlendJob`), the edges of a body carrying the names asked, and the one
+build of a blend (`blend`, its way of running off a face chosen in `blend_overflow.cpp`), the radii of a varied fillet
+laid on its contours (`qym_varied_rounding`, `blend_varied.cpp`) - shared by `blend.cpp` and `blend_alone.cpp` | half A
+| | `cpp/recognised.hpp` | what the split recognised files share: `QymRecognisedFaces`, `qym_recognised_faces`,
+`qym_recognised_surface`, `qym_not_filled` (the faces the drawing of a body leaves with a hole, `recognised_drawn.cpp`)
+| half B | | `cpp/naming.hpp` | what the split naming files share: `qym_round_faces_laid` (`naming_surfaces.cpp`), run
+by the merging of faces in `naming.cpp` | half B | | `cpp/exchange.hpp` | what the split exchange files share:
+`qym_step_name`, `qym_iges_name`, `qym_iges_own_name` | half B | | `cpp/exchange_tree.hpp` | the tree of a file as it is
+read, shared by the reading of STEP (`exchange.cpp`) and of IGES (`exchange_iges.cpp`): `QymTree`, its colours,
+`qym_iges_tree`, `qym_iges_shape` | half B | | `build.rs` | compiles every `cpp/*.cpp`, links OCCT and the C++ runtime |
+contract |
 
 Every record carries its size, alignment and field offsets twice: `layout!` on the Rust side, `QYM_LAYOUT` / `QYM_AT`
 on the C++ side, with the same numbers. A record changed on one side only does not build. At the time of writing the

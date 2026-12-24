@@ -88,7 +88,8 @@ impl Size {
             | WorkKind::SheetMeasured
             | WorkKind::EdgeSought
             | WorkKind::CurveSearched
-            | WorkKind::NodeSetOut => 0,
+            | WorkKind::NodeSetOut
+            | WorkKind::FaceIntegrated => 0,
         }
     }
 }

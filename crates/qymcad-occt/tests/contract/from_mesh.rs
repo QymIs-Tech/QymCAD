@@ -406,3 +406,17 @@ fn a_solid_of_a_mesh_is_exported_by_its_faces_laid_anew_and_closed() {
         assert!((mesh.volume() - holds).abs() < NEAR, "the export holds {} mm^3, not {holds}", mesh.volume());
     }
 }
+
+#[test]
+fn a_solid_of_small_flat_faces_lands_with_no_face_integrated() {
+    // a ball of a facet a triangle, most of them under a tenth of a square millimetre: told no cracks and weighed by
+    // their corners; the ball weighs what its mesh holds
+    let ball = ball_mesh(5.0, Bands { around: 120, up: 60 });
+    let holds = ball.volume();
+    let mut k = Kernel::new();
+    let work = Work::FromMesh(MeshAsk { mesh: Arc::new(ball) });
+    let ask = Ask { intent: Intent::ChangesFaces, ..Ask::new_body(1, work) };
+    let landed = counted(|| k.apply(ask).expect("the ball"));
+    assert_eq!(landed.work.of(WorkKind::FaceIntegrated), 0, "faces of the ball were integrated");
+    assert!((k.volume(1) - holds).abs() < NEAR, "the ball holds {} mm^3, its mesh {holds}", k.volume(1));
+}

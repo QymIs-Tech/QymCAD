@@ -23,6 +23,7 @@ impl Hearing<'_> {
         did(WorkKind::BlendCurveWalked, counted(&self.tally.blend_curves));
         did(WorkKind::BlendFaceRead, counted(&self.tally.blend_faces));
         did(WorkKind::FaceMeshed, counted(&self.tally.faces_meshed));
+        did(WorkKind::FaceIntegrated, counted(&self.tally.faces_integrated));
     }
 }
 

@@ -165,7 +165,7 @@ bool qym_cracked(const QymContext& cx, const TopoDS_Shape& s) {
     // the right results of 256 cases measured had no face narrower than 1.6e-3; a crack the exact boolean leaves is as
     // wide as the gap it did not close
     for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next())
-        if (qym_crack_face(f.Current(), cx.tolerances.weld)) return true;
+        if (qym_crack_face(cx, f.Current(), cx.tolerances.weld)) return true;
     return false;
 }
 

@@ -60,6 +60,8 @@ pub enum WorkKind {
     CurveSearched,
     /// A node of the sides of triangles set out to be walked into loops.
     NodeSetOut,
+    /// A face of a body integrated over by the kernel for a rough volume, or to be told a crack or none.
+    FaceIntegrated,
     /// A triangle of a mesh placed into the block the scene draws and picks it by.
     TrianglePlaced,
     /// A vertex written into the pieces the graphics card draws.
@@ -222,6 +224,7 @@ impl WorkKind {
         WorkKind::TrianglePrepared,
         WorkKind::NodeSetOut,
         WorkKind::CurveSearched,
+        WorkKind::FaceIntegrated,
     ];
 
     fn place(self) -> usize {
@@ -293,12 +296,13 @@ impl WorkKind {
             WorkKind::TrianglePrepared => 64,
             WorkKind::NodeSetOut => 65,
             WorkKind::CurveSearched => 66,
+            WorkKind::FaceIntegrated => 67,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 67;
+const KINDS: usize = 68;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

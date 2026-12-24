@@ -49,6 +49,7 @@
 #include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
+#include <gp_XYZ.hxx>
 
 #include <algorithm>
 #include <cmath>
@@ -1267,8 +1268,28 @@ double qym_largest_curve_off_face(const TopoDS_Face& face);
 double qym_largest_curve_off(const TopoDS_Shape& s, QymParallel lanes);
 
 /// Whether face `f` is a crack: under 1e-3 mm^2 of area (or a thousand widths) and narrower than `width` - twice its
-/// area over the length of its border. Defined in `heal.cpp`.
-bool qym_crack_face(const TopoDS_Shape& f, double width);
+/// area over the length of its border. Counted in the tally of `cx` when the face is integrated for it. Defined in
+/// `heal.cpp`.
+bool qym_crack_face(const QymContext& cx, const TopoDS_Shape& f, double width);
+
+/// Whether a face is flat and every edge of it straight. Defined in `flat.cpp`.
+bool qym_flat_and_straight(const TopoDS_Face& face);
+
+/// A flat face of straight edges by its corners: its area along its normal out of the body, a corner of it, the length
+/// of its border, and how far its corners may stand off its edges (the largest tolerance of its vertices).
+struct QymFlatFace {
+    gp_XYZ area;
+    gp_XYZ on;
+    double border;
+    double off;
+};
+
+/// The measures of a flat face of straight edges; none for any other. Defined in `flat.cpp`.
+std::optional<QymFlatFace> qym_flat_face(const TopoDS_Face& face);
+
+/// The volume of a solid whose every face is flat with straight edges, by its corners, taken about `origin` as the
+/// integration takes it; none for any other. Defined in `flat.cpp`.
+std::optional<double> qym_flat_volume(const TopoDS_Shape& solid, const gp_Pnt& origin);
 
 /// A closed solid turned to face out (`BRepLib::OrientClosedSolid`): a shell built inside out holds a negative volume.
 /// Defined in `heal.cpp`; run by every operation that makes a solid of a shell with no repair of its own.

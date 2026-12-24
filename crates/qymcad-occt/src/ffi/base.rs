@@ -338,16 +338,20 @@ pub(crate) struct QymWorkTally {
     pub(crate) blend_faces: core::sync::atomic::AtomicU64,
     /// The faces the display mesh laid anew: a face holding the triangles of the step asked is not counted.
     pub(crate) faces_meshed: core::sync::atomic::AtomicU64,
+    /// The faces integrated over for a rough volume, or to be told a crack or none: a flat face of straight edges is
+    /// measured by its corners and not counted.
+    pub(crate) faces_integrated: core::sync::atomic::AtomicU64,
 }
 layout!(
     QymWorkTally,
-    size 40,
+    size 48,
     align 8,
     copies @ 0,
     blend_pairs @ 8,
     blend_curves @ 16,
     blend_faces @ 24,
-    faces_meshed @ 32
+    faces_meshed @ 32,
+    faces_integrated @ 40
 );
 
 /// Whether the person asked the work of a call to stop: `asked(data)` answers 1, from any thread of OCCT's pool; no

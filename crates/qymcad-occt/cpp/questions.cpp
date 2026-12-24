@@ -354,12 +354,24 @@ double qym_exact_volume(const QymShape& s, QymParallel lanes) {
 
 // A READING TO A PERCENT NEVER STANDS FURTHER OFF THAN THE SHARE ASKED: the adaptive rule answers its own estimate of
 // the relative error it reached, and on a spline face it can come out above the share asked; such a solid, or one of
-// no volume, is taken exactly instead, so a cut judged on the rough volumes is judged on what they claim to be.
+// no volume, is taken exactly instead, so a cut judged on the rough volumes is judged on what they claim to be. A solid
+// of flat faces of straight edges is measured by its corners: the rule went over the 20 645 faces of a solid of a mesh
+// one after another, 3 s.
 double qym_rough_volume(const QymShape& s, const QymContext& cx) {
     if (s.rough_volume) return *s.rough_volume;
     const double share = cx.tolerances.rough_volume;
     double v = 0.0;
     for (TopExp_Explorer ex(s.shape, TopAbs_SOLID); ex.More(); ex.Next()) {
+        const std::optional<double> flat = qym_flat_volume(ex.Current(), qym_volume_origin(ex.Current()));
+        if (flat && *flat > 0.0) {
+            v += *flat;
+            continue;
+        }
+        if (cx.tally != nullptr) {
+            uint64_t faces = 0;
+            for (TopExp_Explorer face(ex.Current(), TopAbs_FACE); face.More(); face.Next()) ++faces;
+            cx.tally->faces_integrated.fetch_add(faces, std::memory_order_relaxed);
+        }
         GProp_GProps g;
         const double reached = BRepGProp::VolumeProperties(ex.Current(), g, share);
         v += (reached >= 0.0 && reached <= share && g.Mass() > 0.0) ? g.Mass()
