@@ -1,8 +1,8 @@
-//! WHAT OF THE PLAN IS SELECTED: the parts, the setups, the operations and the manual steps whose rows are. The one job
-//! owned here: the selection of the program read as these records - for the menu of a row, the keys, the commands that
-//! work on what is selected and the paths that stand bright.
+//! WHAT OF THE PLAN IS SELECTED: the parts, the setups, the operations, the manual steps and the clamps whose rows are.
+//! The one job owned here: the selection of the program read as these records - for the menu of a row, the keys, the
+//! commands that work on what is selected and the paths that stand bright.
 
-use qymcad_cam::{CamSection, OperationEntry, OperationId, PartCopyId, SetupId};
+use qymcad_cam::{CamSection, FixtureId, OperationEntry, OperationId, PartCopyId, SetupId};
 use qymcad_doc::ItemRef;
 use qymcad_select::Picked;
 
@@ -19,6 +19,8 @@ pub(crate) struct PlanPicked {
     pub(crate) setups: Vec<SetupId>,
     /// The operations and the manual steps.
     pub(crate) rows: Vec<Named<OperationId>>,
+    /// The clamps.
+    pub(crate) fixtures: Vec<Named<FixtureId>>,
 }
 
 /// The one thing of the plan selected.
@@ -30,6 +32,8 @@ pub(crate) enum OnePicked {
     Setup(SetupId),
     /// An operation or a manual step.
     Row(Named<OperationId>),
+    /// A clamp.
+    Fixture(Named<FixtureId>),
 }
 
 /// How a path stands in the view.
@@ -53,6 +57,8 @@ impl PlanPicked {
                 plan.setups.push(setup.id);
             } else if let Some(row) = record_of::<OperationId>(item) {
                 plan.rows.push(row);
+            } else if let Some(fixture) = record_of::<FixtureId>(item) {
+                plan.fixtures.push(fixture);
             }
         }
         plan
@@ -60,10 +66,11 @@ impl PlanPicked {
 
     /// The one thing selected; `None` for none or several.
     pub(crate) fn one(&self) -> Option<OnePicked> {
-        match (self.parts.as_slice(), self.setups.as_slice(), self.rows.as_slice()) {
-            ([part], [], []) => Some(OnePicked::Part(*part)),
-            ([], [setup], []) => Some(OnePicked::Setup(*setup)),
-            ([], [], [row]) => Some(OnePicked::Row(*row)),
+        match (self.parts.as_slice(), self.setups.as_slice(), self.rows.as_slice(), self.fixtures.as_slice()) {
+            ([part], [], [], []) => Some(OnePicked::Part(*part)),
+            ([], [setup], [], []) => Some(OnePicked::Setup(*setup)),
+            ([], [], [row], []) => Some(OnePicked::Row(*row)),
+            ([], [], [], [fixture]) => Some(OnePicked::Fixture(*fixture)),
             _ => None,
         }
     }

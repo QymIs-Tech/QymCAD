@@ -406,6 +406,9 @@ impl SimulateTool {
             Some(OnePicked::Row(row)) => {
                 OpenedOn { setup: section.row(row.id).map(PlanRow::setup), from: crate::menu::is_cut(row) }
             }
+            Some(OnePicked::Fixture(fixture)) => {
+                OpenedOn { setup: section.fixture(fixture.id).map(|held| held.setup), from: None }
+            }
             // of several setups of the part, none of them active, the first: the active one does not hold it
             Some(OnePicked::Part(part)) => {
                 let setup = match section.setup_for(&[part]) {

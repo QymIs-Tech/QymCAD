@@ -424,8 +424,9 @@ pub struct BenchLaid {
     pub bodies: Vec<qymcad_scene::LaidBody>,
     /// What they stand on and how the view stands over it, when it asks so.
     pub stand: Option<Stand>,
-    /// The records of its section with no body in the view that an item of a list selects
-    /// ([`crate::ItemExtras::selects`]): an operation, a setup. One gone from here leaves the selection.
+    /// The records of its section an item of a list selects ([`crate::ItemExtras::selects`]), whether a body of them is
+    /// in the view or not: an operation, a setup, a copy unticked. One gone from here and from the view leaves the
+    /// selection.
     pub records: Vec<qymcad_doc::LaidRef>,
     /// The sketches asked beside the shapes ([`qymcad_scene::LookAsk::Beside`]) that stand elsewhere in the CAD, each
     /// carried onto the shape of its part: seen there and picked there.

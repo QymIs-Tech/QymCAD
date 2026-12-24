@@ -276,7 +276,7 @@ impl MachiningBench {
     /// operation, a program over an old copy written as `old` says; `None` for nothing that is cut.
     fn picked_opened(&self, view: &BenchView<'_>, asked: program_writes::WriteAsked) -> Option<BenchAsk> {
         let on = match self.picked(view).one()? {
-            OnePicked::Part(_) => return None,
+            OnePicked::Part(_) | OnePicked::Fixture(_) => return None,
             OnePicked::Setup(setup) => programs_window::OpenedOn::Setup(setup),
             OnePicked::Row(row) => programs_window::OpenedOn::Operation(menu::is_cut(row)?),
         };
@@ -492,7 +492,7 @@ impl Workbench for MachiningBench {
         match command.as_str() {
             menu::DUPLICATE => match one {
                 Some(OnePicked::Setup(_) | OnePicked::Row(_)) => None,
-                Some(OnePicked::Part(_)) | None => not_picked(),
+                Some(OnePicked::Part(_) | OnePicked::Fixture(_)) | None => not_picked(),
             },
             menu::WRITE_PICKED | menu::WRITE_COPIED => match one {
                 Some(OnePicked::Row(row)) => match menu::is_cut(row) {
@@ -500,7 +500,7 @@ impl Workbench for MachiningBench {
                     None => not_picked(),
                 },
                 Some(OnePicked::Setup(setup)) => stage::setup_unwritten(&section, setup),
-                Some(OnePicked::Part(_)) | None => not_picked(),
+                Some(OnePicked::Part(_) | OnePicked::Fixture(_)) | None => not_picked(),
             },
             other => stage::early(other, &section),
         }

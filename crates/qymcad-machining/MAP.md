@@ -1384,7 +1384,7 @@ What the Machining lays in the view: the copy of every part brought in, where th
 - `struct Laying` - What is laid: of which section, around which setup, and which parts.
 - `enum PartsLaid` - Which parts are laid.
 - `fn laid_with(view: &BenchView<'_>, laying: &Laying<'_>) -> BenchLaid` - The copies, the clamps and the table `laying` names.
-- `fn records(section: &CamSection) -> Vec<LaidRef>` - The setups, the rows of the plan and the clamps of `section` as the items their rows select.
+- `fn records(own: &OwnSection, section: &CamSection) -> Vec<LaidRef>` - The setups, the rows of the plan, the clamps and the parts of `section` as the items their rows select: the row of a part whose copy is not in the view - unticked, clamped in another setup, its shape not drawn - is selected too, and so deleted.
 - `pub(crate) fn copies_alone(state: &mut ToolState, slot: &SlotKey, read: CopiesRead<'_>)` - THE SLOT `slot` OF `state` LEFT WITH COPIES OF PARTS ALONE, each thing once: what a tool that works on copies takes of the selection ([`copy_meant`]).
 - `pub(crate) fn whole_copies(state: &mut ToolState, slot: &SlotKey, read: CopiesRead<'_>)` - THE SLOT `slot` OF `state` LEFT WITH WHOLE COPIES OF PARTS ALONE, each once: a face or an edge of a copy selected stands for the copy whole ([`copies_alone`]).
 - `pub(crate) fn copy_hit(spec: &ToolSpec, state: &ToolState, pick: &Pick, read: CopiesRead<'_>) -> HitAnswer` - THE ANSWER OF A TOOL THAT WORKS ON COPIES TO A CLICK: what the spec's slots want of `pick`, read as the copy it means ([`hit_meant`]).
@@ -1809,6 +1809,7 @@ THE MENU OF A ROW OF THE PLAN, opened by the right button on it or over the view
 - `pub(crate) struct MenuOver` - What the menu is laid over.
 - `fn entry(words: Key, does: MenuDoes) -> MenuItem` - An entry to be laid: its words and what it does.
 - `fn asking(words: Key, ask: Option<BenchAsk>) -> Option<MenuItem>` - The entry of the words `words` that asks `ask`; none where there is nothing to ask.
+- `fn edited(item: LaidRef) -> MenuItem` - The entry that opens the tool of the record `item` on it.
 - `struct Greyed` - An entry that stands greyed.
 - `fn greyed(asked: Greyed) -> MenuItem` - The entry `asked`, greyed, saying why.
 - `impl PlanMenu`
@@ -1826,7 +1827,7 @@ THE MENU OF A ROW OF THE PLAN, opened by the right button on it or over the view
   - `fn used(&self, over: &MenuOver<'_>, words: SuppressWords) -> Option<MenuItem>` - The entry that leaves the rows selected out of the work, or works them again where all are left out; none for a setup of no row.
   - `fn elsewhere(&self, over: &MenuOver<'_>) -> MenuItem` - The setups the rows selected may be put into, each that may not greyed with why.
   - `pub(crate) fn duplicated(&self, picked: &PlanPicked) -> Option<BenchAsk>` - WHAT COPIES THE ONE ROW SELECTED ASKS; `None` for a part, for several and for nothing.
-  - `pub(crate) fn deleted(&self, section: &CamSection, picked: &PlanPicked) -> Vec<BenchAsk>` - WHAT DELETES WHAT IS SELECTED ASKS: the rows in one step, then each setup with what is left in it, then each part - a part a setup still holds is refused in words.
+  - `pub(crate) fn deleted(&self, section: &CamSection, picked: &PlanPicked) -> Vec<BenchAsk>` - WHAT DELETES WHAT IS SELECTED ASKS: the rows in one step, the clamps in one, then each setup with what is left in it, then each part - a part a setup still holds is refused in words.
   - `pub(crate) fn renamed(&self, section: &CamSection, named: &LaidNamed) -> Option<BenchAsk>` - WHAT THE NAME `named` TYPED FOR A ROW ASKS: the setup or the operation named so, the words of a manual step said so; `None` for a part, whose name is the CAD's.
 - `pub(crate) fn name_shown(section: &CamSection, item: LaidRef) -> Option<Phrase>` - THE NAME THE ROW OF `item` SHOWS, to be typed over; `None` for a part, whose name is the CAD's, and for what is no row of the plan.
 - `enum SuppressWords` - How the entry that leaves rows out is said.
@@ -2382,7 +2383,7 @@ THE COPIES OF OPERATIONS AS THE TOOL "PATTERN" ASKS THEM: the kind chosen - once
 
 ## `qymcad_machining::picked`
 
-WHAT OF THE PLAN IS SELECTED: the parts, the setups, the operations and the manual steps whose rows are. The one job
+WHAT OF THE PLAN IS SELECTED: the parts, the setups, the operations, the manual steps and the clamps whose rows are.
 
 - `pub(crate) struct PlanPicked` - The records of the plan selected, each in the order picked.
 - `pub(crate) enum OnePicked` - The one thing of the plan selected.

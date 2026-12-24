@@ -62,7 +62,7 @@ pub(crate) fn laid(view: &BenchView<'_>, own: &OwnSection) -> BenchLaid {
     let active = section.active_setup().map(|entry| entry.id);
     let parts = PartsLaid::Ticked(Hidden::of(view.eyes, own, &section));
     let laid = laid_with(view, &Laying { own, section: &section, setup: active, parts });
-    BenchLaid { records: records(&section), carried: crate::sketch_rows::carried(view, &section), ..laid }
+    BenchLaid { records: records(own, &section), carried: crate::sketch_rows::carried(view, &section), ..laid }
 }
 
 /// THE SETUP `setup` OF `section` ALONE, as a picture of it shows it: the copies of its parts, its clamps and the table
@@ -130,12 +130,15 @@ fn laid_with(view: &BenchView<'_>, laying: &Laying<'_>) -> BenchLaid {
     }
 }
 
-/// The setups, the rows of the plan and the clamps of `section` as the items their rows select.
-fn records(section: &CamSection) -> Vec<LaidRef> {
+/// The setups, the rows of the plan, the clamps and the parts of `section` as the items their rows select: the row of a
+/// part whose copy is not in the view - unticked, clamped in another setup, its shape not drawn - is selected too, and
+/// so deleted.
+fn records(own: &OwnSection, section: &CamSection) -> Vec<LaidRef> {
     let setups = section.setups().map(|entry| item_of(Named { id: entry.id, sort: SetupSort::Setup }));
     let rows = section.rows().map(|entry| item_of(Named { id: entry.id, sort: RowSort::of(entry.row) }));
     let fixtures = section.fixtures().map(|entry| item_of(Named { id: entry.id, sort: FixtureSort::Fixture }));
-    setups.chain(rows).chain(fixtures).collect()
+    let parts = section.parts().map(|entry| copy_item(own, entry.id));
+    setups.chain(rows).chain(fixtures).chain(parts).collect()
 }
 
 /// THE SLOT `slot` OF `state` LEFT WITH COPIES OF PARTS ALONE, each thing once: what a tool that works on copies takes

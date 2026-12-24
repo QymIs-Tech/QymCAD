@@ -95,6 +95,44 @@ fn every_kind_of_clamp_is_drawn_before_enter_put_as_one_step_and_taken_out_by_un
     driver.quit();
 }
 
+/// A CLAMP IS DELETED BY ITS ROW, by the key and by the entry of its menu, each one step undo takes back. Reported
+/// behaviour: a row of the plan could be neither deleted nor its menu opened.
+#[test]
+fn a_clamp_is_deleted_by_its_row_by_the_key_and_by_its_menu() {
+    let mut driver = crate::start("machining-clamps-deleted");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    clamp_taken(&mut driver, "strap");
+    enter(&mut driver);
+    driver.put_down().expect("nothing in hand");
+    let row = strap_row(&driver);
+    assert_eq!(shapes(&driver).len(), 1, "GUARD: one strap is put");
+    let steps = crate::undo_steps(&driver);
+    driver.press_words(&row).expect("the row clicked");
+    driver.key(egui::Key::Delete).expect("Delete");
+    driver.settle().expect("the program comes to rest");
+    let by_key = shapes(&driver).len();
+    let made = crate::undo_steps(&driver) - steps;
+    driver.undo().expect("undo");
+    driver.settle().expect("the program comes to rest");
+    let back = shapes(&driver).len();
+    crate::of_the_row(&mut driver, &row, key!("props-delete"));
+    let by_menu = shapes(&driver).len();
+    driver.quit();
+    assert_eq!(by_key, 0, "Delete leaves the clamp");
+    assert_eq!(made, 1, "the clamp deleted is not one step");
+    assert_eq!(back, 1, "GUARD: undo gives the clamp back");
+    assert_eq!(by_menu, 0, "the menu of the row leaves the clamp");
+}
+
+/// The words of the row of the first strap put.
+fn strap_row(driver: &Driver) -> String {
+    let strap = Phrase::new(key!("cam-fixture-strap"));
+    let row = Phrase::new(key!("cam-plan-fixture-row"))
+        .with("kind", Arg::Phrase(Box::new(strap)))
+        .with("number", Arg::count(1_u32));
+    driver.harness().say(&row)
+}
+
 /// A CLAMP REOPENED FROM ITS ROW IS CHANGED IN ONE STEP: a strap put, its row "Strap 1" double-clicked - the tool in
 /// hand on it; its length typed 95 and Enter - still one clamp, a strap 95 long, one step; undo gives back the length
 /// it was put with.
@@ -110,11 +148,7 @@ fn a_clamp_reopened_from_its_row_is_changed_in_one_step() {
         _ => None,
     };
     assert!(length(&put).is_some(), "GUARD: one strap is put");
-    let strap = Phrase::new(key!("cam-fixture-strap"));
-    let row = Phrase::new(key!("cam-plan-fixture-row"))
-        .with("kind", Arg::Phrase(Box::new(strap)))
-        .with("number", Arg::count(1_u32));
-    let row = driver.harness().say(&row);
+    let row = strap_row(&driver);
     driver.double_click_words(&row).expect("the row of the strap double-clicked");
     driver.settle().expect("the program comes to rest");
     let held = driver.tool_in_hand().map(|tool| tool.tool.as_str().to_owned());

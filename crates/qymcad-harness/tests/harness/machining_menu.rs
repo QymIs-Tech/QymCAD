@@ -128,6 +128,90 @@ fn a_part_a_setup_holds_is_not_deleted_and_the_reason_is_said() {
     assert_eq!(after, before);
 }
 
+/// A PART OUT OF THE VIEW IS SELECTED AND DELETED BY ITS ROW: the block deleted in the CAD and its copy unticked in
+/// the plan, the row clicked stays selected through the frames that follow, and Delete takes the part out in one step;
+/// undone, the entry of its menu takes it out as well. Reported behaviour: a part deleted in the CAD stayed in the
+/// plan, unticked, and could be neither selected nor deleted.
+#[test]
+fn a_part_deleted_in_the_cad_and_unticked_is_selected_and_deleted_by_its_row() {
+    let mut driver = crate::machining::block_brought_in("machining-menu-part-gone");
+    press_machining(&mut driver).expect("the CAD worked in");
+    let part = driver.harness().read(|read| read.doc().components().store().ids().find(|id| *id != read.doc().root()));
+    let part = part.flatten().expect("the part of the block");
+    driver.click(crate::row_rect(&driver, qymcad_doc::AnyId::Component(part)).center()).expect("the part's row");
+    driver.key(egui::Key::Delete).expect("Delete");
+    driver.press(key!("confirm-yes")).expect("the delete confirmed");
+    driver.settle().expect("the rebuild lands");
+    press_machining(&mut driver).expect("the Machining worked in");
+    let row = crate::machining::part_rows(&driver).first().cloned().expect("the row of the part");
+    driver.press_row_tick(&row).expect("the tick pressed");
+    driver.settle().expect("the program comes to rest");
+    row_clicked(&mut driver, &row);
+    let held = driver.harness().read(|read| read.selection().items().len());
+    let steps = driver.undo_steps().expect("the steps");
+    driver.key(egui::Key::Delete).expect("Delete");
+    driver.settle().expect("the program comes to rest");
+    let by_key = cam_section(&driver).parts().count();
+    let made = driver.undo_steps().expect("the steps") - steps;
+    driver.undo().expect("undo");
+    driver.settle().expect("the program comes to rest");
+    let back = cam_section(&driver).parts().count();
+    press_part_entry(&mut driver, key!("props-delete"));
+    driver.settle().expect("the program comes to rest");
+    let by_menu = cam_section(&driver).parts().count();
+    driver.quit();
+    assert_eq!(held, Some(1), "the row clicked does not stay selected");
+    assert_eq!(by_key, 0, "Delete leaves the part in the plan");
+    assert_eq!(made, 1, "the part deleted is not one step");
+    assert_eq!(back, 1, "GUARD: undo gives the part back");
+    assert_eq!(by_menu, 0, "the menu of the row leaves the part in the plan");
+}
+
+/// EVERY ROW OF THE PLAN UNTICKED IS SELECTED AND ITS MENU OPENS: a part, a setup and an operation, each with its tick
+/// taken off, clicked - the one thing selected through the frames that follow - and Delete out of its menu standing.
+/// Reported behaviour: with its tick off, a row could be neither selected nor deleted, and its menu did not open.
+#[test]
+fn a_row_of_the_plan_unticked_is_selected_and_its_menu_opens() {
+    let mut driver = two_setups("machining-menu-unticked");
+    let rows = Rows::of(&driver);
+    let part = crate::machining::part_rows(&driver).first().cloned().expect("the row of the part");
+    let delete = driver.say(key!("props-delete"));
+    let mut faults = Vec::new();
+    // the tick of a setup not active makes it the active one
+    driver.press_row_tick(&rows.setup).expect("the tick pressed");
+    driver.settle().expect("the program comes to rest");
+    for row in [&part, &rows.setup, &rows.first] {
+        driver.clear_selection().expect("nothing selected");
+        driver.press_row_tick(row).expect("the tick pressed");
+        driver.settle().expect("the program comes to rest");
+        row_clicked(&mut driver, row);
+        let held = driver.harness().read(|read| read.selection().items().len());
+        if held != Some(1) {
+            faults.push(format!("{row}: {held:?} things selected after the click"));
+        }
+        let at = driver.lowest_widget(row).expect("the row is shown").center();
+        let before = driver.widgets(&delete).len();
+        driver.click_with(at, qymcad_harness::Button::Secondary).expect("the right button");
+        driver.settle().expect("the program comes to rest");
+        if driver.widgets(&delete).len() <= before {
+            faults.push(format!("{row}: no menu with {delete:?} opens"));
+        }
+        driver.escape().expect("Esc");
+        driver.press_row_tick(row).expect("the tick pressed back");
+        driver.settle().expect("the program comes to rest");
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The row of the plan showing `row` clicked, the lowest of the widgets of those words: the name of a part stands over
+/// the plan too.
+fn row_clicked(driver: &mut Driver, row: &str) {
+    let at = driver.lowest_widget(row).expect("the row is shown").center();
+    driver.click(at).expect("the row clicked");
+    driver.settle().expect("the program comes to rest");
+}
+
 /// A row selected by a click.
 fn clicked(driver: &mut Driver, row: &str) {
     driver.press_words(row).expect("the row clicked");

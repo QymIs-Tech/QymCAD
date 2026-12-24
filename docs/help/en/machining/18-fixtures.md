@@ -28,7 +28,7 @@ of **Clamp** and click the copy of that body. It stays where it is drawn beside 
 it from there.
 
 To change a clamp, double-click its row under its setup in the Work plan. To remove it, select the row and press
-Delete.
+Delete, or choose **Delete** in the menu of its row (the right button).
 
 ## The holder and how far the cutter stands out
 

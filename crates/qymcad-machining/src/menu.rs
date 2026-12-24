@@ -1,9 +1,11 @@
 //! THE MENU OF A ROW OF THE PLAN, opened by the right button on it or over the view with it selected, and what the
-//! general keys do to the rows selected: everything done with a part, a setup, an operation or a manual step. The one
-//! job owned here: which entry stands in it for what is selected and what it asks; the check of each change is the
-//! section's, so an entry that would be refused stands greyed and says why.
+//! general keys do to the rows selected: everything done with a part, a setup, a clamp, an operation or a manual step.
+//! The one job owned here: which entry stands in it for what is selected and what it asks; the check of each change is
+//! the section's, so an entry that would be refused stands greyed and says why.
 
-use qymcad_cam::{CamOp, CamSection, OperationEntry, OperationId, PlanRow, RecordOp, RowUse, RowsCarryAsk, SetupId};
+use qymcad_cam::{
+    CamOp, CamSection, FixtureId, OperationEntry, OperationId, PlanRow, RecordOp, RowUse, RowsCarryAsk, SetupId,
+};
 use qymcad_doc::LaidRef;
 use qymcad_phrase::{Arg, Key, Phrase, Said, key};
 use qymcad_tool::kit::KitFault;
@@ -106,6 +108,12 @@ fn asking(words: Key, ask: Option<BenchAsk>) -> Option<MenuItem> {
     ask.map(|ask| entry(words, MenuDoes::Asks(vec![ask])))
 }
 
+/// The entry that opens the tool of the record `item` on it.
+fn edited(item: LaidRef) -> MenuItem {
+    let reopened = BenchAsk::Tool(ToolRequest::Reopen(ReopenTarget::AddOn(item)));
+    entry(key!("act-edit"), MenuDoes::Asks(vec![reopened]))
+}
+
 /// An entry that stands greyed.
 struct Greyed {
     words: Phrase,
@@ -150,6 +158,7 @@ impl PlanMenu {
             }
             Some(OnePicked::Setup(setup)) => self.setup(over, setup),
             Some(OnePicked::Row(row)) => self.row(over, row),
+            Some(OnePicked::Fixture(fixture)) => vec![edited(item_of(fixture))],
             None if *over.picked == PlanPicked::default() => return None,
             None => self.several(over),
         };
@@ -162,12 +171,8 @@ impl PlanMenu {
 
     /// The entries every record opens its menu with: it edited, renamed and copied.
     fn changed(&self, item: LaidRef) -> Vec<MenuItem> {
-        let edit = BenchAsk::Tool(ToolRequest::Reopen(ReopenTarget::AddOn(item)));
         let copied = self.command(DUPLICATE).map(|does| entry(key!("cam-menu-duplicate"), does));
-        let mut items = vec![
-            entry(key!("act-edit"), MenuDoes::Asks(vec![edit])),
-            entry(key!("act-rename"), MenuDoes::General(self.rename.clone())),
-        ];
+        let mut items = vec![edited(item), entry(key!("act-rename"), MenuDoes::General(self.rename.clone()))];
         items.extend(copied);
         items
     }
@@ -251,7 +256,7 @@ impl PlanMenu {
 
     /// The entries of several things selected: those that work on all of them.
     fn several(&self, over: &MenuOver<'_>) -> Vec<MenuItem> {
-        if !over.picked.parts.is_empty() {
+        if !over.picked.parts.is_empty() || !over.picked.fixtures.is_empty() {
             return Vec::new();
         }
         let mut items = Vec::new();
@@ -319,7 +324,7 @@ impl PlanMenu {
     /// WHAT COPIES THE ONE ROW SELECTED ASKS; `None` for a part, for several and for nothing.
     pub(crate) fn duplicated(&self, picked: &PlanPicked) -> Option<BenchAsk> {
         let request = match picked.one()? {
-            OnePicked::Part(_) => return None,
+            OnePicked::Part(_) | OnePicked::Fixture(_) => return None,
             OnePicked::Setup(id) => {
                 let put = put_of(Named { id, sort: SetupSort::Setup })?;
                 request_on(&self.bench, CamStep::DuplicateSetup, vec![put])
@@ -329,8 +334,8 @@ impl PlanMenu {
         request.map(BenchAsk::Section)
     }
 
-    /// WHAT DELETES WHAT IS SELECTED ASKS: the rows in one step, then each setup with what is left in it, then each
-    /// part - a part a setup still holds is refused in words.
+    /// WHAT DELETES WHAT IS SELECTED ASKS: the rows in one step, the clamps in one, then each setup with what is left
+    /// in it, then each part - a part a setup still holds is refused in words.
     pub(crate) fn deleted(&self, section: &CamSection, picked: &PlanPicked) -> Vec<BenchAsk> {
         let in_setup =
             |row: &Named<OperationId>| section.row(row.id).is_some_and(|held| picked.setups.contains(&held.setup()));
@@ -339,6 +344,15 @@ impl PlanMenu {
         let mut asks = Vec::new();
         if !rows.is_empty() {
             asks.extend(removed(OperationId::REMOVE, rows));
+        }
+        // a clamp of a setup selected goes with the setup
+        let with_setup = |named: &Named<FixtureId>| {
+            section.fixture(named.id).is_some_and(|held| picked.setups.contains(&held.setup))
+        };
+        let clamps: Vec<_> =
+            picked.fixtures.iter().filter(|named| !with_setup(named)).filter_map(|named| put_of(*named)).collect();
+        if !clamps.is_empty() {
+            asks.extend(removed(FixtureId::REMOVE, clamps));
         }
         let setups = picked.setups.iter().filter_map(|id| put_of(Named { id: *id, sort: SetupSort::Setup }));
         asks.extend(setups.filter_map(|put| removed(SetupId::REMOVE, vec![put])));

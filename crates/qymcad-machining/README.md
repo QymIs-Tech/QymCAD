@@ -33,7 +33,9 @@ it, on the row of a part takes "Lay part" with its copy (`command::taken`), Ente
 "Pocket 2"; `named.rs` names a setup, an operation and a tool of the table as an item, one way for all).
 What is selected in the plan (`picked.rs`) is worked on by the menu of the right button and by the keys (`menu.rs`):
 edited, renamed (F2), copied (Ctrl+D), put into another setup, left out of the work and taken back into it, simulated
-from there, its program written, deleted; an entry that would be refused stands greyed with why. Left out, an operation
+from there, its program written, deleted; an entry that would be refused stands greyed with why. A clamp is edited and
+deleted, no more. The row of a part whose copy is out of the view - unticked, clamped in another setup - is selected and
+deleted as any other. Left out, an operation
 stays in the plan and is neither cut, simulated nor written. The path of what is selected stands bright in the view, the
 others aside.
 The program of an operation is written by `output.rs`: its path laid as a program - the tool of the table it names changed

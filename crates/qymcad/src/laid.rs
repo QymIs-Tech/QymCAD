@@ -342,10 +342,11 @@ pub(crate) fn turned(facts: &dyn DerivedFacts, laid: &qymcad_tool::BenchLaid) ->
 
 /// THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no
 /// pick of it standing, invisible and acted on by nothing; a face, an edge or a vertex of a copy brought in again that
-/// the new copy does not draw is let go too, and a record with no body its add-on names no more. A copy whose shape is
-/// still being drawn is missing from what is laid, and its picks wait for it: a copy brought in again keeps the picks
-/// of the elements it still has. While the tool in hand lays its own bodies in place of the workbench's nothing is let
-/// go: the copies stand again, selected as they were, once it is put down.
+/// the new copy does not draw is let go too, and a record its add-on names no more. A record named stands picked with
+/// its body out of the view as well: the row of a copy unticked is selected and deleted as any other. A copy whose
+/// shape is still being drawn is missing from what is laid, and its picks wait for it: a copy brought in again keeps
+/// the picks of the elements it still has. While the tool in hand lays its own bodies in place of the workbench's
+/// nothing is let go: the copies stand again, selected as they were, once it is put down.
 pub(crate) fn let_go_unlaid(world: &mut World) {
     if world.laid.by == LaidBy::Tool {
         return;
@@ -353,7 +354,8 @@ pub(crate) fn let_go_unlaid(world: &mut World) {
     let laid = &world.laid;
     let drawn = |item: qymcad_doc::LaidRef| laid.bodies.iter().find(|body| body.item == item);
     let stands = |picked: &qymcad_select::Picked, item: qymcad_doc::LaidRef| {
-        if laid.waiting.contains(&item) || laid.records.contains(&item) {
+        // a record stands picked whole whatever the view shows of it; what is picked of its shape stands as drawn
+        if laid.waiting.contains(&item) || (picked.sub.is_none() && laid.records.contains(&item)) {
             return true;
         }
         let Some(body) = drawn(item) else {
