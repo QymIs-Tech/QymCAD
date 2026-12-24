@@ -211,6 +211,18 @@ shares! {
     every_registered_tool_passes_its_contract_points_share_09 = 9,
     every_registered_tool_passes_its_contract_points_share_10 = 10,
     every_registered_tool_passes_its_contract_points_share_11 = 11,
+    every_registered_tool_passes_its_contract_points_share_12 = 12,
+    every_registered_tool_passes_its_contract_points_share_13 = 13,
+    every_registered_tool_passes_its_contract_points_share_14 = 14,
+    every_registered_tool_passes_its_contract_points_share_15 = 15,
+    every_registered_tool_passes_its_contract_points_share_16 = 16,
+    every_registered_tool_passes_its_contract_points_share_17 = 17,
+    every_registered_tool_passes_its_contract_points_share_18 = 18,
+    every_registered_tool_passes_its_contract_points_share_19 = 19,
+    every_registered_tool_passes_its_contract_points_share_20 = 20,
+    every_registered_tool_passes_its_contract_points_share_21 = 21,
+    every_registered_tool_passes_its_contract_points_share_22 = 22,
+    every_registered_tool_passes_its_contract_points_share_23 = 23,
 }
 
 #[test]

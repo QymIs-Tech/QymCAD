@@ -122,6 +122,17 @@ static WallTry wall_made(std::unique_ptr<QymShape> made) {
     return out;
 }
 
+/// Whether every solid of `made` holds a volume, `whole` that of them all: a solid turned inside out passes the checks
+/// of the kernel and weighs below zero (a block of 10 opened at five faces, walled 1 outward: -100 mm^3), and beside a
+/// right one it hides in the sum.
+static bool every_solid_holds_a_volume(const TopoDS_Shape& made, double whole, QymParallel lanes) {
+    if (!(whole > 0.0)) return false;
+    if (qym_count(made, TopAbs_SOLID) < 2) return true;
+    for (TopExp_Explorer ex(made, TopAbs_SOLID); ex.More(); ex.Next())
+        if (!(qym_solid_volume(ex.Current(), lanes) > 0.0)) return false;
+    return true;
+}
+
 /// Whether a wall of signed `offset` is a wall and not the blank handed back - a solid, and inward it holds less than
 /// the body, outward it holds other than the body - the wall alone, the body its cavity, which on a block holds less
 /// than the block (a block 40 x 30 x 10 opened on top, a wall of 1 outward: 2743.46 of 12000 mm^3). A configuration of
@@ -138,6 +149,7 @@ static bool walled_the_way(const QymShape& made, const Walls& walls) {
     if (qym_kind_of(made.shape) != QymBodyKind::Solid) return false;
     const double before = qym_exact_volume(walls.body, walls.lanes);
     const double after = qym_exact_volume(made, walls.lanes);
+    if (!every_solid_holds_a_volume(made.shape, after, walls.lanes)) return false;
     if (walls.offset >= 0.0) return std::abs(after - before) > 1e-6;
     return after < before - 1e-6 && qym_holds_its_walls(walls, QymWallMade{made, after});
 }

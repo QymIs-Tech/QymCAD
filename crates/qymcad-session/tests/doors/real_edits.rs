@@ -118,10 +118,11 @@ fn edited_and_back(bench: &mut Bench, edit: &Edit, factor: f64) -> Vec<String> {
     faults
 }
 
-#[test]
-fn the_numbers_of_every_real_document_edited_keep_their_references_and_undo_gives_it_back() {
+/// THE NUMBERS OF EVERY REAL DOCUMENT OF ONE SHARE EDITED: every `SHARES`-th document from the `share`-th. All of them
+/// in a row, every number of each, took 552 s alone and stood stopped at 1200 s in a full pool.
+fn the_documents_of_the_share_keep_their_references(share: usize) {
     let mut faults = Vec::new();
-    for file in released_files() {
+    for file in released_files().into_iter().skip(share).step_by(SHARES) {
         let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let mut bench = Bench::new(&format!("real-edits-{name}"));
         let copy = bench.folder().join(&name);
@@ -142,6 +143,29 @@ fn the_numbers_of_every_real_document_edited_keep_their_references_and_undo_give
         }
     }
     assert!(faults.is_empty(), "{} faults:\n  {}", faults.len(), faults.join("\n  "));
+}
+
+/// The checks of the shares, one a share, from one list: [`SHARES`] is the length of the list.
+macro_rules! shares {
+    ($($name:ident = $share:expr),* $(,)?) => {
+        /// How many checks the documents are dealt into.
+        const SHARES: usize = [$($share),*].len();
+        $(
+            #[test]
+            fn $name() {
+                the_documents_of_the_share_keep_their_references($share);
+            }
+        )*
+    };
+}
+
+shares! {
+    the_numbers_of_every_real_document_edited_keep_their_references_and_undo_gives_it_back_share_0 = 0,
+    the_numbers_of_every_real_document_edited_keep_their_references_and_undo_gives_it_back_share_1 = 1,
+    the_numbers_of_every_real_document_edited_keep_their_references_and_undo_gives_it_back_share_2 = 2,
+    the_numbers_of_every_real_document_edited_keep_their_references_and_undo_gives_it_back_share_3 = 3,
+    the_numbers_of_every_real_document_edited_keep_their_references_and_undo_gives_it_back_share_4 = 4,
+    the_numbers_of_every_real_document_edited_keep_their_references_and_undo_gives_it_back_share_5 = 5,
 }
 
 /// AN EDIT IN THE MIDDLE OF A BUILT PART ADDS NO FAILURE: a plate 60 x 40 pushed up 14, its four upright edges rounded

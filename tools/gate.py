@@ -30,6 +30,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -91,12 +92,16 @@ CHECK_TIMEOUT_S = 1200
 # 4153.6 s when cargo ran its shares alone. A share holds this long before it is stopped.
 CONTRACT_SHARE = "every_registered_tool_passes_its_contract_points_share_"
 CONTRACT_TIMEOUT_S = 5400
+# The other checks that go on for long by what they are, each with the ceiling of a share: the chain of real use is one
+# document grown step after step and cannot be dealt out, and it stood stopped at 1200 s in a full pool.
+LONG_CHECKS = {"user_case::the_chain_of_real_use_holds_after_every_step"}
 
 
 def timeout_of(names):
     """How long the process of the checks `names` may run before it is stopped: a share of the contracts of the tools
-    its own long ceiling, every other check the ceiling against a hang."""
-    return CONTRACT_TIMEOUT_S if any(n.startswith(CONTRACT_SHARE) for n in names) else CHECK_TIMEOUT_S
+    and a check of [`LONG_CHECKS`] the long ceiling, every other check the ceiling against a hang."""
+    long = any(n.startswith(CONTRACT_SHARE) or n in LONG_CHECKS for n in names)
+    return CONTRACT_TIMEOUT_S if long else CHECK_TIMEOUT_S
 
 
 # THE QUICK CHECKS GO IN BATCHES. A process a check pays the start of its program every time - the libraries of OCCT
@@ -139,12 +144,34 @@ LEVELS = {
 TEST_LINE = re.compile(r"^test (\S+) \.\.\. (ok|FAILED|ignored)$")
 
 
-def run_step(name, cmd, env):
-    """Run one step; answer (seconds, passed names, red names, whether the step itself failed without a red test)."""
+def heard(cmd, env, log):
+    """RUN `cmd` AND HEAR IT AS IT GOES: every line of its standard output is in the file `log` at once and a red check
+    is said on the screen the moment its line comes, so a run of an hour is read, or stopped, with what it has found;
+    its error stream follows in the log at the end. Answers (all it said, its code)."""
+    with open(log, "w", encoding="utf-8") as kept, tempfile.TemporaryFile("w+", errors="replace") as errors:
+        proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=errors, text=True, errors="replace",
+                                env={**os.environ, **env})
+        said = []
+        for line in proc.stdout:
+            said.append(line)
+            kept.write(line)
+            kept.flush()
+            m = TEST_LINE.match(line.rstrip("\n"))
+            if m and m.group(2) == "FAILED":
+                print(f"  red so far: {m.group(1)}", flush=True)
+        code = proc.wait()
+        errors.seek(0)
+        tail = errors.read()
+        kept.write(tail)
+    return "".join(said) + tail, code
+
+
+def run_step(name, cmd, env, log):
+    """Run one step, its words kept in the file `log`; answer (seconds, passed names, red names, whether the step
+    itself failed without a red test, the words)."""
     began = time.time()
     # cargo and the pool of checks are capped here, the pool as one scope
-    out = subprocess.run(CAP + cmd, cwd=ROOT, capture_output=True, text=True, env={**os.environ, **env})
-    said = out.stdout + out.stderr
+    said, code = heard(CAP + cmd, env, log)
     passed, red = [], []
     for line in said.splitlines():
         m = TEST_LINE.match(line)
@@ -156,7 +183,7 @@ def run_step(name, cmd, env):
         if line.startswith("warning:") and "generated" not in line:
             red.append(f"{name}: {line}")
     # a step that failed with no red test of its own - it did not build, or it is not a run of tests at all
-    broken = out.returncode != 0 and not red
+    broken = code != 0 and not red
     # the same name in two crates is two checks, so the passed are counted as they come; a red check may be named twice
     # in the words of its process, so the red are not
     return time.time() - began, passed, sorted(set(red)), broken, said
@@ -602,6 +629,7 @@ def self_test():
 
     expect("a share of the contracts holds its own ceiling", timeout_of([CONTRACT_SHARE + "07"]), CONTRACT_TIMEOUT_S)
     expect("any other check the ceiling against a hang", timeout_of(["delete::a_part_stays_drawn"]), CHECK_TIMEOUT_S)
+    expect("the chain of real use the long one", timeout_of(list(LONG_CHECKS)), CONTRACT_TIMEOUT_S)
     expect("a batch with a share in it the share's", timeout_of(["a", CONTRACT_SHARE + "00"]), CONTRACT_TIMEOUT_S)
     gb = 1024
     expect("the owner's desktop, 20 threads, under the cap of 16 GB", pick_threads(Machine(20, 16 * gb, True), None).threads, 18)
@@ -625,6 +653,12 @@ def self_test():
     began = time.time()
     held = run_process(["sh", "-c", "sleep 60 & sleep 60"], ROOT, os.environ, 1)
     expect("a command whose child holds its pipes stopped within its ceiling", (held.ended_well, time.time() - began < 10), (False, True))
+    # the log of a step is written as it goes: the process reads its own red line back out of it before it ends
+    log = os.path.join(tempfile.gettempdir(), f"gate-self-test-{os.getpid()}.log")
+    reads = f"import time; print('test a ... FAILED', flush=True); time.sleep(0.5); print(open({log!r}).read().count('FAILED'))"
+    said, code = heard([sys.executable, "-c", reads], {}, log)
+    os.remove(log)
+    expect("a red check is in the log before the step ends", (said, code), ("test a ... FAILED\n1\n", 0))
     expect("no memory to speak of", pick_threads(Machine(8, 100, False), None).threads, 1)
     expect("asked by hand", pick_threads(Machine(20, 16 * gb, True), "6").threads, 6)
     expect("asked empty is not asked", pick_threads(Machine(20, 16 * gb, True), " ").threads, 18)
@@ -727,15 +761,13 @@ def main():
     all_red, broken_steps = [], []
     for name, cmd, env in steps:
         times = None
-        watch = LoadWatch()
-        seconds, passed, red, broken, said = run_step(name, cmd, env)
-        load = watch.stop()
-        # THE WHOLE OF WHAT A STEP SAID is kept: a red chain comes back shrunk and written out as a probe, and that is
-        # in the words, not in the report
         log = os.path.join(ROOT, "target", f"gate-{args.level}-" + re.sub(r"[^a-z]+", "-", name.lower()).strip("-") + ".log")
         os.makedirs(os.path.dirname(log), exist_ok=True)
-        with open(log, "w", encoding="utf-8") as f:
-            f.write(said)
+        watch = LoadWatch()
+        # THE WHOLE OF WHAT A STEP SAID is kept in its log: a red chain comes back shrunk and written out as a probe, and
+        # that is in the words, not in the report
+        seconds, passed, red, broken, said = run_step(name, cmd, env, log)
+        load = watch.stop()
         state = "did not run" if broken else (f"{len(red)} red" if red else "green")
         threads = os.cpu_count() or 1
         busy = f", the machine under a load of {load.mean:.1f} (at most {load.peak:.1f}) on {threads} threads" if load else ""

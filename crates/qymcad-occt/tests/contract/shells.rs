@@ -22,16 +22,27 @@ struct Walled {
     span: Span3,
 }
 
+/// The way the top of the block looks.
+const UP: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 1.0 };
+
 /// The block of 10 at the origin walled `thickness` to `side`, opened on top.
 fn walled(side: ShellSide, thickness: f64) -> Walled {
+    walled_open(side, thickness, &[UP])
+}
+
+/// The block of 10 at the origin walled `thickness` to `side`, opened at the faces looking the ways `open`.
+fn walled_open(side: ShellSide, thickness: f64, open: &[Vec3]) -> Walled {
     let mut k = Kernel::new();
     k.block(BLOCK, 10.0, Point3::ORIGIN);
-    let top = k.face(BLOCK, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 5.0, y: 5.0, z: 10.0 });
+    let open = open
+        .iter()
+        .map(|&out| k.face(BLOCK, out, Point3 { x: 5.0 + 5.0 * out.x, y: 5.0 + 5.0 * out.y, z: 5.0 + 5.0 * out.z }))
+        .collect();
     let work = Work::Shell(ShellAsk {
         reach: qymcad_kernel_port::ChainReach::Asked,
         thickness: qymcad_math::Length::mm(thickness),
         side,
-        open: vec![top],
+        open,
     });
     k.apply(Ask::on(Lands { body: WALL, from: BLOCK }, work, Intent::ChangesFaces))
         .unwrap_or_else(|r| panic!("{side:?}: the wall refused: {r:?}"));
@@ -64,6 +75,20 @@ fn a_wall_outward_holds_the_skin_round_the_block() {
         (b.min.x + 2.0).abs() < 1e-3 && (b.min.z + 2.0).abs() < 1e-3 && b.max.z < 10.0 + 1e-3,
         "outward the box grows by 2 but at the open top: {b:?}"
     );
+}
+
+/// A block opened at every face but the lowest is a slab under it or in it, `t` thick, and of a volume above zero: a
+/// slab turned inside out weighs -100 mm^3 and is no wall.
+#[test]
+fn a_block_opened_at_five_faces_is_walled_to_a_slab_of_its_volume() {
+    let way = |x: f64, y: f64| Vec3 { x, y, z: 0.0 };
+    let open = [UP, way(1.0, 0.0), way(-1.0, 0.0), way(0.0, 1.0), way(0.0, -1.0)];
+    for side in [ShellSide::Inward, ShellSide::Outward] {
+        for t in [0.5, 1.0, 2.0] {
+            let v = walled_open(side, t, &open).volume;
+            assert!(near(v, Within { expected: 100.0 * t, tolerance: 1e-6 }), "{side:?} {t}: the slab holds {v}");
+        }
+    }
 }
 
 #[test]

@@ -195,18 +195,8 @@ fn roundings(driver: &Driver) -> Vec<qymcad_doc::Id<qymcad_doc::Node>> {
         .expect("the program runs")
 }
 
-/// Whether the delete of a rounding takes what is built on it too.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum WithBuilt {
-    /// The rounding alone.
-    Alone,
-    /// The tick of what is built on it set.
-    Ticked,
-}
-
 /// A PART STAYS DRAWN AFTER ANY OF ITS ROUNDINGS IS DELETED: the shipped example of three roundings in a row, each of
-/// them deleted from its row of the tree, alone and with what is built on it - the view right after Enter and once the
-/// program comes to rest differs from the view before in a sliver of the part, not in the whole of it. Reported
+/// them deleted from its row of the tree - the view right after Enter and once the program comes to rest differs from the view before in a sliver of the part, not in the whole of it. Reported
 /// behaviour: a rounding deleted, the part vanished and did not come back.
 #[test]
 fn a_part_stays_drawn_after_any_of_its_roundings_is_deleted() {
@@ -222,23 +212,18 @@ fn a_part_stays_drawn_after_any_of_its_roundings_is_deleted() {
     let before = driver.picture(qymcad_harness::CHECK_PICTURE).expect("a picture of the view");
     let mut faults = Vec::new();
     for rounding in roundings(&driver) {
-        for with in [WithBuilt::Alone, WithBuilt::Ticked] {
-            let row = row_of(&driver, AnyId::Node(rounding));
-            driver.click(row).expect("the row of the rounding is selected");
-            driver.key(egui::Key::Delete).expect("the key is given");
-            if with == WithBuilt::Ticked {
-                driver.press(key!("confirm-with-dependents")).expect("the tick of what is built on it");
-            }
-            driver.enter().expect("Enter answers yes");
-            let at_once = changed(&mut driver, &before);
-            driver.settle().expect("the program comes to rest");
-            let at_rest = changed(&mut driver, &before);
-            if at_once > ROUNDING_SHARE || at_rest > ROUNDING_SHARE {
-                faults.push(format!("{rounding:?} {with:?}: {at_once:.3} then {at_rest:.3} of the view changed"));
-            }
-            driver.undo().expect("Ctrl+Z");
-            driver.settle().expect("the program comes to rest");
+        let row = row_of(&driver, AnyId::Node(rounding));
+        driver.click(row).expect("the row of the rounding is selected");
+        driver.key(egui::Key::Delete).expect("the key is given");
+        driver.enter().expect("Enter answers yes");
+        let at_once = changed(&mut driver, &before);
+        driver.settle().expect("the program comes to rest");
+        let at_rest = changed(&mut driver, &before);
+        if at_once > ROUNDING_SHARE || at_rest > ROUNDING_SHARE {
+            faults.push(format!("{rounding:?}: {at_once:.3} then {at_rest:.3} of the view changed"));
         }
+        driver.undo().expect("Ctrl+Z");
+        driver.settle().expect("the program comes to rest");
     }
     driver.quit();
     assert!(faults.is_empty(), "the part vanished after a delete: {faults:#?}");

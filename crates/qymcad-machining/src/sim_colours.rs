@@ -146,13 +146,14 @@ fn legend(within: Length) -> Vec<LegendRow> {
 
 /// The greatest value of each side at the end of the work, a cut into a part past the tolerance `within` as an error.
 fn greatest(off: OffParts, within: Length) -> Vec<Notice> {
-    let told = |place: OffPart, says| Phrase::new(says).with("by", Arg::length(place.by.mm));
-    let left = off
-        .left
-        .map_or_else(|| Phrase::new(key!("cam-sim-left-nothing")), |place| told(place, key!("cam-sim-left-most")));
+    let by = |place: OffPart| Arg::length(place.by.mm);
+    let left = off.left.map_or_else(
+        || Phrase::new(key!("cam-sim-left-nothing")),
+        |place| Phrase::new(key!("cam-sim-left-most")).with("by", by(place)),
+    );
     let gouged = off.gouged.map(|place| Notice {
         tone: if place.by.mm > within.mm { Tone::Error } else { Tone::Info },
-        phrase: told(place, key!("cam-sim-gouged-most")),
+        phrase: Phrase::new(key!("cam-sim-gouged-most")).with("by", by(place)),
     });
     [Notice { tone: Tone::Info, phrase: left }].into_iter().chain(gouged).collect()
 }
