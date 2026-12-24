@@ -26,7 +26,7 @@ const BAR_MARGIN_ACROSS: i8 = 3;
 
 /// How long the end of the program waits for the jobs still running, the stoppable ones asked to stop: long enough for
 /// a kernel call to reach its next check, short enough that a closed window does not seem to hang.
-const CLOSE_WAIT: Duration = Duration::from_secs(5);
+pub(crate) const CLOSE_WAIT: Duration = Duration::from_secs(5);
 /// How long the frame that is asked to close waits for the work still running before the window shows its card: the
 /// removal of an autosave ends within it, and a frame of it is not noticed.
 const LEAST_WAIT: Duration = Duration::from_millis(100);
@@ -413,6 +413,15 @@ impl Program {
     /// Whether the window closes in this frame: nothing is asked or waited for any more.
     pub(crate) fn closes_now(&self) -> bool {
         matches!(self.hand.closing, Closing::Ending(_))
+    }
+
+    /// THE PROGRAM IS TO END WITH NO WINDOW LEFT TO ASK IN, as when the system ends it: the work still running is
+    /// waited for, and what is not saved is autosaved as it then stands; [`Program::end`] waits for the write.
+    pub(crate) fn kept_unseen(&mut self) {
+        let _closed = self.world.session.close(CloseIntent::Signal, CLOSE_WAIT);
+        self.world.session.autosave_now();
+        let now = Instant::now();
+        self.hand.closing = Closing::Finishing { how: EndedBy::Signal, since: now, unwritten: now };
     }
 
     /// Since when the window stands closing, waiting for the work still running.

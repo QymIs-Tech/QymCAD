@@ -23,17 +23,18 @@ pub(crate) const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth3
 const MESH_STRIDE: u64 = qymcad_scene::VERTEX_BYTES;
 /// The bytes of one segment of an edge: both ends, the width in points, the colour.
 pub(crate) const EDGE_STRIDE: u64 = 32;
-/// The bytes of what a piece reads: its rows (four numbers) and its placement (the three columns of its turn and its
-/// shift, a vec4 each).
-pub(crate) const PIECE_BYTES: u64 = 80;
+/// The bytes of where the edges of a body or a kept list stand: the three columns of a turn and a shift, a vec4 each.
+pub(crate) const PLACE_BYTES: u64 = 64;
+/// The bytes of an instance of a body: the first of its rows of the looks and how many, then where it stands.
+pub(crate) const INSTANCE_BYTES: u64 = 8 + PLACE_BYTES;
 
 /// The pipelines and the layouts of the card.
 #[derive(Debug)]
 pub(crate) struct Pipelines {
     /// The frame's uniform block, the look table and the light table.
     pub(crate) frame_layout: wgpu::BindGroupLayout,
-    /// The rows of one piece, at a dynamic offset.
-    pub(crate) piece_layout: wgpu::BindGroupLayout,
+    /// Where one thing stands, at a dynamic offset.
+    pub(crate) place_layout: wgpu::BindGroupLayout,
     /// The solid bodies and the caps.
     pub(crate) solid: wgpu::RenderPipeline,
     /// The depth of the ghosts alone, drawn before their colour.
@@ -103,23 +104,23 @@ impl Pipelines {
             source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
         });
         let frame_layout = frame_layout(device);
-        let piece_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("qymcad-piece"),
+        let place_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("qymcad-place"),
             entries: &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: wgpu::ShaderStages::VERTEX,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: true,
-                    min_binding_size: wgpu::BufferSize::new(PIECE_BYTES),
+                    min_binding_size: wgpu::BufferSize::new(PLACE_BYTES),
                 },
                 count: None,
             }],
         });
         let common = Common { device, shader: &shader, samples };
-        let bodies = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("qymcad-bodies"),
-            bind_group_layouts: &[Some(&frame_layout), Some(&piece_layout)],
+        let placed = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("qymcad-placed"),
+            bind_group_layouts: &[Some(&frame_layout), Some(&place_layout)],
             immediate_size: 0,
         });
         let alone = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -129,7 +130,7 @@ impl Pipelines {
         });
         let solid = body_pipeline(
             &common,
-            &bodies,
+            &alone,
             BodyPass {
                 label: "qymcad-solid",
                 depth_write: DepthWrite::Writes,
@@ -143,7 +144,7 @@ impl Pipelines {
         // of a hole through a ghost and the faces behind them heaped up darker than the rest.
         let ghost_depth = body_pipeline(
             &common,
-            &bodies,
+            &alone,
             BodyPass {
                 label: "qymcad-ghost-depth",
                 depth_write: DepthWrite::Writes,
@@ -154,7 +155,7 @@ impl Pipelines {
         );
         let ghost_colour = body_pipeline(
             &common,
-            &bodies,
+            &alone,
             BodyPass {
                 label: "qymcad-ghost-colour",
                 depth_write: DepthWrite::Keeps,
@@ -164,16 +165,16 @@ impl Pipelines {
             },
         );
         let floor = floor_pipeline(&common, &alone);
-        // the edges are laid in the frames of their bodies and read where each body stands, as a piece does
-        let edges = edge_pipeline(&common, &bodies);
+        // the edges are laid in the frames of their bodies and read where each body stands
+        let edges = edge_pipeline(&common, &placed);
         let mark_lines = mark_line_pipeline(&common, &alone);
         let mark_fills = mark_fill_pipeline(&common, &alone);
-        // a kept list stands where the frame draws it moved to, read as the place of a piece
-        let kept = kept_pipeline(&common, &bodies, OverDepth::OnTop);
-        let kept_hidden = kept_pipeline(&common, &bodies, OverDepth::Hidden);
+        // a kept list stands where the frame draws it moved to, read as a place of its own
+        let kept = kept_pipeline(&common, &placed, OverDepth::OnTop);
+        let kept_hidden = kept_pipeline(&common, &placed, OverDepth::Hidden);
         Pipelines {
             frame_layout,
-            piece_layout,
+            place_layout,
             solid,
             ghost_depth,
             ghost_colour,
@@ -239,11 +240,27 @@ fn body_pipeline(common: &Common<'_>, layout: &wgpu::PipelineLayout, pass: BodyP
         wgpu::VertexAttribute { format: wgpu::VertexFormat::Uint32, offset: 12, shader_location: 1 },
         wgpu::VertexAttribute { format: wgpu::VertexFormat::Uint32, offset: 16, shader_location: 2 },
     ];
-    let buffers = [wgpu::VertexBufferLayout {
-        array_stride: MESH_STRIDE,
-        step_mode: wgpu::VertexStepMode::Vertex,
-        attributes: &attributes,
-    }];
+    // an instance stands where its row says ([`crate::draws`]): its two numbers of the looks, then the columns of its
+    // turn and its shift ([`crate::upload::place`])
+    let stands = [
+        wgpu::VertexAttribute { format: wgpu::VertexFormat::Uint32x2, offset: 0, shader_location: 3 },
+        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 8, shader_location: 4 },
+        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 24, shader_location: 5 },
+        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 40, shader_location: 6 },
+        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 56, shader_location: 7 },
+    ];
+    let buffers = [
+        wgpu::VertexBufferLayout {
+            array_stride: MESH_STRIDE,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &attributes,
+        },
+        wgpu::VertexBufferLayout {
+            array_stride: INSTANCE_BYTES,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &stands,
+        },
+    ];
     let targets = [Some(wgpu::ColorTargetState { format: COLOUR_FORMAT, blend: pass.blend, write_mask: pass.writes })];
     common.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(pass.label),

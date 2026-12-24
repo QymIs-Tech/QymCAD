@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use qymcad_doc::{BodyRef, BodySlot, Id, Picked, PlaceHint, SketchRec};
 use qymcad_kernel_port::{
@@ -186,6 +186,19 @@ fn sheet_of(side: u32) -> Vec<Triangle3> {
     (0..side).flat_map(|j| (0..side).flat_map(move |i| square(i, j))).collect()
 }
 
+/// THE COPIES `landed` ARE LET GO BY THE SESSION once nobody asks for them, every one: they are held once less than
+/// while they were asked. The bytes of an exact body stay with the body, as the kernel remembers them on its shape.
+fn assert_let_go(bench: &mut Bench, landed: &[ShapeCopy]) {
+    let holders = || landed.iter().map(|copy| Arc::strong_count(copy.file.bytes())).collect::<Vec<_>>();
+    let asked = holders();
+    let now = Instant::now();
+    for seconds in [0, 20, 40] {
+        let _tick = bench.session.tick(now + Duration::from_secs(seconds));
+    }
+    let kept = asked.iter().zip(holders()).filter(|(before, after)| *after >= **before).count();
+    assert_eq!(kept, 0, "{kept} copies of {} are held with nobody asking for them", landed.len());
+}
+
 /// A HEAVY MESH IS WRITTEN BY A JOB: the first asking writes nothing and says it waits, and once the job landed the
 /// copy is given, the same at every asking. Reported behaviour: bringing in a relief of a million triangles held the
 /// window.
@@ -205,6 +218,7 @@ fn a_heavy_mesh_is_copied_by_a_job_and_the_asking_writes_nothing() {
     let landed = landed.answer.expect("the copy landed");
     assert!(landed[0].file.bytes().starts_with(b"ply\n"), "the copy is no mesh file");
     assert_eq!(bench.session.read().copy_shapes(&asked).as_ref(), Ok(&landed), "asked again it is another copy");
+    assert_let_go(&mut bench, &landed);
 }
 
 /// EXACT BODIES OF MANY FACES ARE COPIED BY A JOB, all by one, and the asking saves nothing: at the first asking the
@@ -230,6 +244,8 @@ fn exact_bodies_of_many_faces_are_copied_by_one_job_and_the_asking_saves_nothing
     assert_eq!(landed.iter().map(|copy| copy.of).collect::<Vec<_>>(), asked, "in the order asked");
     let few = bench.session.read().copy_shapes(&asked[..3]).expect("few faces are copied at once");
     assert_eq!(few[..], landed[..3], "a body copied by the job is another copy");
+    drop(few);
+    assert_let_go(&mut bench, &landed);
 }
 
 /// TWO HEAVY RUNS OF BODIES ARE COPIED EACH BY ITS JOB AND BOTH KEPT: asked for in turn, neither lets go of the copies of

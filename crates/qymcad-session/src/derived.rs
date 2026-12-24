@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Stoppable};
 use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, Keeps};
@@ -12,6 +13,19 @@ use qymcad_phrase::{Phrase, key};
 
 use crate::output::JobOut;
 use crate::seat::{Asked, JobOf, JobSeat, quiet_spec};
+
+/// How long a value kept while it is asked ([`Keeps::WhileAsked`]) stands computed with nobody asking for it. A
+/// request asks for it at every frame until it is carried out, so ten seconds outlast any frame between two askings.
+const UNASKED: Duration = Duration::from_secs(10);
+
+/// When a value kept while it is asked was asked last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LastAsked {
+    /// Since the last tick, or its job still runs.
+    Now,
+    /// Not since the tick of this moment.
+    Before(Instant),
+}
 
 /// The values asked, by their key.
 #[derive(Default)]
@@ -23,6 +37,8 @@ pub(crate) struct DerivedSeat {
     /// asked kept last under a name too - the path of a draft of a tool is the path at rest of its operation once
     /// applied, under one key.
     documents: BTreeSet<u128>,
+    /// The keys kept while they are asked ([`Keeps::WhileAsked`]).
+    while_asked: BTreeMap<u128, LastAsked>,
 }
 
 /// What the key asked last is kept under: a name alone, or a name and a subject.
@@ -72,10 +88,44 @@ impl DerivedSeat {
                 return;
             }
             Keeps::Once => return,
+            Keeps::WhileAsked => {
+                let _before = self.while_asked.insert(key, LastAsked::Now);
+                return;
+            }
         };
         let Some(was) = self.last.insert(under, key).filter(|was| *was != key) else { return };
-        if !self.documents.contains(&was) && !self.last.values().any(|held| *held == was) {
+        if !self.while_asked.contains_key(&was) && !self.is_held(was) {
             self.seat.forget(&was);
+        }
+    }
+
+    /// Whether `key` is kept for the document, or as the last of a name.
+    fn is_held(&self, key: u128) -> bool {
+        self.documents.contains(&key) || self.last.values().any(|held| *held == key)
+    }
+
+    /// THE VALUES KEPT WHILE THEY ARE ASKED and computed, asked by nobody for [`UNASKED`] at the tick of `now`, let go.
+    /// One whose job still runs is not: a person waiting for it may have a window that draws no frame meanwhile.
+    pub(crate) fn let_go_unasked(&mut self, now: Instant) {
+        let mut unasked = Vec::new();
+        for (key, asked) in &mut self.while_asked {
+            match (self.seat.known(key), *asked) {
+                (Some(Asked::Waiting), _) => *asked = LastAsked::Now,
+                (Some(Asked::Landed(_)), LastAsked::Now) => *asked = LastAsked::Before(now),
+                (Some(Asked::Landed(_)), LastAsked::Before(since)) => {
+                    if now.saturating_duration_since(since) >= UNASKED {
+                        unasked.push(*key);
+                    }
+                }
+                // let go as its job failed
+                (None, _) => unasked.push(*key),
+            }
+        }
+        for key in unasked {
+            self.while_asked.remove(&key);
+            if !self.is_held(key) {
+                self.seat.forget(&key);
+            }
         }
     }
 

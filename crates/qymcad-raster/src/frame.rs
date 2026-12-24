@@ -116,6 +116,22 @@ pub struct DrawStats {
     pub blocks: BlockStats,
     /// How the floor of the frame was had.
     pub floor: FloorDrawn,
+    /// What the graphics card was sent for the frame.
+    pub card: CardWork,
+}
+
+/// What a frame sent the graphics card, and what it left for the frames after it; nothing for the processor's renderer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct CardWork {
+    /// The bytes of the geometry sent for the frame.
+    pub sent: u64,
+    /// The bytes of the geometry the scene shows and the card does not hold yet: the bodies they are of are missing
+    /// from the picture, and the next frames bring them.
+    pub waiting: u64,
+    /// The calls the bodies were drawn by: the bodies of one shape are one call, wherever each stands.
+    pub body_calls: u32,
+    /// The straight pieces of the edges on the card: the edges of the bodies of one shape are there once.
+    pub edge_pieces: u32,
 }
 
 /// How the floor of a frame was had: a view standing still draws the picture of its floor kept, and one moved works it

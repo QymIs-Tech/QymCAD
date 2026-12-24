@@ -47,6 +47,11 @@ use menu::{canvas_menu, look_of};
 
 use crate::panels::menu::{MenuAge, MenuStays};
 
+/// The geometry of a scene goes to the card so many bytes a frame: turning 95 MB of vertices into the bytes of the card
+/// took 170-260 ms on one thread of a loaded machine, so 8 MB take about 20 ms, and a scene of 500 MB comes whole in 60
+/// frames, the window answering in every one of them.
+const SENT_A_FRAME: qymcad_gpu::Pace = qymcad_gpu::Pace::PerFrame { bytes: 8 << 20 };
+
 /// THE PANEL OF THE 3D VIEW and what it keeps between frames.
 pub(crate) struct ViewPanel {
     canvas: ViewCanvas,
@@ -83,7 +88,7 @@ impl ViewPanel {
         let canvas = match canvas {
             Canvas::Card(card) => {
                 let CardCanvas { renderer, way } = *card;
-                let card = PictureCanvas::new(renderer.on(threads), OverlaysDrawn::HiddenInPicture);
+                let card = PictureCanvas::new(renderer.on(threads).paced(SENT_A_FRAME), OverlaysDrawn::HiddenInPicture);
                 ViewCanvas::Card(Box::new(card.shown_by(way)))
             }
             Canvas::Processor => ViewCanvas::processor(threads),
@@ -108,6 +113,7 @@ impl Panel<Ask> for ViewPanel {
     fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask> {
         let Some(program) = Program::of(view) else { return Vec::new() };
         let world = &program.world;
+        let card_lost = self.card_heard(world);
         let faces = faces_seen(program, ui.ctx());
         let hand = crate::scene::HeldAsk { faces, ..crate::scene::held_ask(program) };
         let scene = scene_drawn(world, &hand, &mut self.cache);
@@ -164,7 +170,7 @@ impl Panel<Ask> for ViewPanel {
             },
             look: look_of(world, settings, &self.canvas),
         };
-        let canvas = self.canvas.told_to(&world.lifecycle);
+        let canvas = self.canvas.frame();
         // the box of the tool stands in the part of the view no panel covers, as the released box stood clear of the
         // bars (`tool_frame/place.rs`); laid in the whole view it went under the tree or the properties
         let area = qymcad_shell::clear_view_of(ui).unwrap_or_else(|| ui.max_rect());
@@ -172,6 +178,7 @@ impl Panel<Ask> for ViewPanel {
             viewport_frame(ui, &input, ViewportHand { gesture: &mut self.gesture, canvas, memory: &mut self.memory });
         // the sign of the work in the background over the view, before the box of the tool laid over it
         let mut asks = crate::panels::work::over_view(ui, program, area);
+        asks.extend(card_lost);
         let mut age = MenuAge::Standing;
         let boxed = ShownTool { held: held.as_ref(), handles: handles.as_deref() };
         let spots = FrameSpotsOf { area, camera: &camera, scene: &scene, layouts: &layouts };

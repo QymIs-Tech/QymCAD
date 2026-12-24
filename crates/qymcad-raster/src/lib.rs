@@ -51,7 +51,9 @@ mod veil;
 mod view;
 
 pub use cpu::CpuRenderer;
-pub use frame::{Canvas, DrawResult, DrawStats, EdgeLook, FaceLook, FloorDrawn, FloorLook, FrameInput, Grid, Renderer};
+pub use frame::{
+    Canvas, CardWork, DrawResult, DrawStats, EdgeLook, FaceLook, FloorDrawn, FloorLook, FrameInput, Grid, Renderer,
+};
 pub use grid::PixelGrid;
 pub use laid::{
     DiscShape, LaidMark, LaidOverlays, LayAsk, MarkDash, MarkDisc, MarkFill, MarkLine, MarkPoint, MarkText, MarksAsked,

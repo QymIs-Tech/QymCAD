@@ -10,8 +10,8 @@ use qymcad_doc::{AnyId, ComponentRec, Id, ItemRef, Node, Visibility};
 use qymcad_math::Placement;
 use qymcad_ops::{AssemblyOp, ContextPath, NewComponent, OpRequest, PlaceComponent, SetVisibility, VisibilityTarget};
 use qymcad_scene::{
-    BlocksAhead, DocCurves, Editing, HandShown, ItemLook, Scene, SceneCache, SceneInput, SectionPlane, ShowRules,
-    Shown, blocks_ahead, scene_of, shown,
+    BlocksAhead, DocCurves, Editing, GpuBlocks, HandShown, HeldPieces, ItemLook, Scene, SceneCache, SceneInput,
+    SectionPlane, ShowRules, Shown, blocks_ahead, scene_of, shown,
 };
 use qymcad_scheme::Palette;
 use qymcad_session::{ContextChange, Navigated};
@@ -24,6 +24,13 @@ use qymcad_session::{ContextChange, Navigated};
 mod bench;
 
 pub(crate) use bench::{Bench, Circle, Rect, datum_in, import_of, plane_from, plane_made};
+
+/// What the card holds once every piece of `blocks` was sent.
+pub(crate) fn held_whole(blocks: &GpuBlocks) -> HeldPieces {
+    let mut held = HeldPieces::laid(blocks);
+    blocks.pieces.iter().for_each(|piece| held.took(piece));
+    held
+}
 
 /// What kind of component a new one is.
 #[derive(Clone, Copy, Debug)]

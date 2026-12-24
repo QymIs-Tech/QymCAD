@@ -12,13 +12,13 @@ use qymcad_doc::{ItemRef, LaidRef, NameId};
 use qymcad_math::{Placement, Point2, Vec3};
 use qymcad_mesh::{Built, Floors, HeightField, Mesh};
 use qymcad_scene::{
-    BlockAsk, BlockCache, BufferLimits, GpuBlocks, GpuPiece, GpuVertex, HeldPieces, INDEX_BYTES, LaidBody, LaidLook,
-    PieceOf, SceneCache, Sending, VERTEX_BYTES, gpu_blocks,
+    BlockAsk, BlockCache, BufferLimits, ChunkRoom, GpuBlocks, GpuPiece, GpuVertex, HeldPieces, INDEX_BYTES, LaidBody,
+    LaidLook, PieceOf, SceneCache, Sending, VERTEX_BYTES, gpu_blocks,
 };
 use qymcad_settings::FaceShading;
 use qymcad_value::CellSide;
 
-use crate::kit::{Bench, ViewAsk};
+use crate::kit::{Bench, ViewAsk, held_whole};
 
 /// The ordinary limit of one buffer of a card: 256 MB.
 const CARD: BufferLimits = BufferLimits { max_buffer_bytes: 268_435_456 };
@@ -107,20 +107,19 @@ fn at(place: u32) -> usize {
     usize::try_from(place).expect("a place of a buffer")
 }
 
-/// The bytes of the vertices and the indices of `piece`.
+/// The bytes `piece` takes on the card.
 fn bytes(piece: &GpuPiece) -> u64 {
-    let count = |many: usize| u64::try_from(many).expect("a count");
-    count(piece.vertices.len()) * VERTEX_BYTES + count(piece.indices.len()) * INDEX_BYTES
+    ChunkRoom::needed_by(piece).bytes()
 }
 
 impl Written {
     /// Writes of `blocks` what is to be sent, each piece where it lies.
     fn send(&mut self, blocks: &GpuBlocks) -> Wrote {
         let sending = self.held.sending(blocks);
-        self.held = HeldPieces::of(blocks);
+        self.held = held_whole(blocks);
         let pieces: Vec<&GpuPiece> = match &sending {
             Sending::All => {
-                let empty = |room: &qymcad_scene::ChunkRoom| Buffer {
+                let empty = |room: &ChunkRoom| Buffer {
                     vertices: vec![GpuVertex::default(); at(room.vertices)],
                     indices: vec![0; at(room.indices)],
                 };

@@ -454,6 +454,10 @@ pub enum Keeps {
     LastOf(LastOf),
     /// Until it is answered: whoever asked keeps what it made of it, as a picture turned into a texture.
     Once,
+    /// While it is asked: computed, it is let go once nobody asked for it for a while. A big one a request asks for
+    /// frame after frame until the request is carried out, as the exact copies of the bodies of a heavy part: however
+    /// many such requests go on at once, none lets go of what another waits for.
+    WhileAsked,
 }
 
 /// The name and the subject a value of [`Keeps::LastOf`] is kept under.

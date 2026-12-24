@@ -12,10 +12,12 @@
 //! configuring a surface the adapter could not draw into; people set `WGPU_BACKEND=vulkan` by hand to start at all.
 
 use std::sync::Arc;
+use std::time::Duration;
 
-use eframe::egui_wgpu::{RenderState, WgpuSetup, WgpuSetupCreateNew};
+use eframe::egui_wgpu::{self, RenderState, WgpuSetup, WgpuSetupCreateNew};
+use egui::mutex::RwLock;
 use qymcad_diag::{AdapterOffer, GraphicsPlan, JournalEvent, JournalSink, Lifecycle, OsLine, PlannedAdapter};
-use qymcad_gpu::{ChoiceAsk, GpuDevice, GpuRenderer, GraphicsChoice, WindowChoice};
+use qymcad_gpu::{AfterLoss, ChoiceAsk, GpuDevice, GpuRenderer, GraphicsChoice, WindowChoice};
 use qymcad_notice::Notice;
 use qymcad_settings::{AdapterPick, Engine, GraphicsStep, Saved, SettingsStore};
 use qymcad_viewport::PictureTexture;
@@ -152,6 +154,25 @@ pub(crate) struct CardCanvas {
     pub(crate) way: Box<dyn PictureTexture<GpuRenderer>>,
 }
 
+/// THE CARD A WINDOW IS DRAWN ON: its device, watched, and the toolkit's own renderer over it.
+pub(crate) struct WindowCard {
+    /// The device the toolkit opened, the one watch of the window on it.
+    pub(crate) gpu: GpuDevice,
+    toolkit: Arc<RwLock<egui_wgpu::Renderer>>,
+}
+
+impl WindowCard {
+    /// The card of the window of `state`. Taken once a window: a device has one watch, and the last one put on it is
+    /// the one that hears. The watch is on it whoever draws the 3D view: the window itself draws on the device, and an
+    /// error nobody listens for is a panic.
+    pub(crate) fn of(state: &RenderState) -> WindowCard {
+        WindowCard {
+            gpu: GpuDevice::adopt(state.device.clone(), state.queue.clone()),
+            toolkit: Arc::clone(&state.renderer),
+        }
+    }
+}
+
 /// The variable of the environment naming a part of the name of the adapter to draw with, as wgpu reads it.
 const ADAPTER_NAME: &str = "WGPU_ADAPTER_NAME";
 /// The variable of the environment naming the backends to draw through, as wgpu reads it.
@@ -180,10 +201,16 @@ impl Windowing {
         Windowing { choice, journal: lifecycle.sink() }
     }
 
-    /// The window did not open on the adapter planned, the toolkit said `reason`: the adapter is left out of the next
-    /// window of the run. The event to journal; `None` when no adapter was planned, so nothing is left to try.
+    /// The window did not open on the adapter planned, `reason` says how: the adapter is left out of the next window of
+    /// the run. The event to journal; `None` when no adapter was planned, so nothing is left to try.
     pub(crate) fn refuse(&self, reason: &str) -> Option<JournalEvent> {
         self.choice.refuse(reason)
+    }
+
+    /// The window lost its device `lived` after it opened: where the next window of the run opens
+    /// ([`WindowChoice::lost`]).
+    pub(crate) fn lost(&self, lived: Duration) -> AfterLoss {
+        self.choice.lost(lived)
     }
 
     /// HOW THE TOOLKIT MAKES THE DEVICE OF A WINDOW: the backends the environment names (all the toolkit draws through
@@ -206,10 +233,10 @@ impl Windowing {
         })
     }
 
-    /// WHAT DRAWS THE 3D VIEW OF THE WINDOW OPENED, on the device of the window `state`: the renderer made on the
+    /// WHAT DRAWS THE 3D VIEW OF THE WINDOW OPENED on `card`: the renderer made on the
     /// window's device unless the person in `store` or the ladder asks for the processor. The choice was journaled when
     /// made.
-    pub(crate) fn canvas(&self, state: Option<&RenderState>, store: &SettingsStore) -> Chosen {
+    pub(crate) fn canvas(&self, card: Option<&WindowCard>, store: &SettingsStore) -> Chosen {
         let Some(choice) = self.choice.choice() else {
             return Chosen { canvas: Canvas::Processor, drawing: Drawing::processor() };
         };
@@ -222,10 +249,9 @@ impl Windowing {
         if store.settings().graphics.engine == Engine::Processor || plan.step == GraphicsStep::Processor {
             return processor(plan);
         }
-        let Some(state) = state else { return processor(plan) };
-        let device = GpuDevice::adopt(state.device.clone(), state.queue.clone());
-        let way = Box::new(WindowTexture::new(device.clone(), Arc::clone(&state.renderer)));
-        match GpuRenderer::new(device, plan.clone()) {
+        let Some(card) = card else { return processor(plan) };
+        let way = Box::new(WindowTexture::new(card.gpu.clone(), Arc::clone(&card.toolkit)));
+        match GpuRenderer::new(card.gpu.clone(), plan.clone()) {
             Ok(renderer) => {
                 let drawing = Drawing { plan: Some(plan), by: DrawnBy::Card, refused };
                 Chosen { canvas: Canvas::Card(Box::new(CardCanvas { renderer, way })), drawing }

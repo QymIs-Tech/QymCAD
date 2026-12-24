@@ -6,7 +6,7 @@
 //! rebuild of the previous document, its trial, its save) lands into nothing.
 
 use std::sync::{Arc, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use qymcad_diag::JournalEvent;
 use qymcad_doc::DocRev;
@@ -17,7 +17,7 @@ use qymcad_phrase::{Arg, Phrase, Tone, key};
 use qymcad_rebuild::{Derived, RebuildLanding, Wanted};
 
 use crate::Tick;
-use crate::autosave::{AutosaveAsk, AutosaveManifest, Due, autosave_file, run_folder};
+use crate::autosave::{AskedNow, AutosaveAsk, AutosaveManifest, Due, autosave_file, run_folder};
 use crate::filejobs::{AutosaveWork, autosave_job};
 use crate::files::Dialog;
 use crate::kinds::count_spec;
@@ -26,7 +26,7 @@ use crate::probe::{TrialWork, trial_job};
 use crate::session::Session;
 
 /// The most a turn of the view moves on in one tick: a frame at 30 per second.
-const TURN_STEP_MOST: std::time::Duration = std::time::Duration::from_millis(33);
+const TURN_STEP_MOST: Duration = Duration::from_millis(33);
 
 impl Session {
     /// Once per frame. See the module documentation.
@@ -54,7 +54,7 @@ impl Session {
         self.trial_tick(now);
         self.kinds_tick();
         self.drawings_tick();
-        self.derived_tick();
+        self.derived_tick(now);
         self.autosave_tick(now);
         // A job run in place ([`qymcad_jobs::RunMode::Inline`]) has ended inside the call that started it, and is not
         // running: polled only at the next tick, this tick answered "nothing landed, nothing runs" while the rebuild of
@@ -297,11 +297,12 @@ impl Session {
         self.host.add_on_values.lock().unwrap_or_else(PoisonError::into_inner).wants_any()
     }
 
-    /// Starts the values the add-ons asked derived since the last tick ([`crate::derived`]); they hold no kernel and
-    /// wait for nothing.
-    fn derived_tick(&mut self) {
+    /// Starts the values the add-ons asked derived since the last tick ([`crate::derived`]), those nobody asks for any
+    /// more let go; they hold no kernel and wait for nothing.
+    fn derived_tick(&mut self, now: Instant) {
         let seat = Arc::clone(&self.host.add_on_values);
         let mut derived = seat.lock().unwrap_or_else(PoisonError::into_inner);
+        derived.let_go_unasked(now);
         for stale in derived.take_forgotten() {
             // a value computed meanwhile has nothing to stop
             let _stopped = self.jobs.stop(stale);
@@ -313,16 +314,39 @@ impl Session {
         derived.start_wanted(&mut |job| jobs.spawn(crate::derived::derive_spec(), job));
     }
 
+    /// THE WORK NOT WRITTEN AUTOSAVED NOW, whatever the clock of the autosave says and with it off: the program may not
+    /// outlive the moment, as when the card of its window is lost. A job writes it - at once, or as soon as the save or
+    /// the autosave running ends; nothing is written of work that is in a file or in the last autosave already.
+    pub fn autosave_now(&mut self) {
+        self.host.autosave.ask();
+        self.autosave_tick(self.clock);
+    }
+
+    /// [`Session::autosave_now`] WAITED FOR, at most `within`: the save or the autosave running before it lands, and its
+    /// own write after that. For a moment with no frame after it, which would land them. What still runs then runs on.
+    pub fn autosave_waited(&mut self, within: Duration) {
+        let until = Instant::now() + within;
+        self.autosave_now();
+        while let Some(id) = self.host.jobs.saves.keys().chain(&self.host.jobs.autosaves).next().copied() {
+            let left = until.saturating_duration_since(Instant::now());
+            let Some(done) = self.jobs.wait(id, left) else { return };
+            self.route(Landed { id, done });
+            self.autosave_tick(self.clock);
+        }
+    }
+
     /// Writes the autosave when it is due and no save, autosave or rebuild of the document runs: its job holds a
-    /// permit, which leaves the kernel's own pool off for the rebuild, and it waits on the kernel the rebuild holds.
+    /// permit, which leaves the kernel's own pool off for the rebuild. One asked for at once waits for no rebuild.
     fn autosave_tick(&mut self, now: Instant) {
         let host = &mut self.host;
-        if !host.jobs.saves.is_empty() || !host.jobs.autosaves.is_empty() || !host.jobs.rebuilds.is_empty() {
+        let rebuilding = host.autosave.asked() == AskedNow::ByTheClock && !host.jobs.rebuilds.is_empty();
+        if !host.jobs.saves.is_empty() || !host.jobs.autosaves.is_empty() || rebuilding {
             return;
         }
         let head = host.history.head().clone();
         let ask = AutosaveAsk { now, head: head.key, dirty: host.dirty() };
         if host.autosave.due(ask) == Due::No {
+            host.autosave.answered();
             return;
         }
         let folder = run_folder(&self.home, &self.run);

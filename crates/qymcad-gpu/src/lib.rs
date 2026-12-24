@@ -3,7 +3,8 @@
 //! - [`GpuRenderer`]: the second renderer behind THE renderer contract ([`qymcad_raster::Renderer`]): the same
 //!   [`qymcad_raster::FrameInput`] the processor draws from, drawn into an offscreen picture and read back. The scene
 //!   reaches the card through [`qymcad_scene::gpu_blocks`], the very blocks the processor's raster draws, uploaded
-//!   again only when their geometry changes (the reuse of the blocks is counted in the frame's stats); the look table
+//!   again only when their geometry changes (the reuse of the blocks is counted in the frame's stats), whole or so
+//!   many bytes a frame ([`Pace`]); the look table
 //!   is rewritten every frame; the floor, the edges within their budget and the ghosts as one pane are drawn in the
 //!   raster's order. Of the overlays the card draws the marks a body may hide, laid by the raster's one layout
 //!   ([`qymcad_raster::lay_overlays`]) and tested against its own depth; the window paints the marks drawn over
@@ -26,6 +27,7 @@
 
 mod choose;
 mod device;
+mod draws;
 mod edges;
 mod kept;
 mod mirror;
@@ -35,11 +37,13 @@ mod pipelines;
 mod refused;
 mod renderer;
 mod seen;
+mod sending;
 mod targets;
 mod upload;
 
-pub use choose::{ChoiceAsk, GraphicsChoice, WindowChoice, choose_graphics};
+pub use choose::{AfterLoss, ChoiceAsk, GraphicsChoice, WindowChoice, choose_graphics};
 pub use device::{DeviceLost, FaultKind, GpuDevice, GpuFault, Health, LostWhy};
 pub use mirror::{ClipPoint, shader_clip, shader_facing};
 pub use refused::GpuRefused;
 pub use renderer::GpuRenderer;
+pub use sending::Pace;

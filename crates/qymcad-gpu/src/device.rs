@@ -8,7 +8,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use qymcad_diag::JournalEvent;
+use qymcad_diag::{JournalEvent, Lifecycle};
 
 use crate::GpuRefused;
 
@@ -75,11 +75,22 @@ pub enum Health {
     Lost(DeviceLost),
 }
 
+/// Whether the journal was told the device was lost.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Told {
+    /// Not yet.
+    #[default]
+    Nothing,
+    /// It was: a lost device is told once, whoever of those that share it asks first.
+    Lost,
+}
+
 /// What the watch has heard.
 #[derive(Debug, Default)]
 struct Heard {
     lost: Option<DeviceLost>,
     faults: Vec<GpuFault>,
+    told: Told,
 }
 
 /// THE DEVICE A RENDERER DRAWS WITH, its queue, and the watch over both.
@@ -147,6 +158,37 @@ impl GpuDevice {
             Some(lost) => Health::Lost(lost.clone()),
             None => Health::Ready,
         }
+    }
+
+    /// WHETHER THE DEVICE STILL DRAWS, ASKED OF THE DRIVER NOW: a device is found lost only when something is sent to
+    /// it, so nothing is sent and the answer read.
+    #[must_use]
+    pub fn asked(&self) -> Health {
+        if self.health() == Health::Ready {
+            self.queue.submit(None::<wgpu::CommandBuffer>);
+            self.settle();
+        }
+        self.health()
+    }
+
+    /// Lets the device say what became of it after a submission: its callbacks run here. A device the submission found
+    /// lost is not polled - the toolkit panics polling it, and its loss is heard already.
+    pub(crate) fn settle(&self) {
+        if self.health() == Health::Ready {
+            let _polled = self.device.poll(wgpu::PollType::Poll);
+        }
+    }
+
+    /// THE LOST DEVICE TOLD TO THE JOURNAL, once: the graphics ladder of the next start reads it and steps down.
+    /// Answers the health of the device.
+    #[must_use]
+    pub fn report_to(&self, lifecycle: &Lifecycle) -> Health {
+        let mut heard = heard(&self.watch);
+        let Some(lost) = heard.lost.clone() else { return Health::Ready };
+        if std::mem::replace(&mut heard.told, Told::Lost) == Told::Nothing {
+            lifecycle.note(&lost.journal_event());
+        }
+        Health::Lost(lost)
     }
 
     /// The faults heard since the last call, oldest first.

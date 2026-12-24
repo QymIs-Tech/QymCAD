@@ -115,12 +115,19 @@ impl ChunkRoom {
         ChunkRoom { vertices: cap(VERTEX_BYTES).min(PART_VERTICES), indices: cap(INDEX_BYTES).min(PART_INDICES) }
     }
 
-    /// The room `piece` takes.
-    pub(crate) fn needed_by(piece: &GpuPiece) -> ChunkRoom {
+    /// The room `piece` takes: its vertices, its triangles and its coarse ones.
+    #[must_use]
+    pub fn needed_by(piece: &GpuPiece) -> ChunkRoom {
         ChunkRoom {
             vertices: qymcad_value::count32(piece.vertices.len()),
             indices: qymcad_value::count32(piece.indices.len().saturating_add(piece.coarse.len())),
         }
+    }
+
+    /// The bytes it takes on the card.
+    #[must_use]
+    pub fn bytes(self) -> u64 {
+        u64::from(self.vertices) * VERTEX_BYTES + u64::from(self.indices) * INDEX_BYTES
     }
 
     /// Whether `other` fits in it, by its vertices and by its indices.

@@ -31,12 +31,16 @@ The autosave of the open document and the offers of recovery.
 - `pub(crate) fn scan(home: &Home, this_run: &RunId, runs: &Arc<dyn RunsSeen>) -> Vec<RecoveryOffer>` - Every autosave folder left by another run that ended and whose manifest reads, the newest first.
 - `pub(crate) fn newer_than(home: &Home, this_run: &RunId, runs: &Arc<dyn RunsSeen>, path: &Path) -> Option<RecoveryOffer>` - The newest autosave of another run that belongs to `path` and was written after the file was last changed.
 - `pub(crate) struct Autosaver` - When the autosave of the open document is written next.
+- `pub(crate) enum AskedNow` - Whether an autosave is asked for at once ([`crate::Session::autosave_now`]).
 - `pub(crate) struct AutosaveAsk` - What the autosaver is asked about.
 - `pub enum Dirty` - Whether the document differs from the revision last written, loaded or created.
 - `impl Autosaver`
   - `pub(crate) fn new(every: AutosaveEvery, now: Instant) -> Autosaver` - An autosaver with its clock started at `now`.
   - `pub(crate) fn set_every(&mut self, every: AutosaveEvery, now: Instant)` - Takes a new period from the settings; the clock starts again.
   - `pub(crate) fn due(&self, ask: AutosaveAsk) -> Due` - Whether an autosave is due: autosave is on, its period has passed, the head is not the saved revision, and it is not the revision last autosaved.
+  - `pub(crate) fn ask(&mut self)` - The work not written is to be autosaved as soon as it can be.
+  - `pub(crate) fn answered(&mut self)` - Nothing was there to write: what was asked for is answered, and the work done later waits for the clock.
+  - `pub(crate) fn asked(&self) -> AskedNow` - Whether an autosave is asked for at once.
   - `pub(crate) fn started(&mut self, key: DocKey, now: Instant)` - An autosave of `key` was started at `now`.
   - `pub(crate) fn forget(&mut self, now: Instant)` - The document was saved, or its autosave removed: the next change is autosaved again after a full period.
 - `pub(crate) enum Due` - Whether an autosave is due.
@@ -97,16 +101,14 @@ The exact shapes of bodies, and of plates cut by sketches, as the kernel saves t
 - `struct ExactWrite` - Bodies whose exact copies a job is to write.
 - `impl Derive for ExactWrite`
   - `fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
-- `struct ExactKept` - What the exact copies of a run of bodies are kept by.
-- `impl ExactKept`
-  - `fn of(bodies: &[BodyKey], facts: &Facts) -> ExactKept` - What the copies of `bodies` as `facts` hold them are kept by.
+- `fn exact_key(bodies: &[BodyKey], facts: &Facts) -> u128` - The key the exact copies of `bodies` are written under: every body with its recipe as `facts` hold it, so a body built again is another copy and one that stands is the one written.
 - `pub enum CopyRefused` - Why the copies of bodies and plates were not taken.
 - `impl Said for CopyRefused`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `impl SessionView<'_>`
   - `pub fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, CopyRefused>` - THE COPIES OF THE SHAPES `asked` as the kernel saves them, in their order, of the latest derived data installed, what a person sees and picks: a body as the kernel of the document holds it ([`exact_shapes`]), a bare mesh by its triangles, a plate built by a kernel session of its own, which holds no body and takes no lock of the document.
-  - `fn exact_files(self, bodies: &[BodyKey]) -> Result<ExactFiles, CopyRefused>` - THE EXACT COPIES OF `bodies`: of few faces saved at once by a kernel that is free, of [`HEAVY_FACES`] or more by a job, one for all of them, kept until one of these is built anew ([`ExactKept`]).
+  - `fn exact_files(self, bodies: &[BodyKey]) -> Result<ExactFiles, CopyRefused>` - THE EXACT COPIES OF `bodies`: of few faces saved at once by a kernel that is free, of [`HEAVY_FACES`] or more by a job, one for all of them, kept while a request asks for them ([`Keeps::WhileAsked`]).
   - `fn mesh_files(self, asked: &[ShapeOf]) -> Result<Vec<Option<SideFile>>, CopyRefused>` - The files of the bare meshes among `asked`, each in the place of its shape; `None` for any other.
   - `pub fn copies_drawn(&self, bodies: &[BodyRef]) -> Result<(), CopyRefused>` - WHETHER THE COPIES OF `bodies` ARE DRAWN, each as [`DerivedFacts::body_drawn`] gives it: a step that carries what was picked onto a copy about to be reads it so.
   - `fn plate_bytes(self, asked: PlateAsk) -> Result<Arc<[u8]>, CopyRefused>` - The bytes of the plate `asked` ([`plate_operation`]).
@@ -115,6 +117,8 @@ The exact shapes of bodies, and of plates cut by sketches, as the kernel saves t
 
 The seat of the values the add-ons derive off the window's thread: the path of an operation laid for the view, the
 
+- `const UNASKED: Duration` - How long a value kept while it is asked ([`Keeps::WhileAsked`]) stands computed with nobody asking for it.
+- `enum LastAsked` - When a value kept while it is asked was asked last.
 - `pub(crate) struct DerivedSeat` - The values asked, by their key.
 - `struct LastUnder` - What the key asked last is kept under: a name alone, or a name and a subject.
 - `pub(crate) struct DerivedLanded` - A value landed, with the work its job did on its own thread, counted on the thread it lands on.
@@ -124,6 +128,8 @@ The seat of the values the add-ons derive off the window's thread: the path of a
   - `pub(crate) fn answer(&mut self, ask: &DeriveAsk<'_>) -> DerivedAnswer` - The answer for `ask`: what landed, or that it waits; a key never asked is noted as wanted, what computes it made then.
   - `pub(crate) fn known(&mut self, key: u128, keeps: Keeps) -> Option<DerivedAnswer>` - The answer of `key` asked before, kept from now on as `keeps` says; `None` for a key never asked, of which nothing is noted.
   - `fn keep(&mut self, key: u128, keeps: Keeps)` - `key` kept as `keeps` says: the one kept before it under the same name is forgotten, unless it is kept under another name or subject too - the stock a draft of a tool finds is the one its operation finds once applied.
+  - `fn is_held(&self, key: u128) -> bool` - Whether `key` is kept for the document, or as the last of a name.
+  - `pub(crate) fn let_go_unasked(&mut self, now: Instant)` - THE VALUES KEPT WHILE THEY ARE ASKED and computed, asked by nobody for [`UNASKED`] at the tick of `now`, let go.
   - `fn given(&mut self, key: u128, keeps: Keeps, asked: Asked<DerivedAnswer>) -> DerivedAnswer` - What `asked` of `key` is told as: a value kept once is let go as it is given.
   - `pub(crate) fn start_wanted(&mut self, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The values wanted and not started, each taken as running: what the tick starts.
   - `pub(crate) fn take_forgotten(&mut self) -> Vec<JobId>` - The jobs whose values were let go since this was asked last: what the tick stops.
@@ -647,7 +653,7 @@ The copy of a bare mesh an add-on keeps of a body it works on. The one job owned
 - `pub(crate) fn mesh_file(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> Result<SideFile, CopyRefused>` - THE COPY OF THE BARE MESH `of`: a light one written at once, a heavy one by a job ([`mesh_file_kept`]), the thread of the window never.
 - `pub(crate) fn forget_unwritten(of: MeshCopied<'_>, facts: &Facts)` - The writing of the copy of `of` let go where its job ended with nothing: asked again, another job writes it.
 - `fn written_key(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> u128` - The key the copy of the mesh `of` is written under: the address of the mesh, which names it as long as the value is kept, for the value holds the mesh; and the recipe of its body - a job that ended with nothing holds no mesh, and another may stand at its address.
-- `pub(crate) fn mesh_file_kept(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> MeshKept` - THE COPY OF THE BARE MESH `of` WRITTEN BY A JOB, asked of `facts` until it lands and kept until the body has another mesh: what a frame may ask at every turn, nothing being written on its thread.
+- `pub(crate) fn mesh_file_kept(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> MeshKept` - THE COPY OF THE BARE MESH `of` WRITTEN BY A JOB, asked of `facts` until it lands and kept while it is asked, as the exact copies are: what a frame may ask at every turn, nothing being written on its thread.
 - `fn mesh_file_of(mesh: &Mesh) -> Option<SideFile>` - The file of the copy of `mesh`; `None` for one of no triangle, or of more than the format counts.
 - `pub(crate) fn of_mesh(bytes: &[u8]) -> bool` - Whether `bytes` are a copy of a bare mesh, not of an exact shape.
 - `pub(crate) fn mesh_drawn(bytes: &[u8], threads: &ThreadBudget, stop: &dyn Stop) -> Result<Drawn, RefusalReason>` - THE COPY `bytes` OF A BARE MESH, DRAWN with the surfaces it is made of for faces ([`drawn_faces`]), found on `threads`; a free form - a relief, a scan - has none and is one face, its edges only where it ends: cut by angle, a relief with grain falls into a face and three edges a triangle, and a click on it meets a corner.
@@ -971,7 +977,7 @@ THE CONTEXT A STEP STOOD IN: the component worked in when a step of the document
 
 The tick of the session, once per frame: the jobs that ended land, the rebuild follows the head, a trial whose
 
-- `const TURN_STEP_MOST: std::time::Duration` - The most a turn of the view moves on in one tick: a frame at 30 per second.
+- `const TURN_STEP_MOST: Duration` - The most a turn of the view moves on in one tick: a frame at 30 per second.
 - `impl Session`
   - `pub fn tick(&mut self, now: Instant) -> Tick` - Once per frame.
   - `pub(crate) fn route(&mut self, landed: Landed<JobOut>)` - Hands one landed job to what started it.
@@ -991,8 +997,10 @@ The tick of the session, once per frame: the jobs that ended land, the rebuild f
   - `fn kinds_tick(&mut self)` - Starts the counts of surfaces the tools asked since the last tick ([`crate::kinds`]).
   - `fn drawings_tick(&mut self)` - Starts the drawings of the copies the view asked since the last tick ([`crate::drawings`]); they wait for the rebuild going, as the counts do.
   - `pub(crate) fn derived_waits(&self) -> bool` - Whether a value the add-ons asked derived waits to be started by the next tick.
-  - `fn derived_tick(&mut self)` - Starts the values the add-ons asked derived since the last tick ([`crate::derived`]); they hold no kernel and wait for nothing.
-  - `fn autosave_tick(&mut self, now: Instant)` - Writes the autosave when it is due and no save, autosave or rebuild of the document runs: its job holds a permit, which leaves the kernel's own pool off for the rebuild, and it waits on the kernel the rebuild holds.
+  - `fn derived_tick(&mut self, now: Instant)` - Starts the values the add-ons asked derived since the last tick ([`crate::derived`]), those nobody asks for any more let go; they hold no kernel and wait for nothing.
+  - `pub fn autosave_now(&mut self)` - THE WORK NOT WRITTEN AUTOSAVED NOW, whatever the clock of the autosave says and with it off: the program may not outlive the moment, as when the card of its window is lost.
+  - `pub fn autosave_waited(&mut self, within: Duration)` - [`Session::autosave_now`] WAITED FOR, at most `within`: the save or the autosave running before it lands, and its own write after that.
+  - `fn autosave_tick(&mut self, now: Instant)` - Writes the autosave when it is due and no save, autosave or rebuild of the document runs: its job holds a permit, which leaves the kernel's own pool off for the rebuild.
 
 ## `qymcad_session::trouble`
 

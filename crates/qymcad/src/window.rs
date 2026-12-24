@@ -3,12 +3,14 @@
 //! home, the lifecycle of the run, the settings, the graphics chosen and handed to the toolkit; a start that cannot go
 //! on is said by the system's own message and ends the run with its reason.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
 use qymcad_diag::{BuildStamp, Lifecycle};
+use qymcad_gpu::{AfterLoss, Health};
 use qymcad_home::{Home, Os};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Said, Tone};
@@ -22,8 +24,9 @@ use crate::panels::ProgramPanels;
 use crate::panels::bench::BenchPanels;
 use crate::program::Program;
 use crate::program::benches::BenchesNews;
-use crate::start::graphics::Windowing;
-use crate::start::{Canvas, FailedStart, PluginLoad, START_WINDOW, StartAsk, StartFailure};
+use crate::program::frame::CLOSE_WAIT;
+use crate::start::graphics::{WindowCard, Windowing};
+use crate::start::{Canvas, FailedStart, PluginLoad, START_WINDOW, StartAsk, StartFailure, WindowKeeper};
 
 /// THE DECLARED PANELS AND CARDS of the workbenches that are on, registered with the shell in place of the ones it
 /// held, the places the person kept restored over them: one door for the start and for an add-on switched.
@@ -109,6 +112,15 @@ impl Frontend {
         &self.shell
     }
 
+    /// THE PROGRAM ENDED WITH NO WINDOW TO ASK IN: the work not saved is autosaved as it stands, and the autosave stays
+    /// to be offered at the next start, as when the system ends the run.
+    fn end_unseen(&mut self) {
+        if let Some(program) = self.program.as_mut() {
+            program.kept_unseen();
+        }
+        self.end();
+    }
+
     /// END THE PROGRAM; a second end does nothing.
     pub(crate) fn end(&mut self) {
         if let Some(program) = self.program.take() {
@@ -117,13 +129,112 @@ impl Frontend {
     }
 }
 
-impl eframe::App for Frontend {
+/// WHAT THE NEXT WINDOW OF THE RUN OPENS WITH.
+enum Waits {
+    /// The start of the program: no window opened yet.
+    Start(Box<StartAsk>),
+    /// The program going on in another window: the card of the one before was lost.
+    Moved(Moved),
+}
+
+/// The program a window left when its card was lost.
+struct Moved {
+    frontend: Box<Frontend>,
+    window: LostWindow,
+}
+
+/// A window whose card was lost.
+#[derive(Clone)]
+struct LostWindow {
+    /// The context of the toolkit: what the person sees open, scrolled and typed is in it.
+    ctx: egui::Context,
+    place: WindowPlace,
+}
+
+/// Where a window stood.
+#[derive(Clone, Copy, Debug, Default)]
+struct WindowPlace {
+    size: Option<egui::Vec2>,
+    corner: Option<egui::Pos2>,
+    spread: Spread,
+}
+
+/// Whether a window fills the screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Spread {
+    /// It is as large as the person made it, as far as the system tells.
+    #[default]
+    Own,
+    /// It fills the screen.
+    Maximised,
+}
+
+impl WindowPlace {
+    /// Where the window of `ctx` stands, as far as the system tells.
+    fn of(ctx: &egui::Context) -> WindowPlace {
+        ctx.input(|input| {
+            let window = input.viewport();
+            WindowPlace {
+                size: window.inner_rect.map(|rect| rect.size()),
+                corner: window.outer_rect.map(|rect| rect.min),
+                spread: if window.maximized == Some(true) { Spread::Maximised } else { Spread::Own },
+            }
+        })
+    }
+
+    /// `builder` of a window standing there.
+    fn on(self, builder: egui::ViewportBuilder) -> egui::ViewportBuilder {
+        let builder = self.size.into_iter().fold(builder, egui::ViewportBuilder::with_inner_size);
+        let builder = self.corner.into_iter().fold(builder, egui::ViewportBuilder::with_position);
+        match self.spread {
+            Spread::Own => builder,
+            Spread::Maximised => builder.with_maximized(true),
+        }
+    }
+}
+
+/// THE PROGRAM IN A WINDOW: its frames, and its end with the window - or, when the card of the window is lost, the
+/// window closed and the program left for the next one.
+struct Windowed {
+    frontend: Option<Frontend>,
+    /// Where the program is left for the next window.
+    waits: Rc<RefCell<Option<Waits>>>,
+    /// The window as it stood when its card was lost.
+    lost: Option<LostWindow>,
+}
+
+impl eframe::App for Windowed {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let Some(program) = self.frontend.as_mut().and_then(Frontend::program_mut) else { return };
+        if let Health::Lost(_) = WindowKeeper::health(ctx, &program.world.lifecycle) {
+            if self.lost.is_none() {
+                // the work is on the disk before the window is let go: opening another may end the process
+                program.world.session.autosave_waited(CLOSE_WAIT);
+                self.lost = Some(LostWindow { ctx: ctx.clone(), place: WindowPlace::of(ctx) });
+            }
+            // the program draws no frame here any more, so nothing of it asks about unsaved work or holds the window
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            ctx.request_repaint();
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.frame(ui);
+        if let (Some(frontend), None) = (self.frontend.as_mut(), &self.lost) {
+            frontend.frame(ui);
+        }
     }
 
     fn on_exit(&mut self) {
-        self.end();
+        let Some(mut frontend) = self.frontend.take() else { return };
+        // a program that was closing in the frame its card was lost has nothing more to show
+        let closes = frontend.program().is_some_and(Program::closes_now);
+        match self.lost.take().filter(|_| !closes) {
+            Some(window) => {
+                let moved = Moved { frontend: Box::new(frontend), window };
+                *self.waits.borrow_mut() = Some(Waits::Moved(moved));
+            }
+            None => frontend.end(),
+        }
     }
 }
 
@@ -158,7 +269,7 @@ pub(crate) fn run() -> ExitCode {
     let windowing = Rc::new(Windowing::of(&started.previous.events, &opened.store, &started.lifecycle));
     let failed: Rc<RefCell<Option<FailedStart>>> = Rc::new(RefCell::new(None));
     let os: Arc<dyn Os> = Arc::<SystemOs>::clone(&system);
-    let pending = Rc::new(RefCell::new(Some(StartAsk {
+    let waits = Rc::new(RefCell::new(Some(Waits::Start(Box::new(StartAsk {
         home,
         started,
         opened,
@@ -168,28 +279,37 @@ pub(crate) fn run() -> ExitCode {
         drawing: crate::start::Drawing::processor(),
         plugins: PluginLoad::PersonsFolder,
         copy: crate::panels::updates::ThisCopy::of_this_process(),
-    })));
-    let ran = open_window(&windowing, &pending, &failed);
+    })))));
+    let ran = open_windows(&windowing, &waits, &failed);
     if let Some(FailedStart { failure, lifecycle }) = failed.borrow_mut().take() {
         let message = Notice { tone: failure.tone(), phrase: failure.phrase() };
         system.tell_until(&message, &|| signalled(lifecycle.as_ref()));
         crate::start::end_failed(lifecycle, &format!("{:?}", failure.phrase()));
         return ExitCode::FAILURE;
     }
-    // The window never opened: the toolkit failed before the program was made.
-    if let Some(ask) = pending.borrow_mut().take() {
-        let reason = ran.err().map(|error| error.to_string()).unwrap_or_default();
-        let lifecycle = ask.started.lifecycle;
-        let message =
-            Notice { tone: Tone::Error, phrase: qymcad_phrase::Phrase::new(qymcad_phrase::key!("start-failed-other")) };
-        system.tell_until(&message, &|| signalled(Some(&lifecycle)));
-        crate::start::end_failed(Some(lifecycle), &reason);
-        return ExitCode::FAILURE;
+    let left = waits.borrow_mut().take();
+    match left {
+        // The window never opened: the toolkit failed before the program was made.
+        Some(Waits::Start(ask)) => {
+            let reason = ran.err().map(|error| error.to_string()).unwrap_or_default();
+            let lifecycle = ask.started.lifecycle;
+            system.tell_until(&told(qymcad_phrase::key!("start-failed-other")), &|| signalled(Some(&lifecycle)));
+            crate::start::end_failed(Some(lifecycle), &reason);
+            ExitCode::FAILURE
+        }
+        // The card of the last window was lost, and none opened after it.
+        Some(Waits::Moved(Moved { mut frontend, window: _ })) => {
+            frontend.end_unseen();
+            system.tell(told(qymcad_phrase::key!("window-card-lost")));
+            ExitCode::FAILURE
+        }
+        None => ran.map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS),
     }
-    match ran {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(_) => ExitCode::FAILURE,
-    }
+}
+
+/// An error in the words of `key`, for the system's own message.
+fn told(key: qymcad_phrase::Key) -> Notice {
+    Notice { tone: Tone::Error, phrase: qymcad_phrase::Phrase::new(key) }
 }
 
 /// THE ICON OF THE WINDOW, the picture of the start page: with none given the toolkit puts its own on the task bar of
@@ -199,57 +319,124 @@ pub fn window_icon() -> egui::IconData {
     eframe::icon_data::from_png_bytes(crate::panels::work::LOGO).unwrap_or_default()
 }
 
-/// THE WINDOW OPENED, as many times as it takes: a window that did not open on the adapter planned is opened again on
-/// the next one in the same run - the toolkit keeps its loop of events between two windows - each turn leaving one
-/// adapter out, so the turns end. The start asked of `pending` is taken by the window that opens; a start the program
-/// refused lands in `failed`.
-fn open_window(
+/// THE WINDOWS OPENED, as many as it takes: a window that did not open on the adapter planned is opened again on the
+/// next one in the same run, one whose card was lost is opened again where it stood, on the adapter the graphics of the
+/// run say ([`qymcad_gpu::WindowChoice::lost`]): every turn but the first loss leaves one adapter out, so the turns
+/// end. The toolkit keeps its loop of events between two windows. What the window that opens takes out of `waits` is a
+/// start or the program the last one left; a start the program refused lands in `failed`. What is still in `waits` at
+/// the end opened no window.
+fn open_windows(
     windowing: &Rc<Windowing>,
-    pending: &Rc<RefCell<Option<StartAsk>>>,
+    waits: &Rc<RefCell<Option<Waits>>>,
     failed: &Rc<RefCell<Option<FailedStart>>>,
 ) -> eframe::Result {
     loop {
-        let mut options = eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default()
-                .with_inner_size([qymcad_math::single(START_WINDOW.x), qymcad_math::single(START_WINDOW.y)])
-                .with_icon(window_icon()),
-            renderer: eframe::Renderer::Wgpu,
-            persist_window: false,
-            persistence_path: None,
-            ..eframe::NativeOptions::default()
+        let before = match waits.borrow().as_ref() {
+            Some(Waits::Moved(moved)) => Some(moved.window.clone()),
+            Some(Waits::Start(_)) | None => None,
         };
-        options.wgpu_options.wgpu_setup = windowing.setup();
-        let failed_in = Rc::clone(failed);
-        let pending_in = Rc::clone(pending);
-        let windowing_in = Rc::clone(windowing);
-        let ran = eframe::run_native(
+        let since: Rc<Cell<Option<Instant>>> = Rc::default();
+        let opening = Opening {
+            windowing: Rc::clone(windowing),
+            waits: Rc::clone(waits),
+            failed: Rc::clone(failed),
+            since: Rc::clone(&since),
+        };
+        let ran = eframe::run_native_ext(
             qymcad_home::APP_ID,
-            options,
-            Box::new(move |creation| {
-                let Some(mut ask) = pending_in.borrow_mut().take() else {
-                    return Err(Box::new(StartRefused { words: String::new() }));
-                };
-                let chosen = windowing_in.canvas(creation.wgpu_render_state.as_ref(), &ask.opened.store);
-                ask.drawing = chosen.drawing;
-                match Program::start(ask) {
-                    Ok(program) => Ok(Box::new(Frontend::new(program, chosen.canvas, &creation.egui_ctx))),
-                    Err(failure) => {
-                        let words = format!("{:?}", failure.failure.phrase());
-                        *failed_in.borrow_mut() = Some(*failure);
-                        Err(Box::new(StartRefused { words }))
-                    }
-                }
-            }),
+            window_options(windowing, before.as_ref().map(|window| window.place).unwrap_or_default()),
+            before.map(|window| window.ctx),
+            Box::new(move |creation| opening.shown_in(creation)),
         );
-        let not_opened = ran.is_err() && failed.borrow().is_none() && pending.borrow().is_some();
-        if !not_opened {
+        if failed.borrow().is_some() || waits.borrow().is_none() {
             return ran;
         }
-        let reason = ran.as_ref().err().map(ToString::to_string).unwrap_or_default();
-        let Some(event) = windowing.refuse(&reason) else { return ran };
-        if let Some(ask) = pending.borrow().as_ref() {
-            ask.started.lifecycle.note(&event);
+        let event = match (since.get(), &ran) {
+            (Some(since), _) => match windowing.lost(since.elapsed()) {
+                AfterLoss::AsBefore => continue,
+                AfterLoss::WithoutIt(event) => Some(event),
+                AfterLoss::Nowhere => None,
+            },
+            (None, Ok(())) => windowing.refuse("the window did not open"),
+            (None, Err(error)) => windowing.refuse(&error.to_string()),
+        };
+        let Some(event) = event else { return ran };
+        match waits.borrow().as_ref() {
+            Some(Waits::Start(ask)) => ask.started.lifecycle.note(&event),
+            Some(Waits::Moved(moved)) => {
+                if let Some(program) = moved.frontend.program() {
+                    program.world.lifecycle.note(&event);
+                }
+            }
+            None => {}
         }
+    }
+}
+
+/// What the toolkit opens a window with: the size of a start, or where the window before stood (`place`).
+fn window_options(windowing: &Windowing, place: WindowPlace) -> eframe::NativeOptions {
+    let start = egui::vec2(qymcad_math::single(START_WINDOW.x), qymcad_math::single(START_WINDOW.y));
+    let builder = egui::ViewportBuilder::default().with_inner_size(start).with_icon(window_icon());
+    let mut options = eframe::NativeOptions {
+        viewport: place.on(builder),
+        renderer: eframe::Renderer::Wgpu,
+        persist_window: false,
+        persistence_path: None,
+        ..eframe::NativeOptions::default()
+    };
+    options.wgpu_options.wgpu_setup = windowing.setup();
+    options
+}
+
+/// A window being opened: what the toolkit asks the program for once the window has its device.
+struct Opening {
+    windowing: Rc<Windowing>,
+    waits: Rc<RefCell<Option<Waits>>>,
+    failed: Rc<RefCell<Option<FailedStart>>>,
+    /// When the window opened, told to the loop that opens them.
+    since: Rc<Cell<Option<Instant>>>,
+}
+
+impl Opening {
+    /// The program shown in the window of `creation`: started, or going on from the window before. The view of a
+    /// program going on is drawn by the processor from its first frame: its renderer finds its device lost, as it does
+    /// with a card lost under it alone.
+    ///
+    /// # Errors
+    /// [`StartRefused`] where the program did not start; why is left in `failed`.
+    fn shown_in(
+        self,
+        creation: &eframe::CreationContext<'_>,
+    ) -> Result<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>> {
+        let waiting = self.waits.borrow_mut().take();
+        let card = creation.wgpu_render_state.as_ref().map(WindowCard::of);
+        let frontend = match waiting {
+            None => return Err(Box::new(StartRefused { words: String::new() })),
+            Some(Waits::Moved(Moved { mut frontend, window: _ })) => {
+                if let Some(program) = frontend.program_mut() {
+                    // the new window has no title yet
+                    program.hand.title = None;
+                }
+                *frontend
+            }
+            Some(Waits::Start(mut ask)) => {
+                let chosen = self.windowing.canvas(card.as_ref(), &ask.opened.store);
+                ask.drawing = chosen.drawing;
+                match Program::start(*ask) {
+                    Ok(program) => Frontend::new(program, chosen.canvas, &creation.egui_ctx),
+                    Err(failure) => {
+                        let words = format!("{:?}", failure.failure.phrase());
+                        *self.failed.borrow_mut() = Some(*failure);
+                        return Err(Box::new(StartRefused { words }));
+                    }
+                }
+            }
+        };
+        if let Some(card) = &card {
+            WindowKeeper::keep(&creation.egui_ctx, &card.gpu);
+        }
+        self.since.set(Some(Instant::now()));
+        Ok(Box::new(Windowed { frontend: Some(frontend), waits: self.waits, lost: None }))
     }
 }
 

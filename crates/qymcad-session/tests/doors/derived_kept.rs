@@ -88,6 +88,32 @@ fn a_value_kept_for_its_subject_lets_go_only_the_one_before_of_that_subject() {
     assert_eq!(told.times.load(Ordering::SeqCst), 4, "a value is computed more than once");
 }
 
+/// A VALUE KEPT WHILE IT IS ASKED stands however many others are asked beside it, for as long as somebody asks; asked
+/// by nobody for longer than ten seconds it is let go, and one asked for the document too stands on.
+#[test]
+fn a_value_kept_while_it_is_asked_is_let_go_once_nobody_asks_for_it() {
+    let mut bench = Bench::new("derived-while-asked");
+    let told = Arc::new(Told::default());
+    let one = landed(&mut bench, 1, Keeps::WhileAsked, &told);
+    let other = landed(&mut bench, 2, Keeps::WhileAsked, &told);
+    let path = landed(&mut bench, 3, Keeps::WhileAsked, &told);
+    let _kept = asked(&bench, 3, Keeps::Document, &told);
+    let start = Instant::now();
+    for seconds in 0..40 {
+        let _tick = bench.session.tick(start + Duration::from_secs(seconds));
+        let answer = asked(&bench, 1, Keeps::WhileAsked, &told);
+        assert!(matches!(answer, DerivedAnswer::Ready(_)), "{seconds} s: a value asked every second is let go");
+        assert!(seconds > 5 || other.upgrade().is_some(), "{seconds} s: a value is let go at once");
+    }
+    assert!(other.upgrade().is_none(), "a value nobody asked for in 40 s is still held");
+    assert!(path.upgrade().is_some(), "a value kept for the document is let go");
+    for seconds in 40..60 {
+        let _tick = bench.session.tick(start + Duration::from_secs(seconds));
+    }
+    assert!(one.upgrade().is_none(), "a value nobody asks for any more is still held");
+    assert_eq!(told.times.load(Ordering::SeqCst), 3, "a value is computed more than once");
+}
+
 #[test]
 fn a_value_let_go_while_its_job_runs_is_dropped_as_it_lands_and_answers_when_asked_again_before() {
     for back in [1_u128, 2] {

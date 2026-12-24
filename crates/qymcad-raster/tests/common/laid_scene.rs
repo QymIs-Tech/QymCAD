@@ -13,6 +13,11 @@ use qymcad_view::{Camera, Projection, Scale, SceneExtent, ScreenPoint, ScreenRec
 
 /// The scene of a document holding its root assembly only, with `laid` standing in it.
 pub(crate) fn scene_of_laid(laid: &[LaidBody]) -> Arc<Scene> {
+    scene_kept(laid, &mut SceneCache::default())
+}
+
+/// The scene of [`scene_of_laid`], its blocks taken from `cache` where it holds them, as the window keeps one.
+pub(crate) fn scene_kept(laid: &[LaidBody], cache: &mut SceneCache) -> Arc<Scene> {
     let root = ComponentRec {
         id: IdAlloc::past(1, None).fresh(),
         name: Name::Given("Top".to_owned()),
@@ -43,7 +48,7 @@ pub(crate) fn scene_of_laid(laid: &[LaidBody]) -> Arc<Scene> {
         laid,
         plate: None,
     };
-    scene_of(&input, &mut SceneCache::default())
+    scene_of(&input, cache)
 }
 
 /// The home view looking at `target`, its viewport of `pixels`.

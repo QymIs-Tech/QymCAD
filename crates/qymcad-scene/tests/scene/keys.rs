@@ -13,7 +13,7 @@ use qymcad_scene::{
 };
 use qymcad_settings::FaceShading;
 
-use crate::kit::{Bench, Kind, Rect, ViewAsk};
+use crate::kit::{Bench, Kind, Rect, ViewAsk, held_whole};
 
 /// The block of the checks: 20 x 20 x 10 mm.
 const BLOCK: Vec3 = Vec3 { x: 20.0, y: 20.0, z: 10.0 };
@@ -175,7 +175,7 @@ fn a_part_moved_or_turned_keeps_its_block_and_stands_by_its_placement() {
 /// stayed smooth: each step sent the whole board to the card.
 #[test]
 fn a_step_of_a_drag_sends_the_card_no_vertex_whatever_the_number_of_parts() {
-    use qymcad_scene::{HeldPieces, Sending};
+    use qymcad_scene::Sending;
     let mut failures = Vec::new();
     for parts in [1_u32, 8, 40] {
         let mut bench = Bench::new(&format!("keys-sent-{parts}"));
@@ -194,7 +194,7 @@ fn a_step_of_a_drag_sends_the_card_no_vertex_whatever_the_number_of_parts() {
         let mut scenes = SceneCache::default();
         let mut cards = BlockCache::default();
         let mut before = gpu_blocks(&bench.scene(&at_root, &mut scenes), ask, &mut cards);
-        let mut held = HeldPieces::of(&before);
+        let mut held = held_whole(&before);
         let far = 40.0 * f64::from(parts.saturating_sub(1));
         let placements = [
             Stand { turn_deg: 0.0, along_x: far + 5.0 }.placement(),
@@ -215,7 +215,7 @@ fn a_step_of_a_drag_sends_the_card_no_vertex_whatever_the_number_of_parts() {
             if moved.len() != 1 || sent != Sending::Pieces(Vec::new()) {
                 failures.push(format!("{parts} parts: the moved pieces {moved:?}, sent {sent:?}"));
             }
-            held = HeldPieces::of(&blocks);
+            held = held_whole(&blocks);
             before = blocks;
         }
         let added = bench.component(Kind::Part, root, Placement::shift(Vec3 { x: -40.0, y: 0.0, z: 0.0 }));

@@ -4,37 +4,30 @@
 
 use qymcad_diag::{GraphicsPlan, Lifecycle};
 use qymcad_raster::{
-    Canvas, CardTrouble, DrawResult, DrawStats, Factor, FloorDrawn, FrameInput, Grid, LayAsk, MarksAsked, OverDepth,
-    PaintLit, Picture, PictureRefused, PixelGrid, PixelSize, Renderer, Rgba8, lay_overlays, light_whole,
+    Canvas, CardTrouble, CardWork, DrawResult, DrawStats, Factor, FloorDrawn, FrameInput, Grid, LayAsk, MarksAsked,
+    OverDepth, PaintLit, Picture, PictureRefused, PixelGrid, PixelSize, Renderer, Rgba8, lay_overlays, light_whole,
 };
-use qymcad_scene::{BlockAsk, BlockCache, BufferLimits, GpuBlocks, Pass, PieceOf, gpu_blocks};
+use qymcad_scene::{BlockAsk, BlockCache, BufferLimits, GpuBlocks, Pass, gpu_blocks};
 use qymcad_scheme::{Palette, Role};
 use qymcad_settings::{GhostAlpha, Samples};
 use qymcad_threads::ThreadBudget;
 use qymcad_view::Camera;
 
 use crate::device::fault_of;
+use crate::draws::{BodyCalls, CallsAsk};
 use crate::edges::{EdgeAsk, EdgeBuffer};
 use crate::kept::{KEPT_STRIDE, KeptAsk, KeptBuffers, KeptDrawnOf};
 use crate::numbers::{FrameAsk, frame_bytes};
 use crate::overlays::{MARK_FILL_STRIDE, MARK_LINE_STRIDE, MarkAsk, MarkBuffers, MarkCount};
 use crate::pipelines::{COLOUR_FORMAT, DEPTH_FORMAT, EDGE_STRIDE, Pipelines};
 use crate::seen::{Seen, SeenItems};
+use crate::sending::{SceneBuffers, SendAsk};
 use crate::targets::Targets;
-use crate::upload::{SceneBuffers, TableAsk, Tables};
-use crate::{GpuDevice, GpuFault, GpuRefused, Health};
+use crate::upload::{TableAsk, Tables};
+use crate::{GpuDevice, GpuFault, GpuRefused, Health, Pace};
 
 /// The bytes of a pixel of the picture.
 const PIXEL_BYTES: u32 = 4;
-
-/// Whether the journal was told the device was lost.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Told {
-    /// Not yet.
-    Nothing,
-    /// It was: a lost device is told once.
-    Lost,
-}
 
 /// THE RENDERER OF THE GRAPHICS CARD. Made once from a device and the plan of the run, whose samples every pipeline
 /// bakes in; owned by its taker; it keeps the blocks of the scene, the geometry on the card and the last frame drawn.
@@ -46,6 +39,8 @@ pub struct GpuRenderer {
     pipes: Pipelines,
     tables: Tables,
     scene: SceneBuffers,
+    pace: Pace,
+    calls: BodyCalls,
     blocks: BlockCache,
     edges: EdgeBuffer,
     marks: MarkBuffers,
@@ -55,7 +50,6 @@ pub struct GpuRenderer {
     targets: Option<Targets>,
     drawn: Option<PixelSize>,
     faults: Vec<GpuFault>,
-    told: Told,
 }
 
 /// What one frame on the card is drawn from, once the blocks and the edges are made.
@@ -80,19 +74,12 @@ pub(crate) struct Work<'a> {
     pub(crate) places: &'a [qymcad_math::Placement],
     /// How they lie over the camera's viewport.
     pub(crate) pixel_grid: PixelGrid,
-    /// The straight pieces of the edges written for this frame.
-    pub(crate) segments: u32,
+    /// The straight pieces of the edges on the card for this frame.
+    pub(crate) edge_pieces: u32,
     /// The marks of the overlays a body may hide written for this frame.
     pub(crate) marks: MarkCount,
     /// The fills under a kept list written for this frame.
     pub(crate) under: MarkCount,
-}
-
-/// The indices a piece is drawn by: the first in its buffer, and how many.
-#[derive(Clone, Copy)]
-struct Drawn {
-    first: u32,
-    count: u32,
 }
 
 /// The colour attachment of a frame: where the pass draws, and what it is resolved into.
@@ -145,6 +132,8 @@ impl GpuRenderer {
             pipes,
             tables,
             scene: SceneBuffers::default(),
+            pace: Pace::Whole,
+            calls: BodyCalls::default(),
             blocks: BlockCache::default(),
             edges: EdgeBuffer::default(),
             marks: MarkBuffers::default(),
@@ -154,7 +143,6 @@ impl GpuRenderer {
             targets: None,
             drawn: None,
             faults: Vec::new(),
-            told: Told::Nothing,
         })
     }
 
@@ -162,6 +150,12 @@ impl GpuRenderer {
     #[must_use]
     pub fn on(self, threads: ThreadBudget) -> GpuRenderer {
         GpuRenderer { blocks: BlockCache::on(threads.clone()), threads: Some(threads), ..self }
+    }
+
+    /// The renderer sending the geometry of a scene to the card at `pace`, whole before the frame unless told.
+    #[must_use]
+    pub fn paced(self, pace: Pace) -> GpuRenderer {
+        GpuRenderer { pace, ..self }
     }
 
     /// The plan the renderer draws by.
@@ -176,17 +170,10 @@ impl GpuRenderer {
         self.gpu.health()
     }
 
-    /// THE LOST DEVICE TOLD TO THE JOURNAL, once: the graphics ladder of the next start reads it and steps down.
-    /// Answers the health of the device.
-    pub fn report_to(&mut self, lifecycle: &Lifecycle) -> Health {
-        let health = self.gpu.health();
-        if let Health::Lost(lost) = &health
-            && self.told == Told::Nothing
-        {
-            lifecycle.note(&lost.journal_event());
-            self.told = Told::Lost;
-        }
-        health
+    /// The device's loss told to the journal, once ([`GpuDevice::report_to`]). Answers its health.
+    #[must_use]
+    pub fn report_to(&self, lifecycle: &Lifecycle) -> Health {
+        self.gpu.report_to(lifecycle)
     }
 
     /// The faults the device raised since the last call, the frames that failed by them refused: what a scope caught
@@ -212,7 +199,9 @@ impl GpuRenderer {
         let device = self.gpu.device().clone();
         let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let memory = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
-        let _uploaded = self.scene.upload(&self.gpu, work.blocks);
+        let card = self.scene.send(&self.gpu, &SendAsk { blocks: work.blocks, seen: work.seen, pace: self.pace });
+        self.calls.write(&self.gpu, &CallsAsk { blocks: work.blocks, seen: work.seen, scene: &self.scene });
+        let card = CardWork { edge_pieces: work.edge_pieces, ..self.calls.counted(card) };
         let frame = frame_bytes(&FrameAsk {
             camera: work.camera,
             palette: work.palette,
@@ -236,7 +225,7 @@ impl GpuRenderer {
         }
         // the floor is worked out in its shader every frame: nothing of it is kept
         let floor = if work.grid == Grid::Shown { FloorDrawn::Made } else { FloorDrawn::Hidden };
-        let mut stats = DrawStats { blocks: work.blocks.stats, floor, ..DrawStats::default() };
+        let mut stats = DrawStats { blocks: work.blocks.stats, floor, card, ..DrawStats::default() };
         let mut encoder =
             device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("qymcad-frame") });
         if let Some(targets) = &self.targets {
@@ -244,7 +233,7 @@ impl GpuRenderer {
         }
         self.gpu.queue().submit(Some(encoder.finish()));
         // the loss of a device is told when the device is asked: asked here, the frame it did not draw says so itself
-        let _asked = device.poll(wgpu::PollType::Poll);
+        self.gpu.settle();
         let caught: Vec<GpuFault> = [popped(memory), popped(validation)].into_iter().flatten().collect();
         let failed = !caught.is_empty();
         self.faults.extend(caught);
@@ -286,25 +275,26 @@ impl GpuRenderer {
             multiview_mask: None,
         });
         pass.set_bind_group(0, self.tables.frame_group(), &[]);
-        stats.solid = self.pieces(&mut pass, work, Pass::Solid, &self.pipes.solid);
+        stats.solid = self.pieces(&mut pass, Pass::Solid, &self.pipes.solid);
         if work.grid == Grid::Shown {
             pass.set_pipeline(&self.pipes.floor);
             pass.draw(0..3, 0..1);
         }
         if let Some(instances) = self.edges.instances()
-            && work.segments > 0
+            && work.edge_pieces > 0
         {
-            // a run of the edges of one body each, carried by where the body stands: its place after the pieces'
+            // a run of the edges of one body each, carried by where the body stands; bodies of one shape run over the
+            // same instances
             pass.set_pipeline(&self.pipes.edges);
-            pass.set_vertex_buffer(0, instances.slice(..u64::from(work.segments) * EDGE_STRIDE));
+            pass.set_vertex_buffer(0, instances.slice(..u64::from(work.edge_pieces) * EDGE_STRIDE));
             for (at, run) in self.edges.runs().iter().enumerate() {
-                if work.seen.item(run.item()) == Seen::Out {
+                if work.seen.item(run.item) == Seen::Out || !self.scene.draws_item(run.item) {
                     continue;
                 }
-                let Some(offset) = self.tables.piece_offset(work.blocks.pieces.len().saturating_add(at)) else {
+                let Some(offset) = self.tables.place_offset(at) else {
                     continue;
                 };
-                pass.set_bind_group(1, self.tables.piece_group(), &[offset]);
+                pass.set_bind_group(1, self.tables.place_group(), &[offset]);
                 pass.draw(0..6, run.first..run.first.saturating_add(run.count));
             }
         }
@@ -316,11 +306,11 @@ impl GpuRenderer {
             pass.set_vertex_buffer(0, lines.slice(..u64::from(work.marks.lines) * MARK_LINE_STRIDE));
             pass.draw(0..6, 0..work.marks.lines);
         }
-        self.kept_lists(&mut pass, work, OverDepth::Hidden);
-        let _depth = self.pieces(&mut pass, work, Pass::Ghost, &self.pipes.ghost_depth);
-        stats.ghosts = self.pieces(&mut pass, work, Pass::Ghost, &self.pipes.ghost_colour);
+        self.kept_lists(&mut pass, OverDepth::Hidden);
+        let _depth = self.pieces(&mut pass, Pass::Ghost, &self.pipes.ghost_depth);
+        stats.ghosts = self.pieces(&mut pass, Pass::Ghost, &self.pipes.ghost_colour);
         self.fills(&mut pass, &self.under, work.under);
-        self.kept_lists(&mut pass, work, OverDepth::OnTop);
+        self.kept_lists(&mut pass, OverDepth::OnTop);
     }
 
     /// The fills of `marks`, `count` of them written for this frame.
@@ -335,62 +325,36 @@ impl GpuRenderer {
     }
 
     /// The marks of the depth `over` of the kept lists, each list where the frame draws it moved to: its place after
-    /// the pieces' and the edges'.
-    fn kept_lists(&self, pass: &mut wgpu::RenderPass<'_>, work: &Work<'_>, over: OverDepth) {
-        let first = work.blocks.pieces.len().saturating_add(self.edges.runs().len());
+    /// the edges'.
+    fn kept_lists(&self, pass: &mut wgpu::RenderPass<'_>, over: OverDepth) {
+        let first = self.edges.runs().len();
         let pipe = match over {
             OverDepth::Hidden => &self.pipes.kept_hidden,
             OverDepth::OnTop => &self.pipes.kept,
         };
         for KeptDrawnOf { list, drawn } in self.kept.instances(over) {
-            let Some(offset) = self.tables.piece_offset(first.saturating_add(list)) else { continue };
+            let Some(offset) = self.tables.place_offset(first.saturating_add(list)) else { continue };
             pass.set_pipeline(pipe);
             pass.set_vertex_buffer(0, drawn.buffer.slice(..u64::from(drawn.count) * KEPT_STRIDE));
-            pass.set_bind_group(1, self.tables.piece_group(), &[offset]);
+            pass.set_bind_group(1, self.tables.place_group(), &[offset]);
             pass.draw(0..6, 0..drawn.count);
         }
     }
 
-    /// Draws every piece of `pass` the camera sees with `pipeline`, a small one by its coarse triangles; answers the
-    /// triangles drawn.
-    fn pieces(
-        &self,
-        render: &mut wgpu::RenderPass<'_>,
-        work: &Work<'_>,
-        pass: Pass,
-        pipeline: &wgpu::RenderPipeline,
-    ) -> u32 {
+    /// Draws the bodies of `pass` with `pipeline`, those of one shape by one call; answers the triangles drawn.
+    fn pieces(&self, render: &mut wgpu::RenderPass<'_>, pass: Pass, pipeline: &wgpu::RenderPipeline) -> u32 {
+        let Some(instances) = self.calls.instances() else { return 0 };
         render.set_pipeline(pipeline);
-        let blocks = work.blocks;
+        render.set_vertex_buffer(1, instances.slice(..));
         let mut triangles = 0_u32;
-        for (index, piece) in blocks.pieces.iter().enumerate() {
-            let of_pass = match piece.of {
-                PieceOf::Caps => Pass::Solid,
-                PieceOf::Item(_) => {
-                    let row = usize::try_from(piece.first_row).ok().and_then(|r| blocks.looks.get(r));
-                    row.map_or(Pass::Solid, |r| r.pass)
-                }
-            };
-            let seen = work.seen.piece(piece.of);
-            if of_pass != pass || seen == Seen::Out {
-                continue;
-            }
-            let Some(chunk) = self.scene.chunk(piece.place.chunk) else { continue };
-            let Some(offset) = self.tables.piece_offset(index) else { continue };
-            let Ok(base) = i32::try_from(piece.place.first_vertex) else { continue };
-            let whole = qymcad_value::count32(piece.indices.len());
-            // the coarse indices lie after the whole ones, over the same vertices
-            let Drawn { first, count } = if seen == Seen::Small && !piece.coarse.is_empty() {
-                let first = piece.place.first_index.saturating_add(whole);
-                Drawn { first, count: qymcad_value::count32(piece.coarse.len()) }
-            } else {
-                Drawn { first: piece.place.first_index, count: whole }
-            };
-            render.set_bind_group(1, self.tables.piece_group(), &[offset]);
+        for call in self.calls.of(pass) {
+            let Some(chunk) = self.scene.chunk(call.place.chunk) else { continue };
+            let Ok(base) = i32::try_from(call.place.first_vertex) else { continue };
             render.set_vertex_buffer(0, chunk.vertices.slice(..));
             render.set_index_buffer(chunk.indices.slice(..), wgpu::IndexFormat::Uint32);
-            render.draw_indexed(first..first.saturating_add(count), base, 0..1);
-            triangles = triangles.saturating_add(count / 3);
+            let indices = call.first_index..call.first_index.saturating_add(call.indices);
+            render.draw_indexed(indices, base, call.first..call.first.saturating_add(call.count));
+            triangles = triangles.saturating_add((call.indices / 3).saturating_mul(call.count));
         }
         triangles
     }
@@ -426,6 +390,9 @@ impl GpuRenderer {
             wgpu::Extent3d { width: size.width, height: size.height, depth_or_array_layers: 1 },
         );
         self.gpu.queue().submit(Some(encoder.finish()));
+        if let Health::Lost(_) = self.gpu.health() {
+            return None;
+        }
         let slice = buffer.slice(..);
         let (sender, receiver) = std::sync::mpsc::channel();
         slice.map_async(wgpu::MapMode::Read, move |mapped| {
@@ -523,7 +490,7 @@ impl Renderer for GpuRenderer {
             ghost: input.faces.ghost,
             pixels: input.pixels,
             pixel_grid: grid,
-            segments: edges.segments,
+            edge_pieces: edges.pieces,
             marks,
             under,
             places: &places,

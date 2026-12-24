@@ -114,6 +114,9 @@ QymStatus qym_self_test() noexcept {
 /// comes back as the words of the exception the guard catches.
 void qym_silence_messenger() { Message::DefaultMessenger()->RemovePrinters(STANDARD_TYPE(Message_PrinterOStream)); }
 
+/// The threads of the processor, as the system tells; zero where it does not.
+int qym_cores() { return static_cast<int>(std::thread::hardware_concurrency()); }
+
 /// The pool every parallel pass of OCCT draws from (the tessellation, the booleans): `asked` threads, or all but one
 /// when zero, which leaves a machine usable while a heavy rebuild runs. Sized again whenever a call asks another size:
 /// the program's budget follows the setting of how many cores the kernel may take, and the pool follows the budget.
@@ -122,8 +125,7 @@ void qym_silence_messenger() { Message::DefaultMessenger()->RemovePrinters(STAND
 void qym_size_pool(uint32_t asked) {
     static std::mutex sizing;
     const std::lock_guard<std::mutex> alone(sizing);
-    const unsigned cores = std::thread::hardware_concurrency();
-    const int all_but_one = std::max(1, static_cast<int>(cores) - 1);
+    const int all_but_one = std::max(1, qym_cores() - 1);
     const int want = asked > 0 ? static_cast<int>(std::min<uint32_t>(asked, 1U << 16)) : all_but_one;
     const occ::handle<OSD_ThreadPool>& pool = OSD_ThreadPool::DefaultPool();
     if (pool->NbThreads() == want) return;
@@ -190,17 +192,35 @@ QymStatus qym_pool_threads(uint32_t* out) noexcept {
     });
 }
 
-// FOUR HEAPS OF THE C LIBRARY FOR THE WHOLE PROCESS, where the GNU one would give eight a core: every thread that
-// allocates beside another takes a heap of its own, and the pieces OCCT frees stay scattered over all of them. The
-// limit is fixed when the ninth heap is made, so it is set before any thread of the program starts. Measured, three
-// full rebuilds at a load of 4-14: the filter of the examples, peak 285-305 MB with the heaps as they come (the
-// released program 209-219 MB), 158-176 MB with four, the rebuild 4.95-5.77 s of work either way; the case of the
+#ifdef M_ARENA_MAX
+namespace {
+
+/// The fewest heaps of the process, whatever the processor.
+constexpr int QYM_HEAPS_LEAST = 4;
+/// The most heaps of the process, whatever the processor.
+constexpr int QYM_HEAPS_MOST = 12;
+
+/// The heaps the process may have: one for two threads of the processor, within the bounds above.
+int qym_heaps() { return std::clamp(qym_cores() / 2, QYM_HEAPS_LEAST, QYM_HEAPS_MOST); }
+
+}  // namespace
+#endif
+
+// THE HEAPS OF THE C LIBRARY BOUNDED FOR THE WHOLE PROCESS, where the GNU one would give eight a core: every thread
+// that allocates beside another takes a heap of its own, and the pieces OCCT frees stay scattered over all of them. The
+// limit is fixed when the ninth heap is made, so it is set before any thread of the program starts.
+// ONE FOR TWO THREADS, not fewer: threads sharing a heap wait for each other at every allocation. An engine of 255
+// bodies brought in on 20 threads (the work of all threads, reading and then making the bodies): four heaps 231 s and
+// 169 s, ten 192 s and 133 s, twelve 188 s and 133 s; its bodies made alone in 14.4-15.2 s with four, 9.9 s with
+// twelve, 10.4 s with no limit, the peak 1.4, 1.6 and 1.8 GB. Measured of four, three full rebuilds at a load of 4-14:
+// the filter of the examples, peak 285-305 MB with the heaps as they come (the released program 209-219 MB),
+// 158-176 MB with four, the rebuild 4.95-5.77 s of work either way; the case of the
 // examples 436-468 MB against 243-250 MB (released 300-371 MB), 3.8-4.1 s against 4.2-4.5 s (released 4.3-5.5 s). Two
 // heaps gave 152-195 MB and 4.0-6.0 s. A C library without the setting keeps its own way.
 QymStatus qym_process_heaps() noexcept {
     return qym_guarded("process/heaps", []() -> QymStatus {
 #ifdef M_ARENA_MAX
-        (void)mallopt(M_ARENA_MAX, 4);
+        (void)mallopt(M_ARENA_MAX, qym_heaps());
 #endif
         return qym_ok();
     });

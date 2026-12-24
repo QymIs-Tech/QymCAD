@@ -1,21 +1,16 @@
-//! WHAT THE CARD HOLDS BETWEEN FRAMES: the buffers of the scene's blocks, the look table, the light table, the rows of
-//! every piece and the frame's uniform block. The one job owned here: put on the card what changed and nothing else.
-//!
-//! The geometry is uploaded again only when its identity changes ([`GeometryKey`]), and then, while the buffers are as
-//! long as they were, only the pieces the card does not hold where they lie ([`qymcad_scene::HeldPieces`]): a tile of a
-//! stock cut sends that tile, not the stock. A change of look (a highlight, a
-//! ghost, a colour) rewrites the look table alone, bytes and not megabytes. Reported behaviour: with the highlight
-//! baked into every vertex, the pointer over a part sent an engine of 23 million vertices (739 MB) to the card again,
-//! and the window froze.
+//! THE TABLES THE SHADER READS BESIDE THE GEOMETRY: the look table, the light table, where the edges and the kept lists
+//! stand and the frame's uniform block. The one job owned here: write them for a frame. A change of look (a highlight,
+//! a ghost, a colour) rewrites the look table alone, bytes and not megabytes; the geometry stands as it was sent
+//! ([`crate::sending`]).
 
 use qymcad_math::Placement;
-use qymcad_scene::{ChunkRoom, Fill, GeometryKey, GpuBlocks, HeldPieces, LookRow, Paint, Pass, Sending};
+use qymcad_scene::{Fill, GpuBlocks, LookRow, Paint, Pass};
 use qymcad_scheme::Palette;
 use qymcad_view::Camera;
 
 use crate::GpuDevice;
 use crate::numbers::{Bytes, FRAME_BYTES, LIGHT_SIDE, LightKey, light_levels};
-use crate::pipelines::{PIECE_BYTES, Pipelines};
+use crate::pipelines::{PLACE_BYTES, Pipelines};
 
 /// Texels in one row of the look table: 2048, the smallest width a device may limit a texture to. The shader reads
 /// the width back from the texture.
@@ -28,120 +23,6 @@ const HOT: u32 = 1;
 const GHOST: u32 = 2;
 /// The bit of a row filled flat, not lit; the shader's `FLAT`.
 const FLAT: u32 = 4;
-
-/// One buffer of vertices and its buffer of indices.
-#[derive(Debug)]
-pub(crate) struct Chunk {
-    /// The vertices.
-    pub(crate) vertices: wgpu::Buffer,
-    /// The indices, local to each piece.
-    pub(crate) indices: wgpu::Buffer,
-}
-
-/// The buffers of the scene, laid as the blocks place their pieces.
-#[derive(Debug, Default)]
-pub(crate) struct SceneBuffers {
-    chunks: Vec<Chunk>,
-    geometry: Option<GeometryKey>,
-    /// The pieces the chunks hold, where each lies and what it was made under.
-    held: HeldPieces,
-}
-
-impl SceneBuffers {
-    /// Uploads of the geometry of `blocks` what the card does not hold. Answers what was uploaded.
-    pub(crate) fn upload(&mut self, gpu: &GpuDevice, blocks: &GpuBlocks) -> Uploaded {
-        if self.geometry == Some(blocks.geometry) {
-            return Uploaded::Kept;
-        }
-        let uploaded = match self.held.sending(blocks) {
-            // over the places they lie in, the buffers left as they are: a stock of hundreds of tiles sends the few cut
-            Sending::Pieces(new) => {
-                for piece in new.into_iter().filter_map(|at| blocks.pieces.get(at)) {
-                    self.write_piece(gpu, piece);
-                }
-                Uploaded::Pieces
-            }
-            Sending::All => {
-                self.chunks = blocks.rooms.iter().map(|room| chunk_of(gpu.device(), *room)).collect();
-                // Pieces of one making lie in one place, written once.
-                let mut written = std::collections::HashSet::new();
-                for piece in blocks.pieces.iter().filter(|piece| written.insert(piece.made)) {
-                    self.write_piece(gpu, piece);
-                }
-                Uploaded::Sent
-            }
-        };
-        self.geometry = Some(blocks.geometry);
-        self.held = HeldPieces::of(blocks);
-        uploaded
-    }
-
-    /// Writes one piece into the chunk that holds it, whole: its vertices at one offset, its indices and then its
-    /// coarse ones at another, the indices local to the piece and its first vertex the base vertex of the draw.
-    fn write_piece(&self, gpu: &GpuDevice, piece: &qymcad_scene::GpuPiece) {
-        let Some(chunk) = usize::try_from(piece.place.chunk).ok().and_then(|c| self.chunks.get(c)) else {
-            return;
-        };
-        let mut vertices = Bytes::with_capacity(piece.vertices.len().saturating_mul(20));
-        for v in piece.vertices.iter() {
-            vertices.f32(v.at.x);
-            vertices.f32(v.at.y);
-            vertices.f32(v.at.z);
-            vertices.u32(v.slot);
-            vertices.u32(v.normal.bits);
-        }
-        let mut indices =
-            Bytes::with_capacity(piece.indices.len().saturating_add(piece.coarse.len()).saturating_mul(4));
-        for i in piece.indices.iter().chain(piece.coarse.iter()) {
-            indices.u32(*i);
-        }
-        let queue = gpu.queue();
-        let vertex_at = u64::from(piece.place.first_vertex) * qymcad_scene::VERTEX_BYTES;
-        let index_at = u64::from(piece.place.first_index) * qymcad_scene::INDEX_BYTES;
-        let vertices = vertices.done();
-        let indices = indices.done();
-        if !vertices.is_empty() {
-            queue.write_buffer(&chunk.vertices, vertex_at, &vertices);
-        }
-        if !indices.is_empty() {
-            queue.write_buffer(&chunk.indices, index_at, &indices);
-        }
-    }
-
-    /// The chunk `chunk`.
-    pub(crate) fn chunk(&self, chunk: u32) -> Option<&Chunk> {
-        usize::try_from(chunk).ok().and_then(|c| self.chunks.get(c))
-    }
-}
-
-/// The buffers of a chunk of `room`.
-fn chunk_of(device: &wgpu::Device, room: ChunkRoom) -> Chunk {
-    Chunk {
-        vertices: device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("qymcad-vertices"),
-            size: (u64::from(room.vertices) * qymcad_scene::VERTEX_BYTES).max(4),
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        }),
-        indices: device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("qymcad-indices"),
-            size: (u64::from(room.indices) * qymcad_scene::INDEX_BYTES).max(4),
-            usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        }),
-    }
-}
-
-/// Whether a frame sent the geometry to the card.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Uploaded {
-    /// It did, every piece into buffers made anew.
-    Sent,
-    /// Only the pieces the card did not hold, each where it lies, into the buffers that stand.
-    Pieces,
-    /// The card held it already.
-    Kept,
-}
 
 /// A count of elements as a `u64`.
 fn len(n: usize) -> u64 {
@@ -162,11 +43,11 @@ pub(crate) struct Tables {
     looks: LookTexture,
     lights: wgpu::Texture,
     light_key: Option<LightKey>,
-    pieces: wgpu::Buffer,
-    piece_room: u64,
+    places: wgpu::Buffer,
+    place_room: u64,
     stride: u64,
     frame_group: wgpu::BindGroup,
-    piece_group: wgpu::BindGroup,
+    place_group: wgpu::BindGroup,
 }
 
 /// What the tables of a frame are made from.
@@ -180,8 +61,8 @@ pub(crate) struct TableAsk<'a> {
     pub(crate) palette: &'a Palette,
     /// The frame's uniform block.
     pub(crate) frame: &'a [u8],
-    /// The places after the pieces': where the body of each run of edges stands ([`crate::edges::EdgeRun`]), then where
-    /// each kept list is drawn ([`crate::kept::KeptBuffers::stands`]).
+    /// Where the body of each run of edges stands ([`crate::edges::EdgeRun`]), then where each kept list is drawn
+    /// ([`crate::kept::KeptBuffers::stands`]).
     pub(crate) places: &'a [Placement],
 }
 
@@ -206,19 +87,19 @@ impl Tables {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        // a dynamic offset is a multiple of the device's alignment (32, 64 or 256): the rows and the placement of a
-        // piece take 80 bytes, so the stride is the next multiple of the alignment past them
+        // a dynamic offset is a multiple of the device's alignment (32, 64 or 256): the stride is the next multiple of it
+        // past the 64 bytes of a place
         let alignment = u64::from(device.limits().min_uniform_buffer_offset_alignment).max(1);
-        let stride = PIECE_BYTES.next_multiple_of(alignment);
-        let pieces = piece_buffer(device, stride);
+        let stride = PLACE_BYTES.next_multiple_of(alignment);
+        let places = place_buffer(device, stride);
         let frame_group =
             frame_group(device, pipes, &FrameParts { frame: &frame, looks: &looks.texture, lights: &lights });
-        let piece_group = piece_group(device, pipes, &pieces);
-        Tables { frame, looks, lights, light_key: None, pieces, piece_room: 1, stride, frame_group, piece_group }
+        let place_group = place_group(device, pipes, &places);
+        Tables { frame, looks, lights, light_key: None, places, place_room: 1, stride, frame_group, place_group }
     }
 
-    /// Writes the tables of a frame: the uniform block and the look table every frame, the rows of every piece, the
-    /// light table when the camera turned or the palette changed its floor of light.
+    /// Writes the tables of a frame: the uniform block, the look table and the places every frame, the light table
+    /// when the camera turned or the palette changed its floor of light.
     pub(crate) fn write(&mut self, gpu: &GpuDevice, pipes: &Pipelines, ask: &TableAsk<'_>) {
         let device = gpu.device();
         let queue = gpu.queue();
@@ -230,11 +111,11 @@ impl Tables {
             self.looks = look_texture(device, rows);
             regroup = true;
         }
-        let pieces = len(ask.blocks.pieces.len().saturating_add(ask.places.len())).max(1);
-        if pieces > self.piece_room {
-            self.pieces = piece_buffer_of(device, PieceRows { stride: self.stride, pieces });
-            self.piece_room = pieces;
-            self.piece_group = piece_group(device, pipes, &self.pieces);
+        let places = len(ask.places.len()).max(1);
+        if places > self.place_room {
+            self.places = place_buffer_of(device, PlaceRoom { stride: self.stride, places });
+            self.place_room = places;
+            self.place_group = place_group(device, pipes, &self.places);
         }
         if regroup {
             self.frame_group = frame_group(
@@ -245,19 +126,14 @@ impl Tables {
         }
         queue.write_buffer(&self.frame, 0, ask.frame);
         write_looks(queue, &self.looks, &ask.blocks.looks);
-        let mut rows_of = Bytes::with_capacity(usize::try_from(self.stride * pieces).unwrap_or(0));
-        for piece in &ask.blocks.pieces {
-            piece_row(&mut rows_of, PieceRow { first_row: piece.first_row, rows: piece.rows, world: piece.world });
-            pad_to(&mut rows_of, self.stride);
-        }
-        // the runs of the edges and the kept lists after the pieces: a place each, no row of looks
+        let mut stands = Bytes::with_capacity(usize::try_from(self.stride * places).unwrap_or(0));
         for world in ask.places {
-            piece_row(&mut rows_of, PieceRow { first_row: 0, rows: 0, world: *world });
-            pad_to(&mut rows_of, self.stride);
+            place(&mut stands, *world);
+            pad_to(&mut stands, self.stride);
         }
-        let rows_of = rows_of.done();
-        if !rows_of.is_empty() {
-            queue.write_buffer(&self.pieces, 0, &rows_of);
+        let stands = stands.done();
+        if !stands.is_empty() {
+            queue.write_buffer(&self.places, 0, &stands);
         }
         let key = LightKey::of(ask.camera, ask.palette);
         if self.light_key != Some(key) {
@@ -289,38 +165,26 @@ impl Tables {
         &self.frame_group
     }
 
-    /// The bind group of the pieces, read at [`Tables::piece_offset`].
-    pub(crate) fn piece_group(&self) -> &wgpu::BindGroup {
-        &self.piece_group
+    /// The bind group of the places, read at [`Tables::place_offset`].
+    pub(crate) fn place_group(&self) -> &wgpu::BindGroup {
+        &self.place_group
     }
 
-    /// The dynamic offset of piece `index` in the bind group of the pieces.
-    pub(crate) fn piece_offset(&self, index: usize) -> Option<u32> {
+    /// The dynamic offset of place `index` in the bind group of the places.
+    pub(crate) fn place_offset(&self, index: usize) -> Option<u32> {
         u32::try_from(len(index).checked_mul(self.stride)?).ok()
     }
 }
 
-/// What one piece of the card reads beside its vertices: its rows of the look table and where it stands.
-#[derive(Clone, Copy)]
-struct PieceRow {
-    first_row: u32,
-    rows: u32,
-    world: Placement,
-}
-
-/// The [`PIECE_BYTES`] of `row`: its first row and how many, two words of nothing, then where it stands - the columns
-/// of its turn and its shift, each a vec4 of the card.
-fn piece_row(out: &mut Bytes, row: PieceRow) {
-    out.u32(row.first_row);
-    out.u32(row.rows);
-    out.u32(0);
-    out.u32(0);
-    let turn = row.world.rotation;
+/// The [`PLACE_BYTES`] of where a thing stands: the columns of the turn of `world` and its shift, each a vec4 of the
+/// card.
+pub(crate) fn place(out: &mut Bytes, world: Placement) {
+    let turn = world.rotation;
     let columns = [
         turn.apply_unit(qymcad_math::Unit3::X).get(),
         turn.apply_unit(qymcad_math::Unit3::Y).get(),
         turn.apply_unit(qymcad_math::Unit3::Z).get(),
-        row.world.shift,
+        world.shift,
     ];
     for column in columns {
         out.f32(qymcad_math::single(column.x));
@@ -330,9 +194,9 @@ fn piece_row(out: &mut Bytes, row: PieceRow) {
     }
 }
 
-/// Words of nothing after the [`PIECE_BYTES`] of a piece, up to the stride of the pieces.
+/// Words of nothing after the [`PLACE_BYTES`] of a place, up to the stride of the places.
 fn pad_to(out: &mut Bytes, stride: u64) {
-    let mut written = PIECE_BYTES;
+    let mut written = PLACE_BYTES;
     while written < stride {
         out.u32(0);
         written += 4;
@@ -401,23 +265,23 @@ fn write_looks(queue: &wgpu::Queue, table: &LookTexture, looks: &[LookRow]) {
     );
 }
 
-/// The buffer of the rows of one piece.
-fn piece_buffer(device: &wgpu::Device, stride: u64) -> wgpu::Buffer {
-    piece_buffer_of(device, PieceRows { stride, pieces: 1 })
+/// The buffer of one place.
+fn place_buffer(device: &wgpu::Device, stride: u64) -> wgpu::Buffer {
+    place_buffer_of(device, PlaceRoom { stride, places: 1 })
 }
 
-/// The rows of the pieces of a frame: how many, and how many bytes apart.
+/// The places of a frame: how many, and how many bytes apart.
 #[derive(Clone, Copy)]
-struct PieceRows {
+struct PlaceRoom {
     stride: u64,
-    pieces: u64,
+    places: u64,
 }
 
-/// The buffer of the rows of `rows.pieces` pieces, `rows.stride` bytes apart.
-fn piece_buffer_of(device: &wgpu::Device, rows: PieceRows) -> wgpu::Buffer {
+/// The buffer of `room.places` places, `room.stride` bytes apart.
+fn place_buffer_of(device: &wgpu::Device, room: PlaceRoom) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("qymcad-pieces"),
-        size: rows.stride.saturating_mul(rows.pieces.max(1)),
+        label: Some("qymcad-places"),
+        size: room.stride.saturating_mul(room.places.max(1)),
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     })
@@ -445,17 +309,17 @@ fn frame_group(device: &wgpu::Device, pipes: &Pipelines, parts: &FrameParts<'_>)
     })
 }
 
-/// The bind group of the pieces: one piece's rows, moved along by the dynamic offset.
-fn piece_group(device: &wgpu::Device, pipes: &Pipelines, pieces: &wgpu::Buffer) -> wgpu::BindGroup {
+/// The bind group of the places: one place, moved along by the dynamic offset.
+fn place_group(device: &wgpu::Device, pipes: &Pipelines, places: &wgpu::Buffer) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("qymcad-pieces"),
-        layout: &pipes.piece_layout,
+        label: Some("qymcad-places"),
+        layout: &pipes.place_layout,
         entries: &[wgpu::BindGroupEntry {
             binding: 0,
             resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                buffer: pieces,
+                buffer: places,
                 offset: 0,
-                size: wgpu::BufferSize::new(PIECE_BYTES),
+                size: wgpu::BufferSize::new(PLACE_BYTES),
             }),
         }],
     })

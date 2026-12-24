@@ -8,37 +8,61 @@
 //! drawn, so a picture that left one out says so.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use egui::epaint::textures::TexturesDelta;
-use egui::epaint::{ClippedPrimitive, ImageData, Primitive, TextureId, Vertex};
-use egui::{Color32, ColorImage, Rect};
+use egui::epaint::{ClippedPrimitive, ImageData, ImageDelta, Primitive, TextureId, Vertex};
+use egui::{Color32, ColorImage, Rect, TextureOptions};
 use qymcad_value::{CellSide, grid_cell};
 
-/// The images of the textures egui uploaded, kept across frames as a backend keeps them.
+/// The images of the textures egui uploaded, kept across frames as a backend keeps them; an image is shared with the
+/// toolkit until a patch changes it.
 #[derive(Default)]
 pub(crate) struct WindowTextures {
-    images: HashMap<TextureId, ColorImage>,
+    images: HashMap<TextureId, Uploaded>,
+}
+
+/// A texture as egui uploaded it.
+struct Uploaded {
+    image: Arc<ColorImage>,
+    options: TextureOptions,
 }
 
 impl WindowTextures {
-    /// Takes the uploads and the frees of one frame: a patch goes into the image it names at its place.
+    /// Takes the uploads and the frees of one frame.
     pub(crate) fn apply(&mut self, delta: &TexturesDelta) {
+        self.take(delta);
+        self.forget(delta);
+    }
+
+    /// Takes the uploads of one frame: a patch goes into the image it names at its place.
+    pub(crate) fn take(&mut self, delta: &TexturesDelta) {
         for (id, change) in &delta.set {
             let ImageData::Color(image) = &change.image;
             match change.pos {
                 None => {
-                    self.images.insert(*id, ColorImage::clone(image));
+                    self.images.insert(*id, Uploaded { image: Arc::clone(image), options: change.options });
                 }
                 Some(pos) => {
                     if let Some(target) = self.images.get_mut(id) {
-                        patch(target, image, Place { x: pos[0], y: pos[1] });
+                        patch(Arc::make_mut(&mut target.image), image, Place { x: pos[0], y: pos[1] });
                     }
                 }
             }
         }
+    }
+
+    /// Lets go of what a frame frees, once it is drawn.
+    pub(crate) fn forget(&mut self, delta: &TexturesDelta) {
         for id in &delta.free {
             self.images.remove(id);
         }
+    }
+
+    /// Makes the uploads of `delta` every texture held, whole, for a backend that holds none.
+    pub(crate) fn bring(&self, delta: &mut TexturesDelta) {
+        let whole = |held: &Uploaded| ImageDelta::full(ImageData::Color(Arc::clone(&held.image)), held.options);
+        delta.set = self.images.iter().map(|(id, held)| (*id, whole(held))).collect();
     }
 }
 
@@ -90,7 +114,7 @@ pub(crate) fn draw(frame: &WindowFrame<'_>) -> WindowPicture {
     for primitive in frame.primitives {
         match &primitive.primitive {
             Primitive::Mesh(mesh) => {
-                let texture = frame.textures.images.get(&mesh.texture_id);
+                let texture = frame.textures.images.get(&mesh.texture_id).map(|held| held.image.as_ref());
                 let clip = scaled(primitive.clip_rect, frame.pixels_per_point);
                 for triangle in mesh.indices.as_chunks::<3>().0 {
                     let corners =

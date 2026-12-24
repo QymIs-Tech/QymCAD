@@ -73,24 +73,20 @@ struct Frame {
 // the one light rule of the view and read here between its four nearest entries.
 @group(0) @binding(2) var lights: texture_2d<f32>;
 
-// Which rows of the look table a piece reads, and where it stands: its vertices are in the frame of its body, carried
-// into the world by the columns of its turn and its shift (the caps of a section stand in the world, turned by none).
-struct Piece {
-    first_row: u32,
-    rows: u32,
-    unused_a: u32,
-    unused_b: u32,
+// Where the edges of a body or a kept list stand: their points are in a frame of their own, carried into the world by
+// the columns of its turn and its shift.
+struct Place {
     turn_x: vec4<f32>,
     turn_y: vec4<f32>,
     turn_z: vec4<f32>,
     shift: vec4<f32>,
 };
+@group(1) @binding(0) var<uniform> place: Place;
 
-// A direction of the frame of the piece, turned into the world.
+// A direction of the frame of the place, turned into the world.
 fn turned(v: vec3<f32>) -> vec3<f32> {
-    return piece.turn_x.xyz * v.x + piece.turn_y.xyz * v.y + piece.turn_z.xyz * v.z;
+    return place.turn_x.xyz * v.x + place.turn_y.xyz * v.y + place.turn_z.xyz * v.z;
 }
-@group(1) @binding(0) var<uniform> piece: Piece;
 
 // The bits of a look.
 const HOT: u32 = 1u;
@@ -193,14 +189,32 @@ struct MeshOut {
     @location(2) @interpolate(flat) row: u32,
 };
 
+// ONE CALL DRAWS A BODY WHEREVER IT STANDS: which rows of the look table an instance reads, and the columns of its turn
+// and its shift, which carry its vertices from the frame of the body into the world (the caps of a section stand in the
+// world, turned by none).
+struct Stands {
+    // The first row and how many.
+    @location(3) rows: vec2<u32>,
+    @location(4) turn_x: vec3<f32>,
+    @location(5) turn_y: vec3<f32>,
+    @location(6) turn_z: vec3<f32>,
+    @location(7) shift: vec3<f32>,
+};
+
 @vertex
-fn vs_mesh(@location(0) at: vec3<f32>, @location(1) slot: u32, @location(2) packed: u32) -> MeshOut {
+fn vs_mesh(
+    @location(0) at: vec3<f32>,
+    @location(1) slot: u32,
+    @location(2) packed: u32,
+    stands: Stands,
+) -> MeshOut {
     var out: MeshOut;
-    let world = turned(at) + piece.shift.xyz;
+    let world = stands.turn_x * at.x + stands.turn_y * at.y + stands.turn_z * at.z + stands.shift;
+    let own = unpacked(packed);
     out.position = clip_of(world);
     out.world = world;
-    out.normal = turned(unpacked(packed));
-    out.row = piece.first_row + min(slot, max(piece.rows, 1u) - 1u);
+    out.normal = stands.turn_x * own.x + stands.turn_y * own.y + stands.turn_z * own.z;
+    out.row = stands.rows.x + min(slot, max(stands.rows.y, 1u) - 1u);
     return out;
 }
 
@@ -494,9 +508,9 @@ fn vs_edge(
     @location(3) colour: u32,
 ) -> EdgeOut {
     var out: EdgeOut;
-    // the ends stand in the frame of the body, carried into the world by where the body stands (`piece`)
-    let a = turned(a_own) + piece.shift.xyz;
-    let b = turned(b_own) + piece.shift.xyz;
+    // the ends stand in the frame of the body, carried into the world by where the body stands (`place`)
+    let a = turned(a_own) + place.shift.xyz;
+    let b = turned(b_own) + place.shift.xyz;
     var p = a;
     var q = b;
     if (frame.camera.lens.y > 0.0) {
@@ -669,7 +683,7 @@ fn fs_mark_fill(in: MarkFillOut) -> @location(0) vec4<f32> {
 }
 
 // THE KEPT LISTS: the lines and glyphs of a drawing, laid once from the first point of their list and carried by
-// where the frame draws that point from the centre of the view (`piece`): worked out on the processor, so a drawing far
+// where the frame draws that point from the centre of the view (`place`): worked out on the processor, so a drawing far
 // from the origin of the world keeps its places. Drawn over everything, or hidden where a body stands in front. A piece
 // whose ends are one is a disc of its width, or a ring.
 
@@ -697,8 +711,8 @@ fn vs_kept(
     @location(5) look: vec3<f32>,
 ) -> KeptOut {
     var out: KeptOut;
-    let a = turned(a_own) + piece.shift.xyz;
-    let b = turned(b_own) + piece.shift.xyz;
+    let a = turned(a_own) + place.shift.xyz;
+    let b = turned(b_own) + place.shift.xyz;
     var p = a;
     var q = b;
     if (frame.camera.lens.y > 0.0) {

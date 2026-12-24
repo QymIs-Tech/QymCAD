@@ -24,13 +24,17 @@ THE CHOICE OF THE GRAPHICS ADAPTER: every adapter the system offers for the wind
   - `pub fn open(&self) -> Result<GpuDevice, GpuRefused>` - Opens a device on the adapter of the plan.
   - `pub fn renderer(&self) -> Result<GpuRenderer, GpuRefused>` - A renderer on a device of its own, drawing by the plan.
 - `pub fn choose_graphics(adapters: &[wgpu::Adapter], surface: Option<&wgpu::Surface<'_>>, ask: &ChoiceAsk) -> GraphicsChoice` - THE GRAPHICS OF THE RUN, chosen from the adapters the toolkit enumerated: the ones that draw into `surface` (every one when there is no surface, as for a picture drawn without a window), each probed for its sample counts, drawn on in the order the plan ranks them until one draws, and the plan made from what was found.
-- `pub struct WindowChoice` - THE CHOICE OF THE ADAPTER OF THE WINDOWS OF A RUN: each window the toolkit opens asks it which adapter draws into its surface ([`WindowChoice::select`]); a window that did not open on the adapter chosen leaves it out of the next ([`WindowChoice::refuse`]).
-- `struct WindowHeld` - What the choice of the windows of a run holds: the choice of the last window, and the adapters a window of the run did not open on.
+- `pub struct WindowChoice` - THE CHOICE OF THE ADAPTER OF THE WINDOWS OF A RUN: each window the toolkit opens asks it which adapter draws into its surface ([`WindowChoice::select`]); a window that did not open on the adapter chosen leaves it out of the next ([`WindowChoice::refuse`]), one that lost its device is opened again as [`WindowChoice::lost`] says.
+- `struct WindowHeld` - What the choice of the windows of a run holds: the choice of the last window, the adapters a window of the run did not open on or lost, and how often one lost its device.
+- `enum Losses` - How often a window of the run lost its device.
+- `pub enum AfterLoss` - WHERE THE NEXT WINDOW OF A RUN OPENS after one lost its device ([`WindowChoice::lost`]).
+- `const SHORT_LIFE: Duration` - A window whose device is lost sooner than this after it opened is not opened on the same adapter again: a card that was reset once draws on, one that cannot draw the window loses it again at once.
 - `impl WindowChoice`
   - `pub fn new(ask: ChoiceAsk) -> WindowChoice` - The choice of the windows of a run, as `ask` asks it.
   - `fn held(&self) -> std::sync::MutexGuard<'_, WindowHeld>` - The held state, whatever a thread that held it did: the choice in it stays a choice.
   - `pub fn select(&self, adapters: &[wgpu::Adapter], surface: Option<&wgpu::Surface<'_>>) -> Result<wgpu::Adapter, String>` - THE ADAPTER THAT DRAWS INTO `surface` among `adapters`, those a window of the run did not open on left out ([`choose_graphics`]); the choice is kept for [`WindowChoice::choice`].
   - `pub fn refuse(&self, reason: &str) -> Option<JournalEvent>` - The window did not open on the adapter chosen, the toolkit said `reason`: the adapter is left out of the next window of the run.
+  - `pub fn lost(&self, lived: Duration) -> AfterLoss` - THE WINDOW LOST ITS DEVICE `lived` after it opened: the first time in the run the next one opens as it did; when it lived shorter than ten seconds, or a window was lost before it, the adapter is left out, and from the second loss on the processor draws the windows of the run where the system offers it ([`GraphicsStep::Processor`]).
   - `pub fn choice(&self) -> Option<GraphicsChoice>` - The choice the last window was opened with.
   - `pub fn refused(&self) -> Vec<AdapterOffer>` - The adapters a window of the run did not open on, in the order refused.
 - `fn names(offer: &AdapterOffer, adapter: &wgpu::Adapter) -> bool` - Whether `offer` names `adapter`: its name and its backend, as the plan names an adapter.
@@ -60,6 +64,7 @@ THE GRAPHICS DEVICE AND ITS WATCH: the device and the queue a renderer draws wit
 - `pub enum FaultKind` - What kind of error the device raised with no scope to catch it.
 - `pub struct GpuFault` - An error the device raised outside any scope.
 - `pub enum Health` - Whether a device still draws.
+- `enum Told` - Whether the journal was told the device was lost.
 - `struct Heard` - What the watch has heard.
 - `pub struct GpuDevice` - THE DEVICE A RENDERER DRAWS WITH, its queue, and the watch over both.
 - `impl GpuDevice`
@@ -67,11 +72,33 @@ THE GRAPHICS DEVICE AND ITS WATCH: the device and the queue a renderer draws wit
   - `pub fn descriptor(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static>` - THE DEVICE EVERY DEVICE OF THE PROGRAM ON `adapter` IS ASKED FOR, its own and the window's: every limit the adapter has (a device asked for the toolkit's defaults is refused on an adapter below them, which is every adapter reached through OpenGL ES) and the adapter's own format features when it offers them, so the sample counts probed on the adapter are the ones the device takes.
   - `pub fn adopt(device: wgpu::Device, queue: wgpu::Queue) -> GpuDevice` - Takes a device opened elsewhere (the window's, which the toolkit of the window opened on the adapter of the plan) and puts the watch on it.
   - `pub fn health(&self) -> Health` - Whether the device still draws.
+  - `pub fn asked(&self) -> Health` - WHETHER THE DEVICE STILL DRAWS, ASKED OF THE DRIVER NOW: a device is found lost only when something is sent to it, so nothing is sent and the answer read.
+  - `pub(crate) fn settle(&self)` - Lets the device say what became of it after a submission: its callbacks run here.
+  - `pub fn report_to(&self, lifecycle: &Lifecycle) -> Health` - THE LOST DEVICE TOLD TO THE JOURNAL, once: the graphics ladder of the next start reads it and steps down.
   - `pub fn take_faults(&self) -> Vec<GpuFault>` - The faults heard since the last call, oldest first.
   - `pub fn device(&self) -> &wgpu::Device` - The device.
   - `pub fn queue(&self) -> &wgpu::Queue` - The queue.
 - `fn heard(watch: &Mutex<Heard>) -> std::sync::MutexGuard<'_, Heard>` - What the watch has heard, taken even from a callback that unwound while holding it: what it wrote before is still worth reading.
 - `pub(crate) fn fault_of(error: &wgpu::Error) -> GpuFault` - An error of the toolkit as a fault.
+
+## `qymcad_gpu::draws`
+
+THE CALLS THE BODIES OF A FRAME ARE DRAWN BY: the pieces of one making drawn alike, wherever each stands, are one
+
+- `enum Detail` - Which triangles of a piece are drawn.
+- `struct Alike` - What the pieces of one call have in common.
+- `pub(crate) struct Call` - One call of the bodies: the triangles it draws and the instances it draws them at.
+- `struct Stands` - An instance of a call: its rows of the look table and where it stands.
+- `struct Gathered` - The pieces gathered into one call so far.
+- `pub(crate) struct CallsAsk` - What of a frame's blocks is drawn.
+- `pub(crate) struct BodyCalls` - The calls of a frame and where their instances stand, on the card.
+- `impl BodyCalls`
+  - `pub(crate) fn write(&mut self, gpu: &GpuDevice, ask: &CallsAsk<'_>)` - Gathers the pieces of the frame the camera sees and the card holds, a small one by its coarse triangles, in the order of the first piece of each call, and writes their instances.
+  - `pub(crate) fn of(&self, pass: Pass) -> impl Iterator<Item = &Call>` - The calls of `pass`, in the order they are drawn.
+  - `pub(crate) fn instances(&self) -> Option<&wgpu::Buffer>` - Where the instances stand, once any was written.
+  - `pub(crate) fn counted(&self, work: CardWork) -> CardWork` - `work` with the calls of the frame counted.
+- `fn pass_of(blocks: &GpuBlocks, piece: &GpuPiece) -> Pass` - The pass `piece` is drawn in: the caps of a section are solid, a body goes by its look.
+- `fn call_of(piece: &GpuPiece, alike: Alike) -> Call` - The call that draws `piece` as `alike` says, with no instance yet.
 
 ## `qymcad_gpu::edges`
 
@@ -80,14 +107,17 @@ THE EDGES OF A FRAME ON THE CARD: the scene's edges within the budget ([`edge_bu
 - `struct EdgesOf` - What the instances were made from.
 - `pub(crate) struct EdgeCount` - The edges a frame drew and left out.
 - `pub(crate) struct EdgeBuffer` - The instances of the edges on the card.
-- `pub(crate) struct EdgeRun` - The instances of the edges of one body, one after another: the first, how many, and the body.
-- `impl EdgeRun`
-  - `pub(crate) fn item(&self) -> ItemRef` - The item whose body the edges of the run are drawn on.
+- `pub(crate) struct EdgeRun` - The instances the edges of one body are drawn by, one after another: the first, how many, and the body.
+- `struct Laid` - What the instances of an edge are made from: its points, told by the memory the bodies of one shape share, and how it is drawn.
+- `struct Span` - Where the instances of a run lie.
+- `fn item_of(drawn: &DrawnEdge) -> ItemRef` - The item whose body `drawn` is an edge of.
+- `fn laid(run: &[DrawnEdge]) -> Vec<Laid>` - What the instances of the edges `run` of one body are made from: the same for two bodies of one shape, their edges drawn alike.
 - `pub(crate) struct EdgeAsk` - What the edges of a frame are made from.
 - `struct Ends` - The two ends of a straight piece of an edge.
 - `fn segment(out: &mut Bytes, ends: Ends, pen: Pen)` - One straight piece of an edge, written as an instance.
 - `struct Pen` - The width and the colour an edge is drawn with.
 - `fn pen(palette: &Palette, role: Role, points: f32) -> Pen` - The pen of a role of the palette at a width in points.
+- `fn written(out: &mut Bytes, drawn: &DrawnEdge, palette: &Palette) -> u32` - Writes the straight pieces of `drawn` as instances; answers how many.
 - `impl EdgeBuffer`
   - `pub(crate) fn write(&mut self, gpu: &GpuDevice, ask: &EdgeAsk<'_>) -> EdgeCount` - The instances of a frame on the card: kept when they were made from the same, made and written otherwise.
   - `pub(crate) fn instances(&self) -> Option<&wgpu::Buffer>` - The instances, when there are any.
@@ -201,7 +231,8 @@ THE PIPELINES OF THE CARD: the shader, the layouts of what it reads, and the eig
 - `pub(crate) const DEPTH_FORMAT: wgpu::TextureFormat` - The format of the depth: the camera's REVERSED depth number, a float, cleared to 0 and compared greater, which keeps the same relative precision at every distance.
 - `const MESH_STRIDE: u64` - The bytes of one vertex of a body: the point, the row, the packed normal ([`qymcad_scene::VERTEX_BYTES`]).
 - `pub(crate) const EDGE_STRIDE: u64` - The bytes of one segment of an edge: both ends, the width in points, the colour.
-- `pub(crate) const PIECE_BYTES: u64` - The bytes of what a piece reads: its rows (four numbers) and its placement (the three columns of its turn and its shift, a vec4 each).
+- `pub(crate) const PLACE_BYTES: u64` - The bytes of where the edges of a body or a kept list stand: the three columns of a turn and a shift, a vec4 each.
+- `pub(crate) const INSTANCE_BYTES: u64` - The bytes of an instance of a body: the first of its rows of the looks and how many, then where it stands.
 - `pub(crate) struct Pipelines` - The pipelines and the layouts of the card.
 - `enum DepthWrite` - Whether a pass writes the depth it draws at.
 - `struct BodyPass` - How a pipeline of bodies treats depth and colour.
@@ -234,26 +265,25 @@ Why the graphics card does not draw, and how that is told to the person: a key p
 THE RENDERER OF THE CARD: a [`FrameInput`] drawn into an offscreen picture by the pipelines of the plan, and the
 
 - `const PIXEL_BYTES: u32` - The bytes of a pixel of the picture.
-- `enum Told` - Whether the journal was told the device was lost.
 - `pub struct GpuRenderer` - THE RENDERER OF THE GRAPHICS CARD. Made once from a device and the plan of the run, whose samples every pipeline bakes in; owned by its taker; it keeps the blocks of the scene, the geometry on the card and the last frame drawn.
 - `pub(crate) struct Work` - What one frame on the card is drawn from, once the blocks and the edges are made.
-- `struct Drawn` - The indices a piece is drawn by: the first in its buffer, and how many.
 - `struct Attachment` - The colour attachment of a frame: where the pass draws, and what it is resolved into.
 - `fn samples_drawn(device: &wgpu::Device, samples: Samples) -> bool` - Whether the samples of a plan are drawn on `device`: the counts every device guarantees, and beyond them the counts the adapter reported when the device was opened with the adapter's own format features.
 - `fn popped(scope: wgpu::ErrorScopeGuard) -> Option<GpuFault>` - The fault an error scope caught, if any.
 - `impl GpuRenderer`
   - `pub fn new(gpu: GpuDevice, plan: GraphicsPlan) -> Result<GpuRenderer, GpuRefused>` - A renderer drawing on `gpu` as `plan` says: its samples a pixel, baked into every pipeline.
   - `pub fn on(self, threads: ThreadBudget) -> GpuRenderer` - The renderer making the blocks of the scene and the kept lists on `threads`.
+  - `pub fn paced(self, pace: Pace) -> GpuRenderer` - The renderer sending the geometry of a scene to the card at `pace`, whole before the frame unless told.
   - `pub fn plan(&self) -> &GraphicsPlan` - The plan the renderer draws by.
   - `pub fn health(&self) -> Health` - Whether the device still draws.
-  - `pub fn report_to(&mut self, lifecycle: &Lifecycle) -> Health` - THE LOST DEVICE TOLD TO THE JOURNAL, once: the graphics ladder of the next start reads it and steps down.
+  - `pub fn report_to(&self, lifecycle: &Lifecycle) -> Health` - The device's loss told to the journal, once ([`GpuDevice::report_to`]).
   - `pub fn take_faults(&mut self) -> Vec<GpuFault>` - The faults the device raised since the last call, the frames that failed by them refused: what a scope caught in a frame and what no scope caught, oldest first.
   - `pub fn frame_view(&self) -> Option<&wgpu::TextureView>` - The picture of the last frame on the card, one sample a pixel, for the window to show as a texture; none before the first frame.
   - `pub(crate) fn draw_work(&mut self, work: &Work<'_>) -> Result<DrawStats, PictureRefused>` - Draws a frame of `work`, or says why not.
   - `fn encode(&self, encoder: &mut wgpu::CommandEncoder, targets: &Targets, work: &Work<'_>, stats: &mut DrawStats)` - The passes of a frame, in the raster's order: solid, floor, edges, the overlays a body may hide, the depth of the ghosts, their colour, the kept lists over everything.
   - `fn fills(&self, pass: &mut wgpu::RenderPass<'_>, marks: &MarkBuffers, count: MarkCount)` - The fills of `marks`, `count` of them written for this frame.
-  - `fn kept_lists(&self, pass: &mut wgpu::RenderPass<'_>, work: &Work<'_>, over: OverDepth)` - The marks of the depth `over` of the kept lists, each list where the frame draws it moved to: its place after the pieces' and the edges'.
-  - `fn pieces(&self, render: &mut wgpu::RenderPass<'_>, work: &Work<'_>, pass: Pass, pipeline: &wgpu::RenderPipeline) -> u32` - Draws every piece of `pass` the camera sees with `pipeline`, a small one by its coarse triangles; answers the triangles drawn.
+  - `fn kept_lists(&self, pass: &mut wgpu::RenderPass<'_>, over: OverDepth)` - The marks of the depth `over` of the kept lists, each list where the frame draws it moved to: its place after the edges'.
+  - `fn pieces(&self, render: &mut wgpu::RenderPass<'_>, pass: Pass, pipeline: &wgpu::RenderPipeline) -> u32` - Draws the bodies of `pass` with `pipeline`, those of one shape by one call; answers the triangles drawn.
   - `fn read_colour(&self, size: PixelSize) -> Option<Picture>` - The pixels of the colour of the last frame, read off the card.
 - `fn canvas(work: &Work<'_>) -> wgpu::Color` - The colour the frame is cleared to: what lies under everything, premultiplied.
 - `impl Renderer for GpuRenderer`
@@ -276,6 +306,39 @@ WHAT OF THE SCENE A CAMERA SEES, item by item. The one job owned here: an item w
   - `pub(crate) fn item(&self, item: ItemRef) -> Seen` - How `item` is seen.
   - `pub(crate) fn piece(&self, of: PieceOf) -> Seen` - How the piece of `of` is seen: the caps of a section are few and always drawn.
 
+## `qymcad_gpu::sending`
+
+THE GEOMETRY OF THE SCENE ON THE CARD: the buffers its pieces lie in, and how fast they are filled. The one job
+
+- `pub enum Pace` - HOW FAST THE GEOMETRY A SCENE BRINGS GOES TO THE CARD.
+- `pub(crate) struct SendAsk` - What a frame is sent of.
+- `pub(crate) struct Chunk` - One buffer of vertices and its buffer of indices.
+- `enum Due` - How soon a piece goes, the soonest first.
+- `struct Underway` - A piece written in part: too big for what was left of a frame.
+- `impl Underway`
+  - `fn is(&self, piece: &GpuPiece) -> bool` - Whether it is `piece`, where it now lies.
+- `struct Stretch` - The part of a piece written by one frame.
+- `impl Stretch`
+  - `fn first(self, bytes: u64) -> Stretch` - Its beginning, as far as `bytes` reach.
+  - `fn bytes(self) -> u64` - The bytes it takes.
+- `fn index(count: u32) -> usize` - A count of a room as an index of a slice.
+- `fn size_of(bytes: u64) -> usize` - The bytes of one element as a size in memory.
+- `pub(crate) struct SceneBuffers` - The buffers of the scene, laid as the blocks place their pieces.
+- `impl SceneBuffers`
+  - `pub(crate) fn send(&mut self, gpu: &GpuDevice, ask: &SendAsk<'_>) -> CardWork` - Sends of the geometry of `ask.blocks` what the card does not hold, as fast as the pace lets.
+  - `fn due(&self, new: &[&GpuPiece], ask: &SendAsk<'_>) -> HashMap<PieceMade, Due>` - How soon each of `new` goes: the soonest any of the places it stands in asks.
+  - `fn note_drawn(&mut self, blocks: &GpuBlocks)` - Notes the items the card now holds whole: those the frame draws.
+  - `fn lay_anew(&mut self, gpu: &GpuDevice, blocks: &GpuBlocks)` - Makes the buffers anew, as long as `blocks` ask, the pieces held carried into them on the card.
+  - `fn write(&self, gpu: &GpuDevice, piece: &GpuPiece, stretch: Stretch)` - Writes `stretch` of a piece into the chunk that holds it: its vertices at one offset, its indices and then its coarse ones at another, the indices local to the piece and its first vertex the base vertex of the draw.
+  - `pub(crate) fn chunk(&self, chunk: u32) -> Option<&Chunk>` - The chunk `chunk`.
+  - `pub(crate) fn draws(&self, piece: &GpuPiece) -> bool` - Whether `piece` is drawn: one of a body only once the card holds every piece of the body, a cap of a section once it holds the cap.
+  - `pub(crate) fn draws_item(&self, item: ItemRef) -> bool` - Whether the body of `item` and its edges are drawn: not while a part of it is on its way.
+- `impl Chunk`
+  - `fn handles(&self) -> Chunk` - Its two buffers, taken by handle.
+- `struct Carried` - A piece carried from the buffers it lies in into those made anew.
+- `fn carry(encoder: &mut wgpu::CommandEncoder, carried: &Carried<'_>)` - Copies a piece from its old place to its new one, on the card.
+- `fn chunk_of(device: &wgpu::Device, room: ChunkRoom) -> Chunk` - The buffers of a chunk of `room`.
+
 ## `qymcad_gpu::targets`
 
 THE OFFSCREEN PICTURE: the colour a frame ends in, the multisample colour it is drawn into when the plan holds
@@ -286,40 +349,31 @@ THE OFFSCREEN PICTURE: the colour a frame ends in, the multisample colour it is 
 
 ## `qymcad_gpu::upload`
 
-WHAT THE CARD HOLDS BETWEEN FRAMES: the buffers of the scene's blocks, the look table, the light table, the rows of
+THE TABLES THE SHADER READS BESIDE THE GEOMETRY: the look table, the light table, where the edges and the kept lists
 
 - `const LOOK_ROW: u32` - Texels in one row of the look table: 2048, the smallest width a device may limit a texture to.
 - `const LOOK_TEXEL: u32` - The bytes of one texel of the look table: the colour and the bits of the look.
 - `const HOT: u32` - The bit of a row painted as selected; the shader's `HOT`.
 - `const GHOST: u32` - The bit of a row drawn see-through; the shader's `GHOST`.
 - `const FLAT: u32` - The bit of a row filled flat, not lit; the shader's `FLAT`.
-- `pub(crate) struct Chunk` - One buffer of vertices and its buffer of indices.
-- `pub(crate) struct SceneBuffers` - The buffers of the scene, laid as the blocks place their pieces.
-- `impl SceneBuffers`
-  - `pub(crate) fn upload(&mut self, gpu: &GpuDevice, blocks: &GpuBlocks) -> Uploaded` - Uploads of the geometry of `blocks` what the card does not hold.
-  - `fn write_piece(&self, gpu: &GpuDevice, piece: &qymcad_scene::GpuPiece)` - Writes one piece into the chunk that holds it, whole: its vertices at one offset, its indices and then its coarse ones at another, the indices local to the piece and its first vertex the base vertex of the draw.
-  - `pub(crate) fn chunk(&self, chunk: u32) -> Option<&Chunk>` - The chunk `chunk`.
-- `fn chunk_of(device: &wgpu::Device, room: ChunkRoom) -> Chunk` - The buffers of a chunk of `room`.
-- `pub(crate) enum Uploaded` - Whether a frame sent the geometry to the card.
 - `fn len(n: usize) -> u64` - A count of elements as a `u64`.
 - `struct LookTexture` - The look table on the card and how many rows it has room for.
 - `pub(crate) struct Tables` - The tables the shader reads beside the geometry and the bind groups that hand them over.
 - `pub(crate) struct TableAsk` - What the tables of a frame are made from.
 - `impl Tables`
   - `pub(crate) fn new(gpu: &GpuDevice, pipes: &Pipelines) -> Tables` - Empty tables on `gpu`.
-  - `pub(crate) fn write(&mut self, gpu: &GpuDevice, pipes: &Pipelines, ask: &TableAsk<'_>)` - Writes the tables of a frame: the uniform block and the look table every frame, the rows of every piece, the light table when the camera turned or the palette changed its floor of light.
+  - `pub(crate) fn write(&mut self, gpu: &GpuDevice, pipes: &Pipelines, ask: &TableAsk<'_>)` - Writes the tables of a frame: the uniform block, the look table and the places every frame, the light table when the camera turned or the palette changed its floor of light.
   - `pub(crate) fn frame_group(&self) -> &wgpu::BindGroup` - The bind group of the frame: the uniform block, the look table, the light table.
-  - `pub(crate) fn piece_group(&self) -> &wgpu::BindGroup` - The bind group of the pieces, read at [`Tables::piece_offset`].
-  - `pub(crate) fn piece_offset(&self, index: usize) -> Option<u32>` - The dynamic offset of piece `index` in the bind group of the pieces.
-- `struct PieceRow` - What one piece of the card reads beside its vertices: its rows of the look table and where it stands.
-- `fn piece_row(out: &mut Bytes, row: PieceRow)` - The [`PIECE_BYTES`] of `row`: its first row and how many, two words of nothing, then where it stands - the columns of its turn and its shift, each a vec4 of the card.
-- `fn pad_to(out: &mut Bytes, stride: u64)` - Words of nothing after the [`PIECE_BYTES`] of a piece, up to the stride of the pieces.
+  - `pub(crate) fn place_group(&self) -> &wgpu::BindGroup` - The bind group of the places, read at [`Tables::place_offset`].
+  - `pub(crate) fn place_offset(&self, index: usize) -> Option<u32>` - The dynamic offset of place `index` in the bind group of the places.
+- `pub(crate) fn place(out: &mut Bytes, world: Placement)` - The [`PLACE_BYTES`] of where a thing stands: the columns of the turn of `world` and its shift, each a vec4 of the card.
+- `fn pad_to(out: &mut Bytes, stride: u64)` - Words of nothing after the [`PLACE_BYTES`] of a place, up to the stride of the places.
 - `fn look_texture(device: &wgpu::Device, rows: u32) -> LookTexture` - A look table of `rows` rows.
 - `fn look_texel(row: LookRow, out: &mut Bytes)` - A row of the look table as the shader reads it: the colour a byte a channel, and the bits of its look.
 - `fn write_looks(queue: &wgpu::Queue, table: &LookTexture, looks: &[LookRow])` - Writes the look table whole, its last row filled out.
-- `fn piece_buffer(device: &wgpu::Device, stride: u64) -> wgpu::Buffer` - The buffer of the rows of one piece.
-- `struct PieceRows` - The rows of the pieces of a frame: how many, and how many bytes apart.
-- `fn piece_buffer_of(device: &wgpu::Device, rows: PieceRows) -> wgpu::Buffer` - The buffer of the rows of `rows.pieces` pieces, `rows.stride` bytes apart.
+- `fn place_buffer(device: &wgpu::Device, stride: u64) -> wgpu::Buffer` - The buffer of one place.
+- `struct PlaceRoom` - The places of a frame: how many, and how many bytes apart.
+- `fn place_buffer_of(device: &wgpu::Device, room: PlaceRoom) -> wgpu::Buffer` - The buffer of `room.places` places, `room.stride` bytes apart.
 - `struct FrameParts` - What the bind group of the frame binds.
 - `fn frame_group(device: &wgpu::Device, pipes: &Pipelines, parts: &FrameParts<'_>) -> wgpu::BindGroup` - The bind group of the frame.
-- `fn piece_group(device: &wgpu::Device, pipes: &Pipelines, pieces: &wgpu::Buffer) -> wgpu::BindGroup` - The bind group of the pieces: one piece's rows, moved along by the dynamic offset.
+- `fn place_group(device: &wgpu::Device, pipes: &Pipelines, places: &wgpu::Buffer) -> wgpu::BindGroup` - The bind group of the places: one place, moved along by the dynamic offset.

@@ -214,3 +214,67 @@ fn an_autosave_discarded_is_not_offered_again() {
         next.session.read().dialogs()
     );
 }
+
+/// AN AUTOSAVE ASKED FOR AT ONCE holds the last edit, whatever the period says and with the autosave off; asked again
+/// with nothing done since, none is written; asked of a document whose work is in its file, none is written either.
+#[test]
+fn an_autosave_asked_for_at_once_holds_the_last_edit_whatever_the_period() {
+    let mut faults = Vec::new();
+    for (name, period) in [("autosave-now", AutosaveEvery::Seconds(600)), ("autosave-now-off", AutosaveEvery::Never)] {
+        let Saved { mut bench, path } = saved_bench(name);
+        bench.session.settings_changed(every(period));
+        let auto = beside(&path);
+        bench.session.autosave_now();
+        bench.settle();
+        if auto.is_file() {
+            faults.push(format!("{period:?}: work that is in its file is autosaved"));
+        }
+        bench.param("a", 1.0);
+        bench.session.autosave_now();
+        bench.settle();
+        let Ok(bytes) = std::fs::read(&auto) else {
+            faults.push(format!("{period:?}: no autosave was written"));
+            continue;
+        };
+        let held = read_bundle(&bytes, &ReadLimits::STANDARD).expect("the autosave reads");
+        if held.document.params.len() != 1 {
+            faults.push(format!("{period:?}: the autosave has not the last edit"));
+        }
+        let first = written(&auto);
+        std::thread::sleep(Duration::from_millis(1100));
+        bench.session.autosave_now();
+        bench.settle();
+        if written(&auto) != first {
+            faults.push(format!("{period:?}: the same work is autosaved twice"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// AN AUTOSAVE ASKED FOR WITH NOTHING TO WRITE IS ANSWERED: with the autosave off, the edit made afterwards is not
+/// written until it is asked for again.
+#[test]
+fn an_autosave_asked_for_with_nothing_to_write_leaves_the_next_edit_to_the_clock() {
+    let Saved { mut bench, path } = saved_bench("autosave-now-clean");
+    bench.session.settings_changed(every(AutosaveEvery::Never));
+    bench.session.autosave_now();
+    bench.settle();
+    bench.param("a", 1.0);
+    bench.settle();
+    assert!(!beside(&path).is_file(), "an edit is autosaved with the autosave off");
+}
+
+/// AN AUTOSAVE WAITED FOR IS ON THE DISK WHEN THE CALL ENDS, no frame after it: the last edit, made while the save of
+/// the one before still runs.
+#[test]
+fn an_autosave_waited_for_is_on_the_disk_with_no_frame_after_it() {
+    let Saved { mut bench, path } = saved_bench("autosave-waited");
+    bench.session.settings_changed(every(AutosaveEvery::Never));
+    bench.param("a", 1.0);
+    let _saving = bench.session.file(FileRequest::Save);
+    bench.param("b", 2.0);
+    bench.session.autosave_waited(Duration::from_secs(60));
+    let bytes = std::fs::read(beside(&path)).expect("the autosave is written");
+    let held = read_bundle(&bytes, &ReadLimits::STANDARD).expect("the autosave reads");
+    assert_eq!(held.document.params.len(), 2, "the autosave has not the last edit");
+}

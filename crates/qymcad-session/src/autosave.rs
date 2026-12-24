@@ -211,6 +211,17 @@ pub(crate) struct Autosaver {
     last_key: Option<DocKey>,
     /// When the clock last started: at the host's start, and after every autosave.
     last_at: Instant,
+    /// Whether one was asked for whatever the clock says.
+    asked: AskedNow,
+}
+
+/// Whether an autosave is asked for at once ([`crate::Session::autosave_now`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AskedNow {
+    /// It is.
+    Asked,
+    /// The clock alone tells.
+    ByTheClock,
 }
 
 /// What the autosaver is asked about.
@@ -236,7 +247,7 @@ pub enum Dirty {
 impl Autosaver {
     /// An autosaver with its clock started at `now`.
     pub(crate) fn new(every: AutosaveEvery, now: Instant) -> Autosaver {
-        Autosaver { every, last_key: None, last_at: now }
+        Autosaver { every, last_key: None, last_at: now, asked: AskedNow::ByTheClock }
     }
 
     /// Takes a new period from the settings; the clock starts again.
@@ -246,23 +257,45 @@ impl Autosaver {
     }
 
     /// Whether an autosave is due: autosave is on, its period has passed, the head is not the saved revision, and it
-    /// is not the revision last autosaved.
+    /// is not the revision last autosaved. One asked for is due without its period, and with the autosave off.
     pub(crate) fn due(&self, ask: AutosaveAsk) -> Due {
-        let AutosaveEvery::Seconds(seconds) = self.every else { return Due::No };
-        let passed = ask.now.saturating_duration_since(self.last_at) >= Duration::from_secs(u64::from(seconds));
+        let passed = match (self.asked, self.every) {
+            (AskedNow::Asked, _) => true,
+            (AskedNow::ByTheClock, AutosaveEvery::Seconds(seconds)) => {
+                ask.now.saturating_duration_since(self.last_at) >= Duration::from_secs(u64::from(seconds))
+            }
+            (AskedNow::ByTheClock, AutosaveEvery::Never) => false,
+        };
         if passed && ask.dirty == Dirty::Changed && self.last_key != Some(ask.head) { Due::Yes } else { Due::No }
+    }
+
+    /// The work not written is to be autosaved as soon as it can be.
+    pub(crate) fn ask(&mut self) {
+        self.asked = AskedNow::Asked;
+    }
+
+    /// Nothing was there to write: what was asked for is answered, and the work done later waits for the clock.
+    pub(crate) fn answered(&mut self) {
+        self.asked = AskedNow::ByTheClock;
+    }
+
+    /// Whether an autosave is asked for at once.
+    pub(crate) fn asked(&self) -> AskedNow {
+        self.asked
     }
 
     /// An autosave of `key` was started at `now`.
     pub(crate) fn started(&mut self, key: DocKey, now: Instant) {
         self.last_key = Some(key);
         self.last_at = now;
+        self.asked = AskedNow::ByTheClock;
     }
 
     /// The document was saved, or its autosave removed: the next change is autosaved again after a full period.
     pub(crate) fn forget(&mut self, now: Instant) {
         self.last_key = None;
         self.last_at = now;
+        self.asked = AskedNow::ByTheClock;
     }
 }
 

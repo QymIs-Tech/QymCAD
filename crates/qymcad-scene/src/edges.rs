@@ -3,6 +3,7 @@
 
 use core::f64::consts::TAU;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use qymcad_doc::{ItemRef, NameId};
 use qymcad_kernel_port::{BodyVertex, EdgeEnds, EdgeLine, Junction};
@@ -38,7 +39,8 @@ pub enum EdgeClosure {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct BlockEdge {
     pub(crate) name: NameId,
-    pub(crate) points: Vec<Point3>,
+    /// Shared by every item the block draws, so a card tells the edges it holds by where they lie.
+    pub(crate) points: Arc<[Point3]>,
     closure: EdgeClosure,
     junction: Junction,
     shape: EdgeShape,
@@ -52,11 +54,11 @@ impl BlockEdge {
 
     /// The edge as it is drawn on `item`, in the frame of its body.
     fn in_body(&self, item: ItemRef) -> SceneEdge {
-        self.with(item, self.points.clone())
+        self.with(item, Arc::clone(&self.points))
     }
 
     /// The edge of `item` through `points`.
-    fn with(&self, item: ItemRef, points: Vec<Point3>) -> SceneEdge {
+    fn with(&self, item: ItemRef, points: Arc<[Point3]>) -> SceneEdge {
         SceneEdge {
             key: EdgeKey { item, name: self.name },
             points,
@@ -72,7 +74,7 @@ impl BlockEdge {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SceneEdge {
     pub(crate) key: EdgeKey,
-    pub(crate) points: Vec<Point3>,
+    pub(crate) points: Arc<[Point3]>,
     pub(crate) closure: EdgeClosure,
     pub(crate) junction: Junction,
     pub(crate) shape: EdgeShape,
@@ -198,7 +200,7 @@ pub(crate) fn place_edges(source: &BlockSource<'_>) -> Vec<BlockEdge> {
         let whole = pieces.len() == 1 && pieces[0].len() == placed.len();
         for points in pieces {
             let closure = if whole { listed } else { EdgeClosure::Open };
-            out.push(BlockEdge { name: edge.name, points, closure, junction, shape: edge.shape });
+            out.push(BlockEdge { name: edge.name, points: points.into(), closure, junction, shape: edge.shape });
         }
     }
     out
@@ -230,7 +232,7 @@ pub enum Emphasis {
 /// One edge a frame draws.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DrawnEdge {
-    /// The edge, in the frame of its body.
+    /// The edge, in the frame of its body, its points shared by the bodies of one shape.
     pub edge: SceneEdge,
     /// Where its body stands: the points of the edge carried by it stand in the world.
     pub world: Placement,

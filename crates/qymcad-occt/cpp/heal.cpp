@@ -39,6 +39,7 @@
 #include <NCollection_IncAllocator.hxx>
 #include <OSD_Parallel.hxx>
 #include <Precision.hxx>
+#include <ShapeAnalysis_CheckSmallFace.hxx>
 #include <ShapeBuild_ReShape.hxx>
 #include <ShapeFix_FixSmallFace.hxx>
 #include <ShapeFix_Shape.hxx>
@@ -70,8 +71,14 @@ namespace {
 /// Two pieces of the boundary of a face this near touch: a touch is a touch, not "nearly adjacent" - the 1e-4 a
 /// merging of faces works at would be coarse here.
 constexpr double QYM_PINCH_TOUCH = 1e-6;
-/// The sag curved edges are laid out by before they are measured against each other.
-constexpr double QYM_PINCH_SAG = 0.05;
+/// The sags curved edges are laid out by, one after another, before they are measured against each other: two edges
+/// further apart than two sags are told apart by their polylines, and only what is nearer than the finest goes to the
+/// general search. Of the 597 pairs of an imported engine of 255 bodies nearer than 0.1 mm the general search took
+/// 7.1 s of thread time, one pair of fitted splines 0.004 mm apart 2.1 s of it.
+constexpr double QYM_PINCH_SAGS[] = {0.05, 5e-3, 5e-4, 5e-5};
+/// The most pairs of pieces of two polylines measured against each other: past it the general search is the cheaper.
+/// Two circles of 1000 mm laid by the finest sag are ten thousand pieces each, a hundred million pairs.
+constexpr size_t QYM_PINCH_PAIRS = 4'000'000;
 /// The share of the area or the volume a repair may move: a repair of the topology keeps the geometry to the micron.
 constexpr double QYM_REPAIR_DRIFT = 1e-6;
 
@@ -173,6 +180,27 @@ bool polylines_apart(const std::vector<gp_Pnt>& a, const std::vector<gp_Pnt>& b,
     return true;
 }
 
+/// Whether an end of one polyline lies within `tol` of an end of the other.
+bool corners_touch(const std::vector<gp_Pnt>& a, const std::vector<gp_Pnt>& b, double tol) {
+    return a.front().Distance(b.front()) <= tol || a.front().Distance(b.back()) <= tol ||
+           a.back().Distance(b.front()) <= tol || a.back().Distance(b.back()) <= tol;
+}
+
+/// Whether the polylines of two edges, laid finer and finer, part by more than their sags and `tol`; false where they
+/// do not or are too long to tell, and the general search answers.
+bool edges_apart(const TopoDS_Shape& a, const TopoDS_Shape& b, double tol) {
+    std::vector<gp_Pnt> pa;
+    std::vector<gp_Pnt> pb;
+    for (const double sag : QYM_PINCH_SAGS) {
+        if (!polyline_of(a, sag, pa) || !polyline_of(b, sag, pb)) return false;
+        if (pa.size() * pb.size() > QYM_PINCH_PAIRS) return false;
+        if (polylines_apart(pa, pb, tol + 2.0 * sag)) return true;
+        // the nearest corners already touch: no finer polyline can part them
+        if (corners_touch(pa, pb, tol)) return false;
+    }
+    return false;
+}
+
 /// THE FACE IS PINCHED - a cheap check of whether the heavy repair is worth calling: two pieces of the boundary met
 /// where they should not. Neighbours along the contour share a vertex, legitimately, and do not count; on an ordinary
 /// face every other pair is separated by its bounding box. Looking at the contours ("a hole touched the edge") is not
@@ -221,9 +249,7 @@ bool face_is_pinched(const TopoDS_Face& f, double tol) {
             }
             // CURVED EDGES ARE MEASURED BY THEIR POLYLINES FIRST, the general search only where those come near: the
             // general search took most of a rounding of a body of a closed spline and its offset
-            if (polyline_of(es[i], QYM_PINCH_SAG, pa) && polyline_of(es[j], QYM_PINCH_SAG, pb) &&
-                polylines_apart(pa, pb, tol + 2.0 * QYM_PINCH_SAG))
-                continue;
+            if (edges_apart(es[i], es[j], tol)) continue;
             BRepExtrema_DistShapeShape dist(es[i], es[j]);
             if (dist.IsDone() && dist.NbSolution() > 0 && dist.Value() <= tol) return true;
         }
@@ -469,6 +495,15 @@ double area_by_outline(const TopoDS_Face& given) {
     return std::abs(twice) / 2.0 * least;
 }
 
+/// Whether the fixing of small faces would take the face: a spot, or a strip between two of its sides, `width` wide.
+bool fixing_takes(const TopoDS_Face& face, double width) {
+    ShapeAnalysis_CheckSmallFace ask;
+    if (ask.CheckSpotFace(face, width)) return true;
+    TopoDS_Edge one;
+    TopoDS_Edge other;
+    return ask.CheckStripFace(face, one, other, width);
+}
+
 }  // namespace
 
 /// IS THE FACE A CRACK? Under 1e-3 mm^2 of area (or a thousand widths) AND narrow: its width - twice the area over
@@ -591,6 +626,13 @@ std::optional<uint32_t> qym_drop_slivers(const QymContext& cx, QymShape& s, doub
     else
         for (int i = 0; i < static_cast<int>(faces.size()); ++i) ask_one(i);
     if (std::find(crack.begin(), crack.end(), 1) == crack.end()) return 0U;
+    // THE FIXING IS ASKED ONLY WHERE IT HAS SOMETHING TO TAKE: it goes over the whole body, copied for it, and its
+    // own two questions decide what it takes. Of a body of 1779 faces with four cracks, none of them a spot or a
+    // strip to the fixing, 4.4 s went into a copy fixed, checked and thrown away.
+    bool takes = false;
+    for (size_t i = 0; i < faces.size() && !takes; ++i)
+        takes = crack[i] != 0 && fixing_takes(TopoDS::Face(faces[i]), width);
+    if (!takes) return 0U;
     // ON A COPY: the fixing edits the edges and faces it is handed in place, kept or not - run on the body itself it
     // took labels off a threaded shaft it then left as it was (88 faces, 86 labels)
     BRepBuilderAPI_Copy copier(s.shape);
@@ -603,10 +645,11 @@ std::optional<uint32_t> qym_drop_slivers(const QymContext& cx, QymShape& s, doub
     fix->SetMaxTolerance(width);
     fix->Perform();
     const TopoDS_Shape fixed = fix->FixShape();
-    if (!qym_sound(fixed, cx.parallel)) return 0U;
+    // the faces counted before the check: a body the fixing took nothing from is not worth checking
     uint32_t after = 0;
     for (TopExp_Explorer fx(fixed, TopAbs_FACE); fx.More(); fx.Next()) ++after;
     if (after >= before) return 0U;
+    if (!qym_sound(fixed, cx.parallel)) return 0U;
     // a strip of `width` taken out moves its neighbours by about that much over the area they span
     Bnd_Box box;
     BRepBndLib::Add(s.shape, box);

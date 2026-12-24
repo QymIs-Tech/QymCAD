@@ -1487,8 +1487,11 @@ WHAT THE VIEW IS DRAWN BY: the graphics card or the raster of the processor, and
 - `pub(super) enum ViewCanvas` - THE RENDERER OF THE VIEW, as the area draws through it.
 - `impl ViewCanvas`
   - `pub(super) fn processor(threads: ThreadBudget) -> ViewCanvas` - The raster of the processor, on `threads`.
-  - `pub(super) fn told_to(&mut self, lifecycle: &Lifecycle) -> &mut dyn FrameCanvas` - The canvas to draw on; a card lost since the last call is told to `lifecycle`, where the next start reads it.
+  - `pub(super) fn frame(&mut self) -> &mut dyn FrameCanvas` - The canvas to draw on.
+  - `fn health(&self, lifecycle: &Lifecycle) -> Health` - Whether the card drawing the view still draws, a loss told to `lifecycle`, where the next start reads it; the processor always does.
 - `impl ViewPanel`
+  - `pub(super) fn card_heard(&mut self, world: &World) -> Option<Ask>` - THE CARD OF THE VIEW ASKED AFTER before a frame is drawn: lost, the processor draws this very frame.
+  - `fn card_let_go(&mut self) -> Ask` - The card lost let go, the processor drawing the view from now on; what is to be said of it.
   - `pub(super) fn not_drawn(&mut self, refused: &PictureRefused, world: &World, ctx: &egui::Context) -> Option<Ask>` - WHAT IS SAID AND DONE OF A PICTURE REFUSED: the first refusal is said, those after it are not.
 
 ## `qymcad::panels::viewport::menu`
@@ -1518,6 +1521,7 @@ The box and the plate of the tool the view shows, laid clear of the handles, of 
 
 THE 3D VIEW: the scene of the frame drawn by the renderer of the run through the viewport crate's one frame
 
+- `const SENT_A_FRAME: qymcad_gpu::Pace` - The geometry of a scene goes to the card so many bytes a frame: turning 95 MB of vertices into the bytes of the card took 170-260 ms on one thread of a loaded machine, so 8 MB take about 20 ms, and a scene of 500 MB comes whole in 60 frames, the window answering in every one of them.
 - `pub(crate) struct ViewPanel` - THE PANEL OF THE 3D VIEW and what it keeps between frames.
 - `struct EmptyHand` - A click as the path of nothing in hand reads it: what it landed on, the click, the pick made of it, the change of the selection it asks and that change as an ask.
 - `impl ViewPanel`
@@ -1700,7 +1704,7 @@ THE PROGRAM'S PART OF A FRAME, as the shell runs it in its fixed phases ([`Frame
 
 - `const BAR_MARGIN_ALONG: i8` - The margin of the bar of the command at its ends, points.
 - `const BAR_MARGIN_ACROSS: i8` - The margin of the bar of the command above and below its row, points.
-- `const CLOSE_WAIT: Duration` - How long the end of the program waits for the jobs still running, the stoppable ones asked to stop: long enough for a kernel call to reach its next check, short enough that a closed window does not seem to hang.
+- `pub(crate) const CLOSE_WAIT: Duration` - How long the end of the program waits for the jobs still running, the stoppable ones asked to stop: long enough for a kernel call to reach its next check, short enough that a closed window does not seem to hang.
 - `const LEAST_WAIT: Duration` - How long the frame that is asked to close waits for the work still running before the window shows its card: the removal of an autosave ends within it, and a frame of it is not noticed.
 - `const MOST_WAIT: Duration` - How long the window stands closing for work that writes no file: a read, a rebuild or a question gives nothing the person still wants, so it is asked to stop and left.
 - `const SIGNAL_LOOK: Duration` - How often the watch of the system's signals looks whether one asked the end: a window idle between events draws no frame, and the end asked by a signal is read in a frame.
@@ -1728,6 +1732,7 @@ THE PROGRAM'S PART OF A FRAME, as the shell runs it in its fixed phases ([`Frame
   - `fn finish(&mut self, ctx: &egui::Context, how: EndedBy)` - A frame of the wait for the work still running: a file being written is waited for to its end; then the session is closed again, so what the write left unsaved - it was refused, or the document changed after it began - is asked about before anything is given up; the work that writes no file of the person is given up past [`MOST_WAIT`], each named in the journal of the run.
   - `fn end_now(&mut self, ctx: &egui::Context, how: EndedBy)` - The window closes in this frame, the run ends with `how`.
   - `pub(crate) fn closes_now(&self) -> bool` - Whether the window closes in this frame: nothing is asked or waited for any more.
+  - `pub(crate) fn kept_unseen(&mut self)` - THE PROGRAM IS TO END WITH NO WINDOW LEFT TO ASK IN, as when the system ends it: the work still running is waited for, and what is not saved is autosaved as it then stands; [`Program::end`] waits for the write.
   - `pub(crate) fn closing_since(&self) -> Option<Instant>` - Since when the window stands closing, waiting for the work still running.
   - `pub(crate) fn after_unsaved(&mut self, answer: UnsavedAnswer)` - After the answer about unsaved work: a close that waited for it is asked again, or given up when cancelled.
   - `fn serve_plugins(&mut self)` - THE PLUGINS: their letters answered, what they said put on the board, their late answers carried out.
@@ -2085,14 +2090,18 @@ THE GRAPHICS OF THE RUN, chosen ON THE WINDOW: the toolkit makes the window and 
   - `pub(crate) fn told(&self) -> Vec<Notice>` - What the person should be told about the graphics of this run: the step the ladder took, and the processor drawing when a card was looked for and none draws.
 - `pub(crate) enum Canvas` - THE RENDERER the 3D view draws with.
 - `pub(crate) struct CardCanvas` - THE GRAPHICS CARD drawing the 3D view, and how the window shows its pictures.
+- `pub(crate) struct WindowCard` - THE CARD A WINDOW IS DRAWN ON: its device, watched, and the toolkit's own renderer over it.
+- `impl WindowCard`
+  - `pub(crate) fn of(state: &RenderState) -> WindowCard` - The card of the window of `state`.
 - `const ADAPTER_NAME: &str` - The variable of the environment naming a part of the name of the adapter to draw with, as wgpu reads it.
 - `const BACKEND: &str` - The variable of the environment naming the backends to draw through, as wgpu reads it.
 - `pub(crate) struct Windowing` - THE GRAPHICS OF THE WINDOWS OF A RUN: how the toolkit makes the device of a window, and what the choice left.
 - `impl Windowing`
   - `pub(crate) fn of(previous: &[JournalEvent], store: &SettingsStore, lifecycle: &Lifecycle) -> Windowing` - THE GRAPHICS OF A RUN after the journal `previous` of the run before, as the settings and the machine's memory in `store` and the variables of the environment ask; what the environment asked is written to the journal of `lifecycle`.
-  - `pub(crate) fn refuse(&self, reason: &str) -> Option<JournalEvent>` - The window did not open on the adapter planned, the toolkit said `reason`: the adapter is left out of the next window of the run.
+  - `pub(crate) fn refuse(&self, reason: &str) -> Option<JournalEvent>` - The window did not open on the adapter planned, `reason` says how: the adapter is left out of the next window of the run.
+  - `pub(crate) fn lost(&self, lived: Duration) -> AfterLoss` - The window lost its device `lived` after it opened: where the next window of the run opens ([`WindowChoice::lost`]).
   - `pub(crate) fn setup(&self) -> WgpuSetup` - HOW THE TOOLKIT MAKES THE DEVICE OF A WINDOW: the backends the environment names (all the toolkit draws through otherwise), the adapter chosen among those that draw into the window's surface, the adapters a window of this run did not open on left out, and the device asked as every device of the program is ([`GpuDevice::descriptor`]).
-  - `pub(crate) fn canvas(&self, state: Option<&RenderState>, store: &SettingsStore) -> Chosen` - WHAT DRAWS THE 3D VIEW OF THE WINDOW OPENED, on the device of the window `state`: the renderer made on the window's device unless the person in `store` or the ladder asks for the processor.
+  - `pub(crate) fn canvas(&self, card: Option<&WindowCard>, store: &SettingsStore) -> Chosen` - WHAT DRAWS THE 3D VIEW OF THE WINDOW OPENED on `card`: the renderer made on the window's device unless the person in `store` or the ladder asks for the processor.
 - `pub(crate) struct Chosen` - THE GRAPHICS CHOSEN for the window opened: what draws the 3D view, and what the program says.
 - `fn choice_ask(previous: &[JournalEvent], store: &SettingsStore) -> ChoiceAsk` - What the choice of this run is asked, after the journal `previous` of the run before and the settings and the machine's memory in `store`.
 - `fn noted(choice: &GraphicsChoice, lifecycle: &Lifecycle) -> GraphicsPlan` - The plan of `choice`, every probe and the plan written to the journal of `lifecycle` first.
@@ -2123,6 +2132,19 @@ THE START OF THE PROGRAM: every owner made once, in the order their inputs need 
 - `pub(crate) fn end_failed(lifecycle: Option<Lifecycle>, reason: &str)` - THE RUN OF A START THAT FAILED ENDS with a report of its reason written (the next start shows it) and the reason in its journal.
 - `fn start_view(settings: &Settings) -> View` - THE VIEW THE PROGRAM STARTS WITH: the model seen from the corner of the home view, at the origin, by the lens the settings name, over the window it opens in.
 
+## `qymcad::start::window_keeper`
+
+THE WINDOW KEPT THROUGH THE LOSS OF ITS CARD. The one job owned here: before a frame goes to the toolkit's own
+
+- `enum Brings` - Which textures the next frame brings to the renderer of the window.
+- `pub struct WindowKeeper` - THE KEEPER OF THE WINDOW, a plugin of the toolkit's context: it sees every frame on its way to the renderer.
+- `impl WindowKeeper`
+  - `pub fn keep(ctx: &egui::Context, gpu: &GpuDevice)` - Keeps the window of `ctx`, drawn on `gpu`: the first window of the run, or one opened after another was lost, whose renderer is brought every texture.
+  - `pub fn health(ctx: &egui::Context, lifecycle: &Lifecycle) -> Health` - Whether the device of the window of `ctx` still draws; its loss is told to `lifecycle`, once.
+- `impl egui::Plugin for WindowKeeper`
+  - `fn debug_name(&self) -> &'static str`
+  - `fn output_hook(&mut self, ctx: &egui::Context, output: &mut FullOutput)`
+
 ## `qymcad::start::window_texture`
 
 THE PICTURE OF THE CARD SHOWN BY THE WINDOW WHERE IT LIES. The one job owned here: the view the renderer of the
@@ -2146,13 +2168,29 @@ THE WINDOW: the program and the shell it is drawn through, run as one frame of t
   - `pub(crate) fn program(&self) -> Option<&Program>` - The program, to read.
   - `pub(crate) fn program_mut(&mut self) -> Option<&mut Program>` - The program, to hand a request of the window to its one door.
   - `pub(crate) fn shell(&self) -> &Shell<Ask>` - The shell, to read.
+  - `fn end_unseen(&mut self)` - THE PROGRAM ENDED WITH NO WINDOW TO ASK IN: the work not saved is autosaved as it stands, and the autosave stays to be offered at the next start, as when the system ends the run.
   - `pub(crate) fn end(&mut self)` - END THE PROGRAM; a second end does nothing.
-- `impl eframe::App for Frontend`
+- `enum Waits` - WHAT THE NEXT WINDOW OF THE RUN OPENS WITH.
+- `struct Moved` - The program a window left when its card was lost.
+- `struct LostWindow` - A window whose card was lost.
+- `struct WindowPlace` - Where a window stood.
+- `enum Spread` - Whether a window fills the screen.
+- `impl WindowPlace`
+  - `fn of(ctx: &egui::Context) -> WindowPlace` - Where the window of `ctx` stands, as far as the system tells.
+  - `fn on(self, builder: egui::ViewportBuilder) -> egui::ViewportBuilder` - `builder` of a window standing there.
+- `struct Windowed` - THE PROGRAM IN A WINDOW: its frames, and its end with the window - or, when the card of the window is lost, the window closed and the program left for the next one.
+- `impl eframe::App for Windowed`
+  - `fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame)`
   - `fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame)`
   - `fn on_exit(&mut self)`
 - `pub(crate) fn run() -> ExitCode` - THE PROCESS from its start to its end.
+- `fn told(key: qymcad_phrase::Key) -> Notice` - An error in the words of `key`, for the system's own message.
 - `pub fn window_icon() -> egui::IconData` - THE ICON OF THE WINDOW, the picture of the start page: with none given the toolkit puts its own on the task bar of Windows and over the icon of the bundle in the Dock of macOS.
-- `fn open_window(windowing: &Rc<Windowing>, pending: &Rc<RefCell<Option<StartAsk>>>, failed: &Rc<RefCell<Option<FailedStart>>>) -> eframe::Result` - THE WINDOW OPENED, as many times as it takes: a window that did not open on the adapter planned is opened again on the next one in the same run - the toolkit keeps its loop of events between two windows - each turn leaving one adapter out, so the turns end.
+- `fn open_windows(windowing: &Rc<Windowing>, waits: &Rc<RefCell<Option<Waits>>>, failed: &Rc<RefCell<Option<FailedStart>>>) -> eframe::Result` - THE WINDOWS OPENED, as many as it takes: a window that did not open on the adapter planned is opened again on the next one in the same run, one whose card was lost is opened again where it stood, on the adapter the graphics of the run say ([`qymcad_gpu::WindowChoice::lost`]): every turn but the first loss leaves one adapter out, so the turns end.
+- `fn window_options(windowing: &Windowing, place: WindowPlace) -> eframe::NativeOptions` - What the toolkit opens a window with: the size of a start, or where the window before stood (`place`).
+- `struct Opening` - A window being opened: what the toolkit asks the program for once the window has its device.
+- `impl Opening`
+  - `fn shown_in(self, creation: &eframe::CreationContext<'_>) -> Result<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>>` - The program shown in the window of `creation`: started, or going on from the window before.
 - `fn signalled(lifecycle: Option<&Lifecycle>) -> bool` - Whether a signal of the system asked the run to end.
 - `pub(crate) fn check_start() -> ExitCode` - THE START WITHOUT A WINDOW, for a check of the built program: every owner made as the window's start makes them - home, run, settings, words, threads, the kernel and its self-test, the session, the plugins, the registry - then ended.
 - `fn tell(system: &SystemOs, failure: &StartFailure)` - Say why the program could not start, by the system's own message: there is no window to say it in.
@@ -2164,9 +2202,13 @@ THE WINDOW: the program and the shell it is drawn through, run as one frame of t
 
 A PICTURE OF THE WHOLE WINDOW, drawn on the processor from what egui laid out for the frame: the meshes it
 
-- `pub(crate) struct WindowTextures` - The images of the textures egui uploaded, kept across frames as a backend keeps them.
+- `pub(crate) struct WindowTextures` - The images of the textures egui uploaded, kept across frames as a backend keeps them; an image is shared with the toolkit until a patch changes it.
+- `struct Uploaded` - A texture as egui uploaded it.
 - `impl WindowTextures`
-  - `pub(crate) fn apply(&mut self, delta: &TexturesDelta)` - Takes the uploads and the frees of one frame: a patch goes into the image it names at its place.
+  - `pub(crate) fn apply(&mut self, delta: &TexturesDelta)` - Takes the uploads and the frees of one frame.
+  - `pub(crate) fn take(&mut self, delta: &TexturesDelta)` - Takes the uploads of one frame: a patch goes into the image it names at its place.
+  - `pub(crate) fn forget(&mut self, delta: &TexturesDelta)` - Lets go of what a frame frees, once it is drawn.
+  - `pub(crate) fn bring(&self, delta: &mut TexturesDelta)` - Makes the uploads of `delta` every texture held, whole, for a backend that holds none.
 - `struct Place` - A place in pixels of an image.
 - `fn patch(into: &mut ColorImage, from: &ColorImage, at: Place)` - Copies `from` into `into` with its top-left corner at `at`; what falls outside `into` is left out.
 - `pub(crate) struct WindowFrame` - What the picture is drawn of and at.

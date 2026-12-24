@@ -69,3 +69,63 @@ fn a_window_that_did_not_open_on_an_adapter_leaves_it_out_until_none_is_left() {
     }
     assert!(faults.is_empty(), "{faults:#?}\nchosen: {chosen:?}");
 }
+
+/// A WINDOW WHOSE CARD IS LOST AGAIN AND AGAIN IS NOT OPENED ON IT WITHOUT END: after a first loss the next window
+/// opens on the same adapter; every loss after it leaves the adapter out, however long the window lived, and a window
+/// lost at once leaves it out the first time; after the second loss the processor comes first; the losses end, the
+/// choice refused in words once no adapter is left.
+#[test]
+fn a_card_lost_again_is_left_out_and_the_windows_of_the_run_end_with_the_processor() {
+    use std::time::Duration;
+
+    use qymcad_gpu::{AfterLoss, WindowChoice};
+    use qymcad_settings::GraphicsStep;
+
+    let adapters = common::adapters();
+    if adapters.is_empty() {
+        println!("PASSED OVER: this machine offers no adapter");
+        return;
+    }
+    let name = |adapter: &wgpu::Adapter| format!("{:?} {}", adapter.get_info().backend, adapter.get_info().name);
+    let choice = || WindowChoice::new(ChoiceAsk::after(&[], &MachineState::default(), Samples::Off));
+    let mut faults = Vec::new();
+    let hour = Duration::from_secs(3600);
+
+    let long = choice();
+    let first = name(&long.select(&adapters, None).expect("an adapter"));
+    if long.lost(hour) != AfterLoss::AsBefore {
+        faults.push("a card lost once after an hour is left out".to_owned());
+    }
+    let again = name(&long.select(&adapters, None).expect("an adapter"));
+    if again != first {
+        faults.push(format!("after one loss the window opens on {again}, not on {first}"));
+    }
+    let mut opened = vec![again];
+    for turn in 0..=adapters.len() {
+        if !matches!(long.lost(hour), AfterLoss::WithoutIt(_)) {
+            faults.push(format!("loss {turn} after the first leaves no adapter out"));
+        }
+        let Ok(next) = long.select(&adapters, None) else { break };
+        if opened.contains(&name(&next)) {
+            faults.push(format!("{} opened again after it was lost twice", name(&next)));
+        }
+        opened.push(name(&next));
+        let step = long.choice().map(|choice| choice.plan().step);
+        if step != Some(GraphicsStep::Processor) {
+            faults.push(format!("after {} losses the window is planned at {step:?}", turn + 2));
+        }
+    }
+    if long.select(&adapters, None).is_ok() {
+        faults.push("the losses do not end".to_owned());
+    }
+    if long.lost(hour) != AfterLoss::Nowhere {
+        faults.push("a loss with nothing chosen names an adapter".to_owned());
+    }
+
+    let short = choice();
+    let _first = short.select(&adapters, None).expect("an adapter");
+    if !matches!(short.lost(Duration::from_secs(1)), AfterLoss::WithoutIt(_)) {
+        faults.push("a card lost as the window opened is not left out".to_owned());
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

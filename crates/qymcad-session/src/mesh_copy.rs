@@ -17,7 +17,7 @@ use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Fnv64, Fnv128, Placement};
 use qymcad_mesh::{Built, Mesh};
 use qymcad_meshfit::{MeshSurface, RecogniseRefusal, RecogniseSettings, surfaces_of};
-use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, DerivedFacts, Keeps, LastOf};
+use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, DerivedFacts, Keeps};
 use qymcad_phrase::Phrase;
 use qymcad_rebuild::{GivenFace, drawn_faces};
 use qymcad_threads::ThreadBudget;
@@ -130,14 +130,12 @@ fn written_key(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> u128 {
     hash.value()
 }
 
-/// THE COPY OF THE BARE MESH `of` WRITTEN BY A JOB, asked of `facts` until it lands and kept until the body has another
-/// mesh: what a frame may ask at every turn, nothing being written on its thread.
+/// THE COPY OF THE BARE MESH `of` WRITTEN BY A JOB, asked of `facts` until it lands and kept while it is asked, as the
+/// exact copies are: what a frame may ask at every turn, nothing being written on its thread.
 pub(crate) fn mesh_file_kept(of: MeshCopied<'_>, facts: &dyn DerivedFacts) -> MeshKept {
-    let MeshCopied { body, built } = of;
+    let MeshCopied { body: _, built } = of;
     let make = || -> Arc<dyn Derive> { Arc::new(MeshWrite { built: Arc::clone(built) }) };
-    let subject = (u128::from(body.node.raw()) << 32) | u128::from(body.slot.index);
-    let keeps = Keeps::LastOf(LastOf { name: WRITTEN_TAG, of: subject });
-    match facts.derived(&DeriveAsk { key: written_key(of, facts), make: &make, keeps }) {
+    match facts.derived(&DeriveAsk { key: written_key(of, facts), make: &make, keeps: Keeps::WhileAsked }) {
         DerivedAnswer::Ready(value) => {
             let written = value.downcast::<MeshWritten>().ok().filter(|held| Arc::ptr_eq(&held.built, built));
             written.and_then(|held| held.file.clone()).map_or(MeshKept::NoFile, MeshKept::Written)

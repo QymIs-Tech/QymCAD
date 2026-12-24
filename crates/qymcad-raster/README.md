@@ -30,7 +30,7 @@ Drawing a frame:
   hidden; the viewport's background, the thumbnail's, or nothing
 - `FaceLook`, `EdgeLook` - smooth or flat light and how much a ghost covers; no edges, or the picked edges and the
   others within a segment budget
-- `DrawResult`, `DrawStats`, `FloorDrawn` - what drawing a frame answered: drawn, with the triangles, edges and overlays it drew and whether its floor was kept from an earlier frame or made again, or
+- `DrawResult`, `DrawStats`, `CardWork`, `FloorDrawn` - what drawing a frame answered: drawn, with the triangles, edges and overlays it drew, what the graphics card was sent for it and whether its floor was kept from an earlier frame or made again, or
   refused
 - `VIEW_NUMBERS`, `ViewNumbers`, `FloorNumbers`, `ShadeNumbers`, `LineNumbers`, `DepthNumbers` - every number of the
   floor, the shading, the widths of lines and the depth test of overlays that both renderers read

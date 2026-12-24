@@ -282,6 +282,8 @@ fn open(bench: &mut Bench, path: &Path, what: &str) {
 }
 
 fn main() {
+    // the memory is measured with the heaps of the program, bounded before any thread starts
+    OcctFactory::bound_heaps();
     let path = PathBuf::from(std::env::args().nth(1).expect("a .qcad path"));
     let mode = match std::env::args().nth(2).as_deref() {
         Some("trials") => Mode::Trials,

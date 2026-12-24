@@ -13,9 +13,7 @@ use std::sync::Arc;
 use qymcad_doc::{AnyId, BodyRef, Refusal, RefusalCode, RefusalPlace, SideFile};
 use qymcad_kernel_port::{BodyBlobs, BodyKey as KernelKey, KernelRefusal, NeverStop, Stop};
 use qymcad_math::Fnv128;
-use qymcad_ops::{
-    Derive, DeriveAsk, DerivedAnswer, DerivedFacts, Keeps, LastOf, PlateAsk, ShapeCopy, ShapeDrawn, ShapeOf,
-};
+use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, DerivedFacts, Keeps, PlateAsk, ShapeCopy, ShapeDrawn, ShapeOf};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_rebuild::{BodyKey, Derived, KernelHost, SaveTry, ShapeHeld, Sheetness, plate_operation};
 
@@ -143,31 +141,18 @@ impl Derive for ExactWrite {
     }
 }
 
-/// What the exact copies of a run of bodies are kept by.
-struct ExactKept {
-    /// The key they are written under: every body with its recipe, so a body built again is another copy and one that
-    /// stands is the one written.
-    key: u128,
-    /// The bodies whatever their recipes: the copies of one run are kept until it is built anew, whatever other run is
-    /// asked for. Kept as the last of all, two heavy parts asked for in turn let each other's copies go for ever.
-    of: u128,
-}
-
-impl ExactKept {
-    /// What the copies of `bodies` as `facts` hold them are kept by.
-    fn of(bodies: &[BodyKey], facts: &Facts) -> ExactKept {
-        let (mut key, mut of) = (Fnv128::new(), Fnv128::new());
-        key.bytes(EXACT_TAG.as_bytes());
-        for body in bodies {
-            for hash in [&mut key, &mut of] {
-                hash.bytes(&body.node.raw().to_le_bytes());
-                hash.bytes(&body.slot.index.to_le_bytes());
-            }
-            let recipe = facts.body_recipe(BodyRef::from(*body)).map_or(0, qymcad_math::Bits128::get);
-            key.bytes(&recipe.to_le_bytes());
-        }
-        ExactKept { key: key.value(), of: of.value() }
+/// The key the exact copies of `bodies` are written under: every body with its recipe as `facts` hold it, so a body
+/// built again is another copy and one that stands is the one written.
+fn exact_key(bodies: &[BodyKey], facts: &Facts) -> u128 {
+    let mut key = Fnv128::new();
+    key.bytes(EXACT_TAG.as_bytes());
+    for body in bodies {
+        key.bytes(&body.node.raw().to_le_bytes());
+        key.bytes(&body.slot.index.to_le_bytes());
+        let recipe = facts.body_recipe(BodyRef::from(*body)).map_or(0, qymcad_math::Bits128::get);
+        key.bytes(&recipe.to_le_bytes());
     }
+    key.value()
 }
 
 /// Why the copies of bodies and plates were not taken.
@@ -256,7 +241,9 @@ impl SessionView<'_> {
     }
 
     /// THE EXACT COPIES OF `bodies`: of few faces saved at once by a kernel that is free, of [`HEAVY_FACES`] or more by
-    /// a job, one for all of them, kept until one of these is built anew ([`ExactKept`]).
+    /// a job, one for all of them, kept while a request asks for them ([`Keeps::WhileAsked`]). The bytes are those the
+    /// kernel remembers on the shape, so they cost nothing while the body stands; kept for good, those of bodies built
+    /// anew or removed since stood in memory until the document was closed.
     ///
     /// # Errors
     ///
@@ -271,10 +258,9 @@ impl SessionView<'_> {
             return Ok(ExactFiles::of(&from, bodies, KernelAsk::IfFree));
         }
         let facts = self.facts();
-        let ExactKept { key, of } = ExactKept::of(bodies, &facts);
-        let keeps = Keeps::LastOf(LastOf { name: EXACT_TAG, of });
+        let key = exact_key(bodies, &facts);
         let make = || -> Arc<dyn Derive> { Arc::new(ExactWrite { from: host.cache_work(), bodies: bodies.to_vec() }) };
-        match facts.derived(&DeriveAsk { key, make: &make, keeps }) {
+        match facts.derived(&DeriveAsk { key, make: &make, keeps: Keeps::WhileAsked }) {
             DerivedAnswer::Ready(value) => {
                 value.downcast_ref::<ExactFiles>().cloned().ok_or(CopyRefused::KernelRefused)
             }

@@ -129,6 +129,7 @@ THE RENDERER CONTRACT: what a frame of the 3D view is drawn from and what drawin
 - `pub enum EdgeLook` - Which edges of the bodies a frame draws.
 - `pub enum DrawResult` - What drawing a frame answered.
 - `pub struct DrawStats` - What a frame drew.
+- `pub struct CardWork` - What a frame sent the graphics card, and what it left for the frames after it; nothing for the processor's renderer.
 - `pub enum FloorDrawn` - How the floor of a frame was had: a view standing still draws the picture of its floor kept, and one moved works it out again - the floor is a third of the work of a frame of an empty view.
 - `pub trait Renderer` - THE RENDERER CONTRACT: the CPU renderer and the graphics card both draw a frame from a [`FrameInput`] and read the picture back.
 

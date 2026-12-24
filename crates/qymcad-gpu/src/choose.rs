@@ -16,6 +16,7 @@
 use std::collections::BTreeSet;
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use qymcad_diag::{
     AdapterOffer, DeviceKind, Draws, GraphicsAsk, GraphicsLadder, GraphicsPlan, JournalEvent, PlannedAdapter,
@@ -193,20 +194,49 @@ pub fn choose_graphics(
 
 /// THE CHOICE OF THE ADAPTER OF THE WINDOWS OF A RUN: each window the toolkit opens asks it which adapter draws into
 /// its surface ([`WindowChoice::select`]); a window that did not open on the adapter chosen leaves it out of the next
-/// ([`WindowChoice::refuse`]). Shared with the selector the toolkit runs on its own, so its state is behind a lock.
+/// ([`WindowChoice::refuse`]), one that lost its device is opened again as [`WindowChoice::lost`] says. Shared with the
+/// selector the toolkit runs on its own, so its state is behind a lock.
 #[derive(Debug)]
 pub struct WindowChoice {
     ask: ChoiceAsk,
     held: Mutex<WindowHeld>,
 }
 
-/// What the choice of the windows of a run holds: the choice of the last window, and the adapters a window of the run
-/// did not open on.
+/// What the choice of the windows of a run holds: the choice of the last window, the adapters a window of the run did
+/// not open on or lost, and how often one lost its device.
 #[derive(Debug, Default)]
 struct WindowHeld {
     choice: Option<GraphicsChoice>,
     refused: Vec<AdapterOffer>,
+    losses: Losses,
 }
+
+/// How often a window of the run lost its device.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Losses {
+    /// Never.
+    #[default]
+    None,
+    /// Once.
+    One,
+    /// Again after that: the graphics cards of the run are not trusted any more.
+    More,
+}
+
+/// WHERE THE NEXT WINDOW OF A RUN OPENS after one lost its device ([`WindowChoice::lost`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AfterLoss {
+    /// On the adapter of the window lost, among the others: a card reset once draws on.
+    AsBefore,
+    /// On an adapter other than the one lost, left out for the rest of the run; the event to journal.
+    WithoutIt(JournalEvent),
+    /// Nowhere: no adapter was chosen for the window lost.
+    Nowhere,
+}
+
+/// A window whose device is lost sooner than this after it opened is not opened on the same adapter again: a card that
+/// was reset once draws on, one that cannot draw the window loses it again at once.
+const SHORT_LIFE: Duration = Duration::from_secs(10);
 
 impl WindowChoice {
     /// The choice of the windows of a run, as `ask` asks it.
@@ -237,7 +267,9 @@ impl WindowChoice {
             .filter(|adapter| !held.refused.iter().any(|offer| names(offer, adapter)))
             .cloned()
             .collect();
-        let choice = choose_graphics(&left, surface, &self.ask);
+        // cards that were lost twice are asked last of all: the processor draws the window where the system offers it
+        let step = if held.losses == Losses::More { GraphicsStep::Processor } else { self.ask.step };
+        let choice = choose_graphics(&left, surface, &ChoiceAsk { step, ..self.ask.clone() });
         let adapter = choice.adapter().cloned();
         held.choice = Some(choice);
         adapter.ok_or_else(|| "no adapter left draws into the window".to_owned())
@@ -254,6 +286,25 @@ impl WindowChoice {
         held.refused.push(offer.clone());
         held.choice = None;
         Some(JournalEvent::WindowRefused { offer, reason: reason.to_owned() })
+    }
+
+    /// THE WINDOW LOST ITS DEVICE `lived` after it opened: the first time in the run the next one opens as it did; when
+    /// it lived shorter than ten seconds, or a window was lost before it, the adapter is left out, and from the second
+    /// loss on the processor draws the windows of the run where the system offers it ([`GraphicsStep::Processor`]).
+    /// Every loss after the first leaves one adapter out, so a run opens its window again a bounded number of times.
+    pub fn lost(&self, lived: Duration) -> AfterLoss {
+        let losses = {
+            let mut held = self.held();
+            held.losses = match held.losses {
+                Losses::None => Losses::One,
+                Losses::One | Losses::More => Losses::More,
+            };
+            held.losses
+        };
+        if losses == Losses::One && lived >= SHORT_LIFE {
+            return AfterLoss::AsBefore;
+        }
+        self.refuse("the graphics device of the window was lost").map_or(AfterLoss::Nowhere, AfterLoss::WithoutIt)
     }
 
     /// The choice the last window was opened with.
@@ -403,7 +454,7 @@ fn square_covered(adapter: &wgpu::Adapter, offer: &AdapterOffer, samples: Sample
         ghost: GhostAlpha::default(),
         pixels: side,
         pixel_grid: PixelGrid::of(&camera, side)?,
-        segments: 0,
+        edge_pieces: 0,
         marks: MarkCount::default(),
         under: MarkCount::default(),
         places: &[],

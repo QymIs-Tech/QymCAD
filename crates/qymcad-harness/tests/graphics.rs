@@ -12,12 +12,15 @@ use qymcad_math::work::{WorkKind, done_here};
 use qymcad_phrase::key;
 
 use cards::adapters;
+use toolkit::{TOOLKIT_SIDE, painted, toolkit_on};
 
 #[path = "../../qymcad-gpu/tests/common/mod.rs"]
 mod cards;
 #[expect(dead_code, reason = "the samples are shared whole with the probes of the session, compat and ops")]
 #[path = "../../qymcad-session/tests/common/samples.rs"]
 mod private_samples;
+#[path = "common/toolkit.rs"]
+mod toolkit;
 
 /// The variable naming the home of the start before, in the child process.
 const CHILD_HOME: &str = "QYMCAD_GRAPHICS_CHILD_HOME";
@@ -453,6 +456,34 @@ fn journaled(driver: &Driver) -> Vec<qymcad_diag::JournalEvent> {
     kept.flatten().flat_map(|file| qymcad_diag::Journal::read(&file.path())).collect()
 }
 
+/// The whole drawing of `driver` dragged by the rim of its circle: the picture of the window with the button down.
+fn dragged_whole(driver: &mut Driver) -> qymcad_raster::Picture {
+    let rim = qymcad_math::Point2 { x: 52.0, y: 9.0 };
+    driver.key_with(egui::Key::A, egui::Modifiers::COMMAND).expect("Ctrl+A");
+    let path = qymcad_harness::DragPath {
+        from: driver.aim(&qymcad_tool::Aim::Sheet(rim)).expect("on screen"),
+        to: driver.aim(&qymcad_tool::Aim::Sheet(rim + qymcad_math::Vec2 { x: -9.0, y: -21.0 })).expect("on screen"),
+        button: qymcad_harness::Button::Primary,
+        steps: Some(4),
+    };
+    let mut last = None;
+    driver
+        .drag_seen(&path, egui::Modifiers::NONE, |driver| {
+            let whole = driver.harness().read(|read| read.carried_sketch().is_some()).unwrap_or(false);
+            assert!(whole, "GUARD: the drag carries the drawing whole");
+            last = Some(driver.harness().window_picture().expect("the window drawn").picture);
+        })
+        .expect("the drag");
+    last.expect("a picture of the window while it drags")
+}
+
+/// The view of `driver` zoomed in about its middle.
+fn zoomed_in(driver: &mut Driver) {
+    let clear = driver.view().expect("the view").clear;
+    let middle = egui::Rect::from_min_max(qymcad_ui::pos_of(clear.min), qymcad_ui::pos_of(clear.max)).center();
+    driver.wheel(middle, 2.0).expect("zoomed");
+}
+
 /// THE WINDOW SHOWS ONE DRAWING WHOEVER DRAWS IT: a sketch at rest, carried by a drag with the button down, let go,
 /// zoomed - the window whose view a graphics card draws and the window the processor draws hold the same lines, dashes,
 /// points and grid at the same places; and after the driver takes the card away the processor draws the view from the
@@ -470,6 +501,7 @@ fn the_window_shows_one_drawing_by_the_card_by_the_processor_and_after_the_card_
         Driver::start_on_card(Machine::of(home("window-by-card")), renderer, way).expect("the program starts");
     let mut by_processor = Driver::start(Machine::of(home("window-by-processor"))).expect("the program starts");
     let mut faults = Vec::new();
+    let mut faults_still = Vec::new();
     let mut shots = 0_u32;
     let mut compare = |one: &mut Driver, other: &mut Driver, what: &str| {
         let shot = |driver: &Driver| driver.harness().window_picture().expect("the window drawn").picture;
@@ -493,26 +525,7 @@ fn the_window_shows_one_drawing_by_the_card_by_the_processor_and_after_the_card_
     drawing_in(&mut by_card);
     drawing_in(&mut by_processor);
     compare(&mut by_card, &mut by_processor, "at rest");
-    let rim = qymcad_math::Point2 { x: 52.0, y: 9.0 };
-    let mut carried = Vec::new();
-    for driver in [&mut by_card, &mut by_processor] {
-        driver.key_with(egui::Key::A, egui::Modifiers::COMMAND).expect("Ctrl+A");
-        let path = qymcad_harness::DragPath {
-            from: driver.aim(&qymcad_tool::Aim::Sheet(rim)).expect("on screen"),
-            to: driver.aim(&qymcad_tool::Aim::Sheet(rim + qymcad_math::Vec2 { x: -9.0, y: -21.0 })).expect("on screen"),
-            button: qymcad_harness::Button::Primary,
-            steps: Some(4),
-        };
-        let mut last = None;
-        driver
-            .drag_seen(&path, egui::Modifiers::NONE, |driver| {
-                let whole = driver.harness().read(|read| read.carried_sketch().is_some()).unwrap_or(false);
-                assert!(whole, "GUARD: the drag carries the drawing whole");
-                last = Some(driver.harness().window_picture().expect("the window drawn").picture);
-            })
-            .expect("the drag");
-        carried.extend(last);
-    }
+    let carried = [&mut by_card, &mut by_processor].map(dragged_whole);
     compare(&mut by_card, &mut by_processor, "let go");
     let on_axis = [-60.0, -30.0].map(|x| qymcad_math::Point2 { x, y: 0.0 });
     for driver in [&mut by_card, &mut by_processor] {
@@ -521,27 +534,30 @@ fn the_window_shows_one_drawing_by_the_card_by_the_processor_and_after_the_card_
     compare(&mut by_card, &mut by_processor, "a line on the axis of the sheet");
     let within = by_card.view().expect("the view").clear;
     let within = egui::Rect::from_min_max(qymcad_ui::pos_of(within.min), qymcad_ui::pos_of(within.max));
-    let [card, processor] = carried.as_slice() else { panic!("a picture of each window while it drags") };
+    let [card, processor] = &carried;
     let lost = missing(qymcad_harness::Against { want: processor, got: card }, within);
     let extra = missing(qymcad_harness::Against { want: card, got: processor }, within);
-    let zoom = |driver: &mut Driver| {
-        let clear = driver.view().expect("the view").clear;
-        let middle = egui::Rect::from_min_max(qymcad_ui::pos_of(clear.min), qymcad_ui::pos_of(clear.max)).center();
-        driver.wheel(middle, 2.0).expect("zoomed");
-    };
-    zoom(&mut by_card);
-    zoom(&mut by_processor);
+    zoomed_in(&mut by_card);
+    zoomed_in(&mut by_processor);
     compare(&mut by_card, &mut by_processor, "zoomed");
     aslant(&mut by_card);
     aslant(&mut by_processor);
     compare(&mut by_card, &mut by_processor, "the sketch seen aslant, one region taken and one under the pointer");
     by_card.put_down().expect("nothing in hand");
     by_processor.put_down().expect("nothing in hand");
-    gpu.device().destroy();
-    zoom(&mut by_card);
-    zoom(&mut by_processor);
-    compare(&mut by_card, &mut by_processor, "the card taken away");
     let lost_said = by_card.say(key!("picture-card-lost"));
+    gpu.device().destroy();
+    // the window asks its device before every frame it draws; the view is not touched, its picture kept
+    assert!(matches!(gpu.asked(), qymcad_gpu::Health::Lost(_)), "GUARD: the card is gone");
+    by_card.settle().expect("the program comes to rest");
+    let told = by_card.harness().told();
+    if !told.iter().any(|one| one.words == lost_said) {
+        faults_still.push("a view nothing changed in goes on showing the picture of a card that is gone".to_owned());
+    }
+    compare(&mut by_card, &mut by_processor, "the card taken away and nothing moved");
+    zoomed_in(&mut by_card);
+    zoomed_in(&mut by_processor);
+    compare(&mut by_card, &mut by_processor, "the card taken away");
     let told = by_card.harness().told();
     assert!(told.iter().any(|one| one.words == lost_said), "the loss of the card is not said: {told:?}");
     let events = journaled(&by_card);
@@ -557,6 +573,7 @@ fn the_window_shows_one_drawing_by_the_card_by_the_processor_and_after_the_card_
             "carried by a drag: {lost} pixels of the processor's are not in the card's window, {extra} are its own"
         ));
     }
+    faults.extend(faults_still);
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
@@ -567,66 +584,14 @@ fn painted_by_toolkit(
     toolkit: &egui::mutex::RwLock<eframe::egui_wgpu::Renderer>,
     texture: egui::TextureId,
 ) -> Vec<u8> {
-    let (width, height) = (TOOLKIT_SIDE, TOOLKIT_SIDE);
     let side = f32::from(u16::try_from(TOOLKIT_SIDE).expect("a side"));
     let area = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(side, side));
     let mut mesh = egui::Mesh::with_texture(texture);
     let whole = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
     mesh.add_rect_with_uv(area, whole, egui::Color32::WHITE);
     let jobs = [egui::ClippedPrimitive { clip_rect: area, primitive: egui::epaint::Primitive::Mesh(mesh) }];
-    let screen = eframe::egui_wgpu::ScreenDescriptor { size_in_pixels: [width, height], pixels_per_point: 1.0 };
-    let device = gpu.device();
-    let extent = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
-    let target = device.create_texture(&wgpu::TextureDescriptor {
-        label: None,
-        size: extent,
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8Unorm,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
-    let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: u64::from(width * height * 4),
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-    let mut toolkit = toolkit.write();
-    let before = toolkit.update_buffers(device, gpu.queue(), &mut encoder, &jobs, &screen);
-    let mut pass = encoder
-        .begin_render_pass(&wgpu::RenderPassDescriptor {
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                resolve_target: None,
-                depth_slice: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-            })],
-            ..wgpu::RenderPassDescriptor::default()
-        })
-        .forget_lifetime();
-    toolkit.render(&mut pass, &jobs, &screen);
-    drop(pass);
-    encoder.copy_texture_to_buffer(
-        target.as_image_copy(),
-        wgpu::TexelCopyBufferInfo {
-            buffer: &buffer,
-            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 4), rows_per_image: None },
-        },
-        extent,
-    );
-    gpu.queue().submit(before.into_iter().chain([encoder.finish()]));
-    buffer.slice(..).map_async(wgpu::MapMode::Read, |mapped| mapped.expect("the picture mapped"));
-    device.poll(wgpu::PollType::wait_indefinitely()).expect("the card answers");
-    buffer.slice(..).get_mapped_range().to_vec()
+    painted(gpu, &mut toolkit.write(), &jobs)
 }
-
-/// The side of the picture the toolkit paints the view into, pixels: a row of it holds a whole number of the 256 bytes
-/// a copy off the card is laid by.
-const TOOLKIT_SIDE: u32 = 512;
 
 /// THE WINDOW SHOWS THE PICTURE OF THE CARD WHERE IT LIES: the 3D view drawn on the device of the window is one texture
 /// of its toolkit, never uploaded, and what the toolkit paints of it changes with what the view shows: the drawing
@@ -637,9 +602,7 @@ fn the_window_shows_the_picture_of_the_card_where_it_lies_as_the_view_changes() 
         println!("PASSED OVER: no graphics card to draw with");
         return;
     };
-    let options = eframe::egui_wgpu::RendererOptions { dithering: false, ..Default::default() };
-    let toolkit = eframe::egui_wgpu::Renderer::new(gpu.device(), wgpu::TextureFormat::Rgba8Unorm, options);
-    let toolkit = std::sync::Arc::new(egui::mutex::RwLock::new(toolkit));
+    let toolkit = std::sync::Arc::new(egui::mutex::RwLock::new(toolkit_on(&gpu)));
     let way = Box::new(qymcad::harness::WindowTexture::new(gpu.clone(), std::sync::Arc::clone(&toolkit)));
     let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "window-texture").expect("a home of the check");
     let mut driver = Driver::start_on_card(Machine::of(home), renderer, way).expect("the program starts");

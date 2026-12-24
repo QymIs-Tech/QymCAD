@@ -104,11 +104,13 @@ impl OcctFactory {
 }
 
 impl OcctFactory {
-    /// THE HEAPS OF THE C LIBRARY BOUNDED for the whole process, four where the GNU one gives eight a core: the pieces
-    /// OCCT frees scattered over a heap per thread held the peak of a rebuild of the filter of the examples at 285-305 MB
-    /// against 158-176 MB, with the same time. The limit is fixed when the ninth heap is made, so this is called first in
-    /// `main`, before any thread starts; called later it may change nothing. A C library without the setting keeps its
-    /// own way, and so does a refusal: nothing the program does depends on it.
+    /// THE HEAPS OF THE C LIBRARY BOUNDED for the whole process, one for two threads of the processor, at
+    /// least four and at most twelve, where the GNU one gives eight a core: the pieces OCCT frees scattered over a heap
+    /// per thread held the peak of a rebuild of the filter of the examples at 285-305 MB against 158-176 MB with four;
+    /// with four an engine of 255 bodies took a quarter more work to bring in, its threads waiting for each other's
+    /// heaps. The limit is fixed when the ninth heap is made, so this is called first in `main`, before any thread
+    /// starts; called later it may change nothing. A C library without the setting keeps its own way, and so does a
+    /// refusal: nothing the program does depends on it.
     pub fn bound_heaps() {
         let _bounded = bridge::heaps();
     }

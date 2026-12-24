@@ -186,14 +186,21 @@ impl<R: Renderer> FrameCanvas for PictureCanvas<R> {
             return Painted::Picture { texture: shown.texture, overlays: self.overlays };
         }
         self.shown = None;
-        if let DrawResult::Refused(refused) = self.renderer.draw(input) {
-            return Painted::Refused(refused);
-        }
+        let stats = match self.renderer.draw(input) {
+            DrawResult::Drawn(stats) => stats,
+            DrawResult::Refused(refused) => return Painted::Refused(refused),
+        };
         let texture = match self.way.texture(&mut self.renderer, input.pixels, ctx) {
             Ok(texture) => texture,
             Err(refused) => return Painted::Refused(refused),
         };
-        self.shown = Some(Shown { texture, drawn: Drawn::of(input) });
+        if stats.card.waiting > 0 {
+            // a part of the scene is still on its way to the card: the picture is not that of the input yet, and the
+            // next frame brings more of it
+            ctx.request_repaint();
+        } else {
+            self.shown = Some(Shown { texture, drawn: Drawn::of(input) });
+        }
         Painted::Picture { texture, overlays: self.overlays }
     }
 }

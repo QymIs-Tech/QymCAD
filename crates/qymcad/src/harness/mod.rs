@@ -45,7 +45,7 @@ pub fn built_in_add_ons() -> Vec<qymcad_settings::WorkbenchCode> {
         .collect()
 }
 pub use crate::panels::updates::{AnswerFrom, ThisCopy};
-pub use crate::start::WindowTexture;
+pub use crate::start::{WindowKeeper, WindowTexture};
 use crate::window::Frontend;
 pub use crate::window::window_icon;
 pub use commands::CommandSeen;

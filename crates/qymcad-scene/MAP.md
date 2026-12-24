@@ -138,7 +138,7 @@ The edges of the bodies shown, as polylines in the world, and the budget of edge
 - `impl BlockEdge`
   - `pub(crate) fn on(&self, item: ItemRef, world: Placement) -> SceneEdge` - The edge as it is drawn on `item`, carried by `world`.
   - `fn in_body(&self, item: ItemRef) -> SceneEdge` - The edge as it is drawn on `item`, in the frame of its body.
-  - `fn with(&self, item: ItemRef, points: Vec<Point3>) -> SceneEdge` - The edge of `item` through `points`.
+  - `fn with(&self, item: ItemRef, points: Arc<[Point3]>) -> SceneEdge` - The edge of `item` through `points`.
 - `pub struct SceneEdge` - One edge of an item, in the world as [`crate::SceneItem::edges`] reads it or in the frame of its body as a frame draws it ([`DrawnEdge`]).
 - `impl SceneEdge`
   - `pub fn key(&self) -> EdgeKey` - The edge's key.
@@ -185,7 +185,8 @@ The blocks the graphics card takes, as plain data: indexed vertices per item, th
 - `pub struct ChunkRoom` - How many vertices and indices: what a piece takes, what a place holds, how long a buffer is.
 - `impl ChunkRoom`
   - `fn of(limits: BufferLimits) -> ChunkRoom` - The room of a buffer of the card's limit: vertices and indices apart, since a closed mesh carries about six indices per vertex and the indices fill their buffer first.
-  - `pub(crate) fn needed_by(piece: &GpuPiece) -> ChunkRoom` - The room `piece` takes.
+  - `pub fn needed_by(piece: &GpuPiece) -> ChunkRoom` - The room `piece` takes: its vertices, its triangles and its coarse ones.
+  - `pub fn bytes(self) -> u64` - The bytes it takes on the card.
   - `pub(crate) fn holds(self, other: ChunkRoom) -> bool` - Whether `other` fits in it, by its vertices and by its indices.
   - `pub(crate) fn with(self, other: ChunkRoom) -> ChunkRoom` - This room and `other` one after the other.
   - `pub(crate) fn roomy(self, most: ChunkRoom) -> ChunkRoom` - Half as much again, up to `most`; never less than itself.
@@ -453,7 +454,11 @@ WHAT THE CARD HOLDS OF THE GEOMETRY, piece by piece, and what of a new frame's b
 - `pub struct HeldPieces` - What the card holds: how long its buffers are and where the pieces of each making lie in them.
 - `pub enum Sending` - What of a frame's blocks goes to the card.
 - `impl HeldPieces`
-  - `pub fn of(blocks: &GpuBlocks) -> HeldPieces` - What the card holds once `blocks` were sent.
+  - `pub fn laid(blocks: &GpuBlocks) -> HeldPieces` - What the card holds with its buffers made as `blocks` are laid and nothing written into them yet.
+  - `pub fn took(&mut self, piece: &GpuPiece)` - `piece` was written whole where it lies.
+  - `pub fn holds(&self, piece: &GpuPiece) -> bool` - Whether `piece` is held whole where it lies: only then is it drawn.
+  - `pub fn place_of(&self, made: PieceMade) -> Option<ChunkPlace>` - Where the piece `made` is held, wherever a frame now lays it: buffers made anew take it from there.
+  - `pub fn keep(&mut self, blocks: &GpuBlocks)` - Forgets the pieces `blocks` do not lay where they are held: another piece is written over their places.
   - `pub fn sending(&self, blocks: &GpuBlocks) -> Sending` - WHAT OF `blocks` THE CARD MUST BE SENT: every piece where its buffers are not the ones they are laid in, else only the pieces it does not hold where they lie.
 
 ## `qymcad_scene::shown`
