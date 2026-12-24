@@ -2,6 +2,7 @@
 //! parameter), and a node laid downstream follows a change of the node itself.
 
 use qymcad_doc::AnyId;
+use qymcad_phrase::key;
 use qymcad_rebuild::NodeOutcome;
 use qymcad_tool::{FieldValue, OpField, UpstreamChange};
 
@@ -140,6 +141,12 @@ impl Run<'_> {
         let pressed = self.driver.key(egui::Key::Delete);
         self.watched("Delete", StepKind::Edit, pressed)?;
         self.enter()?;
+        // a sketch or a datum that stood on the base is asked about: left where it is, so the delete stays the one step
+        let leave = self.driver.say(key!("seat-lost-leave"));
+        if self.driver.widget(&leave).is_some() {
+            let left = self.driver.press_words(&leave);
+            self.watched("the sketch left as it is", StepKind::Look, left)?;
+        }
         let mut faults = Vec::new();
         if self.stands(base) {
             faults.push(PointFault::BaseNotGone);

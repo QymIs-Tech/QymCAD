@@ -5,8 +5,6 @@
 use qymcad_phrase::{Key, Phrase, key};
 use qymcad_tool::{BoxCell, BoxOption, ModeIs, ModeKey, SwitchIs};
 
-use qymcad::harness::SeenNode;
-
 use crate::driver::doors::{Beside, on_line_after};
 use crate::{Driver, DriverError};
 
@@ -188,8 +186,9 @@ impl Driver {
             return Err(DriverError::NoSuchWords { words: choice.to_owned() });
         };
         self.click(item.center())?;
-        let stands = |node: &SeenNode| popup.iter().any(|one| one.label == node.label && one.bounds == node.bounds);
-        if self.harness().seen().nodes.iter().any(|node| node.label.is_some() && stands(node)) {
+        // the choice still standing where it was pressed is an open list; another widget that came up while the list was
+        // open (a row of the tree, a word of the plate) says nothing of it, and a click for it would open the list again
+        if self.widgets(choice).iter().any(|node| node.label.is_some() && node.bounds == Some(item)) {
             self.click(list.center())?;
         }
         Ok(())
