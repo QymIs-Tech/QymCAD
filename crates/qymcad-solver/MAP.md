@@ -412,14 +412,10 @@ THE REDUCTION OF THE SKETCH DIAGNOSTICS: the rows of the constraints with their 
 
 ## `qymcad_solver::sketch::focus`
 
-ONE PART OF A SKETCH ALONE: which points, radii and constraints of a problem make the part that holds a point, and
+PARTS OF A SKETCH BY THEMSELVES: the parts that hold given rows, taken out of a problem as a problem of their own
 
-- `pub struct PartPlaces` - The places in a problem of the points, radii and constraints of one part, each ascending.
-- `pub fn part_holding(problem: &SketchProblem, point: PointKey) -> Option<PartPlaces>` - THE PART OF `problem` THAT HOLDS `point`, as [`super::solve`] splits the problem; a point no constraint names and no radius is centred on is a part of its own.
-- `pub struct SketchSize` - The size of a whole sketch, which the thresholds of a solve scale with: the largest coordinate and the spread of all coordinates of its points.
-- `impl SketchSize`
-  - `pub fn of(points: impl IntoIterator<Item = Point2>) -> SketchSize` - The size of a sketch of these points; a point at no number is left out, as a solve leaves it out.
-- `pub fn solve_part(part: &SketchProblem, request: &SolveRequest<'_>, whole: SketchSize) -> SketchSolution` - THE SOLVE OF A PART GIVEN ALONE: `part`, taken out of a sketch of size `whole` (by [`part_holding`]), solved as [`super::solve`] solves that part inside the whole sketch - the same request gives the same bits.
+- `pub fn parts_with(problem: &SketchProblem, keys: &BTreeSet<ConstraintKey>) -> SketchProblem` - THE PARTS OF `problem` THAT HOLD ANY OF THE ROWS `keys`, taken out as a problem of their own, in the order they stand in; none of the rows held leaves nothing but the size.
+- `fn farthest_out(points: &[PointVar]) -> BTreeSet<usize>` - The places of the points the size of a sketch is read off: the lowest and the highest along each axis.
 
 ## `qymcad_solver::sketch::freedom`
 
@@ -725,7 +721,7 @@ THE SOLVE DOOR: a sketch split into parts, each solved alone in stages, the answ
 - `pub(crate) enum Size` - The size a problem split and solved is judged by.
 - `pub(crate) struct Sizing` - How a problem is split and solved: the size it is judged by, and the remembered answers of the parts.
 - `pub(crate) struct SplitSolved` - A problem split and solved: what the accept took of it, its parts and the solution.
-- `pub(crate) fn split_solved<'p>(problem: &'p SketchProblem, request: &SolveRequest<'_>, sizing: Sizing<'_>) -> SplitSolved<'p>` - THE PROBLEM ACCEPTED, SPLIT AND SOLVED as [`solve`] solves it, judged by the size `sizing` gives: of the problem, or of the whole sketch a part of it was taken out of - what a part given alone and the parts a step touched are solved by.
+- `pub(crate) fn split_solved<'p>(problem: &'p SketchProblem, request: &SolveRequest<'_>, sizing: Sizing<'_>) -> SplitSolved<'p>` - THE PROBLEM ACCEPTED, SPLIT AND SOLVED as [`solve`] solves it, judged by the size `sizing` gives: of the problem, or of the whole sketch a part of it was taken out of - what the parts a step touched are solved by.
 - `pub(crate) struct Split` - How [`solve_split`] solves: the size of the sketch its thresholds scale with, and the remembered answers of a kept split.
 - `pub(crate) fn part_keys(accepted: &Accepted<'_>, parts: &[Part]) -> Vec<Arc<[PointKey]>>` - The keys of the points of every part, in the order of the part.
 - `enum Way` - How the answer of a part is come to.

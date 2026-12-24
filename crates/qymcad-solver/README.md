@@ -34,8 +34,8 @@ Sketch, solving:
 - `sketch::SketchSolution`, `SketchResult`, `SolveVerdict`, `SolvedGeometry`, `Reading`, `ReadValue`, `PartReport`,
   `PartOutcome`, `PartOutcome::reads_residual`, `PartFailure`, `PartId`, `SketchRefusal` - the answer, reached through its
   verdict, part by part (a part a drag left untouched has no residual read)
-- `sketch::part_holding`, `sketch::solve_part`, `PartPlaces`, `SketchSize`, `SketchSize::of` - one part of a sketch
-  alone, solved as the whole solve would
+- `sketch::parts_with` - the parts that hold given rows, taken out as a problem of their own that solves as inside the
+  whole
 
 Sketch, diagnosing and measuring:
 - `sketch::diagnose`, `sketch::DiagnosisMemo`, `Diagnosis`, `Freedom`, `ConflictSet` - the freedom left, the free

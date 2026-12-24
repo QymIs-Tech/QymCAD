@@ -1,10 +1,13 @@
 //! The judge of a constraint against the sketch it is put in: solved with it, the rank of the rows at the solution
 //! says whether it holds something of its own, repeats the others or argues with them.
 
+use super::super::translate::{Owner, owner_of};
 use super::{
     BTreeMap, BTreeSet, ConstraintKey, ConstraintKind, ConstraintRec, Diagnosis, Evaluation, Id, KeyedConstraint,
     RowKey, SketchPointRec, SketchProblem, SketchRec, SketchRefusal, SketchSolution, TrialProbe, residuals, tol,
 };
+use qymcad_math::work::{WorkKind, did};
+use qymcad_solver::sketch::{Role, SolverConstraint, parts_with};
 
 /// What the check of a new constraint found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,13 +25,16 @@ pub(in crate::sketch) enum Independence {
 }
 
 /// Whether the row `key` of `problem` adds a hold: solved with it, the rank of the rows at the solution says whether
-/// it repeats what the others hold or argues with them.
+/// it repeats what the others hold or argues with them. Judged on the whole sketch: it is asked once a check of a row
+/// the sketch holds already, and answered by the memory of the sketch.
 pub(in crate::sketch) fn independence(
     problem: &SketchProblem,
     key: ConstraintKey,
     probe: &dyn TrialProbe,
 ) -> Independence {
-    let Some(reading) = super::reading_by(problem, super::Solver::Probe(probe)) else { return Independence::Unjudged };
+    let Some(reading) = super::reading_by(problem, super::ProblemOf::Sketch, super::Solver::Probe(probe)) else {
+        return Independence::Unjudged;
+    };
     standing_of(&Judged::of(&Judging { problem, solution: &reading.solution, diagnosis: &reading.diagnosis }), key)
 }
 
@@ -167,28 +173,67 @@ pub fn repeated_pins(sketch: &SketchRec) -> RepeatedPins {
     out
 }
 
-/// Whether a constraint not yet in the sketch adds a hold to it: the sketch's problem with the row put in, keyed
-/// [`RowKey::Candidate`].
+/// Whether a constraint not yet in the sketch adds a hold to it, judged on the parts of the sketch it touches
+/// ([`Ground`]).
 pub(in crate::sketch) fn candidate_holds(
     sketch: &SketchRec,
     evaluation: &Evaluation,
-    row: qymcad_solver::sketch::SolverConstraint,
+    row: SolverConstraint,
     solver: super::Solver<'_>,
 ) -> Independence {
-    let before = super::problem_by(sketch, evaluation, solver);
-    let mut problem = before.clone();
-    let key = RowKey::Candidate.key(0);
-    problem.constraints.push(KeyedConstraint { key, constraint: row, role: qymcad_solver::sketch::Role::Driving });
-    let Some(reading) = super::reading_by(&problem, solver) else { return Independence::Unjudged };
-    let judging = Judging { problem: &problem, solution: &reading.solution, diagnosis: &reading.diagnosis };
-    let found = standing_of(&Judged::of(&judging), key);
-    if found == Independence::Holds
-        && drops_another(&Dropped { before: &before, with: &problem, solved: &reading.solution }, solver)
-    {
-        Independence::Conflicts
-    } else {
-        found
+    let problem = super::problem_by(sketch, evaluation, solver);
+    Ground::of(problem, std::slice::from_ref(&row)).judge(row, solver)
+}
+
+/// WHAT ROWS NOT YET IN A SKETCH ARE JUDGED AGAINST: the parts of the sketch any of them touches, taken out once
+/// ([`parts_with`]). A row holds, repeats or argues with rows of its own part only, and a sketch solved and ranked
+/// whole for each tie a drawing suggests took 30 ms of every move of the pointer over a drawing of 3 236 curves. Rows
+/// that argue are cut by the largest residual of the parts, where the whole sketch cuts them by the largest of all: a
+/// part unsolved elsewhere does not blur the verdict here.
+pub(in crate::sketch) struct Ground {
+    /// The parts, without the rows judged.
+    before: SketchProblem,
+}
+
+impl Ground {
+    /// The parts of `problem` the rows `rows` touch.
+    pub(in crate::sketch) fn of(mut problem: SketchProblem, rows: &[SolverConstraint]) -> Ground {
+        let candidates: Vec<KeyedConstraint> =
+            (0_u64..).zip(rows).map(|(raw, row)| driving(RowKey::Candidate.key(raw), row.clone())).collect();
+        let keys: BTreeSet<ConstraintKey> = candidates.iter().map(|row| row.key).collect();
+        problem.constraints.extend(candidates);
+        let mut before = parts_with(&problem, &keys);
+        before.constraints.retain(|row| !keys.contains(&row.key));
+        Ground { before }
     }
+
+    /// Whether `row` adds a hold: the parts solved with it put in, keyed [`RowKey::Candidate`].
+    pub(in crate::sketch) fn judge(&self, row: SolverConstraint, solver: super::Solver<'_>) -> Independence {
+        did(WorkKind::RecordWalked, self.before.points.len() + self.before.constraints.len());
+        let mut problem = self.before.clone();
+        let key = RowKey::Candidate.key(0);
+        problem.constraints.push(driving(key, row));
+        let Some(reading) = super::reading_by(&problem, super::ProblemOf::Parts, solver) else {
+            return Independence::Unjudged;
+        };
+        let judging = Judging { problem: &problem, solution: &reading.solution, diagnosis: &reading.diagnosis };
+        let found = standing_of(&Judged::of(&judging), key);
+        let dropped = Dropped { before: &self.before, with: &problem, solved: &reading.solution };
+        if found == Independence::Holds && drops_another(&dropped, solver) { Independence::Conflicts } else { found }
+    }
+
+    /// `row` taken into the sketch as its constraint `id`: the rows judged after it are judged with it, laid after
+    /// the constraints of the person and before the rows of the curves, as the whole problem lays it.
+    pub(in crate::sketch) fn take(&mut self, id: Id<ConstraintRec>, row: SolverConstraint) {
+        let rows = &mut self.before.constraints;
+        let of_curves = rows.iter().position(|k| matches!(owner_of(k.key), Owner::Row { .. })).unwrap_or(rows.len());
+        rows.insert(of_curves, driving(ConstraintKey { raw: id.raw() }, row));
+    }
+}
+
+/// `row` as a driving row under `key`.
+fn driving(key: ConstraintKey, row: SolverConstraint) -> KeyedConstraint {
+    KeyedConstraint { key, constraint: row, role: Role::Driving }
 }
 
 /// A sketch solved with a constraint put in, and the sketch without it.
@@ -211,7 +256,7 @@ fn drops_another(dropped: &Dropped<'_>, solver: super::Solver<'_>) -> bool {
     if left_off.is_empty() {
         return false;
     }
-    let Some(alone) = super::solution_by(dropped.before, solver) else { return false };
+    let Some(alone) = super::solution_by(dropped.before, super::ProblemOf::Parts, solver) else { return false };
     let missed_alone = driving_missed(dropped.before, &alone);
     left_off.iter().any(|key| !missed_alone.contains(key))
 }
@@ -229,7 +274,7 @@ fn driving_missed(problem: &SketchProblem, solution: &SketchSolution) -> BTreeSe
 
 /// The rows of the reference dimensions of `problem`: they measure and hold nothing.
 pub(in crate::sketch) fn reference_rows(problem: &SketchProblem) -> BTreeSet<ConstraintKey> {
-    problem.constraints.iter().filter(|k| k.role == qymcad_solver::sketch::Role::Reference).map(|k| k.key).collect()
+    problem.constraints.iter().filter(|k| k.role == Role::Reference).map(|k| k.key).collect()
 }
 
 /// THE MISFIT a constraint not yet in the sketch leaves: the sketch's problem solved with the row put in, the root of
@@ -238,13 +283,12 @@ pub(in crate::sketch) fn reference_rows(problem: &SketchProblem) -> BTreeSet<Con
 pub(in crate::sketch) fn candidate_misfit(
     sketch: &SketchRec,
     evaluation: &Evaluation,
-    row: qymcad_solver::sketch::SolverConstraint,
+    row: SolverConstraint,
     probe: &dyn TrialProbe,
 ) -> Option<f64> {
     let mut problem = probe.sketch_problem(sketch, evaluation);
-    let key = RowKey::Candidate.key(0);
-    problem.constraints.push(KeyedConstraint { key, constraint: row, role: qymcad_solver::sketch::Role::Driving });
-    let solution = super::solution_by(&problem, super::Solver::Probe(probe))?;
+    problem.constraints.push(driving(RowKey::Candidate.key(0), row));
+    let solution = super::solution_by(&problem, super::ProblemOf::Sketch, super::Solver::Probe(probe))?;
     let squares: f64 = residuals(&problem, &solution).iter().map(|r| r.residual * r.residual).sum();
     Some(squares.sqrt())
 }

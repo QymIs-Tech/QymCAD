@@ -86,7 +86,9 @@ impl Size {
             | WorkKind::PathKeyed
             | WorkKind::PlanRowWalked
             | WorkKind::SheetMeasured
-            | WorkKind::EdgeSought => 0,
+            | WorkKind::EdgeSought
+            | WorkKind::CurveSearched
+            | WorkKind::NodeSetOut => 0,
         }
     }
 }

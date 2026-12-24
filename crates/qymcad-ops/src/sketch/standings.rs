@@ -77,7 +77,7 @@ pub fn sketch_standings(sketch: &SketchRec, evaluation: &Evaluation, probe: &dyn
     let reading = if problem.constraints.is_empty() {
         None
     } else {
-        match super::solve::reading_by(&problem, super::solve::Solver::Probe(probe)) {
+        match super::solve::reading_by(&problem, crate::ProblemOf::Sketch, super::solve::Solver::Probe(probe)) {
             Some(reading) => Some(reading),
             None => return SketchStandings::Unjudged,
         }
@@ -148,7 +148,9 @@ pub enum FreedomAnswer {
 #[must_use]
 pub fn sketch_freedom(sketch: &SketchRec, evaluation: &Evaluation, probe: &dyn TrialProbe) -> FreedomAnswer {
     let problem = probe.sketch_problem(sketch, evaluation);
-    let Some(reading) = super::solve::reading_by(&problem, super::solve::Solver::Probe(probe)) else {
+    let Some(reading) =
+        super::solve::reading_by(&problem, crate::ProblemOf::Sketch, super::solve::Solver::Probe(probe))
+    else {
         return FreedomAnswer::Uncounted;
     };
     let diagnosis = &reading.diagnosis;

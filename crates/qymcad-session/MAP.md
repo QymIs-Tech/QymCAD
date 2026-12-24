@@ -779,18 +779,18 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
 - `impl TrialProbe for Probe<'_>`
   - `fn trial_body(&self, op: &BodyOperation) -> TrialAnswer` - The answer kept for the operation at the revisions checked; none kept, it waits on the desk for a trial.
   - `fn try_feature(&self, part: Id<ComponentRec>, place: NodePlace, kind: &FeatureKind) -> TrialAnswer`
-  - `fn solve_sketch(&self, problem: &SketchProblem) -> SolveAnswer`
+  - `fn solve_sketch(&self, problem: &SketchProblem, of: ProblemOf) -> SolveAnswer`
   - `fn drag_sketch(&self, problem: &SketchProblem, drag: Drag) -> SolveAnswer`
-  - `fn read_sketch(&self, problem: &SketchProblem) -> ReadAnswer`
+  - `fn read_sketch(&self, problem: &SketchProblem, of: ProblemOf) -> ReadAnswer`
   - `fn sketch_problem(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem`
   - `fn settle(&self) -> &OpsSettle`
 - `pub struct Trials` - The trials a tool's hooks read before Apply ([`crate::SessionView::trials`], handed to a tool as its read's probe): the ones the check a tool asks reads, at the revisions shown, so what a tool says of its request before Apply (a dimension the others hold laid as a reference) is what the check and the run of that request find.
 - `impl TrialProbe for Trials<'_>`
   - `fn trial_body(&self, op: &BodyOperation) -> TrialAnswer`
   - `fn try_feature(&self, part: Id<ComponentRec>, place: NodePlace, kind: &FeatureKind) -> TrialAnswer`
-  - `fn solve_sketch(&self, problem: &SketchProblem) -> SolveAnswer`
+  - `fn solve_sketch(&self, problem: &SketchProblem, of: ProblemOf) -> SolveAnswer`
   - `fn drag_sketch(&self, problem: &SketchProblem, drag: Drag) -> SolveAnswer`
-  - `fn read_sketch(&self, problem: &SketchProblem) -> ReadAnswer`
+  - `fn read_sketch(&self, problem: &SketchProblem, of: ProblemOf) -> ReadAnswer`
   - `fn sketch_problem(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem`
   - `fn settle(&self) -> &OpsSettle`
 - `struct InTrial` - The trials inside a trial job, answered by the job's own kernel and threads, never by the desk, so a trial never waits for another trial.
@@ -799,9 +799,9 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
 - `impl TrialProbe for InTrial<'_>`
   - `fn trial_body(&self, op: &BodyOperation) -> TrialAnswer`
   - `fn try_feature(&self, part: Id<ComponentRec>, place: NodePlace, kind: &FeatureKind) -> TrialAnswer`
-  - `fn solve_sketch(&self, problem: &SketchProblem) -> SolveAnswer`
+  - `fn solve_sketch(&self, problem: &SketchProblem, _of: ProblemOf) -> SolveAnswer`
   - `fn drag_sketch(&self, problem: &SketchProblem, drag: Drag) -> SolveAnswer`
-  - `fn read_sketch(&self, problem: &SketchProblem) -> ReadAnswer`
+  - `fn read_sketch(&self, problem: &SketchProblem, _of: ProblemOf) -> ReadAnswer`
   - `fn sketch_problem(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem`
   - `fn settle(&self) -> &OpsSettle`
 - `pub(crate) struct TrialWork` - What a trial job reads: all of it shared or copied, so the job runs off the window's thread.

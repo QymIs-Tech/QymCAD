@@ -29,7 +29,7 @@ pub trait TrialProbe {
 
     /// The solve of a sketch problem, on the program's thread budget ([`solve_sketch_on`]), with every step the solve
     /// takes and no clock: the answer an edit would land.
-    fn solve_sketch(&self, problem: &SketchProblem) -> SolveAnswer;
+    fn solve_sketch(&self, problem: &SketchProblem, of: ProblemOf) -> SolveAnswer;
 
     /// A frame of a drag of a sketch problem, the point of `drag` led by the pointer ([`drag_sketch_on`]), on the
     /// program's thread budget.
@@ -39,7 +39,7 @@ pub trait TrialProbe {
     /// solution ([`read_sketch_on`]). The badges of the constraints, the freedom of the sketch and the check of a new
     /// constraint all read it, and the session remembers it by the problem ([`SketchReadings`]), so a sketch shown
     /// every frame is read once per change.
-    fn read_sketch(&self, problem: &SketchProblem) -> ReadAnswer;
+    fn read_sketch(&self, problem: &SketchProblem, of: ProblemOf) -> ReadAnswer;
 
     /// THE PROBLEM `sketch` PUTS TO THE SOLVER with the numbers of `evaluation`, as [`crate::sketch_problem`] builds
     /// it, bit for bit: the session patches it from the problem it built last ([`SketchReadings::problem`]), so a
@@ -49,6 +49,16 @@ pub trait TrialProbe {
     /// THE SETTLE THE RUN OF WHAT IS CHECKED ENDS WITH: a check of a value solves by its memory, and the run after it is
     /// answered from what the check solved.
     fn settle(&self) -> &crate::OpsSettle;
+}
+
+/// HOW MUCH OF A SKETCH A PROBLEM HOLDS, told by the asker: what a solve remembers of a sketch part by part lets go of
+/// every part the next problem of the sketch does not hold, so parts asked by themselves keep out of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProblemOf {
+    /// The whole sketch.
+    Sketch,
+    /// Parts of it taken out by themselves ([`qymcad_solver::sketch::parts_with`]).
+    Parts,
 }
 
 /// What a trial answered.
@@ -119,9 +129,14 @@ const READINGS_KEPT: usize = 8;
 /// ([`SketchReadings::solve`]) alike. A sketch is told by the first point of its problem: the ids of points are the
 /// document's, one sketch's own. The released program kept the diagnoses of each sketch from change to change in the
 /// same way (126 ms and 99 ms a change on 70 000 segments, measured there).
+///
+/// Parts asked by themselves ([`ProblemOf::Parts`]) are remembered by their problem alone, in a list of their own: ten
+/// ties judged a frame neither let go of the memory of their sketch nor of its reading.
 #[derive(Debug, Default)]
 pub struct SketchReadings {
     kept: Latest<KeptReading, READINGS_KEPT>,
+    /// The readings of parts asked by themselves.
+    parts: Latest<KeptReading, READINGS_KEPT>,
     /// The solves asked alone ([`SketchReadings::solve`]), each with its problem: a check asks the same problem again
     /// keystroke after keystroke, and the count of a stitch and the stitch itself ask it one after the other.
     solves: Latest<KeptSolve, READINGS_KEPT>,
@@ -159,17 +174,17 @@ struct SketchMemory {
 impl SketchReadings {
     /// The reading of `problem`: the one remembered, else read on `threads` and remembered, the oldest let go past
     /// `READINGS_KEPT`.
-    pub fn read(&mut self, problem: &SketchProblem, threads: &ThreadBudget) -> Arc<SketchReading> {
-        if let Some(kept) = self.kept.iter().find(|kept| kept.problem == *problem) {
+    pub fn read(&mut self, problem: &SketchProblem, of: ProblemOf, threads: &ThreadBudget) -> Arc<SketchReading> {
+        if let Some(kept) = self.readings_of(of).iter().find(|kept| kept.problem == *problem) {
             return Arc::clone(&kept.reading);
         }
         self.anew = self.anew.saturating_add(1);
-        let mut memory = self.memory_of(problem);
+        let mut memory = self.memory_of(problem, of);
         let solution = memory.layout.solve(problem, &whole_request(threads));
         let diagnosis = diagnose(problem, &solution, &mut memory.diagnoses);
-        self.memories.keep(memory);
+        self.remember(memory, of);
         let reading = Arc::new(SketchReading { solution, diagnosis });
-        self.kept.keep(KeptReading { problem: problem.clone(), reading: Arc::clone(&reading) });
+        self.readings_of(of).keep(KeptReading { problem: problem.clone(), reading: Arc::clone(&reading) });
         reading
     }
 
@@ -189,25 +204,44 @@ impl SketchReadings {
     /// The solve of `problem` as an edit lands it ([`solve_sketch_on`]), through the memory of its sketch: what the
     /// check of a change of values and the check of a new dimension solve, each problem asked again keystroke after
     /// keystroke.
-    pub fn solve(&mut self, problem: &SketchProblem, threads: &ThreadBudget) -> SketchSolution {
-        if let Some(kept) = self.kept.iter().find(|kept| kept.problem == *problem) {
+    pub fn solve(&mut self, problem: &SketchProblem, of: ProblemOf, threads: &ThreadBudget) -> SketchSolution {
+        if let Some(kept) = self.readings_of(of).iter().find(|kept| kept.problem == *problem) {
             return kept.reading.solution.clone();
         }
         if let Some(kept) = self.solves.iter().find(|kept| kept.problem == *problem) {
             return kept.solution.clone();
         }
-        let mut memory = self.memory_of(problem);
+        let mut memory = self.memory_of(problem, of);
         let solution = memory.layout.solve(problem, &whole_request(threads));
-        self.memories.keep(memory);
+        self.remember(memory, of);
         self.solves.keep(KeptSolve { problem: problem.clone(), solution: solution.clone() });
         solution
     }
 
-    /// The memory of the sketch of `problem`, taken out; a new one for a sketch not read before.
-    fn memory_of(&mut self, problem: &SketchProblem) -> SketchMemory {
+    /// The readings remembered of problems of `of`.
+    fn readings_of(&mut self, of: ProblemOf) -> &mut Latest<KeptReading, READINGS_KEPT> {
+        match of {
+            ProblemOf::Sketch => &mut self.kept,
+            ProblemOf::Parts => &mut self.parts,
+        }
+    }
+
+    /// The memory of the sketch of `problem`, taken out; a new one for a sketch not read before and for parts of one.
+    fn memory_of(&mut self, problem: &SketchProblem, of: ProblemOf) -> SketchMemory {
         let sketch = problem.points.first().map(|p| p.key);
-        let held = self.memories.take(|m| m.sketch == sketch);
+        let held = match of {
+            ProblemOf::Sketch => self.memories.take(|m| m.sketch == sketch),
+            ProblemOf::Parts => None,
+        };
         held.unwrap_or_else(|| SketchMemory { sketch, ..SketchMemory::default() })
+    }
+
+    /// `memory` put back after a problem of `of`; that of parts is let go.
+    fn remember(&mut self, memory: SketchMemory, of: ProblemOf) {
+        match of {
+            ProblemOf::Sketch => self.memories.keep(memory),
+            ProblemOf::Parts => {}
+        }
     }
 }
 

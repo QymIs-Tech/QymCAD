@@ -44,13 +44,15 @@ use qymcad_jobs::RunMode;
 use qymcad_kernel_port::DiagnosticSink;
 use qymcad_math::{Angle, Length, Point2};
 use qymcad_occt::OcctFactory;
-use qymcad_ops::{SketchReadings, Specs, drag_request, read_sketch_on, repeated_pins, sketch_problem, solve_sketch_on};
+use qymcad_ops::{
+    ProblemOf, SketchReadings, Specs, drag_request, read_sketch_on, repeated_pins, sketch_problem, solve_sketch_on,
+};
 use qymcad_session::{FileOutcome, FileRequest, NoJournal, NoRunsSeen, Session, SessionStart};
 use qymcad_settings::GeneralSettings;
 use qymcad_solver::sketch::{
-    ConstraintKey, DiagnosisMemo, Drag, Fixedness, KeyedConstraint, LineKeys, PointKey, ReadValue, Role, SketchProblem,
-    SketchRefusal, SketchResult, SketchSolution, SolverConstraint, checks_standing, conflicts_standing, freedom_taken,
-    residuals_standing, solve,
+    ConstraintKey, DiagnosisMemo, Drag, Fixedness, KeyedConstraint, LineKeys, PointKey, PointVar, ReadValue, Role,
+    SketchProblem, SketchRefusal, SketchResult, SketchSolution, SolverConstraint, checks_standing, conflicts_standing,
+    freedom_taken, parts_with, residuals_standing, solve,
 };
 use qymcad_threads::{ThreadBudget, ThreadCount, ThreadPool};
 

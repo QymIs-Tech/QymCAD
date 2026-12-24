@@ -64,7 +64,7 @@ pub(super) fn on_curves(
         let Some(curve) = work.sketch.curve(entity) else {
             continue;
         };
-        if curve.nearest(at).point.distance(at) > tol::SAME_POINT.mm {
+        if curve.nearest_within(at, tol::SAME_POINT).is_none() {
             continue;
         }
         let range = curve.range();

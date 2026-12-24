@@ -203,7 +203,11 @@ pub(super) fn shrinks(
         constraint: row,
         role: qymcad_solver::sketch::Role::Driving,
     });
-    let Some(solution) = super::solve::solution_by(&problem, super::solve::Solver::Probe(probe)) else { return false };
+    let Some(solution) =
+        super::solve::solution_by(&problem, crate::ProblemOf::Sketch, super::solve::Solver::Probe(probe))
+    else {
+        return false;
+    };
     let geometry = match solution.result() {
         SketchResult::Solved { geometry } => geometry,
         SketchResult::Unsolved { best, .. } => best,
@@ -257,7 +261,7 @@ pub(super) fn implied(
     }
     let freedom = |s: &SketchRec| {
         let problem = probe.sketch_problem(s, evaluation);
-        let reading = super::solve::reading_by(&problem, super::solve::Solver::Probe(probe))?;
+        let reading = super::solve::reading_by(&problem, crate::ProblemOf::Sketch, super::solve::Solver::Probe(probe))?;
         Some(reading.diagnosis.freedom.free)
     };
     let Some(free) = freedom(sketch) else { return Vec::new() };

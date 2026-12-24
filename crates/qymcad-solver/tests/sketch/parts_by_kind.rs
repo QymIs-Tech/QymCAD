@@ -10,17 +10,19 @@
 //! without a run made again, a sketch settled whole is solved to the end, and a big mixture is solved and dragged in
 //! proportion. The failures are gathered and reported together.
 
+use std::collections::BTreeSet;
+
 use qymcad_math::Length;
 use qymcad_math::Point2;
 use qymcad_math::work::{Counted, Grown, WorkDone, WorkKind};
 use qymcad_solver::sketch::{
-    ConstraintKey, Diagnosis, DiagnosisMemo, DistanceAxis, Drag, KeyedConstraint, LineKeys, PartOutcome, Role,
-    SketchProblem, SketchSize, SketchSolution, SolveRequest, SolveVerdict, SolverConstraint, diagnose_standing,
-    part_holding, residuals, solve, solve_part,
+    ConstraintKey, Diagnosis, DiagnosisMemo, DistanceAxis, Drag, KeyedConstraint, LineKeys, PartOutcome, PointKey,
+    Role, SketchProblem, SketchSolution, SolveRequest, SolveVerdict, SolverConstraint, diagnose_standing, parts_with,
+    residuals, solve,
 };
 
 use crate::fixtures::{answered, moved_to, whole};
-use crate::focus::{bits, points_of, taken};
+use crate::focus::{bits, points_of};
 use crate::kinds_of_sketches::{KINDS, Kind, STEP, WIDTH, build, size_of};
 
 /// How near a constraint must hold, mm: the polish of a solved part reaches 1e-12.
@@ -41,21 +43,33 @@ fn parts_of(kind: Kind, n: u32) -> usize {
     }
 }
 
-/// What is wrong with the solve of `problem` by its parts, against each part solved alone.
+/// What is wrong with the solve of `problem` by its parts, against the part of each row solved alone. A point farthest
+/// out - four at the most - comes with the parts of others and stands there as it was given.
 fn by_parts(problem: &SketchProblem, solution: &SketchSolution, request: &SolveRequest<'_>) -> Vec<String> {
     let mut wrong = Vec::new();
-    let size = SketchSize::of(problem.points.iter().map(|p| p.at));
     let inside = points_of(solution);
-    for part in solution.parts() {
-        let Some(places) = part_holding(problem, part.id.first) else {
-            wrong.push(format!("no part holds {:?}", part.id.first));
+    let loose: BTreeSet<PointKey> =
+        parts_with(problem, &BTreeSet::new()).points.iter().map(|point| point.key).collect();
+    let mut seen = BTreeSet::new();
+    let mut parts = 0;
+    for row in &problem.constraints {
+        if seen.contains(&row.key) {
             continue;
-        };
-        let alone = points_of(&solve_part(&taken(problem, &places), request, size));
-        let want: Vec<Point2> = places.points.iter().map(|i| inside[*i]).collect();
-        if bits(&alone) != bits(&want) {
-            wrong.push(format!("the part of {:?} solved alone lands elsewhere", part.id.first));
         }
+        let part = parts_with(problem, &[row.key].into());
+        seen.extend(part.constraints.iter().map(|row| row.key));
+        parts += 1;
+        let alone = points_of(&solve(&part, request));
+        for (point, stands) in part.points.iter().zip(&alone) {
+            let place = problem.points.iter().position(|p| p.key == point.key).expect("a point of the sketch");
+            let farthest = loose.contains(&point.key) && bits(&[*stands]) == bits(&[point.at]);
+            if bits(&[*stands]) != bits(&[inside[place]]) && !farthest {
+                wrong.push(format!("the part of {:?} solved alone lands {:?} elsewhere", row.key, point.key));
+            }
+        }
+    }
+    if parts != solution.parts().len() {
+        wrong.push(format!("the rows fall into {parts} parts, the solve into {}", solution.parts().len()));
     }
     wrong
 }
@@ -197,12 +211,22 @@ fn a_drag_moves_its_own_part_and_leaves_every_other_where_it_stood() {
             let dragged = solve(&problem, &request);
             let after = points_of(&dragged);
             let label = format!("{kind:?} x{n}");
-            let own = part_holding(&problem, led.key).map(|p| p.points).unwrap_or_default();
+            // the points of the first shape are laid first; an array is one part whole
+            let own = match kind {
+                Kind::Array => problem.points.len(),
+                Kind::Lines
+                | Kind::Arcs
+                | Kind::Rectangles
+                | Kind::Circles
+                | Kind::Hexagons
+                | Kind::Tangents
+                | Kind::Mixed => build(kind, 1).problem.points.len(),
+            };
             if after[0].distance(led.at) < 1e-9 {
                 failures.push(format!("{label}: the dragged point stayed"));
             }
             for (i, (now, was)) in after.iter().zip(&problem.points).enumerate() {
-                if !own.contains(&i) && bits(&[*now]) != bits(&[was.at]) {
+                if i >= own && bits(&[*now]) != bits(&[was.at]) {
                     failures.push(format!("{label}: point {i} of another part moved to {now:?} from {:?}", was.at));
                 }
             }

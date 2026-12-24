@@ -28,7 +28,7 @@ use super::contours::{ContourPass, Refound};
 use super::preparing::KeptPreparing;
 use super::translate::{RowKey, sketch_problem};
 use super::{follow, relaid};
-use crate::{DerivedFacts, ReadAnswer, SolveAnswer, TrialProbe, solve_sketch_on};
+use crate::{DerivedFacts, ProblemOf, ReadAnswer, SolveAnswer, TrialProbe, solve_sketch_on};
 
 mod back;
 mod judge;
@@ -47,8 +47,8 @@ pub(crate) use reached::values_reached;
 use reached::{Landing, Posing, solved_into};
 
 pub(super) use judge::{
-    Independence, Judged, Judging, Pin, candidate_holds, candidate_misfit, independence, pin_holding, reference_rows,
-    refused, standing_of,
+    Ground, Independence, Judged, Judging, Pin, candidate_holds, candidate_misfit, independence, pin_holding,
+    reference_rows, refused, standing_of,
 };
 pub use judge::{RepeatedPins, repeated_pins};
 
@@ -97,9 +97,13 @@ enum SolveSaid {
 
 /// THE READING OF `problem` by `solver`: its solve and the rank of its rows at the solution; `None` when the solver was
 /// busy. What a settle asks to judge the rows it laid itself, on the threads it solves on.
-pub(super) fn reading_by(problem: &SketchProblem, solver: Solver<'_>) -> Option<std::sync::Arc<crate::SketchReading>> {
+pub(super) fn reading_by(
+    problem: &SketchProblem,
+    of: ProblemOf,
+    solver: Solver<'_>,
+) -> Option<std::sync::Arc<crate::SketchReading>> {
     match solver {
-        Solver::Probe(probe) => match probe.read_sketch(problem) {
+        Solver::Probe(probe) => match probe.read_sketch(problem, of) {
             ReadAnswer::Read(reading) => Some(reading),
             ReadAnswer::Busy => None,
         },
@@ -118,7 +122,7 @@ fn solve_said(sketch: &SketchRec, evaluation: &Evaluation, solver: Solver<'_>) -
     if problem.constraints.is_empty() {
         return SolveSaid::Solves;
     }
-    match solution_by(&problem, solver) {
+    match solution_by(&problem, ProblemOf::Sketch, solver) {
         Some(solution) if matches!(solution.result(), SketchResult::Solved { .. }) => SolveSaid::Solves,
         Some(_) => SolveSaid::Fails,
         None => SolveSaid::Unanswered,
@@ -135,9 +139,9 @@ pub(super) fn problem_by(sketch: &SketchRec, evaluation: &Evaluation, solver: So
 }
 
 /// THE SOLVE OF `problem` by `solver`, the solve an edit lands; `None` when the solver was busy.
-pub(super) fn solution_by(problem: &SketchProblem, solver: Solver<'_>) -> Option<SketchSolution> {
+pub(super) fn solution_by(problem: &SketchProblem, of: ProblemOf, solver: Solver<'_>) -> Option<SketchSolution> {
     match solver {
-        Solver::Probe(probe) => match probe.solve_sketch(problem) {
+        Solver::Probe(probe) => match probe.solve_sketch(problem, of) {
             SolveAnswer::Solved(solution) => Some(solution),
             SolveAnswer::Busy => None,
         },

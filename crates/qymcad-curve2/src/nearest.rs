@@ -1,6 +1,7 @@
 //! The place of a curve nearest a point, and the marked places a person snaps to: quadrants and the point half way
 //! along. One door for "nearest point on a curve" ([`Curve::nearest`]); every mark here is found through it.
 
+use qymcad_math::work::{self, WorkKind};
 use qymcad_math::{Bracket, Length, Point2, Tried, Vec2, golden_least, tol};
 
 use crate::{Curve, Segment2, Span, Sweep};
@@ -126,6 +127,7 @@ impl Curve {
     /// nearest in, and where a spline of 40 nodes passes a point of its own twice the third stretch by the distance of
     /// its places held the point (a search from the two nearest stretches answers 1.36 off).
     fn nearest_sampled(&self, p: Point2) -> f64 {
+        work::did(WorkKind::CurveSearched, 1);
         let range = self.range();
         let stretches = self.stretches_near(p);
         let step = stretches.iter().map(|stretch| stretch.chord).fold(0.0, f64::max);

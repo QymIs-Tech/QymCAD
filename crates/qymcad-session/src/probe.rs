@@ -37,7 +37,7 @@ use qymcad_kernel_port::{
 use qymcad_mesh::Triangle3;
 use qymcad_ops::{
     ApplyCtx, ContextPath, FeatureOp, Ghost, LegArrows, NewFeature, OpRequest, Operation, OpsSettle, PreviewBody,
-    ReadAnswer, Ribbon, SolveAnswer, StepDoes, TrialAnswer, TrialProbe, drag_sketch_on, read_sketch_on, run,
+    ProblemOf, ReadAnswer, Ribbon, SolveAnswer, StepDoes, TrialAnswer, TrialProbe, drag_sketch_on, read_sketch_on, run,
     solve_sketch_on,
 };
 use qymcad_phrase::{Phrase, key};
@@ -190,18 +190,18 @@ impl TrialProbe for Probe<'_> {
         self.desk.look(&ask, self.at, self.now, self.asking).map_or(TrialAnswer::NotReady, |done| done.answer)
     }
 
-    fn solve_sketch(&self, problem: &SketchProblem) -> SolveAnswer {
+    fn solve_sketch(&self, problem: &SketchProblem, of: ProblemOf) -> SolveAnswer {
         let mut readings = self.desk.readings.lock().unwrap_or_else(PoisonError::into_inner);
-        SolveAnswer::Solved(readings.solve(problem, self.threads))
+        SolveAnswer::Solved(readings.solve(problem, of, self.threads))
     }
 
     fn drag_sketch(&self, problem: &SketchProblem, drag: Drag) -> SolveAnswer {
         SolveAnswer::Solved(drag_sketch_on(problem, drag, self.threads))
     }
 
-    fn read_sketch(&self, problem: &SketchProblem) -> ReadAnswer {
+    fn read_sketch(&self, problem: &SketchProblem, of: ProblemOf) -> ReadAnswer {
         let mut readings = self.desk.readings.lock().unwrap_or_else(PoisonError::into_inner);
-        ReadAnswer::Read(readings.read(problem, self.threads))
+        ReadAnswer::Read(readings.read(problem, of, self.threads))
     }
     fn sketch_problem(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem {
         let mut readings = self.desk.readings.lock().unwrap_or_else(PoisonError::into_inner);
@@ -231,16 +231,16 @@ impl TrialProbe for Trials<'_> {
         self.probe.try_feature(part, place, kind)
     }
 
-    fn solve_sketch(&self, problem: &SketchProblem) -> SolveAnswer {
-        self.probe.solve_sketch(problem)
+    fn solve_sketch(&self, problem: &SketchProblem, of: ProblemOf) -> SolveAnswer {
+        self.probe.solve_sketch(problem, of)
     }
 
     fn drag_sketch(&self, problem: &SketchProblem, drag: Drag) -> SolveAnswer {
         self.probe.drag_sketch(problem, drag)
     }
 
-    fn read_sketch(&self, problem: &SketchProblem) -> ReadAnswer {
-        self.probe.read_sketch(problem)
+    fn read_sketch(&self, problem: &SketchProblem, of: ProblemOf) -> ReadAnswer {
+        self.probe.read_sketch(problem, of)
     }
     fn sketch_problem(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem {
         self.probe.sketch_problem(sketch, evaluation)
@@ -295,7 +295,7 @@ impl TrialProbe for InTrial<'_> {
         tried(self.work, &TrialAsk::Feature(Box::new(asked)), self.watch).answer
     }
 
-    fn solve_sketch(&self, problem: &SketchProblem) -> SolveAnswer {
+    fn solve_sketch(&self, problem: &SketchProblem, _of: ProblemOf) -> SolveAnswer {
         SolveAnswer::Solved(solve_sketch_on(problem, &self.work.threads))
     }
 
@@ -303,7 +303,7 @@ impl TrialProbe for InTrial<'_> {
         SolveAnswer::Solved(drag_sketch_on(problem, drag, &self.work.threads))
     }
 
-    fn read_sketch(&self, problem: &SketchProblem) -> ReadAnswer {
+    fn read_sketch(&self, problem: &SketchProblem, _of: ProblemOf) -> ReadAnswer {
         ReadAnswer::Read(Arc::new(read_sketch_on(problem, &self.work.threads, &mut DiagnosisMemo::default())))
     }
     fn sketch_problem(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem {

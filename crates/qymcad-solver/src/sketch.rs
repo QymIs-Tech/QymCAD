@@ -41,7 +41,7 @@ use qymcad_threads::ThreadBudget;
 pub use answers::{
     ConflictSet, ConstraintResidual, ConstraintRows, CurvePair, CurvesApart, Diagnosis, DistanceEnds, Freedom, Unknown,
 };
-pub use focus::{PartPlaces, SketchSize, part_holding, solve_part};
+pub use focus::parts_with;
 pub use freedom::{
     DiagnosisMemo, checks_standing, conflicts_standing, diagnose, diagnose_standing, freedom_taken, residuals,
     residuals_standing,

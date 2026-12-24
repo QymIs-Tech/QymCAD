@@ -5,15 +5,18 @@
 //! - An arc drawn by its centre ends on itself: the third click gives the direction the arc runs to, and its end lands
 //!   on the circle of the start's radius in that direction, wherever along it the click was.
 //!
+//! - The ties shown while a shape is drawn cost what lies near the shape, not the whole drawing.
+//!
 //! Reported behaviour: the start of a line put on the middle of another, or along it, was held by nothing; the end
 //! of an arc stayed where the third click was, inside or outside the arc.
 
 use qymcad_doc::{ConstraintKind, EntityKind, Id, LinePoints, SketchPointRec};
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point2;
+use qymcad_math::work::{WorkDone, WorkKind, counted};
 use qymcad_tool::{Aim, ChoiceKey, ModeIs, ModeKey, code};
 
-use super::{chain, line_ends, open_sketch};
+use super::{chain, line_ends, open_sketch, spline};
 use crate::start;
 
 /// What holds a point to a line.
@@ -707,4 +710,43 @@ fn an_ellipse_about_a_corner_of_a_rectangle_has_its_own_centre() {
         .flatten();
     driver.quit();
     assert_eq!(held, Some(true), "the centre of the ellipse is its own, held coincident with the corner");
+}
+
+/// The work of one move of the pointer with a circle begun on a line, `far` splines lying away from both.
+fn circle_led(far: u32) -> WorkDone {
+    let mut driver = start(&format!("ties-far-{far}"));
+    Fixture::LineInSketch.build(&mut driver).expect("a line");
+    let ends = line_ends(&mut driver).first().copied().expect("the ends of the line");
+    for k in 0..far {
+        let y = -20.0 - 2.0 * f64::from(k);
+        spline(
+            &mut driver,
+            &[-30.0, -18.0, -6.0].map(|x| Point2 { x, y: if x > -20.0 && x < -10.0 { y - 1.5 } else { y } }),
+        );
+    }
+    let circle = driver.tool("sketch", code!("circle")).expect("the circle tool");
+    driver.take(&circle).expect("taken");
+    let centre = ends[0].lerp(ends[1], 0.3);
+    driver.click_aim(&Aim::Sheet(centre)).expect("the centre on the line");
+    let to = driver.aim(&Aim::Sheet(centre + qymcad_math::Vec2 { x: 3.0, y: 7.0 })).expect("on screen");
+    let led = counted(|| driver.move_to(to)).work;
+    driver.quit();
+    led
+}
+
+/// THE TIES SHOWN WHILE A CIRCLE IS DRAWN COST WHAT LIES NEAR IT: with eight splines away from it a move of the pointer
+/// searches no more curves, poses no more points to the solver and walks no more of the sketch than with one. Reported
+/// behaviour: every move of the pointer with a tool of drawing in hand took 80 ms in a drawing of 3 236 curves.
+#[test]
+fn the_ties_of_a_circle_being_drawn_cost_what_lies_near_it() {
+    let few = circle_led(1);
+    let many = circle_led(8);
+    assert!(few.of(WorkKind::PointPosed) > 0, "GUARD: no tie was judged");
+    let kinds = [WorkKind::CurveSearched, WorkKind::PointPosed, WorkKind::RecordWalked];
+    let grown: Vec<String> = kinds
+        .into_iter()
+        .filter(|kind| many.of(*kind) > few.of(*kind))
+        .map(|kind| format!("{kind:?}: {} with one spline away, {} with eight", few.of(kind), many.of(kind)))
+        .collect();
+    assert!(grown.is_empty(), "{grown:#?}");
 }

@@ -1535,6 +1535,7 @@ The paste of a sketch onto a plane and of sketch geometry at a click: the one jo
 The trials a check may ask for: whether a body operation or a node would land, the solve of a sketch problem, and
 
 - `pub trait TrialProbe` - The trials an operation's check may ask for: given by the session, which holds the kernel and the solver.
+- `pub enum ProblemOf` - HOW MUCH OF A SKETCH A PROBLEM HOLDS, told by the asker: what a solve remembers of a sketch part by part lets go of every part the next problem of the sketch does not hold, so parts asked by themselves keep out of it.
 - `pub enum TrialAnswer` - What a trial answered.
 - `pub enum SolveAnswer` - What a solve asked of the probe answered.
 - `pub enum ReadAnswer` - What a reading of a sketch asked of the probe answered.
@@ -1546,11 +1547,13 @@ The trials a check may ask for: whether a body operation or a node would land, t
 - `struct KeptReading` - One problem and its reading.
 - `struct SketchMemory` - What the readings of one sketch keep from change to change: the split of its problem with the answers of its parts, and the diagnoses of its parts.
 - `impl SketchReadings`
-  - `pub fn read(&mut self, problem: &SketchProblem, threads: &ThreadBudget) -> Arc<SketchReading>` - The reading of `problem`: the one remembered, else read on `threads` and remembered, the oldest let go past `READINGS_KEPT`.
+  - `pub fn read(&mut self, problem: &SketchProblem, of: ProblemOf, threads: &ThreadBudget) -> Arc<SketchReading>` - The reading of `problem`: the one remembered, else read on `threads` and remembered, the oldest let go past `READINGS_KEPT`.
   - `pub fn problem(&mut self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem` - THE PROBLEM `sketch` PUTS TO THE SOLVER with the numbers of `evaluation`, as [`crate::sketch_problem`] builds it, bit for bit: patched from the problem asked last where the sketch allows ([`crate::sketch::KeptProblem`]).
   - `pub fn read_anew(&self) -> u64` - How many problems [`SketchReadings::read`] read anew, solved and diagnosed, since the readings were made: what a drag of the sketch's points costs past its own solves, every frame of it a problem of its own.
-  - `pub fn solve(&mut self, problem: &SketchProblem, threads: &ThreadBudget) -> SketchSolution` - The solve of `problem` as an edit lands it ([`solve_sketch_on`]), through the memory of its sketch: what the check of a change of values and the check of a new dimension solve, each problem asked again keystroke after keystroke.
-  - `fn memory_of(&mut self, problem: &SketchProblem) -> SketchMemory` - The memory of the sketch of `problem`, taken out; a new one for a sketch not read before.
+  - `pub fn solve(&mut self, problem: &SketchProblem, of: ProblemOf, threads: &ThreadBudget) -> SketchSolution` - The solve of `problem` as an edit lands it ([`solve_sketch_on`]), through the memory of its sketch: what the check of a change of values and the check of a new dimension solve, each problem asked again keystroke after keystroke.
+  - `fn readings_of(&mut self, of: ProblemOf) -> &mut Latest<KeptReading, READINGS_KEPT>` - The readings remembered of problems of `of`.
+  - `fn memory_of(&mut self, problem: &SketchProblem, of: ProblemOf) -> SketchMemory` - The memory of the sketch of `problem`, taken out; a new one for a sketch not read before and for parts of one.
+  - `fn remember(&mut self, memory: SketchMemory, of: ProblemOf)` - `memory` put back after a problem of `of`; that of parts is let go.
 - `pub fn solve_sketch_on(problem: &SketchProblem, threads: &ThreadBudget) -> SketchSolution` - The solve of a sketch problem as an edit lands it: every step the solve takes, no clock, sizes held, on `threads`.
 - `pub fn drag_sketch_on(problem: &SketchProblem, drag: Drag, threads: &ThreadBudget) -> SketchSolution` - A FRAME OF A DRAG of a sketch problem on `threads`: the part of the point of `drag` solved with the point pulled softly towards the pointer ([`drag_request`]).
 - `pub fn drag_request(threads: &ThreadBudget, drag: Drag) -> SolveRequest<'_>` - The request of a frame of a drag: the point led by the pointer, the steps of a frame, no clock, a size no constraint sets left free as a position is - the request the released program solved a frame of a drag by.
@@ -2525,6 +2528,7 @@ Drawing: every shape of [`Shape`] laid into a sketch as points, curves and the c
 - `pub(super) fn point_on(kind: &EntityKind, entity: Id<EntityRec>, point: Id<SketchPointRec>) -> ConstraintKind` - The constraint that holds `point` on the stored curve `kind`.
 - `pub(super) struct Touching` - A round curve and the curve it is to touch.
 - `pub(super) fn tangency(work: &Work<'_, '_>, pair: Touching) -> Option<ConstraintKind>` - The constraint that makes `pair.round` (a circle or an arc) touch `pair.other`: the touching of the one rule of two curves touching ([`super::touch::tangency`]), with no end held, since the round curve was laid where it touches.
+- `struct RowedTie` - A tie suggested and its row as the solver reads it.
 - `pub(super) fn keep_independent(work: &mut Work<'_, '_>, evaluation: &Evaluation, ties: Vec<ConstraintKind>, solver: super::solve::Solver<'_>) -> Result<Vec<ConstraintKind>, Refusal>` - Adds the ties one by one, each only where it holds something the sketch does not hold already and argues with nothing, judged by `solver` on the geometry as drawn; answers the ties kept, in order.
 - `fn rect(work: &mut Work<'_, '_>, by: RectBy, use_: EntityUse) -> Result<(), Refusal>` - A rectangle: four corners, four sides and the centre, held square by its own constraints, at its turn.
 - `pub(super) fn rect_own(corners: RectCorners, centre: Id<SketchPointRec>, turn: Angle) -> [ConstraintKind; 5]` - The constraints a rectangle holds itself by while it holds its own turn: each side at its turn (the first and the third at the turn of the first side, run the same way; the second and the fourth a quarter turn on), and its centre on the middle of the diagonal from the first corner to the third.
@@ -3273,12 +3277,18 @@ The judge of a constraint against the sketch it is put in: solved with it, the r
 - `impl RepeatedPins`
   - `pub fn excess(&self) -> u32` - The rows of excess the pins past the first make: two each, one by each coordinate of the point.
 - `pub fn repeated_pins(sketch: &SketchRec) -> RepeatedPins` - THE PINS OF THE POINTS OF `sketch` PINNED MORE THAN ONCE, as the released checks counted them.
-- `pub(in crate::sketch) fn candidate_holds(sketch: &SketchRec, evaluation: &Evaluation, row: qymcad_solver::sketch::SolverConstraint, solver: super::Solver<'_>) -> Independence` - Whether a constraint not yet in the sketch adds a hold to it: the sketch's problem with the row put in, keyed [`RowKey::Candidate`].
+- `pub(in crate::sketch) fn candidate_holds(sketch: &SketchRec, evaluation: &Evaluation, row: SolverConstraint, solver: super::Solver<'_>) -> Independence` - Whether a constraint not yet in the sketch adds a hold to it, judged on the parts of the sketch it touches ([`Ground`]).
+- `pub(in crate::sketch) struct Ground` - WHAT ROWS NOT YET IN A SKETCH ARE JUDGED AGAINST: the parts of the sketch any of them touches, taken out once ([`parts_with`]).
+- `impl Ground`
+  - `pub(in crate::sketch) fn of(mut problem: SketchProblem, rows: &[SolverConstraint]) -> Ground` - The parts of `problem` the rows `rows` touch.
+  - `pub(in crate::sketch) fn judge(&self, row: SolverConstraint, solver: super::Solver<'_>) -> Independence` - Whether `row` adds a hold: the parts solved with it put in, keyed [`RowKey::Candidate`].
+  - `pub(in crate::sketch) fn take(&mut self, id: Id<ConstraintRec>, row: SolverConstraint)` - `row` taken into the sketch as its constraint `id`: the rows judged after it are judged with it, laid after the constraints of the person and before the rows of the curves, as the whole problem lays it.
+- `fn driving(key: ConstraintKey, row: SolverConstraint) -> KeyedConstraint` - `row` as a driving row under `key`.
 - `struct Dropped` - A sketch solved with a constraint put in, and the sketch without it.
 - `fn drops_another(dropped: &Dropped<'_>, solver: super::Solver<'_>) -> bool` - Whether the new constraint leaves off a row the sketch held without it: the solve takes the new row and lets an old one go.
 - `fn driving_missed(problem: &SketchProblem, solution: &SketchSolution) -> BTreeSet<ConstraintKey>` - The driving rows of `problem` the solution leaves off: a reference dimension follows what it measures and is never left off.
 - `pub(in crate::sketch) fn reference_rows(problem: &SketchProblem) -> BTreeSet<ConstraintKey>` - The rows of the reference dimensions of `problem`: they measure and hold nothing.
-- `pub(in crate::sketch) fn candidate_misfit(sketch: &SketchRec, evaluation: &Evaluation, row: qymcad_solver::sketch::SolverConstraint, probe: &dyn TrialProbe) -> Option<f64>` - THE MISFIT a constraint not yet in the sketch leaves: the sketch's problem solved with the row put in, the root of the sum of the squares of the residuals of its rows at the solution - the number the released dimension tool said when it rolled a value back (`solve_or_roll_back`, `sk-dim-incompatible`).
+- `pub(in crate::sketch) fn candidate_misfit(sketch: &SketchRec, evaluation: &Evaluation, row: SolverConstraint, probe: &dyn TrialProbe) -> Option<f64>` - THE MISFIT a constraint not yet in the sketch leaves: the sketch's problem solved with the row put in, the root of the sum of the squares of the residuals of its rows at the solution - the number the released dimension tool said when it rolled a value back (`solve_or_roll_back`, `sk-dim-incompatible`).
 - `pub(in crate::sketch) fn refused(solution: &SketchSolution) -> BTreeSet<ConstraintKey>` - The constraints the solve of `solution` refused to take: those naming a point the problem does not have, a centre with no radius, a spline it cannot read.
 
 ## `qymcad_ops::sketch::solve::kept`
@@ -3359,10 +3369,10 @@ The solve of a sketch: the one caller of [`qymcad_solver::sketch::solve`] and [`
 - `pub(super) fn solves(sketch: &SketchRec, evaluation: &Evaluation, probe: &dyn TrialProbe) -> bool` - WHETHER `sketch` SOLVES with the numbers of `evaluation`, asked of `probe`, prepared as a settle prepares it (the centres of rectangles in their middles, the touchings followed): a sketch with nothing to solve solves, and a solve not answered judges nothing - it is taken as solving.
 - `pub(crate) enum Solver` - Who solves the sketch a check or a settle asks about.
 - `enum SolveSaid` - What a solve said of a sketch.
-- `pub(super) fn reading_by(problem: &SketchProblem, solver: Solver<'_>) -> Option<std::sync::Arc<crate::SketchReading>>` - THE READING OF `problem` by `solver`: its solve and the rank of its rows at the solution; `None` when the solver was busy.
+- `pub(super) fn reading_by(problem: &SketchProblem, of: ProblemOf, solver: Solver<'_>) -> Option<std::sync::Arc<crate::SketchReading>>` - THE READING OF `problem` by `solver`: its solve and the rank of its rows at the solution; `None` when the solver was busy.
 - `fn solve_said(sketch: &SketchRec, evaluation: &Evaluation, solver: Solver<'_>) -> SolveSaid` - THE ONE READING OF WHETHER `sketch` SOLVES with the numbers of `evaluation`, solved by `solver` as it stands: a sketch with nothing to solve solves.
 - `pub(super) fn problem_by(sketch: &SketchRec, evaluation: &Evaluation, solver: Solver<'_>) -> SketchProblem` - THE PROBLEM `sketch` PUTS TO THE SOLVER with the numbers of `evaluation`, bit for bit what [`sketch_problem`] builds: the probe's patched from the problem it built last ([`TrialProbe::sketch_problem`]), else built whole.
-- `pub(super) fn solution_by(problem: &SketchProblem, solver: Solver<'_>) -> Option<SketchSolution>` - THE SOLVE OF `problem` by `solver`, the solve an edit lands; `None` when the solver was busy.
+- `pub(super) fn solution_by(problem: &SketchProblem, of: ProblemOf, solver: Solver<'_>) -> Option<SketchSolution>` - THE SOLVE OF `problem` by `solver`, the solve an edit lands; `None` when the solver was busy.
 - `pub(super) fn settle_sketch(edit: &mut Edit<'_>, id: Id<SketchRec>, settling: Settling<'_>, layouts: &mut SettleLayouts, marks: Option<&SolvedMarks>) -> Result<(), Refusal>` - The settle of the sketch `id`, one the edit changed: the curves of its projections written where the last rebuild laid them, the sketch solved and written back, its driven copies laid, its contours found again.
 - `fn mark_if_standing(stored: &SketchRec, read: marks::Read<'_>, layouts: &mut SettleLayouts, marks: &SolvedMarks)` - `stored`, the sketch as a settle leaves it, marked in `marks` where it stands solved by the one rule of the copy ([`standing`]), its problem read from the problem the settle kept without a mark ([`KeptProblem::peeked`]) and prepared by what the settle remembers of it: what the rebuild's copy would find of it, found once here.
 - `struct OnDraft` - The landing of a run: the draft of the edit.

@@ -200,8 +200,7 @@ pub(crate) struct SplitSolved<'p> {
 }
 
 /// THE PROBLEM ACCEPTED, SPLIT AND SOLVED as [`solve`] solves it, judged by the size `sizing` gives: of the problem,
-/// or of the whole sketch a part of it was taken out of - what a part given alone and the parts a step touched are
-/// solved by.
+/// or of the whole sketch a part of it was taken out of - what the parts a step touched are solved by.
 pub(crate) fn split_solved<'p>(
     problem: &'p SketchProblem,
     request: &SolveRequest<'_>,

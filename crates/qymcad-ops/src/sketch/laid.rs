@@ -111,7 +111,7 @@ fn place_of(sketch: &SketchRec, at: Reference) -> Option<Place> {
             };
             let at = c + way * radius;
             // an arc that does not reach the quadrant has no point there
-            (curve.nearest(at).point.distance(at) <= tol::SAME_POINT.mm).then_some(Place { at, holds })
+            curve.nearest_within(at, tol::SAME_POINT).map(|_| Place { at, holds })
         }
         (Reference::Middle(_) | Reference::Quadrant { .. }, _) => None,
     }

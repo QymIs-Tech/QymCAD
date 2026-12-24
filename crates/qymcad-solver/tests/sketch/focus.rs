@@ -1,14 +1,13 @@
-//! One part of a sketch alone: the part that holds a point, by places in the problem; the part given alone solved to
-//! the same bits as inside the whole sketch, by the size of the whole; the freedom one constraint takes; and the
-//! diagnostics and residuals of a sketch where it stands.
+//! Parts of a sketch by themselves, solved to the same bits as inside the whole sketch; the freedom one constraint
+//! takes; and the diagnostics and residuals of a sketch where it stands.
 
 use qymcad_math::Point2;
 use qymcad_math::lm::{Clock, TimeLeft};
 use qymcad_math::work::WorkDone;
 use qymcad_solver::sketch::{
-    Budget, ConstraintKey, DiagnosisMemo, DistanceAxis, Drag, LineKeys, PartPlaces, PointKey, Role, SketchProblem,
-    SketchSize, SketchSolution, SolveRequest, SolverConstraint, checks_standing, conflicts_standing, diagnose,
-    diagnose_standing, freedom_taken, part_holding, residuals, residuals_standing, solve, solve_part,
+    Budget, ConstraintKey, DiagnosisMemo, DistanceAxis, Drag, Fixedness, LineKeys, PointKey, Role, SketchProblem,
+    SketchSolution, SolveRequest, SolverConstraint, checks_standing, conflicts_standing, diagnose, diagnose_standing,
+    freedom_taken, parts_with, residuals, residuals_standing, solve,
 };
 
 use crate::fixtures::{PLACES, Sketch, answered, whole};
@@ -69,15 +68,6 @@ fn spread() -> Sketch {
     s
 }
 
-/// The problem of the places given, taken out of `whole`.
-pub(crate) fn taken(whole: &SketchProblem, places: &PartPlaces) -> SketchProblem {
-    SketchProblem {
-        points: places.points.iter().map(|i| whole.points[*i]).collect(),
-        radii: places.radii.iter().map(|j| whole.radii[*j]).collect(),
-        constraints: places.constraints.iter().map(|k| whole.constraints[*k].clone()).collect(),
-    }
-}
-
 pub(crate) fn points_of(solution: &SketchSolution) -> Vec<Point2> {
     answered(solution).points.clone()
 }
@@ -86,49 +76,33 @@ pub(crate) fn bits(points: &[Point2]) -> Vec<u64> {
     points.iter().flat_map(|p| [p.x.to_bits(), p.y.to_bits()]).collect()
 }
 
+/// THE PARTS OF GIVEN ROWS TAKEN OUT SOLVE AS INSIDE THE WHOLE SKETCH, bit for bit, though solved by themselves as a
+/// sketch of their own - with a drag of a point of them and without, on one thread and on four: the farthest points of
+/// the sketch come with them, and nothing else does.
 #[test]
-fn the_part_holding_a_point_is_found_by_its_places() {
+fn the_parts_of_given_rows_taken_out_solve_to_the_bits_of_the_whole() {
     let s = spread();
     let problem = &s.problem;
-    let key = |place: usize| problem.points[place].key;
-    let first = part_holding(problem, key(2));
-    assert_eq!(
-        first,
-        Some(PartPlaces { points: vec![1, 2, 3], radii: Vec::new(), constraints: vec![0, 1, 2, 3] }),
-        "the first corner"
-    );
-    let second = part_holding(problem, key(5));
-    assert_eq!(
-        second,
-        Some(PartPlaces { points: vec![5, 6, 7], radii: Vec::new(), constraints: vec![4, 5, 6, 7] }),
-        "the second corner"
-    );
-    let lone = PartPlaces { points: vec![4], ..PartPlaces::default() };
-    assert_eq!(part_holding(problem, key(4)), Some(lone), "a free point of no constraint is a part of its own");
-    let pinned = PartPlaces { points: vec![0], ..PartPlaces::default() };
-    assert_eq!(part_holding(problem, key(0)), Some(pinned), "a fixed point of no constraint is a part of its own");
-    assert_eq!(part_holding(problem, PointKey { raw: 999 }), None, "a point the problem does not hold");
-}
-
-/// THE PART GIVEN ALONE COMES OUT AS INSIDE THE WHOLE SKETCH, bit for bit, by the size of the whole - with a drag of a
-/// point of it and without, on one thread and on four.
-#[test]
-fn a_part_given_alone_solves_to_the_bits_of_the_whole() {
     let mut failures = Vec::new();
-    let s = spread();
-    let problem = &s.problem;
-    let size = SketchSize::of(problem.points.iter().map(|p| p.at));
-    for threads in [1, 4] {
-        for seed in [1, 5] {
-            for drag in [None, Some(Drag { point: problem.points[seed + 1].key, to: Point2 { x: 9.0, y: 2.0 } })] {
+    for asked in [vec![0], vec![5], vec![1, 6], vec![]] {
+        let keys = asked.iter().map(|row: &usize| problem.constraints[*row].key).collect();
+        let part = parts_with(problem, &keys);
+        // the two fixed points the sketch is spread by, and three points and four rows a corner asked
+        if part.points.len() != 2 + 3 * asked.len() || part.constraints.len() != 4 * asked.len() {
+            failures.push(format!("{asked:?}: {} points, {} rows", part.points.len(), part.constraints.len()));
+        }
+        let led = part.points.iter().find(|p| p.fixed == Fixedness::Free);
+        let drag = led.map(|p| Drag { point: p.key, to: Point2 { x: 9.0, y: 2.0 } });
+        for drag in [None, drag] {
+            for threads in [1, 4] {
                 let request = SolveRequest { drag, ..whole(threads) };
                 let inside = points_of(&solve(problem, &request));
-                let places = part_holding(problem, problem.points[seed].key).expect("the part");
-                let alone = points_of(&solve_part(&taken(problem, &places), &request, size));
-                let want: Vec<Point2> = places.points.iter().map(|i| inside[*i]).collect();
+                let alone = points_of(&solve(&part, &request));
+                let place =
+                    |key: PointKey| problem.points.iter().position(|p| p.key == key).expect("a point of the sketch");
+                let want: Vec<Point2> = part.points.iter().map(|p| inside[place(p.key)]).collect();
                 if bits(&alone) != bits(&want) {
-                    failures
-                        .push(format!("{threads} threads, part of {seed}, drag {drag:?}: {alone:?} against {want:?}"));
+                    failures.push(format!("{asked:?}, drag {drag:?}, {threads} threads: {alone:?} against {want:?}"));
                 }
             }
         }

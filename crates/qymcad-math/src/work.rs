@@ -21,7 +21,7 @@ pub enum WorkKind {
     CurveArranged,
     /// A pair of boxes of curves tried for whether they meet, or a place of a sketch against a point a drag moves.
     PairTried,
-    /// A record of a sketch walked by a pass over the whole sketch.
+    /// A record of a sketch walked by a pass over the whole sketch, or over the parts of it a row is judged on.
     RecordWalked,
     /// A Levenberg-Marquardt run made.
     RunMade,
@@ -56,6 +56,10 @@ pub enum WorkKind {
     VertexPlaced,
     /// A mark of the overlays of the view laid on the screen: a line, a fill of a triangle, a disc, a caption.
     MarkLaid,
+    /// A curve searched along for its place nearest to a point.
+    CurveSearched,
+    /// A node of the sides of triangles set out to be walked into loops.
+    NodeSetOut,
     /// A triangle of a mesh placed into the block the scene draws and picks it by.
     TrianglePlaced,
     /// A vertex written into the pieces the graphics card draws.
@@ -216,6 +220,8 @@ impl WorkKind {
         WorkKind::RegionSought,
         WorkKind::RequestChecked,
         WorkKind::TrianglePrepared,
+        WorkKind::NodeSetOut,
+        WorkKind::CurveSearched,
     ];
 
     fn place(self) -> usize {
@@ -285,12 +291,14 @@ impl WorkKind {
             WorkKind::RegionSought => 62,
             WorkKind::RequestChecked => 63,
             WorkKind::TrianglePrepared => 64,
+            WorkKind::NodeSetOut => 65,
+            WorkKind::CurveSearched => 66,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 65;
+const KINDS: usize = 67;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

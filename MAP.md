@@ -793,8 +793,8 @@ Sketch, solving:
 - `sketch::SketchSolution`, `SketchResult`, `SolveVerdict`, `SolvedGeometry`, `Reading`, `ReadValue`, `PartReport`,
   `PartOutcome`, `PartOutcome::reads_residual`, `PartFailure`, `PartId`, `SketchRefusal` - the answer, reached through its
   verdict, part by part (a part a drag left untouched has no residual read)
-- `sketch::part_holding`, `sketch::solve_part`, `PartPlaces`, `SketchSize`, `SketchSize::of` - one part of a sketch
-  alone, solved as the whole solve would
+- `sketch::parts_with` - the parts that hold given rows, taken out as a problem of their own that solves as inside the
+  whole
 
 Sketch, diagnosing and measuring:
 - `sketch::diagnose`, `sketch::DiagnosisMemo`, `Diagnosis`, `Freedom`, `ConflictSet` - the freedom left, the free
@@ -858,7 +858,7 @@ Must not:
 | `qymcad_solver::sketch::curve_rows` | THE ROW OF A CONSTRAINT ON CURVES and its slopes: the places read afresh by one search along the curves |  |  |
 | `qymcad_solver::sketch::curves` | THE READING OF CURVES OF ANY KIND for the constraints on them: a point on a curve, two curves touching, the least |  |  |
 | `qymcad_solver::sketch::echelon` | THE REDUCTION OF THE SKETCH DIAGNOSTICS: the rows of the constraints with their residuals reduced to row echelon |  |  |
-| `qymcad_solver::sketch::focus` | ONE PART OF A SKETCH ALONE: which points, radii and constraints of a problem make the part that holds a point, and | `PartPlaces`, `SketchSize` | `of`, `part_holding`, `solve_part` |
+| `qymcad_solver::sketch::focus` | PARTS OF A SKETCH BY THEMSELVES: the parts that hold given rows, taken out of a problem as a problem of their own |  | `parts_with` |
 | `qymcad_solver::sketch::freedom` | THE DIAGNOSTICS DOOR: the freedom left in a sketch, its free points, its redundant and its contradictory | `DiagnosisMemo` | `checks_standing`, `conflicts_standing`, `diagnose`, `diagnose_standing`, `freedom_taken`, `residuals`, `residuals_standing` |
 | `qymcad_solver::sketch::kept::touched` | THE SOLVE OF WHAT A STEP TOUCHED: a problem told by its caller which points moved and which rows were laid, changed | `Touched` |  |
 | `qymcad_solver::sketch::kept` | THE SPLIT OF A PROBLEM KEPT FOR THE NEXT SOLVE of a problem of the same shape: what [`super::parts::accept`] took | `KeptLayout` | `solve`, `solve_touched` |
@@ -2529,7 +2529,7 @@ Must not:
 | `qymcad_ops::operation` | The operation contract: what every family of requests answers before and while it changes the document. | `Applied`, `ApplyCtx`, `CheckCtx`, `ContextPath`, `Cost`, `OpEffect`, `OpIntent`, `Operation` | `absorb`, `active`, `check_on`, `components`, `evaluation`, `in_place`, `made`, `revision`, `root`, `through`, `to_component` |
 | `qymcad_ops::paste` | The behaviour of the paste requests ([`PasteOp`]): what the clipboard holds, put into the document. |  |  |
 | `qymcad_ops::paste::sketch` | The paste of a sketch onto a plane and of sketch geometry at a click: the one job of putting copied sketch records |  | `leave_document`, `of` |
-| `qymcad_ops::probe` | The trials a check may ask for: whether a body operation or a node would land, the solve of a sketch problem, and | `ReadAnswer`, `SketchReading`, `SketchReadings`, `SolveAnswer`, `TrialAnswer`, `TrialProbe` | `drag_request`, `drag_sketch_on`, `problem`, `read`, `read_anew`, `read_sketch_on`, `solve`, `solve_sketch_on` |
+| `qymcad_ops::probe` | The trials a check may ask for: whether a body operation or a node would land, the solve of a sketch problem, and | `ProblemOf`, `ReadAnswer`, `SketchReading`, `SketchReadings`, `SolveAnswer`, `TrialAnswer`, `TrialProbe` | `drag_request`, `drag_sketch_on`, `problem`, `read`, `read_anew`, `read_sketch_on`, `solve`, `solve_sketch_on` |
 | `qymcad_ops::remove` | The one delete policy of every record, and the removal of a set of records from a draft. |  |  |
 | `qymcad_ops::request::assembly` | The requests of the Assembly workbench: components, their placement and visibility, and what holds them together | `AssemblyOp`, `ChangeConnector`, `ChangeJoint`, `ChangeMate`, `ChangeRelation`, `CloneComponent`, `CompPatternSpec`, `ConnectorChange`, `ConnectorPick`, `DeleteComponent`, `GoalOrigin`, `GroupInto`, `JointChange`, `JointEnd`, `MateSpec`, `MirrorPartSpec`, `NewComponent`, `NewConnector`, `NewExternalRef`, `NewJoint`, `NewMate`, `NewRelation`, `PlaceComponent`, `PlacedComponent`, `PlacementField`, `PlacementGoal`, `PullMechanism`, `ReorderComponent`, `Reparent`, `SetGrounding`, `SetVisibility`, `SiblingPlace`, `VisibilityTarget`, `WidthPicks` | `delete_rule` |
 | `qymcad_ops::request::batch` | Several requests as one change ([`Batch`]): the door of every compound edit a tool or a panel makes at once (a | `Batch`, `BatchStep`, `MadeCurve`, `MadeIndex`, `MadePoint`, `MadeRecord`, `MadeTie`, `MadeValue`, `OnMade`, `OnMadeBody`, `StepDoes`, `StepIndex`, `TiePlace` |  |

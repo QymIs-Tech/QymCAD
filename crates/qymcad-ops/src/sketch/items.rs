@@ -570,7 +570,8 @@ pub(super) fn place(edit: &mut Edit<'_>, op: &PlacePoints, probe: &dyn crate::Tr
     let problem = probe.sketch_problem(&work.sketch, &evaluation);
     if !problem.constraints.is_empty() {
         let keys: BTreeSet<_> = op.places.iter().map(|place| super::translate::pk(place.point)).collect();
-        let crate::SolveAnswer::Solved(solution) = probe.solve_sketch(&super::translate::held_still(&problem, &keys))
+        let crate::SolveAnswer::Solved(solution) =
+            probe.solve_sketch(&super::translate::held_still(&problem, &keys), crate::ProblemOf::Sketch)
         else {
             return Err(super::refusals::placed_against_ties());
         };
