@@ -192,6 +192,13 @@ pub(crate) fn run() -> ExitCode {
     }
 }
 
+/// THE ICON OF THE WINDOW, the picture of the start page: with none given the toolkit puts its own on the task bar of
+/// Windows and over the icon of the bundle in the Dock of macOS.
+#[must_use]
+pub fn window_icon() -> egui::IconData {
+    eframe::icon_data::from_png_bytes(crate::panels::work::LOGO).unwrap_or_default()
+}
+
 /// THE WINDOW OPENED, as many times as it takes: a window that did not open on the adapter planned is opened again on
 /// the next one in the same run - the toolkit keeps its loop of events between two windows - each turn leaving one
 /// adapter out, so the turns end. The start asked of `pending` is taken by the window that opens; a start the program
@@ -204,7 +211,8 @@ fn open_window(
     loop {
         let mut options = eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default()
-                .with_inner_size([qymcad_math::single(START_WINDOW.x), qymcad_math::single(START_WINDOW.y)]),
+                .with_inner_size([qymcad_math::single(START_WINDOW.x), qymcad_math::single(START_WINDOW.y)])
+                .with_icon(window_icon()),
             renderer: eframe::Renderer::Wgpu,
             persist_window: false,
             persistence_path: None,

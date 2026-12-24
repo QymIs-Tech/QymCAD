@@ -167,6 +167,10 @@ what = "WASI for plugins: what a plugin sees of the system (output, clock), ever
 latest = "30.0.2"
 what = "drawing the 3D view on the graphics card; the version eframe 0.35 takes (egui-wgpu pulls wgpu 29), the choice of card in qymcad-gpu"
 
+[winresource]
+latest = "0.1.34"
+what = "the icon of the program put into the .exe on Windows"
+
 [wit-bindgen]
 latest = "0.63.0"
 what = "the plugin SDK: bindings to the package qymcad:plugin for wasm32-wasip2 from the same wit folder as the host's"

@@ -76,6 +76,10 @@ qymcad-library.workspace = true
 # the stack of the window's thread on Windows is the one every thread of the program has (`THREAD_STACK`)
 qymcad-threads.workspace = true
 
+# the resource compiler of Windows puts the icon of the program into the .exe; asked for on Windows alone
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
 [lints]
 workspace = true
 

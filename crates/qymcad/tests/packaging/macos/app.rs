@@ -26,6 +26,11 @@ fn a_bundle_where_nothing_names_the_build_machine_is_still_assembled() {
     ] {
         assert!(held.contains(entry), "the image does not hold {entry}:\n{held}");
     }
+    let plist = fs::read_to_string(dir.join("dist/QymCAD.app/Contents/Info.plist")).expect("the list of the app");
+    assert!(
+        plist.contains("<key>CFBundleIconFile</key><string>qymcad</string>"),
+        "the app does not name its icon:\n{plist}"
+    );
 
     let calls = fs::read_to_string(dir.join("calls.txt")).expect("the tool was called");
     assert!(
