@@ -6,8 +6,7 @@ use qymcad_doc::{
 };
 use qymcad_doc::{Refusal, RefusalCode};
 use qymcad_kernel_port::{PieceCount, RefusalReason};
-use qymcad_math::Angle;
-use qymcad_math::Point3;
+use qymcad_math::{Angle, Plane, Point3};
 use qymcad_ops::OffsetBy;
 use qymcad_phrase::{Key, key};
 use qymcad_pick::WantKind;
@@ -122,6 +121,19 @@ impl PlaneCut {
     /// chosen): at the plane laid off its base by the shift, pointing the way a larger shift moves it - the face's
     /// outward normal, the positive axis across a base plane. `None` before a plane is held.
     pub(super) fn arrow_place(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<HandlePlace> {
+        let laid = self.laid(state, read)?;
+        Some(HandlePlace {
+            item: qymcad_tool::HandleItem::Whole,
+            rate: qymcad_tool::HandleRate::AsDragged,
+            handle: self.arrow.clone(),
+            at: laid.origin,
+            dir: laid.normal,
+        })
+    }
+
+    /// The plane the body is cut by, in the world: the plane chosen laid off its base by the shift, its normal the way
+    /// a larger shift moves it. `None` before a plane is held.
+    pub(super) fn laid(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<Plane> {
         let from = state.values(&self.plane).first().and_then(|value| offset_from(value, read))?;
         let by = OffsetBy {
             offset: usual::field_number(state, &self.offset, read).unwrap_or(0.0),
@@ -131,13 +143,7 @@ impl PlaneCut {
             turn: Angle::ZERO,
         };
         let laid = qymcad_ops::offset_plane(from, by);
-        Some(HandlePlace {
-            item: qymcad_tool::HandleItem::Whole,
-            rate: qymcad_tool::HandleRate::AsDragged,
-            handle: self.arrow.clone(),
-            at: laid.frame.origin,
-            dir: laid.away,
-        })
+        Some(Plane { origin: laid.frame.origin, normal: laid.away })
     }
 }
 

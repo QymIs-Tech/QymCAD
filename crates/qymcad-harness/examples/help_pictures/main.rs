@@ -41,9 +41,9 @@ use machining::{
 };
 use part::{
     block_in_a_grid, block_with_tool_in_hand, box_and_cylinder, eight_about_z, extrusion_reopened,
-    face_copied_and_handed_back, hole_wall_measured, mesh_in_recognition, open_box_closed, opening_patched,
-    pieces_cut_one_by_another, plane_over_the_block, plate_mirrored, rectangle_in_hand, ring_turned,
-    round_along_a_bend, sheets_stitched, square_to_circle, surface_thickened,
+    face_copied_and_handed_back, hole_wall_measured, mesh_copied_beside, mesh_in_recognition, mesh_side_in_recognition,
+    open_box_closed, opening_patched, pieces_cut_one_by_another, plane_over_the_block, plate_mirrored,
+    rectangle_in_hand, ring_turned, round_along_a_bend, sheets_stitched, square_to_circle, surface_thickened,
 };
 use sketch::{
     arc_down, broken_at_the_crossing, circle_alone, circle_deleted, circles_on_a_centre_line, circles_two_four_six,
@@ -246,9 +246,11 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "part-loft", take: Take::Reached(square_to_circle) },
     Shot { picture: "part-mirror", take: Take::Reached(plate_mirrored) },
     Shot { picture: "part-move-body", take: Take::Reached(|d| block_with_tool_in_hand(d, code!("gizmo-step"))) },
+    Shot { picture: "part-move-mesh", take: Take::Reached(mesh_copied_beside) },
     Shot { picture: "part-offset-surface", take: used("part", code!("offset-surface")) },
     Shot { picture: "part-primitives", take: Take::Reached(box_and_cylinder) },
     Shot { picture: "part-recognise", take: Take::Window(mesh_in_recognition) },
+    Shot { picture: "part-recognise-side", take: Take::Window(mesh_side_in_recognition) },
     Shot { picture: "part-revolve", take: Take::Reached(ring_turned) },
     Shot { picture: "part-shell", take: used("part", code!("shell")) },
     Shot { picture: "part-split-body", take: used("part", code!("split-body")) },

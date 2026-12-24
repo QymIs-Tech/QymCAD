@@ -1255,6 +1255,12 @@ kernel-note-cut-left-open = The mesh is open where the plane cuts it, so the cut
     [one] { $ends } break
    *[other] { $ends } breaks
 } in its outline). Move the plane past the hole, or mend the mesh.
+# A warning on a body made of a mesh: it is a skin with holes, not a solid; $sides is how many of its sides one face alone
+# stands at.
+kernel-note-left-open = The body did not close: { $sides ->
+    [one] { $sides } side of it stays open
+   *[other] { $sides } sides of it stay open
+}, marked red. Operations that need a solid refuse it. Mend the holes of the mesh, or select another tolerance.
 # An operation refusal: it was to add material and added none; volumes in mm^3.
 kernel-nothing-added = The operation added no material ({ $before } -> { $after } mm³). Check the values of the operation and where it stands against the body.
 # An intersection refusal: the bodies share no volume.

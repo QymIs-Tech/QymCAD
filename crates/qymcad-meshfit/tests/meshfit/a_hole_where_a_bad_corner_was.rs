@@ -6,6 +6,7 @@
 //! behaviour: kept as slivers, the triangles round the corner had the regions read past their end ("index out of
 //! bounds: the len is 6 but the index is 4294967295").
 
+use qymcad_kernel_port::NeverStop;
 use qymcad_math::Point3;
 use qymcad_meshfit::{RecogniseSettings, SurfaceKind, TriangleKind, prepare_report};
 
@@ -92,7 +93,7 @@ fn a_hole_where_a_bad_corner_was_is_covered_by_the_regions_round_it() {
             failures
                 .push(format!("{}: {:?}, expected {} of {:?}", row.name, shown.counts, row.regions_of_kind, row.kind));
         }
-        let report = row.soup.mesh().map(|mesh| prepare_report(&mesh)).unwrap_or_default();
+        let report = row.soup.mesh().ok().and_then(|mesh| prepare_report(&mesh, &NeverStop).ok()).unwrap_or_default();
         let corners: Vec<usize> = report.holes.iter().map(|h| h.points.len()).collect();
         if corners != [row.hole_corners] {
             failures.push(format!("{}: holes of {corners:?} corners, expected one of {}", row.name, row.hole_corners));

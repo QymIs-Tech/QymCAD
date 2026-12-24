@@ -191,6 +191,11 @@ pub enum LandingNote {
         /// How many places the walls end at without meeting.
         ends: u32,
     },
+    /// A body made of a mesh is a skin, not a solid: it stays open along sides of one face each.
+    LeftOpen {
+        /// How many sides.
+        sides: u32,
+    },
 }
 
 /// The most parts a step back is said in: one part in 10^12 lies far past the finest step the kernel takes (2e-8 of a
@@ -228,6 +233,9 @@ impl Said for LandingNote {
             LandingNote::CutLeftOpen { ends } => {
                 Phrase::new(key!("kernel-note-cut-left-open")).with("ends", Arg::count(*ends))
             }
+            LandingNote::LeftOpen { sides } => {
+                Phrase::new(key!("kernel-note-left-open")).with("sides", Arg::count(*sides))
+            }
         }
     }
 
@@ -239,7 +247,8 @@ impl Said for LandingNote {
             | LandingNote::KeptAsItCame { .. }
             | LandingNote::InnerRoundingSharp { .. }
             | LandingNote::KeptOnSurface { .. }
-            | LandingNote::CutLeftOpen { .. } => Tone::Warning,
+            | LandingNote::CutLeftOpen { .. }
+            | LandingNote::LeftOpen { .. } => Tone::Warning,
         }
     }
 }

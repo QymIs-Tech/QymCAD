@@ -13,7 +13,7 @@ face. Click the mesh, choose what to get, **Enter**.
    once: a recognition reopened keeps its way.
 4. **Part of the mesh** - **Whole**, or **By a plane**: click a plane, set the **Offset** by the number or the arrow and
    choose under **Recognise** the side **Below the plane** or **Above the plane**. **Enter** cuts the mesh and recognises
-   that side; the other side stays a mesh. The walls found are not counted before **Enter** here.
+   that side; the other side stays a mesh. Before **Enter** the bar counts the surfaces of that side, the cut among them.
 5. For **Exact surfaces**: **Tolerance** - at the mesh, as a number or a formula. 1 suits a mesh exported from a CAD; a coarser
    mesh (a scan, a remeshed one) needs more - 10 or 100. **Sharp edge** - the angle between neighbouring triangles
    above which their edge is a real edge of the body, 30° at first.
@@ -22,6 +22,8 @@ face. Click the mesh, choose what to get, **Enter**.
    body would be heavy without it. 0 leaves the mesh as it is.
 7. Before **Enter** the bar counts what was found: planes, cylinders, cones, spheres, tori, helical and free
    forms, and what was not recognised. **Enter** applies; **Esc** cancels.
+
+![The mesh of a block with a side of a plane chosen: the arrow at the cut and the offset of the plane beside it.](img/part-recognise-side.png)
 
 ## What comes out
 
@@ -35,6 +37,8 @@ face. Click the mesh, choose what to get, **Enter**.
   Undo brings it back in one step.
 - **A part of the mesh is two rows in the tree** - "Split body" and the recognition on it, made and undone in one step.
   Move the plane in the row of the [split](part/13-split-body), change the tolerance in the row of the recognition.
+- **The bar counts nothing for a side of a plane** - no plane is picked yet, or it does not cut the mesh: a base plane
+  the part stands on runs along its edge. Set the **Offset**.
 - **A click on anything but a mesh** picks nothing and says so at once.
 - **What fits no surface stays as pieces of mesh inside the body.** If there are many, raise the
   tolerance or take **As it is**.

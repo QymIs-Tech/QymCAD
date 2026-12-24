@@ -40,7 +40,8 @@ The cache of the scene: the last scene made and the block of every item shown. O
 - `pub struct BlocksAhead` - THE BLOCKS OF THE BODIES OF A DOCUMENT TO BE LAID BY A JOB, one a shape ([`crate::blocks_ahead`]).
 - `impl BlocksAhead`
   - `pub fn digest(&self) -> u64` - What tells them apart: the meshes they lay, named by their addresses while something holds them - as this does, and the blocks made of it.
-  - `pub fn laid(&self, threads: Option<&ThreadBudget>, stopped: &(dyn Fn() -> bool + Sync)) -> Option<Vec<ReadyBlock>>` - The blocks laid now, on `threads` where there are any; `None` once `stopped` says nobody waits for them.
+  - `pub fn laid(&self, way: &AheadWay, stopped: &(dyn Fn() -> bool + Sync)) -> Option<Vec<ReadyBlock>>` - The blocks laid now with what the card takes of each, as `way` says; `None` once `stopped` says nobody waits for them.
+- `pub struct AheadWay` - How blocks are laid by a job ([`BlocksAhead::laid`]).
 - `pub enum LaidWeight` - How long the block of a laid body holds the frame that lays it.
 - `impl LaidBody`
   - `pub fn weight(&self) -> LaidWeight` - How heavy its block is.
@@ -51,17 +52,19 @@ The cache of the scene: the last scene made and the block of every item shown. O
 - `struct Firsts` - The first source of each shape and cut, found by the shape.
 - `impl<'a> Firsts<'a>`
   - `fn place_of(&mut self, source: &BlockSource<'a>) -> usize` - The place of the source of the shape and the cut of `source`, which is taken in where there is none.
+- `fn shows_bodies(scene: &Scene) -> bool` - Whether `scene` shows a body of the document.
 - `struct CachedBlock` - A block and what it was built from.
 - `impl SceneCache`
   - `pub fn on(threads: ThreadBudget) -> SceneCache` - An empty cache building the blocks missing from a scene on `threads`, side by side.
   - `pub fn take(&mut self, ready: &ReadyBlock)` - THE BLOCK `ready` TAKEN as the one of its item, unless the item has the block of that mesh already.
   - `pub fn leave_out(&mut self, ahead: Option<&BlocksAhead>)` - THE ITEMS OF `ahead` LEFT OUT OF THE SCENE until their blocks are taken; none are where it is `None`.
   - `pub fn leaves_out(&self) -> LeftOut` - Whether bodies of the document are left out of the scene.
-  - `pub fn forget_bodies(&mut self)` - THE BODIES OF THE DOCUMENT FORGOTTEN: another document is shown, and nothing of the one before stays on the screen, so its own heavy bodies are laid by a job like those of the first ([`crate::blocks_ahead`]).
-  - `pub(crate) fn has_none(&self, item: ItemRef) -> bool` - Whether no block of `item` is here, of any mesh.
+  - `pub fn of_document(&mut self, number: u64)` - The document shown is the `number`-th of the run: WHERE ANOTHER ONE WAS, ITS BODIES ARE FORGOTTEN, nothing of it stays on the screen, the scene that held them neither.
+  - `pub(crate) fn standing(&self) -> Option<&Arc<Scene>>` - The last scene, standing while bodies are left out of the next: one that shows a body of the document.
+  - `pub(crate) fn lacks(&self, item: ItemRef, built: &Arc<Built<NameId>>) -> bool` - Whether the block of `item` laid of `built` is not here.
   - `pub(crate) fn waits(&self, item: ItemRef) -> bool` - Whether `item` is left out.
   - `pub(crate) fn key_of(&self, input: &SceneInput<'_>) -> SceneKey` - The key of the scene of `input` made from this cache: that of the input, and of what is left out of it.
-  - `pub(crate) fn ahead_of(&self, bodies: Vec<ShownBody<'_>>) -> Option<BlocksAhead>` - THE BLOCKS OF `bodies` TO BE LAID BY A JOB: of those with no block of any mesh here, one a shape, where they come to [`HEAVY_MESH`] triangles together; `None` where the frame lays them itself.
+  - `pub(crate) fn ahead_of(&self, bodies: Vec<ShownBody<'_>>) -> Option<BlocksAhead>` - THE BLOCKS OF `bodies` TO BE LAID BY A JOB: of those with no block of their mesh here, one a shape, where they come to [`HEAVY_MESH`] triangles together; `None` where the frame lays them itself.
   - `fn held(&self, source: &BlockSource<'_>) -> Option<&Arc<BodyBlock>>` - The block cached for `source` standing as the scene reads it, or `None`: what it was built from has changed.
   - `pub(crate) fn prepare(&mut self, sources: Vec<BlockSource<'_>>)` - THE BLOCKS OF `sources` THE CACHE DOES NOT HOLD, so the scene takes them ready-made: each shape laid once, however many items stand of it - the items of one shape and one cut take one block, the one a held item has already where there is one - and the shapes side by side on the threads there are.
   - `fn laid(&mut self, sources: &[BlockSource<'_>]) -> Vec<Arc<BodyBlock>>` - The blocks of `sources`, no two of one shape and cut, in their order.
@@ -70,7 +73,7 @@ The cache of the scene: the last scene made and the block of every item shown. O
   - `fn keep(&mut self, source: &BlockSource<'_>, block: &Arc<BodyBlock>)` - `block` kept as the one of `source`.
   - `pub fn stats(&self) -> SceneStats` - What the last call of [`crate::scene_of`] did.
   - `pub(crate) fn block(&mut self, source: &BlockSource<'_>) -> Arc<BodyBlock>` - THE BLOCK of `source.item` for this body and section, in the frame of the body: the one built before when the mesh and the section, read in the frame of the body, are the same.
-  - `pub(crate) fn face_colours(&mut self, source: &FacesSource<'_>) -> FaceColours` - THE COLOURS OF THE FACES of `source.item`: the table laid before while the mesh, the colours of its faces and the palette are the same, else laid now.
+  - `pub(crate) fn face_colours(&mut self, source: &FacesSource<'_>) -> FaceColours` - THE COLOURS OF THE FACES of `source.item`: the table laid before while the mesh, the colours of its faces and of its triangles and the palette are the same, else laid now.
   - `pub(crate) fn keep_only(&mut self, live: &BTreeSet<ItemRef>)` - Lets go of the blocks and the colours of items no longer shown: a body hidden holds no memory.
 
 ## `qymcad_scene::cast`
@@ -184,6 +187,7 @@ The blocks the graphics card takes, as plain data: indexed vertices per item, th
 - `pub struct ChunkPlace` - Where a piece lies among the card's buffers: which one, and from which vertex and index.
 - `pub struct ChunkRoom` - How many vertices and indices: what a piece takes, what a place holds, how long a buffer is.
 - `impl ChunkRoom`
+  - `const MOST: ChunkRoom` - The most a part takes, on a card of any limit past it.
   - `fn of(limits: BufferLimits) -> ChunkRoom` - The room of a buffer of the card's limit: vertices and indices apart, since a closed mesh carries about six indices per vertex and the indices fill their buffer first.
   - `pub fn needed_by(piece: &GpuPiece) -> ChunkRoom` - The room `piece` takes: its vertices, its triangles and its coarse ones.
   - `pub fn bytes(self) -> u64` - The bytes it takes on the card.
@@ -201,6 +205,11 @@ The blocks the graphics card takes, as plain data: indexed vertices per item, th
   - `pub fn on(threads: ThreadBudget) -> BlockCache` - An empty cache making the entries of a scene on `threads`, side by side.
 - `struct Entry` - The parts of one item's block and what they were made from.
 - `struct CapsEntry` - The caps made before and what they were made from.
+- `pub(crate) struct CardParts` - THE PARTS OF A BLOCK LAID AHEAD OF THE FRAME THAT DRAWS IT, every triangle in the body's own colour, in the buffers of a card of no limit under that of a part: a card of less lays its own.
+- `impl CardParts`
+  - `pub(crate) fn of(mesh: &Mesh, triangles: &[BlockTriangle], look: CardLook<'_>) -> CardParts` - The parts of `block`, the block of a body of `mesh`, shaded as `shading` says; its normals worked on `threads`.
+  - `fn for_item(&self, item: &SceneItem, laying: &Laying<'_>) -> Option<Arc<[Part]>>` - These parts for `item`, where they are what it would be laid as.
+- `pub(crate) struct CardLook` - How the parts of a block are laid ahead: shaded, and on which threads.
 - `struct Part` - One part of a block.
 - `fn gpu_point(p: Point3) -> GpuPoint` - A point for the card.
 - `pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBlocks` - THE BLOCKS OF THE SCENE for the card: every item's block taken ready-made wherever it stands, or made again, the caps of the section, the look table, and each piece placed among buffers within the card's limit.
@@ -211,11 +220,13 @@ The blocks the graphics card takes, as plain data: indexed vertices per item, th
 - `struct Laying` - What the parts of an item are laid with.
 - `struct Missing` - An item whose entry is to be made, and the others that take the same.
 - `fn stands(old: &Entry, item: &SceneItem, shading: FaceShading) -> bool` - Whether the entry `old` stands for `item`: its block and the look of its faces the same, wherever the body now is.
-- `fn written(parts: Vec<Part>) -> Vec<Part>` - `parts`, their vertices counted as written ([`WorkKind::VertexWritten`]).
-- `fn corner_normals(item: &SceneItem, laying: &Laying<'_>) -> Vec<Option<Unit3>>` - The normals of the corners of a body's triangles, in its own frame, for smooth shading: the surface's own at the vertices of a mesh that carries them (the kernel lays a body face by face, so a sharp edge is never smoothed), the corners smoothed within the crease for a mesh that carries none, whatever laid it - a file, a copy a workbench keeps, a clamp, a cutter: it shares its vertices across sharp edges too.
+- `struct LaidOnCard` - What the parts of a block are laid from.
+- `impl LaidOnCard<'_>`
+  - `fn of(item: &SceneItem) -> LaidOnCard<'_>` - What `item` is laid from.
+- `fn corner_normals(mesh: &Mesh, laying: &Laying<'_>) -> Vec<Option<Unit3>>` - The normals of the corners of a body's triangles, in its own frame, for smooth shading: the surface's own at the vertices of a mesh that carries them (the kernel lays a body face by face, so a sharp edge is never smoothed), the corners smoothed within the crease for a mesh that carries none, whatever laid it - a file, a copy a workbench keeps, a clamp, a cutter: it shares its vertices across sharp edges too.
 - `struct Filling` - A part being filled.
 - `struct Written` - A vertex of the mesh written into a part.
-- `fn parts_of(item: &SceneItem, laying: &Laying<'_>) -> Vec<Part>` - The parts of one item: its triangles, a vertex of the mesh written once and shared by every whole triangle of one row and one normal; the pieces of cut triangles bring vertices of their own.
+- `fn parts_of(laid: &LaidOnCard<'_>, laying: &Laying<'_>) -> Vec<Part>` - The parts of one block: its triangles, a vertex of the mesh written once and shared by every whole triangle of one row and one normal; the pieces of cut triangles bring vertices of their own.
 - `fn blended(triangle: &Triangle3, p: Point3, normal_at: &dyn Fn(usize) -> Option<Unit3>) -> Option<Unit3>` - The normal at a point of a triangle from the normals of its corners, weighed by the point's barycentric weights.
 - `fn close(filling: &mut Filling, room: ChunkRoom) -> Part` - The part filled so far, and a new one begun: its vertices are its own.
 - `fn caps_part(scene: &Scene, section: SectionPlane, cache: &mut BlockCache) -> MadePart` - The caps of the section as one part: every triangle of a cap wound both ways, so the cut is seen from either side, not indexed (a cap shares nothing).
@@ -418,7 +429,7 @@ THE SCENE: what is shown, as one value every reader takes (the renderers, the pi
   - `pub fn edges(&self) -> impl Iterator<Item = SceneEdge> + '_` - Every edge of every item in the world, in the order of the items.
   - `pub fn edge(&self, key: EdgeKey) -> Option<SceneEdge>` - The edge `key`, when shown: looked for among the edges of its own item, not of every item, as the lights of a tool ask it for every edge it holds at every frame.
 - `pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene>` - THE SCENE of `input`: the last one when every input is the same, otherwise made again, every block of an item whose body, place and section are the same taken from `cache`.
-- `pub fn blocks_ahead(input: &SceneInput<'_>, cache: &SceneCache) -> Option<BlocksAhead>` - THE BLOCKS OF THE SCENE OF `input` A JOB IS TO LAY before the bodies are shown: those of the bodies `cache` holds no block of, where they are heavy together; `None` where the frame lays them itself.
+- `pub fn blocks_ahead(input: &SceneInput<'_>, cache: &SceneCache) -> Option<BlocksAhead>` - THE BLOCKS OF THE SCENE OF `input` A JOB IS TO LAY before the bodies are shown: those of the bodies whose mesh `cache` holds no block of, where they are heavy together; `None` where the frame lays them itself.
 - `fn bodies_shown(rules: &Rules<'_>, input: &SceneInput<'_>) -> Vec<ShownItem>` - The bodies of the document the rule shows, each as it stands.
 - `fn items_shown(rules: &Rules<'_>, input: &SceneInput<'_>, cache: &mut SceneCache) -> Vec<SceneItem>` - The bodies shown and what the add-ons laid beside them, each on its block of `cache`, but those it leaves out.
 - `fn base_planes_stand(input: &SceneInput<'_>, items: &[SceneItem], left: LeftOut) -> bool` - Whether the base planes stand in the scene of `items`, with bodies left out of it or not.

@@ -9,6 +9,7 @@ The geometry algebra of the program and its shared numerical engines: one type p
 - `work::did`, `work::done_here`, `work::WorkKind`, `WorkKind::ALL`, `work::WorkDone`, `WorkDone::of`, `WorkDone::since`, `WorkDone::plus` - count work of a kind on this thread where it is done; read what a step did as the reading after it since the one before
 - `work::counted`, `work::Counted` - run a closure and answer what it answered with the work it did on this thread
 - `work::took_over` - count on this thread the work another thread did for it, as a map spreading its items hands it back
+- `work::handed_over`, `work::spent_here` - count on this thread the work of a job that ran beside it; read what this thread did itself or waited for, without what jobs handed over
 - `WorkDone::grown_past`, `work::Grown` - the kinds of which one work did more than a bound times another, with both amounts
 - `work::measures_time` - whether this run holds work to the clock: the tier of time (`QYMCAD_TIER=time`) of a release build; a check of time below it passes over
 - `Vec2`, `Point2`, `Unit2`, `Vec3`, `Point3`, `Unit3` - points, displacements and unit directions; `Vec3::unit` refuses a displacement too short to have a direction, and a direction read from a file is checked the same way, one of no length reading as +X in the plane and +Z in space

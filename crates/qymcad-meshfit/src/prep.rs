@@ -6,6 +6,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Angle, Length, Point3, Unit3, Vec3};
 use qymcad_mesh::{Mesh, Triangle3, Weld, weld_distance};
 
@@ -176,6 +177,7 @@ impl Soup {
 /// Prepares `mesh`: corners closer than the weld distance become one, repeated triangles and loose flat ones go,
 /// seams closed by slivers are mended, windings are made consistent and outward, neighbours and borders are found.
 pub(crate) fn prepare(mesh: &Mesh, stop: &dyn Stop) -> Result<Prepared, Stopped> {
+    did(WorkKind::TrianglePrepared, mesh.triangles().len());
     // a millionth of the diagonal (1.7e-4 mm on a 100 mm cube): twenty times the step of an f32 coordinate at 100,
     // the precision STL and glTF store, and far below any feature a part has
     let weld = weld_distance(mesh.bounds());

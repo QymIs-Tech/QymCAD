@@ -86,13 +86,19 @@ impl BodyDerived {
         let cell = self.lighter.cell(&self.built, asked);
         let mut made = cell.mesh.lock().unwrap_or_else(PoisonError::into_inner);
         if made.is_none() {
-            let mesh = self.built.mesh();
-            *made = Some(Arc::new(match asked {
-                Within::Simplified { .. } => mesh.simplified(within, how)?,
-                Within::AsItCame => mesh.clone(),
-            }));
+            *made = Some(Arc::new(mesh_within(self.built.mesh(), within, how)?));
         }
         made.clone()
+    }
+}
+
+/// `mesh` made lighter within `within`, every triangle kept where it asks for no simplification: what a node made of a
+/// mesh body reads ([`BodyDerived::lighter`]), of a mesh that stands as no body yet. `None` when `how` said to stop.
+#[must_use]
+pub fn mesh_within(mesh: &Mesh, within: Length, how: Simplifying<'_>) -> Option<Mesh> {
+    match Within::of(within) {
+        Within::Simplified { .. } => mesh.simplified(within, how),
+        Within::AsItCame => Some(mesh.clone()),
     }
 }
 

@@ -18,6 +18,7 @@ use qymcad_threads::ThreadBudget;
 
 use crate::SectionPlane;
 use crate::edges::{BlockEdge, place_edges};
+use crate::gpu::CardParts;
 use crate::section::{Clip, clip_triangle};
 use crate::vertex::{SceneVertex, vertices_of};
 
@@ -73,6 +74,8 @@ pub(crate) struct BodyBlock {
     pub(crate) kept: Option<Span3>,
     /// The box of the whole body, the section aside, in the frame of the body.
     pub(crate) whole: Option<Span3>,
+    /// What the card takes of it, laid with it by a job; none for a block the frame laid.
+    pub(crate) card: Option<CardParts>,
 }
 
 /// What a block is built from.
@@ -182,5 +185,5 @@ pub(crate) fn build_block(source: &BlockSource<'_>, tree: Option<Arc<Bvh>>) -> B
     for (at, edge) in edges.iter().enumerate() {
         let _first = edge_at.entry(edge.name).or_insert(at);
     }
-    BodyBlock { triangles, tree, edges, edge_at, segments, edge_tree, vertices, kept, whole }
+    BodyBlock { triangles, tree, edges, edge_at, segments, edge_tree, vertices, kept, whole, card: None }
 }

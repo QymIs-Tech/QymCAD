@@ -125,7 +125,7 @@ impl Panel<Ask> for ViewPanel {
         let handles = held.as_ref().map(|tool| Arc::new(ToolHandles::lay(tool, &camera, settings.gizmo)));
         let ask = MarksOf { read, scene: &scene, open: world.sketch(), tool: held.as_ref() };
         let FrameMarks { mut overlays, tool: lit } = self.marks.of(ask, open_freedom(world));
-        let open = self.open_borders.of(&scene, read.derived()).iter().cloned();
+        let open = self.open_borders.of(&scene, read).iter().cloned();
         let tool = held.as_ref().zip(handles.as_ref()).map(|(tool, laid)| tool_overlays(tool, laid, lit).items);
         // what the workbenches lay over the view (the badges of the constraints of the open sketch): drawn and hit
         let laid_over = crate::scene::laid_over_by(program, self.memory.hover());

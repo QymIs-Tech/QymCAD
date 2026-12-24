@@ -529,6 +529,11 @@ impl Session {
         self.host.view.apply(change)
     }
 
+    /// The next frame that shows the document whole frames it ([`qymcad_view::ViewState::ask_whole`]): never a step.
+    pub fn view_whole(&mut self) {
+        self.host.view.ask_whole();
+    }
+
     /// Takes changed general settings: the undo cap and the autosave period follow at once; a new mesh density opens a
     /// kernel session of it and every body is built again into it.
     pub fn settings_changed(&mut self, general: GeneralSettings) {

@@ -1268,6 +1268,13 @@ kernel-note-cut-left-open = Сітка відкрита там, де її ріж
     [few] { $ends } розриви
    *[many] { $ends } розривів
 } контуру). Посуньте площину повз діру або виправте сітку.
+# A warning on a body made of a mesh: it is a skin with holes, not a solid; $sides is how many of its sides one face alone
+# stands at.
+kernel-note-left-open = Тіло не замкнулося: { $sides ->
+    [one] { $sides } сторона лишилася відкритою, її позначено червоним
+    [few] { $sides } сторони лишилися відкритими, їх позначено червоним
+   *[many] { $sides } сторін лишилися відкритими, їх позначено червоним
+}. Операції, яким потрібне тверде тіло, з ним не спрацюють. Закрийте отвори сітки або виберіть інший допуск.
 # An operation refusal: it was to add material and added none; volumes in mm^3.
 kernel-nothing-added = Операція не додала матеріалу ({ $before } -> { $after } мм³). Перевірте значення операції та її положення відносно тіла.
 # An intersection refusal: the bodies share no volume.

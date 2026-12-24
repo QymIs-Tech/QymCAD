@@ -56,7 +56,9 @@ mod sketch;
 mod vertex;
 
 pub use block::{BlockTriangle, Clipped, tree_of};
-pub use cache::{Answer, BlocksAhead, LaidWeight, LeftOut, ReadyBlock, SceneCache, SceneKey, SceneStats, ViewDigest};
+pub use cache::{
+    AheadWay, Answer, BlocksAhead, LaidWeight, LeftOut, ReadyBlock, SceneCache, SceneKey, SceneStats, ViewDigest,
+};
 pub use cast::{Cast, ConeReach, EdgeNear, EdgeProbe, EdgesNear, RayStart, SceneRay, SurfaceHit};
 pub use coarse::coarse_within;
 pub use datum::{AXIS_HALF, DatumShape, DrawnPiece, DrawnSquare, PlaneMet, SceneBasePlane, plane_met};

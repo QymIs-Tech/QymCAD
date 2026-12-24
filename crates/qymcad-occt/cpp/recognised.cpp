@@ -495,14 +495,25 @@ struct QymOwnedInput {
     uint32_t place;
 };
 
+/// What a trial works with: the context of the call, and the step the body is to be drawn at.
+struct QymTrial {
+    const QymContext& cx;
+    const QymDrawnAt& drawn;
+};
+
+/// Whether a trial left something else to mend: a side unsewn, or a face not built.
+bool qym_open_still(const std::vector<QymFaceTriedRow>& rows) {
+    const auto open = [](const QymFaceTriedRow& row) { return row.unsewn != 0 || row.build == QymFaceBuilt::Failed; };
+    return std::any_of(rows.begin(), rows.end(), open);
+}
+
 /// THE FACES THE KERNEL'S OWN CHECK FINDS BROKEN in the body, told as not built: a loop that crosses itself or turns
 /// back on itself. One such face of 416 had the whole body of a rough mesh refused. `owner` holds the place in the ask
 /// of every face of the body. The check takes 0.3 s of a smooth handle of 106 faces and is asked where nothing else is
 /// left to mend.
 void qym_mark_broken(const QymContext& cx, const TopoDS_Shape& body, const QymPlaces& owner,
                      std::vector<QymFaceTriedRow>& rows) {
-    const auto open = [](const QymFaceTriedRow& row) { return row.unsewn != 0 || row.build == QymFaceBuilt::Failed; };
-    if (std::any_of(rows.begin(), rows.end(), open)) return;
+    if (qym_open_still(rows)) return;
     qym_hear(cx);
     const BRepCheck_Analyzer check(body, true, cx.parallel == QymParallel::Pool);
     if (check.IsValid()) return;
@@ -510,6 +521,21 @@ void qym_mark_broken(const QymContext& cx, const TopoDS_Shape& body, const QymPl
         const uint32_t* place = owner.Seek(ex.Current());
         if (place != nullptr && *place < rows.size() && !check.IsValid(ex.Current()))
             rows[*place].build = QymFaceBuilt::Failed;
+    }
+}
+
+/// THE FACES THE DRAWING OF A SOUND BODY HAS A HOLE IN (`qym_not_filled`), told as not built: its shell is closed by
+/// its edges, and the person sees through it - a rod of 64 sides with its corners moved by up to 0.02 mm came out
+/// sound, one cylinder of its 40 faces without a triangle, and no finer step of the drawing gave it any. Asked of a
+/// body put together, which the build hands out as it is: a sewn one is mended after its sewing, and a cylinder that
+/// was not filled before the mending is filled after it.
+void qym_mark_holed(const QymTrial& trial, const TopoDS_Shape& body, const QymPlaces& owner,
+                    std::vector<QymFaceTriedRow>& rows) {
+    if (qym_open_still(rows)) return;
+    const QymShapeSet holed = qym_not_filled(trial.cx, body, trial.drawn);
+    for (QymShapeSet::Iterator it(holed); it.More(); it.Next()) {
+        const uint32_t* place = owner.Seek(it.Key());
+        if (place != nullptr && *place < rows.size()) rows[*place].build = QymFaceBuilt::Failed;
     }
 }
 
@@ -554,8 +580,9 @@ struct QymLoose {
 /// THE FACES SEWN AS THE BUILD SEWS THEM, their free sides counted per face of the ask: the shell put together where
 /// it stands (a closed one leaves no side free), sewn where it does not; where the regions left as mesh could not be
 /// laid, the faces and each region's patches apart, so the sides of a patch are told against its own region.
-void qym_trial_sewn(const QymContext& cx, const QymRecognisedAsk& ask, const QymRecognisedFaces& built,
+void qym_trial_sewn(const QymTrial& trial, const QymRecognisedAsk& ask, const QymRecognisedFaces& built,
                     const QymLoose& loose, std::vector<QymFaceTriedRow>& rows) {
+    const QymContext& cx = trial.cx;
     if (built.faces.empty() && loose.triangles.empty()) return;
     QymDirect direct;
     const TopoDS_Shape body = qym_put_together(cx, ask, built, loose.triangles, direct);
@@ -566,6 +593,7 @@ void qym_trial_sewn(const QymContext& cx, const QymRecognisedAsk& ask, const Qym
         for (const QymOwnedInput& in : inputs) owner.Bind(in.shape, in.place);
         for (const QymLooseFace& one : direct.loose_faces) owner.Bind(one.face, loose.places[one.triangle]);
         qym_mark_broken(cx, body, owner, rows);
+        qym_mark_holed(trial, body, owner, rows);
         return;
     }
     BRepBuilderAPI_Sewing sew(QYM_SEW_STEPS * built.step);
@@ -651,12 +679,18 @@ QymStatus qym_build_recognised(const QymContext* cx, const QymRecognisedAsk* ask
 
 // THE TRIAL OF A RECOGNITION, FACE BY FACE, what its rounds ask: every face built on its surface as the build builds
 // it, its area measured; a region left as mesh takes the area of its triangles; then the faces sewn as the build sews
-// them and the sides no second face met told against the face each stands on. Nothing is handed out but the rows.
-QymStatus qym_try_recognised(const QymContext* cx, const QymRecognisedAsk* ask, QymRows** rows) noexcept {
+// them and the sides no second face met told against the face each stands on; a face of a sound body put
+// together that cannot be drawn whole at `drawn` told as not built. Nothing is handed out but the rows.
+QymStatus qym_try_recognised(const QymContext* cx, const QymRecognisedAsk* ask, const QymDrawnAt* drawn,
+                             QymRows** rows) noexcept {
     return qym_guarded("recognised/trial", [&]() -> QymStatus {
-        const QymStatus need =
-            qym_need("recognised/trial", {{"null context", cx}, {"null request", ask}, {"null rows", rows}});
+        const QymStatus need = qym_need("recognised/trial", {{"null context", cx},
+                                                             {"null request", ask},
+                                                             {"null drawing step", drawn},
+                                                             {"null rows", rows}});
         if (!qym_is_ok(need)) return need;
+        if (!(drawn->deflection > 0.0)) return qym_not_above_zero(QymSizeName::Distance, "recognised/trial");
+        if (!(drawn->angle > 0.0)) return qym_not_above_zero(QymSizeName::Angle, "recognised/trial");
         *rows = nullptr;
         const QymStatus places = qym_places_hold(*ask);
         if (!qym_is_ok(places)) return places;
@@ -691,7 +725,7 @@ QymStatus qym_try_recognised(const QymContext* cx, const QymRecognisedAsk* ask, 
         };
         OSD_Parallel::For(0, static_cast<int>(built.faces.size()), measured, cx->parallel != QymParallel::Pool);
         qym_hear(*cx);
-        qym_trial_sewn(*cx, *ask, built, loose, tried);
+        qym_trial_sewn(QymTrial{*cx, *drawn}, *ask, built, loose, tried);
         return qym_hand_out(qym_rows_of(std::move(tried)), rows, "recognised/trial");
     });
 }

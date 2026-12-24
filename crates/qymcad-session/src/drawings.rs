@@ -100,7 +100,7 @@ impl DrawingsSeat {
     /// A drawing landed as the job `id`; [`JobOf::Other`] when no drawing of the seat runs as that job.
     pub(crate) fn landed(&mut self, id: JobId, landed: ShapeLanded) -> JobOf {
         // the drawing ran on a thread of the jobs: its work is counted where the session asked for it
-        qymcad_math::work::took_over(landed.work);
+        qymcad_math::work::handed_over(landed.work);
         self.settle(id, landed.answer)
     }
 

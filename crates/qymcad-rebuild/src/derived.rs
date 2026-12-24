@@ -30,6 +30,7 @@ mod witness;
 
 pub(crate) use boxes::BoxMemo;
 pub(crate) use lighter::LighterMemo;
+pub use lighter::mesh_within;
 pub use settled::{SettledCopy, SketchSettled};
 pub use solved::{AssemblyDerived, AssemblyFault, SlotOf, SurfacePlace, TangentPlaces};
 pub use standing::Standing;

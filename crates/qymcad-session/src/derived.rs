@@ -160,7 +160,7 @@ impl DerivedSeat {
 
     /// A value landed as the job `id`; [`JobOf::Other`] when no value of the seat runs as that job.
     pub(crate) fn landed(&mut self, id: JobId, landed: DerivedLanded) -> JobOf {
-        qymcad_math::work::took_over(landed.work);
+        qymcad_math::work::handed_over(landed.work);
         self.seat.settle(id, landed.answer)
     }
 

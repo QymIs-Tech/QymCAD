@@ -11,7 +11,7 @@ use qymcad_tool::{Aim, Code, FieldKey, code};
 
 use crate::machining::{cam_operations, cam_section, shown_like};
 use crate::machining_heavy_mesh::pocketed_stl;
-use crate::mesh_files::binary_stl;
+use crate::mesh_files::{GridCorner, relief_stl};
 use crate::pocketed::HEIGHT;
 
 /// The top of the block with a pocket and a hole.
@@ -144,18 +144,9 @@ fn relief_height(at: Point2) -> f64 {
     5.0 + 2.0 * (x * 0.31).sin() * (y * 0.17).cos() + 0.4 * grain
 }
 
-/// A relief of [`SIDE`] by [`SIDE`] squares, open under, as a binary STL file.
-fn relief_stl() -> Vec<u8> {
-    let at = |i: u16, j: u16| {
-        let height = relief_height(Point2 { x: f64::from(i), y: f64::from(j) });
-        [f32::from(i), f32::from(j), qymcad_math::single(height)]
-    };
-    let square = |i: u16, j: u16| {
-        let [a, b, c, d] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
-        [[a, b, c], [a, c, d]]
-    };
-    let triangles = (0..SIDE).flat_map(|j| (0..SIDE).flat_map(move |i| square(i, j)));
-    binary_stl(&triangles.collect::<Vec<_>>())
+/// The relief of [`SIDE`] by [`SIDE`] squares, open under, as a binary STL file.
+fn relief() -> Vec<u8> {
+    relief_stl(SIDE, |GridCorner { i, j }| relief_height(Point2 { x: f64::from(i), y: f64::from(j) }))
 }
 
 /// A place on the relief, in the middle of a side its two triangles share.
@@ -170,7 +161,7 @@ fn relief_set_up(language: &str) -> Driver {
     let mut driver = crate::start_with_settings(&format!("machining-relief-{language}"), |settings| {
         settings.general.language = LanguageChoice::Chosen(spoken);
     });
-    crate::part_import::brought_in(&mut driver, NewDoc::Part, "relief.stl", &relief_stl());
+    crate::part_import::brought_in(&mut driver, NewDoc::Part, "relief.stl", &relief());
     qymcad_harness::part_set_up(&mut driver, &on_the_relief()).expect("the relief brought in and set up");
     assert_eq!(cam_section(&driver).setups().count(), 1, "{language}: the relief is not set up");
     driver

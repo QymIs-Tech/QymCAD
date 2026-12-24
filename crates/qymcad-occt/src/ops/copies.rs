@@ -2,9 +2,9 @@
 //! boolean, one solid taken, a mesh made solid, a mesh recognised, an imported solid raised from its bytes.
 
 use qymcad_kernel_port::{
-    BodyKey, BooleanAsk, FeatureCopy, FeaturePatternAsk, ImportAsk, InputBody, Joining, MeshAsk, MirrorAsk,
-    MirrorKeeps, MirrorOf, MoveAsk, MovedNames, Named, PatternAsk, RecogniseAsk, RefusalReason, RoleSources, SplitAsk,
-    TakeSolidAsk,
+    BodyKey, BooleanAsk, FeatureCopy, FeaturePatternAsk, ImportAsk, InputBody, Joining, LandingNote, MeshAsk,
+    MirrorAsk, MirrorKeeps, MirrorOf, MoveAsk, MovedNames, Named, PatternAsk, RecogniseAsk, RefusalReason, RoleSources,
+    SplitAsk, TakeSolidAsk,
 };
 
 use qymcad_math::tol;
@@ -224,13 +224,21 @@ pub(super) fn take_solid(ocx: &mut OpCx<'_>, ask: TakeSolidAsk) -> Result<Made, 
 
 /// A mesh made a body of its flat faces.
 pub(super) fn from_mesh(ocx: &mut OpCx<'_>, ask: &MeshAsk) -> Result<Made, Refused> {
-    Ok(Made::plain(bridge::from_mesh(ocx.cx, &ask.mesh)?))
+    of_a_mesh(ocx, bridge::from_mesh(ocx.cx, &ask.mesh)?)
 }
 
 /// A mesh recognised into exact surfaces, the stop asked at least once per region.
 pub(super) fn recognise(ocx: &mut OpCx<'_>, ask: &RecogniseAsk) -> Result<Made, Refused> {
     let asking = recognise::Asking { cx: ocx.cx, threads: ocx.threads, stop: ocx.stop };
-    Ok(Made::plain(recognise::build(asking, &ocx.memo.recognised, ask)?))
+    let shape = recognise::build(asking, &ocx.memo.recognised, ask)?;
+    of_a_mesh(ocx, shape)
+}
+
+/// The body `shape` made of a mesh, with the note of the sides it stays open along.
+fn of_a_mesh(ocx: &OpCx<'_>, shape: Shape) -> Result<Made, Refused> {
+    let sides = bridge::kind(ocx.cx, &shape)?.counts.free_edges;
+    let notes = if sides > 0 { vec![LandingNote::LeftOpen { sides }] } else { Vec::new() };
+    Ok(Made { notes, ..Made::plain(shape) })
 }
 
 /// An imported solid raised from its bytes and brought in at its factor; the door lands it, cleaned or as it came.

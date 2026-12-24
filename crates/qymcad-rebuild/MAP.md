@@ -469,7 +469,7 @@ THE BOX OF A BODY WHERE IT STANDS IN THE WORLD, kept beside the body: the one jo
 - `impl core::fmt::Debug for BoxMemo`
   - `fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result`
 - `impl BodyDerived`
-  - `pub fn world_box(&self, world: Placement) -> Box3` - THE BOX OF THIS BODY STANDING AT `world`: every vertex of its mesh placed, once for a place; [`Box3::Empty`] for a mesh of no vertex.
+  - `pub fn world_box(&self, world: Placement) -> Box3` - THE BOX OF THIS BODY STANDING AT `world`: the box of its mesh where it stands as it was made, else every vertex of its mesh placed, once for a place; [`Box3::Empty`] for a mesh of no vertex.
 
 ## `qymcad_rebuild::derived::lighter`
 
@@ -488,6 +488,7 @@ The mesh a node made of a mesh body reads: the body's mesh made lighter within t
   - `fn of(within: Length) -> Within` - The distance `within` asks.
 - `impl BodyDerived`
   - `pub fn lighter(&self, within: Length, how: Simplifying<'_>) -> Option<Arc<Mesh>>` - THE MESH A NODE MADE OF A MESH BODY READS - a recognition, the count of its surfaces before Enter, a mesh made solid: the body's mesh made lighter within `within` ([`Mesh::simplified`]); `within` of zero or less, or not a number, keeps every triangle as the mesh came.
+- `pub fn mesh_within(mesh: &Mesh, within: Length, how: Simplifying<'_>) -> Option<Mesh>` - `mesh` made lighter within `within`, every triangle kept where it asks for no simplification: what a node made of a mesh body reads ([`BodyDerived::lighter`]), of a mesh that stands as no body yet.
 - `impl LighterMemo`
   - `fn cell(&self, of: &Arc<Built<NameId>>, within: Within) -> Arc<MadeOnce>` - Where the mesh `of` made lighter within `within` is kept, taken as the latest asked; a new place, empty, when none is.
 

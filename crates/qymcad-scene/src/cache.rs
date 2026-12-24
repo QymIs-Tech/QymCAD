@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
-use qymcad_doc::{DocKey, DocRev, ItemRef, NameId};
+use qymcad_doc::{DocKey, DocRev, ItemRef, NameId, TriangleColours};
 use qymcad_kernel_port::{BodyVertex, EdgeLine};
 use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Placement, Rgb};
@@ -14,9 +14,11 @@ use qymcad_mesh::{Built, Bvh, Mesh, MeshIdentity};
 use qymcad_rebuild::{BodyDerived, DerivedRev};
 
 use qymcad_scheme::Palette;
+use qymcad_settings::FaceShading;
 use qymcad_threads::{ThreadBudget, map_on};
 
 use crate::block::{BlockSource, BodyBlock, ShapeKey, build_block, tree_of};
+use crate::gpu::{CardLook, CardParts};
 use crate::look::{FaceColours, FileColours, face_colours};
 use crate::{LaidBody, Scene, SceneInput, SectionPlane};
 
@@ -133,6 +135,8 @@ pub struct SceneCache {
     fresh: BTreeSet<ItemRef>,
     /// The items the scene leaves out: their blocks are being laid by a job ([`SceneCache::leave_out`]).
     left_out: BTreeSet<ItemRef>,
+    /// Which document of the run it was last asked to show ([`SceneCache::of_document`]).
+    document: u64,
     /// The hierarchies of the meshes shown whole, one a mesh however many bodies share it ([`Mesh::shares`]).
     trees: HashMap<MeshIdentity, KeptTree>,
 }
@@ -143,6 +147,8 @@ pub struct SceneCache {
 struct CachedFaces {
     built: Arc<Built<NameId>>,
     given: Arc<BTreeMap<NameId, Rgb>>,
+    /// The colours of its triangles, as the document holds them: the lists compared, none of them walked for a table.
+    triangles: Option<TriangleColours>,
     palette: u64,
     colours: FaceColours,
 }
@@ -214,9 +220,11 @@ impl BlocksAhead {
         hasher.finish()
     }
 
-    /// The blocks laid now, on `threads` where there are any; `None` once `stopped` says nobody waits for them.
+    /// The blocks laid now with what the card takes of each, as `way` says; `None` once `stopped` says nobody waits for
+    /// them.
     #[must_use]
-    pub fn laid(&self, threads: Option<&ThreadBudget>, stopped: &(dyn Fn() -> bool + Sync)) -> Option<Vec<ReadyBlock>> {
+    pub fn laid(&self, way: &AheadWay, stopped: &(dyn Fn() -> bool + Sync)) -> Option<Vec<ReadyBlock>> {
+        let threads = way.threads.as_ref();
         let lay = |body: &AheadOf| {
             if stopped() {
                 return None;
@@ -231,11 +239,24 @@ impl BlocksAhead {
                 section: None,
             };
             let own = threads.filter(|_| mesh.triangles().len() >= HEAVY_MESH);
-            let block = Arc::new(build_in_body(&source, Some(Arc::new(tree_of(mesh, own)))));
-            Some(ReadyBlock { item: body.item, shape: Arc::clone(&body.built), block })
+            let mut block = build_in_body(&source, Some(Arc::new(tree_of(mesh, own))));
+            if stopped() {
+                return None;
+            }
+            block.card = Some(CardParts::of(mesh, &block.triangles, CardLook { shading: way.shading, threads: own }));
+            Some(ReadyBlock { item: body.item, shape: Arc::clone(&body.built), block: Arc::new(block) })
         };
         map_on(threads, &self.bodies, 1, lay).into_iter().collect()
     }
+}
+
+/// How blocks are laid by a job ([`BlocksAhead::laid`]).
+#[derive(Clone, Debug)]
+pub struct AheadWay {
+    /// How the view shades the faces: what the card takes is laid for it.
+    pub shading: FaceShading,
+    /// The threads they are laid on, where there are any.
+    pub threads: Option<ThreadBudget>,
 }
 
 /// How long the block of a laid body holds the frame that lays it.
@@ -310,6 +331,11 @@ impl<'a> Firsts<'a> {
     }
 }
 
+/// Whether `scene` shows a body of the document.
+fn shows_bodies(scene: &Scene) -> bool {
+    scene.items().iter().any(|item| item.body().is_some())
+}
+
 /// A block and what it was built from.
 #[derive(Debug)]
 struct CachedBlock {
@@ -341,8 +367,10 @@ impl SceneCache {
         self.blocks.insert(ready.item, CachedBlock { shape, section: None, block });
     }
 
-    /// THE ITEMS OF `ahead` LEFT OUT OF THE SCENE until their blocks are taken; none are where it is `None`. An item
-    /// left out is neither drawn nor picked.
+    /// THE ITEMS OF `ahead` LEFT OUT OF THE SCENE until their blocks are taken; none are where it is `None`. While they
+    /// are, the last scene that shows a body of the document stands whole ([`crate::scene_of`]): a body a feature
+    /// changed stays in view as it was, and what is picked is what is drawn. With no such scene an item left out is
+    /// neither drawn nor picked.
     pub fn leave_out(&mut self, ahead: Option<&BlocksAhead>) {
         self.left_out = ahead.map(|ahead| ahead.waiting.clone()).unwrap_or_default();
     }
@@ -353,15 +381,24 @@ impl SceneCache {
         if self.left_out.is_empty() { LeftOut::Nothing } else { LeftOut::Bodies }
     }
 
-    /// THE BODIES OF THE DOCUMENT FORGOTTEN: another document is shown, and nothing of the one before stays on the
-    /// screen, so its own heavy bodies are laid by a job like those of the first ([`crate::blocks_ahead`]).
-    pub fn forget_bodies(&mut self) {
+    /// The document shown is the `number`-th of the run: WHERE ANOTHER ONE WAS, ITS BODIES ARE FORGOTTEN, nothing of it
+    /// stays on the screen, the scene that held them neither.
+    pub fn of_document(&mut self, number: u64) {
+        if core::mem::replace(&mut self.document, number) == number {
+            return;
+        }
         self.blocks.retain(|item, _| !matches!(item, ItemRef::Body(_)));
+        self.last = self.last.take().filter(|last| !shows_bodies(last));
     }
 
-    /// Whether no block of `item` is here, of any mesh.
-    pub(crate) fn has_none(&self, item: ItemRef) -> bool {
-        !self.blocks.contains_key(&item)
+    /// The last scene, standing while bodies are left out of the next: one that shows a body of the document.
+    pub(crate) fn standing(&self) -> Option<&Arc<Scene>> {
+        self.last.as_ref().filter(|last| !self.left_out.is_empty() && shows_bodies(last))
+    }
+
+    /// Whether the block of `item` laid of `built` is not here.
+    pub(crate) fn lacks(&self, item: ItemRef, built: &Arc<Built<NameId>>) -> bool {
+        !self.blocks.get(&item).is_some_and(|cached| Arc::ptr_eq(&cached.shape, built))
     }
 
     /// Whether `item` is left out.
@@ -381,23 +418,17 @@ impl SceneCache {
         SceneKey { view: ViewDigest { bits: hasher.finish() }, ..key }
     }
 
-    /// THE BLOCKS OF `bodies` TO BE LAID BY A JOB: of those with no block of any mesh here, one a shape, where they
-    /// come to [`HEAVY_MESH`] triangles together; `None` where the frame lays them itself. A body edited has the block
-    /// of its mesh before and is laid by the frame: left out, it would vanish from under the tool that edits it. So is
-    /// a body that comes in the place of another - a feature laid on it, or taken back by an undo - told by a body
-    /// whose block is here and which is shown no more. A heavy body hidden holds no block, and shown again it waits for
-    /// its job like one shown for the first time.
+    /// THE BLOCKS OF `bodies` TO BE LAID BY A JOB: of those with no block of their mesh here, one a shape, where they
+    /// come to [`HEAVY_MESH`] triangles together; `None` where the frame lays them itself. A body edited, one that
+    /// comes in the place of another - a feature laid on it, or taken back by an undo - and one shown again all wait
+    /// for the job alike, the last scene standing meanwhile ([`SceneCache::standing`]).
     pub(crate) fn ahead_of(&self, bodies: Vec<ShownBody<'_>>) -> Option<BlocksAhead> {
-        let shown: HashSet<ItemRef> = bodies.iter().map(|body| body.source.item).collect();
-        if self.blocks.keys().any(|item| matches!(item, ItemRef::Body(_)) && !shown.contains(item)) {
-            return None;
-        }
         let mut ahead = BlocksAhead { bodies: Vec::new(), waiting: BTreeSet::new() };
         let mut shapes: HashSet<ShapeKey> = HashSet::new();
         // a shape some item stands on already is taken from it
         let held: HashSet<*const Built<NameId>> = self.blocks.values().map(|one| Arc::as_ptr(&one.shape)).collect();
         for ShownBody { source, body } in bodies {
-            if self.blocks.contains_key(&source.item) || held.contains(&Arc::as_ptr(source.built)) {
+            if !self.lacks(source.item, source.built) || held.contains(&Arc::as_ptr(source.built)) {
                 continue;
             }
             ahead.waiting.insert(source.item);
@@ -523,30 +554,28 @@ impl SceneCache {
         block
     }
 
-    /// THE COLOURS OF THE FACES of `source.item`: the table laid before while the mesh, the colours of its faces and
-    /// the palette are the same, else laid now. A mesh coloured by its triangles (a mesh brought from a file) is laid
-    /// every time: its colours are held by value in the document. Reported behaviour: a part of a board of hundreds of
+    /// THE COLOURS OF THE FACES of `source.item`: the table laid before while the mesh, the colours of its faces and of
+    /// its triangles and the palette are the same, else laid now. Reported behaviour: a part of a board of hundreds of
     /// coloured parts dragged laid the table of every part, a slot a triangle, at every step.
     pub(crate) fn face_colours(&mut self, source: &FacesSource<'_>) -> FaceColours {
         let palette = source.palette.fingerprint();
-        if source.given.triangles.is_none()
-            && let Some(cached) = self.faces.get(&source.item)
+        if let Some(cached) = self.faces.get(&source.item)
             && Arc::ptr_eq(&cached.built, source.built)
             && Arc::ptr_eq(&cached.given, source.faces)
+            && cached.triangles.as_ref() == source.given.triangles
             && cached.palette == palette
         {
             return cached.colours.clone();
         }
         let colours = face_colours(source.built, source.given, source.palette);
-        if source.given.triangles.is_none() {
-            let kept = CachedFaces {
-                built: Arc::clone(source.built),
-                given: Arc::clone(source.faces),
-                palette,
-                colours: colours.clone(),
-            };
-            self.faces.insert(source.item, kept);
-        }
+        let kept = CachedFaces {
+            built: Arc::clone(source.built),
+            given: Arc::clone(source.faces),
+            triangles: source.given.triangles.cloned(),
+            palette,
+            colours: colours.clone(),
+        };
+        self.faces.insert(source.item, kept);
         colours
     }
 

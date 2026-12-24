@@ -8,6 +8,7 @@
 use core::fmt;
 use std::sync::Arc;
 
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{AxisLine, AxisSpan, Box3, PackedDirection, Placement, Point3, Unit3, Vec3, tol};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 use serde::{Deserialize, Serialize};
@@ -316,7 +317,7 @@ impl fmt::Display for MeshRefusal {
 }
 
 /// A triangle mesh whose every index is in range and every coordinate finite (see the module).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "MeshParts", into = "MeshParts")]
 pub struct Mesh {
     /// Shared, as every list of the mesh: a clone copies nothing, and one part standing a hundred times in an assembly
@@ -327,6 +328,15 @@ pub struct Mesh {
     /// surface behind it (a file of triangles). Packed, four bytes a vertex: a large assembly holds tens of millions
     /// of vertices.
     normals: Arc<[PackedDirection]>,
+    /// The box of the vertices, taken once where the mesh is made: a frame asks it of every body it shows.
+    bounds: Box3,
+}
+
+impl Default for Mesh {
+    /// The mesh of no triangle.
+    fn default() -> Mesh {
+        Mesh { verts: Arc::default(), tris: Arc::default(), normals: Arc::default(), bounds: Box3::Empty }
+    }
 }
 
 /// The stored form of a [`Mesh`], read back only through [`Mesh::new`].
@@ -451,7 +461,9 @@ impl Mesh {
     /// The mesh of parts this crate made with every index in range and every point checked: a mesh moved, welded or
     /// simplified from a mesh that passed [`Mesh::new`].
     pub(crate) fn assembled(verts: Vec<Point3>, tris: Vec<Triangle>, normals: Vec<PackedDirection>) -> Mesh {
-        Mesh { verts: verts.into(), tris: tris.into(), normals: normals.into() }
+        did(WorkKind::VertexPlaced, verts.len());
+        let bounds = Box3::of_points(verts.iter().copied());
+        Mesh { verts: verts.into(), tris: tris.into(), normals: normals.into(), bounds }
     }
 
     /// The vertices.
@@ -554,7 +566,7 @@ impl Mesh {
     /// The box of the vertices; [`Box3::Empty`] for a mesh with none.
     #[must_use]
     pub fn bounds(&self) -> Box3 {
-        Box3::of_points(self.verts.iter().copied())
+        self.bounds
     }
 }
 

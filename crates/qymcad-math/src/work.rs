@@ -144,6 +144,8 @@ pub enum WorkKind {
     RegionSought,
     /// A request of a tool checked against the head: every refusal its operation knows asked of the document.
     RequestChecked,
+    /// A triangle of a mesh read by its preparation: its corners welded, its sides met, its borders found.
+    TrianglePrepared,
 }
 
 impl WorkKind {
@@ -213,6 +215,7 @@ impl WorkKind {
         WorkKind::BodySought,
         WorkKind::RegionSought,
         WorkKind::RequestChecked,
+        WorkKind::TrianglePrepared,
     ];
 
     fn place(self) -> usize {
@@ -281,12 +284,13 @@ impl WorkKind {
             WorkKind::BodySought => 61,
             WorkKind::RegionSought => 62,
             WorkKind::RequestChecked => 63,
+            WorkKind::TrianglePrepared => 64,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 64;
+const KINDS: usize = 65;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -359,6 +363,7 @@ pub struct Grown {
 
 thread_local! {
     static DONE: Cell<WorkDone> = const { Cell::new(WorkDone { amounts: [0; KINDS] }) };
+    static HANDED: Cell<WorkDone> = const { Cell::new(WorkDone { amounts: [0; KINDS] }) };
 }
 
 /// Counts `amount` of `work` done on this thread.
@@ -384,6 +389,13 @@ pub fn took_over(work: WorkDone) {
     });
 }
 
+/// Counts on this thread the `work` a job did on another and hands over with what it found: a part of [`done_here`],
+/// for the thread asked for it, and no part of [`spent_here`], for it did not wait.
+pub fn handed_over(work: WorkDone) {
+    took_over(work);
+    HANDED.with(|handed| handed.set(handed.get().plus(work)));
+}
+
 /// What `work` answers, and the work it did on this thread.
 pub struct Counted<R> {
     /// What it answered.
@@ -403,6 +415,12 @@ pub fn counted<R>(work: impl FnOnce() -> R) -> Counted<R> {
 #[must_use]
 pub fn done_here() -> WorkDone {
     DONE.with(Cell::get)
+}
+
+/// The work of every kind this thread did itself or waited for so far: [`done_here`] without what jobs handed over.
+#[must_use]
+pub fn spent_here() -> WorkDone {
+    done_here().since(HANDED.with(Cell::get))
 }
 
 /// WHETHER THIS RUN HOLDS WORK TO THE CLOCK: the tier of time (`QYMCAD_TIER=time`) of a release build, the run made

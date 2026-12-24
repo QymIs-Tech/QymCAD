@@ -334,6 +334,38 @@ fn entering_a_sketch_keeps_the_3d_view_and_leaving_returns_it() {
     assert_eq!(state.framing, FirstFraming::Done, "the 3D view returned is not framed again on what the sketch drew");
 }
 
+/// THE WHOLE ASKED FOR is answered by a fit alone or let go by a move, in the 3D view and on a sheet; an empty box
+/// answers it and moves nothing; a resize leaves it asked.
+#[test]
+fn the_whole_asked_for_waits_for_a_fit_or_a_move() {
+    let empty = CameraChange::Fit { bounds: Box3::Empty, margin: SPACE_MARGIN, most: None };
+    let anchor = ScreenPoint { x: 1.0, y: 1.0 };
+    let zoom = CameraChange::Zoom { steps: ZoomSteps { wheel: 120.0 }, holding: ZoomHold::Anchor(anchor) };
+    for view in [space(Projection::Ortho).view, View::Flat(sheet())] {
+        for change in [empty, zoom] {
+            let mut state = ViewState { framing: FirstFraming::Done, ..ViewState::new(view) };
+            state.ask_whole();
+            assert_eq!(state.framing, FirstFraming::Asked);
+            let _applied = state.apply(change);
+            assert_eq!(state.framing, FirstFraming::Done, "{change:?}");
+            assert_eq!(state.view == view, change == empty, "{change:?}: what moved");
+        }
+    }
+}
+
+/// THE WHOLE ASKED FOR BEFORE ANY MODEL IS SHOWN leaves the first framing waiting for it, and what was asked of a view
+/// put aside is not asked of the sheet shown in its place.
+#[test]
+fn the_whole_asked_for_keeps_the_first_framing_and_stays_with_its_view() {
+    let mut state = space(Projection::Ortho);
+    state.ask_whole();
+    assert_eq!(state.framing, FirstFraming::Waiting, "the model that lands later is framed");
+    state.framing = FirstFraming::Done;
+    state.ask_whole();
+    state.enter(KeepReason::FlatTool, View::Flat(sheet()));
+    assert_eq!(state.framing, FirstFraming::Done, "the sheet of a tool is not framed for the 3D view");
+}
+
 #[test]
 fn a_zoom_holds_the_part_while_a_command_is_open_else_the_cursor_or_the_centre() {
     let rect = viewport();

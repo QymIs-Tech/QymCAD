@@ -8,6 +8,7 @@
               lives for the call"
 )]
 
+use qymcad_kernel_port::MeshStep;
 use qymcad_math::Length;
 use qymcad_meshfit::{
     EdgeCurve, EdgeEnds, EdgeSide, FaceBuild, FaceTried, Facing, Hold, RecognisedFace, RecognisedSurface, Recognition,
@@ -15,7 +16,7 @@ use qymcad_meshfit::{
 };
 
 use crate::ffi::{
-    Code, QymAngleSpan, QymCircle, QymCoilFace, QymCone, QymCylinder, QymEdgeUse, QymEllipse, QymFaceBuilt,
+    Code, QymAngleSpan, QymCircle, QymCoilFace, QymCone, QymCylinder, QymDrawnAt, QymEdgeUse, QymEllipse, QymFaceBuilt,
     QymFaceTriedRow, QymFacing, QymFreeFace, QymHelixFace, QymHold, QymLengthSpan, QymParamSpan, QymPoint3,
     QymRecCurve, QymRecEdge, QymRecEnds, QymRecFace, QymRecLoop, QymRecMeshFace, QymRecSide, QymRecSurface,
     QymRecSurfaceFace, QymRecognisedAsk, QymRecognisedOut, QymRoundHelixFace, QymRunWay, QymScrew, QymSlice, QymSphere,
@@ -277,16 +278,27 @@ pub(crate) fn build(cx: &Context, recognition: &Recognition, tolerance: Length) 
     Shape::from_handed(out, step)
 }
 
-/// What each face of `recognition` came to, held to `tolerance`: built or not and the area it took of its surface,
-/// and the sides no second face met when the faces are sewn as [`build`] sews them. One record per face, in order.
-pub(crate) fn try_faces(cx: &Context, recognition: &Recognition, tolerance: Length) -> Result<Vec<FaceTried>, Refused> {
+/// What the faces of a trial are held to: the distance off their surfaces, and the step their body is to be drawn at.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HeldTo {
+    /// The distance.
+    pub(crate) tolerance: Length,
+    /// The step of the drawing.
+    pub(crate) drawn: MeshStep,
+}
+
+/// What each face of `recognition` came to, held as `to` says: built or not and the area it took of its surface, and
+/// the sides no second face met when the faces are sewn as [`build`] sews them; a face of a closed body the drawing has
+/// a hole in is not built. One record per face, in order.
+pub(crate) fn try_faces(cx: &Context, recognition: &Recognition, to: HeldTo) -> Result<Vec<FaceTried>, Refused> {
     let step = "recognise/trial";
     let laid = Laid::of(recognition, step)?;
-    let ask = laid.ask(tolerance);
+    let ask = laid.ask(to.tolerance);
+    let drawn = QymDrawnAt { deflection: to.drawn.deflection.mm, angle: to.drawn.angle.to_radians() };
     let rows: Vec<QymFaceTriedRow> = rows_out(step, |out| {
-        // SAFETY: the request, its lists and the stores they point into live in `laid` for the call; `out` points at a
-        // local the entry writes once.
-        unsafe { qym_try_recognised(cx.record(), &raw const ask, out) }
+        // SAFETY: the request, its lists and the stores they point into live in `laid` for the call, and `drawn` is a
+        // local; `out` points at a local the entry writes once.
+        unsafe { qym_try_recognised(cx.record(), &raw const ask, &raw const drawn, out) }
     })?;
     if rows.len() != recognition.faces.len() {
         return Err(Refused::fault(step, "a trial told another number of faces than it was asked"));

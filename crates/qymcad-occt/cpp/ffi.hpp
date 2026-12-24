@@ -176,7 +176,8 @@ QymStatus qym_build_from_mesh(const QymContext* cx, const QymFromMeshAsk* ask, Q
 // --- recognised.cpp --------------------------------------------------------------------------------------------------
 QymStatus qym_build_recognised(const QymContext* cx, const QymRecognisedAsk* ask, QymShape** out,
                                QymRecognisedOut* report) noexcept;
-QymStatus qym_try_recognised(const QymContext* cx, const QymRecognisedAsk* ask, QymRows** rows) noexcept;
+QymStatus qym_try_recognised(const QymContext* cx, const QymRecognisedAsk* ask, const QymDrawnAt* drawn,
+                             QymRows** rows) noexcept;
 
 // --- naming.cpp ------------------------------------------------------------------------------------------------------
 QymStatus qym_naming_facts(const QymContext* cx, const QymShape* shape, QymNamingFacts** out) noexcept;

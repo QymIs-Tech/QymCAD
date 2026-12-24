@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use qymcad_kernel_port::{RecogniseAsk, RecogniseStage, RecognisedKinds, RefusalReason, Stop};
+use qymcad_kernel_port::{GeomQuality, RecogniseAsk, RecogniseStage, RecognisedKinds, RefusalReason, Stop};
 use qymcad_math::Length;
 use qymcad_mesh::Mesh;
 use qymcad_meshfit::{
@@ -16,19 +16,20 @@ use qymcad_meshfit::{
 };
 use qymcad_threads::ThreadBudget;
 
-use crate::bridge::{self, Context, Hearing, Refused, Shape};
+use crate::bridge::{self, Context, Hearing, HeldTo, Refused, Shape};
 use crate::session::Call;
 
 /// THE KERNEL'S TRIAL OF THE FACES OF A RECOGNITION, face by face in one call of the bridge (`qym_try_recognised`):
 /// every face built on its surface as the build builds it, the area it took of its surface measured exactly; a region
 /// left as mesh takes the area of its triangles; then the faces sewn as the build sews them, and the sides no second
 /// face met told against the face each stands on. So the rounds that hand a face back to the mesh where its shell does
-/// not close see the same sewing the body gets.
+/// not close see the same sewing the body gets - and the same drawing: a face of a closed body left with a hole when it
+/// is drawn is told as not built, and is mended as one.
 struct Trial<'a> {
     /// What the recognition is worked with.
     asking: Asking<'a>,
-    /// The distance the faces are held to.
-    tolerance: Length,
+    /// What the faces are held to.
+    held: HeldTo,
 }
 
 impl FaceTrial for Trial<'_> {
@@ -46,7 +47,7 @@ impl FaceTrial for Trial<'_> {
         let heard = cx.hearing(&hearing);
         // a trial the bridge refused as a whole (a fault of the kernel) builds no face; the rounds then cut every
         // region into smooth walls, and leave as mesh what is refused to the last, which builds without the trial
-        let faces = bridge::try_recognised(heard.cx(), recognition, self.tolerance)
+        let faces = bridge::try_recognised(heard.cx(), recognition, self.held)
             .unwrap_or_else(|_| vec![failed; recognition.faces.len()]);
         hearing.count_here();
         FaceTrialReport { faces }
@@ -264,7 +265,10 @@ fn found(asking: Asking<'_>, ask: &RecogniseAsk) -> Result<Found, Refused> {
     let at = "recognise/regions";
     let settings = RecogniseSettings { tolerance_factor: ask.tolerance, sharp: ask.sharp, within: ask.within };
     let tolerance = settings.tolerance(&ask.mesh).distance();
-    let trial = Trial { asking, tolerance };
+    // drawn as finely as a body of ordinary quality of the size of the mesh, whatever quality the view is set to: the
+    // faces found, and their names, do not hang on how the body is shown
+    let drawn = GeomQuality::Normal.step(Length::mm(ask.mesh.bounds().diagonal()));
+    let trial = Trial { asking, held: HeldTo { tolerance, drawn } };
     let recognition = qymcad_meshfit::recognise(&ask.mesh, &settings, &trial, Some(asking.threads), asking.stop)
         .map_err(|refusal| match refusal {
             RecogniseRefusal::Stopped => Refused::of(RefusalReason::Stopped, at),

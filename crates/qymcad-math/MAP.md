@@ -796,7 +796,9 @@ The work done on this thread, counted by kind where it is done. A check reads it
 - `pub struct Grown` - A kind of work that grew past its bound ([`WorkDone::grown_past`]), with the two amounts.
 - `pub fn did(work: WorkKind, amount: usize)` - Counts `amount` of `work` done on this thread.
 - `pub fn took_over(work: WorkDone)` - Counts on this thread `work` another thread did for it: what a map spreading its items over threads hands back from each thread, so the thread that asked counts the whole of what it asked.
+- `pub fn handed_over(work: WorkDone)` - Counts on this thread the `work` a job did on another and hands over with what it found: a part of [`done_here`], for the thread asked for it, and no part of [`spent_here`], for it did not wait.
 - `pub struct Counted` - What `work` answers, and the work it did on this thread.
 - `pub fn counted<R>(work: impl FnOnce() -> R) -> Counted<R>` - Runs `work` and counts what it did on this thread: the reading after it since the one before.
 - `pub fn done_here() -> WorkDone` - The work of every kind done on this thread so far.
+- `pub fn spent_here() -> WorkDone` - The work of every kind this thread did itself or waited for so far: [`done_here`] without what jobs handed over.
 - `pub fn measures_time() -> bool` - WHETHER THIS RUN HOLDS WORK TO THE CLOCK: the tier of time (`QYMCAD_TIER=time`) of a release build, the run made on one known machine at the end of a part of the work.

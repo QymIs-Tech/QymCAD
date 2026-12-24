@@ -2,6 +2,7 @@
 //! triangles stand from the surface they were cut from - not from the size of the part. A ball and a cylinder meshed at
 //! 0.1 to 0.003 read within the bulk of their true sag; a block, all corners and planes, reads none.
 
+use qymcad_kernel_port::NeverStop;
 use qymcad_math::Point3;
 use qymcad_meshfit::prepare_report;
 
@@ -78,7 +79,7 @@ fn the_chord_deflection_is_read_off_the_mesh() {
             Row { name: "a cylinder", soup: cylinder(deflection), cut: Cut::Upright { radius: CYLINDER_RADIUS } },
         ];
         for Row { name, soup, cut } in rows {
-            let read = prepare_report(&soup.mesh().expect("a mesh")).deflection.mm;
+            let read = prepare_report(&soup.mesh().expect("a mesh"), &NeverStop).expect("not stopped").deflection.mm;
             let truth = true_sag(&soup, cut);
             if !(read > LEAST * truth && read < MOST * truth) {
                 faults.push(format!(
@@ -88,7 +89,7 @@ fn the_chord_deflection_is_read_off_the_mesh() {
         }
     }
     let block = gridded_cube(GridCube { cells: 4, push: 0.0, dent: 0.0 });
-    let read = prepare_report(&block.mesh().expect("a mesh")).deflection.mm;
+    let read = prepare_report(&block.mesh().expect("a mesh"), &NeverStop).expect("not stopped").deflection.mm;
     if read != 0.0 {
         faults.push(format!("a block has no curve and reads a deflection of {read}"));
     }

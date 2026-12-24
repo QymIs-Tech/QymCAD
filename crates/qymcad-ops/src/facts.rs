@@ -416,6 +416,35 @@ pub struct KindsAsk {
     pub body: BodyRef,
     /// How strictly it is recognised.
     pub settings: RecogniseSettings,
+    /// What of it is.
+    pub of: MeshPart,
+}
+
+/// What of a mesh a recognition reads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MeshPart {
+    /// All of it.
+    Whole,
+    /// What a split by a plane leaves on one side.
+    Side(PlaneSide),
+}
+
+/// A side of a plane ([`MeshPart::Side`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlaneSide {
+    /// The plane, in the world.
+    pub plane: qymcad_math::Plane,
+    /// Which side of it.
+    pub half: PlaneHalf,
+}
+
+/// Which side of a plane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum PlaneHalf {
+    /// The one its normal points away from.
+    Below,
+    /// The one its normal points to.
+    Above,
 }
 
 /// WHAT AN ADD-ON COMPUTES OFF THE WINDOW'S THREAD ([`DerivedFacts::derived`]): pure, from what it holds; the value

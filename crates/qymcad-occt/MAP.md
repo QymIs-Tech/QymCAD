@@ -302,7 +302,8 @@ A recognised mesh built into faces: every face of a [`Recognition`] laid out as 
   - `fn of(recognition: &Recognition, step: &'static str) -> Result<Laid, Refused>` - `recognition` laid out.
   - `fn ask(&self, tolerance: Length) -> QymRecognisedAsk` - The request, borrowing the lists of `self`, held to `tolerance`.
 - `pub(crate) fn build(cx: &Context, recognition: &Recognition, tolerance: Length) -> Result<Shape, Refused>` - The faces of `recognition` built on their surfaces and sewn, held to `tolerance`.
-- `pub(crate) fn try_faces(cx: &Context, recognition: &Recognition, tolerance: Length) -> Result<Vec<FaceTried>, Refused>` - What each face of `recognition` came to, held to `tolerance`: built or not and the area it took of its surface, and the sides no second face met when the faces are sewn as [`build`] sews them.
+- `pub(crate) struct HeldTo` - What the faces of a trial are held to: the distance off their surfaces, and the step their body is to be drawn at.
+- `pub(crate) fn try_faces(cx: &Context, recognition: &Recognition, to: HeldTo) -> Result<Vec<FaceTried>, Refused>` - What each face of `recognition` came to, held as `to` says: built or not and the area it took of its surface, and the sides no second face met when the faces are sewn as [`build`] sews them; a face of a closed body the drawing has a hole in is not built.
 
 ## `qymcad_occt::bridge::shell`
 
@@ -823,6 +824,7 @@ The request of `qym_build_recognised` and `qym_try_recognised`: a [`qymcad_meshf
 - `pub(crate) struct QymRecEdge` - An edge between two faces: [`qymcad_meshfit::RecognisedEdge`].
 - `pub(crate) struct QymRecognisedAsk` - `qym_build_recognised`: the recognised faces built and sewn.
 - `pub(crate) struct QymRecognisedOut` - What `qym_build_recognised` reports beside the shape.
+- `pub(crate) struct QymDrawnAt` - The step the body of `qym_try_recognised` is to be drawn at: [`qymcad_kernel_port::MeshStep`].
 - `pub(crate) struct QymFaceTriedRow` - A row of `qym_try_recognised`: what one face of the ask came to ([`qymcad_meshfit::FaceTried`]), in the order of the ask's faces.
 - `impl QymRow for QymFaceTriedRow`
   - `const KIND: QymRowKind`
@@ -1204,6 +1206,7 @@ The operations that copy, place, split, combine or bring in whole bodies: split 
 - `pub(super) fn take_solid(ocx: &mut OpCx<'_>, ask: TakeSolidAsk) -> Result<Made, Refused>` - One solid of several as a body of its own.
 - `pub(super) fn from_mesh(ocx: &mut OpCx<'_>, ask: &MeshAsk) -> Result<Made, Refused>` - A mesh made a body of its flat faces.
 - `pub(super) fn recognise(ocx: &mut OpCx<'_>, ask: &RecogniseAsk) -> Result<Made, Refused>` - A mesh recognised into exact surfaces, the stop asked at least once per region.
+- `fn of_a_mesh(ocx: &OpCx<'_>, shape: Shape) -> Result<Made, Refused>` - The body `shape` made of a mesh, with the note of the sides it stays open along.
 - `pub(super) fn land_import(ocx: &mut OpCx<'_>, ask: &ImportAsk) -> Result<Made, Refused>` - An imported solid raised from its bytes and brought in at its factor; the door lands it, cleaned or as it came.
 
 ## `qymcad_occt::ops::faces`

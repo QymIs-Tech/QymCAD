@@ -3,8 +3,8 @@
 
 use super::sketch::{at, sketch_open};
 use super::{
-    Aim, AnyId, ChoiceKey, Code, Corners, Driver, End, FIRST_TOP, FeatureCode, Fixture, Lit, ModeIs, ModeKey, NewDoc,
-    Path, Point2, Point3, SwitchIs, SwitchKey, ToolUse, Typed, circle, code, extrude, fitted, lines, plane_xy,
+    Aim, AnyId, ChoiceKey, Code, Corners, Driver, End, FIRST_TOP, FeatureCode, FieldKey, Fixture, Lit, ModeIs, ModeKey,
+    NewDoc, Path, Point2, Point3, SwitchIs, SwitchKey, ToolUse, Typed, circle, code, extrude, fitted, lines, plane_xy,
     plane_xz, pointer_off, rectangle, said, select_rows, sketch_on, taken_back, write_view,
 };
 
@@ -381,6 +381,33 @@ pub(super) fn mesh_in_recognition(driver: &mut Driver) -> Result<(), String> {
     let recognise = driver.tool("part", code!("recognise")).map_err(said)?;
     driver.take(&recognise).map_err(said)?;
     driver.click_aim(&Aim::Face(FIRST_TOP)).map_err(said)?;
+    pointer_off(driver)
+}
+
+/// The mesh of the block with a side of a plane chosen in the recognition: XY raised by 6, the side under it - the bar
+/// counts its planes, the arrow stands at the cut.
+pub(super) fn mesh_side_in_recognition(driver: &mut Driver) -> Result<(), String> {
+    mesh_in_recognition(driver)?;
+    let by_plane = ModeIs { group: ModeKey::of(code!("part")), choice: ChoiceKey::of(code!("by-plane")) };
+    driver.set_mode(&by_plane).map_err(said)?;
+    driver.click_aim(&plane_xy()).map_err(said)?;
+    driver.type_field(&FieldKey::of(code!("offset")), "6").map_err(said)?;
+    driver.settle().map_err(said)?;
+    pointer_off(driver)
+}
+
+/// The mesh of the block with the move in hand, a copy of it carried 50 along X.
+pub(super) fn mesh_copied_beside(driver: &mut Driver) -> Result<(), String> {
+    Fixture::MeshOfBlock.build(driver).map_err(said)?;
+    driver.clear_selection().map_err(said)?;
+    fitted(driver)?;
+    taken_back(driver, PLANE_LINES_BACK)?;
+    let tool = driver.tool("part", code!("gizmo-step")).map_err(said)?;
+    driver.take(&tool).map_err(said)?;
+    driver.click_aim(&Aim::Face(FIRST_TOP)).map_err(said)?;
+    driver.set_switch(&SwitchIs { key: SwitchKey::of(code!("move-copy")), is: Lit::On }).map_err(said)?;
+    driver.type_field(&FieldKey::of(code!("move-x")), "50").map_err(said)?;
+    driver.settle().map_err(said)?;
     pointer_off(driver)
 }
 

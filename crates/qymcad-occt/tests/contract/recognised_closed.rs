@@ -7,7 +7,10 @@ use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
-use qymcad_kernel_port::{Answer, BodyKey, Intent, KindCounts, NeverStop, Question, RecogniseAsk, SurfaceKind, Work};
+use qymcad_kernel_port::{
+    Answer, BodyKey, Intent, KindCounts, Landed, LandingNote, MeshAsk, NeverStop, Question, RecogniseAsk, SurfaceKind,
+    Work,
+};
 use qymcad_math::{Angle, Length, Point3, Relative};
 use qymcad_mesh::{Mesh, Triangle, VertexIndex};
 
@@ -54,6 +57,15 @@ enum Order {
     Reversed,
 }
 
+/// A closed body of revolution its corners are moved off.
+struct Rough {
+    name: &'static str,
+    profile: Vec<At>,
+    ends: Ends,
+    /// The most tolerance the body of it may need, mm.
+    most_tolerance: f64,
+}
+
 /// The mesh of `profile` turned about Z.
 fn turned(profile: &[At], lay: Lay) -> Mesh {
     let rings = u32::try_from(profile.len()).expect("a short profile");
@@ -91,6 +103,13 @@ fn tube(between: f64) -> Vec<At> {
         At { reach: 5.0, height: 0.0 },
         At { reach: between, height: 0.0 },
     ]
+}
+
+/// The same tube, each of its walls in 12 bands.
+fn banded_tube() -> Vec<At> {
+    let up = (0..=12).map(|k| At { reach: 10.0, height: 20.0 * f64::from(k) / 12.0 });
+    let down = (0..=12).map(|k| At { reach: 5.0, height: 20.0 - 20.0 * f64::from(k) / 12.0 });
+    up.chain(down).collect()
 }
 
 /// A solid rod of radius 10 and 20 high, its wall in 19 bands, its ends drawn to the axis.
@@ -131,9 +150,13 @@ fn open_sides(mesh: &Mesh) -> usize {
 
 /// The body recognised from `mesh`, and the open sides of the mesh it is drawn by.
 fn built(k: &mut Kernel, mesh: &Mesh) -> usize {
-    let ask = Ask { intent: Intent::ChangesFaces, ..Ask::new_body(BUILT, Work::Recognise(ask_of(mesh))) };
-    let landed = k.apply(ask).expect("a recognised body");
-    open_sides(landed.built.mesh())
+    open_sides(landed(k, Work::Recognise(ask_of(mesh))).built.mesh())
+}
+
+/// The body `work` makes of a mesh.
+fn landed(k: &mut Kernel, work: Work) -> Landed {
+    let ask = Ask { intent: Intent::ChangesFaces, ..Ask::new_body(BUILT, work) };
+    k.apply(ask).expect("a body of the mesh")
 }
 
 /// The tolerance of the body, mm.
@@ -145,22 +168,32 @@ fn tolerance(k: &Kernel) -> f64 {
 /// Reported behaviour: a mesh recognised into exact surfaces comes out with holes and ragged faces.
 #[test]
 fn a_rough_mesh_is_recognised_into_one_sound_solid_near_its_triangles() {
+    // the tubes need more than the rod where a wall is recognised in pieces: 0.196 mm at 90 round moved by 0.02, and
+    // 0.677 with banded walls at 72 round moved by 0.01
+    let shapes = [
+        Rough { name: "rod", profile: rod(), ends: Ends::Open, most_tolerance: MOST_TOLERANCE },
+        Rough { name: "tube", profile: tube(7.5), ends: Ends::Joined, most_tolerance: 0.2 },
+        Rough { name: "tube of banded walls", profile: banded_tube(), ends: Ends::Joined, most_tolerance: 0.7 },
+    ];
     let mut failures = Vec::new();
-    for moved in [0.0, 0.005, 0.01, 0.02] {
-        let mesh = turned(&rod(), Lay { around: 72, ends: Ends::Open, moved });
-        let mut k = Kernel::new();
-        let open = built(&mut k, &mesh);
-        let tolerance = tolerance(&k);
-        let volume = k.volume(BUILT);
-        let meant = mesh.volume();
-        if !k.sound(BUILT) || open != 0 {
-            failures.push(format!("moved by {moved}: not sound, or drawn with {open} open sides"));
-        }
-        if tolerance > MOST_TOLERANCE {
-            failures.push(format!("moved by {moved}: a tolerance of {tolerance} mm, over {MOST_TOLERANCE}"));
-        }
-        if (volume - meant).abs() > 0.005 * meant {
-            failures.push(format!("moved by {moved}: {volume} mm^3 of the mesh's {meant}"));
+    for (shape, around) in shapes.iter().flat_map(|shape| [48, 64, 72, 90].map(|around| (shape, around))) {
+        for moved in [0.0, 0.005, 0.01, 0.02] {
+            let mesh = turned(&shape.profile, Lay { around, ends: shape.ends, moved });
+            let mut k = Kernel::new();
+            let open = built(&mut k, &mesh);
+            let tolerance = tolerance(&k);
+            let volume = k.volume(BUILT);
+            let meant = mesh.volume();
+            let case = format!("{}, {around} round, moved by {moved}", shape.name);
+            if !k.sound(BUILT) || open != 0 {
+                failures.push(format!("{case}: not sound, or drawn with {open} open sides"));
+            }
+            if tolerance > shape.most_tolerance {
+                failures.push(format!("{case}: a tolerance of {tolerance} mm, over {}", shape.most_tolerance));
+            }
+            if (volume - meant).abs() > 0.005 * meant {
+                failures.push(format!("{case}: {volume} mm^3 of the mesh's {meant}"));
+            }
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -207,4 +240,18 @@ fn an_open_mesh_is_recognised_into_a_sound_skin_open_at_its_border_alone() {
     assert_eq!(topology.free_edges, 128, "the free sides of the skin are not its two borders of 64");
     assert_eq!(topology.faces, 3, "the skin of a tube with no bottom has three faces");
     assert!(open >= 2, "the skin is drawn closed");
+}
+
+/// A BODY OF A MESH THAT DID NOT CLOSE SAYS SO with the sides it stays open along, recognised or taken as it is; a
+/// closed one says nothing.
+#[test]
+fn a_body_of_an_open_mesh_carries_the_note_of_its_open_sides() {
+    let closed = turned(&tube(7.5), Lay { around: 64, ends: Ends::Joined, moved: 0.0 });
+    let open = turned(&tube(7.5)[..5], Lay { around: 64, ends: Ends::Open, moved: 0.0 });
+    for (mesh, notes) in [(&closed, Vec::new()), (&open, vec![LandingNote::LeftOpen { sides: 128 }])] {
+        for work in [Work::Recognise(ask_of(mesh)), Work::FromMesh(MeshAsk { mesh: Arc::new(mesh.clone()) })] {
+            let said = work.kind();
+            assert_eq!(landed(&mut Kernel::new(), work).notes, notes, "{said:?}");
+        }
+    }
 }

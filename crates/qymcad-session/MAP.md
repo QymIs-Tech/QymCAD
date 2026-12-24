@@ -548,8 +548,15 @@ Where the session writes the breadcrumbs of a run: the name of every operation i
 The seat of the counts of surfaces a mesh body is found to hold before a recognition is built from it
 
 - `pub(crate) struct KindsKey` - What a count is asked for: the body, the derived revision it was built at, and the settings, by the bits of their numbers (two settings that print alike but differ in the last bit are two counts).
+- `enum PartKey` - What of the mesh is counted, by the bits of the numbers of its plane.
+- `struct Bits3` - The bits of three numbers.
+- `impl Bits3`
+  - `fn of(v: Vec3) -> Bits3` - The bits of `v`.
+- `impl PartKey`
+  - `fn of(part: MeshPart) -> PartKey` - The key of `part`.
+- `pub(crate) struct CountOf` - What a count is made at: how strictly, and of what of the mesh, its plane in the frame of the body.
 - `impl KindsKey`
-  - `pub(crate) fn of(body: BodyKey, derived: &Derived, settings: RecogniseSettings) -> KindsKey` - The key of a count of `body` in `derived` at `settings`.
+  - `pub(crate) fn of(body: BodyKey, derived: &Derived, of: CountOf) -> KindsKey` - The key of a count of `body` in `derived` as `of` says.
   - `fn of_node(state: &DocState, derived: &Derived, node: Id<Node>) -> Option<KindsKey>` - The key of the count of what the recognition `node` of `state` builds: the mesh it reads as `derived` holds it, at the numbers it holds, read as the tool reads them for the count.
 - `impl Session`
   - `pub(crate) fn count_applied(&self, request: &OpRequest, made: &[AnyId])` - THE COUNT OF THE RECOGNITION `request` JUST MADE OR CHANGED IS LET FINISH where it runs: the build of the node waits for it.
@@ -560,7 +567,7 @@ The seat of the counts of surfaces a mesh body is found to hold before a recogni
 - `pub(crate) struct Classified` - A count landed: the faces of each kind, or the kernel's refusal; the job it ran as tells which count it answers.
 - `enum CountAnswer` - What a count came to.
 - `impl KindsSeat`
-  - `pub(crate) fn answer(&mut self, key: KindsKey, derived: &Arc<Derived>, settings: RecogniseSettings) -> KindFacts` - The answer for `key`: what landed, or that it runs; a key never asked is noted as wanted, with the derived data that holds its body, and the counts of other revisions, and those of the body going at other settings, are let go.
+  - `pub(crate) fn answer(&mut self, key: KindsKey, derived: &Arc<Derived>, of: CountOf) -> KindFacts` - The answer for `key`: what landed, or that it runs; a key never asked is noted as wanted, with the derived data that holds its body, and the counts of other revisions, and those of the body going at other settings, are let go.
   - `pub(crate) fn start_wanted(&mut self, kernel: &SideKernel, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The counts wanted and not started, each taken as running, counted by a session of `kernel` of its own: what the tick starts.
   - `pub(crate) fn landed(&mut self, id: JobId, classified: &Classified) -> bool` - A count landed as the job `id`; `false` when no count of the seat runs as that job.
   - `pub(crate) fn wants_any(&self) -> bool` - Whether a count waits to be started.
@@ -569,8 +576,10 @@ The seat of the counts of surfaces a mesh body is found to hold before a recogni
   - `pub(crate) fn take_stale(&mut self) -> Vec<JobId>` - The jobs of counts nobody waits for any more, taken out to be stopped.
   - `pub(crate) fn ended(&mut self, id: JobId) -> bool` - The job `id` ended without an answer; `false` when no count of the seat runs as that job.
   - `fn settle(&mut self, id: JobId, to: KindsState) -> bool` - The count running as `id` put in `to`.
+- `struct WithinHow` - How the side of a mesh is made lighter: within what, and on which threads, till it is stopped.
+- `fn side_within(mesh: &Mesh, side: PlaneSide, by: WithinHow<'_>) -> Option<Arc<Mesh>>` - The mesh the recognition of `side` of `mesh` reads after Enter: cut as the node of the split cuts it, and made lighter as the node of the recognition does.
 - `pub(crate) fn count_spec() -> JobSpec` - The spec of a count: quiet, stopped when nobody waits for it.
-- `fn count_job(body: BodyKey, derived: Arc<Derived>, settings: RecogniseSettings, kernel: SideKernel) -> Box<dyn Job<JobOut>>` - The job counting the faces of each kind a recognition of `body` in `derived` builds: the recognition the node makes ([`qymcad_kernel_port::KernelSession::recognised_kinds`], the rounds that ask the kernel what each face came to), on the mesh the node recognises ([`qymcad_rebuild::BodyDerived::lighter`]: the body's mesh made lighter within the simplification asked), asked of a kernel session of its own that holds no body, so the count before Enter reads what Enter builds and holds no lock of the document.
+- `fn count_job(body: BodyKey, derived: Arc<Derived>, of: CountOf, kernel: SideKernel) -> Box<dyn Job<JobOut>>` - The job counting the faces of each kind a recognition of `body` in `derived` builds: the recognition the node makes ([`qymcad_kernel_port::KernelSession::recognised_kinds`], the rounds that ask the kernel what each face came to), on the mesh the node recognises ([`qymcad_rebuild::BodyDerived::lighter`]: the body's mesh made lighter within the simplification asked), asked of a kernel session of its own that holds no body, so the count before Enter reads what Enter builds and holds no lock of the document.
 
 ## `qymcad_session::lay`
 
@@ -940,6 +949,7 @@ THE SESSION: the one owner of the open document and the doors that change it.
   - `pub fn select(&mut self, change: SelectionChange, order: &dyn RowOrder)` - Changes the selection: the one door, never a step.
   - `pub fn hand_show(&mut self, tick: qymcad_scene::HandShown)` - Shows or hides an item by its tick in the tree: the one door, never a step, not saved; the tick of the same item before it is replaced.
   - `pub fn view(&mut self, change: CameraChange) -> qymcad_view::Applied` - Changes the view of the document: never a step.
+  - `pub fn view_whole(&mut self)` - The next frame that shows the document whole frames it ([`qymcad_view::ViewState::ask_whole`]): never a step.
   - `pub fn settings_changed(&mut self, general: GeneralSettings)` - Takes changed general settings: the undo cap and the autosave period follow at once; a new mesh density opens a kernel session of it and every body is built again into it.
   - `pub fn stop_rebuild(&mut self) -> StopOutcome` - ASKS THE RUNNING REBUILD TO STOP, once, and lets the window go on at once: the edit it was deriving is taken back now - when the revision under it was derived to its end; it goes to redo and the board says so - not when the run lands, as the run may be inside a step of the kernel heard only at its end.
   - `pub fn let_trials_go(&mut self)` - THE TRIALS OF A TOOL PUT DOWN, OR OF A STEP LEFT BY AN UNDO, LET GO: the asks waiting and current leave the desk and every trial running is asked to stop, so the kernel it holds is free for the next tool's preview.

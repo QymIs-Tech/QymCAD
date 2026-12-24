@@ -398,7 +398,7 @@ Mesh recognition: a triangle mesh in, the exact surfaces it was made from out.
 - `pub fn recognise(mesh: &Mesh, settings: &RecogniseSettings, trial: &dyn FaceTrial, threads: Option<&ThreadBudget>, stop: &dyn Stop) -> Result<Recognition, RecogniseRefusal>` - The exact surfaces `mesh` was made from: faces, the edges they meet along with their curves, and the corners - built in rounds that ask `trial` what the faces came to (see [`FaceTrial`]).
 - `pub fn surfaces_of(mesh: &Mesh, settings: &RecogniseSettings, threads: Option<&ThreadBudget>, stop: &dyn Stop) -> Result<Vec<MeshSurface>, RecogniseRefusal>` - THE SURFACES `mesh` IS MADE OF, each as the triangles of `mesh` lying on it, the largest first: the split of [`recognise`] with no edges and no body, for a mesh given faces as it is.
 - `fn parted(grower: &Grower<'_>) -> Result<Partition, RecogniseRefusal>` - The prepared mesh split into its regions, a free form refused: from a few hundred seeds before the rest is looked for, or by the regions it came to.
-- `pub fn prepare_report(mesh: &Mesh) -> PreparedReport` - What preparing `mesh` finds - its borders, the triangles dropped, the sides three triangles share, the windings turned, the chord deflection it was made with - without splitting it: the renderer's door to the open borders of a mesh.
+- `pub fn prepare_report(mesh: &Mesh, stop: &dyn Stop) -> Result<PreparedReport, Stopped>` - What preparing `mesh` finds - its borders, the triangles dropped, the sides three triangles share, the windings turned, the chord deflection it was made with - without splitting it: the renderer's door to the open borders of a mesh.
 
 ## `qymcad_meshfit::partition`
 

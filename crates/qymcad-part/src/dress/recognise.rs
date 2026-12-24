@@ -12,7 +12,8 @@ use qymcad_math::{Angle, Length, Point3, Relative};
 use qymcad_meshfit::RecogniseSettings;
 use qymcad_notice::Notice;
 use qymcad_ops::{
-    Batch, BatchStep, BodyMade, FeatureOp, KindFacts, KindsAsk, NewFeature, OnMadeBody, OpRequest, StepDoes, StepIndex,
+    Batch, BatchStep, BodyMade, FeatureOp, KindFacts, KindsAsk, MeshPart, NewFeature, OnMadeBody, OpRequest, PlaneHalf,
+    PlaneSide, StepDoes, StepIndex,
 };
 use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
 use qymcad_pick::WantKind;
@@ -332,24 +333,39 @@ impl Recipe for Recognise {
         let size = facts.map_or(0.0, |facts| facts.bounds.diagonal());
         let number = if heavy { offered(size) } else { SIMPLIFY };
         derived.defaults.push(FieldSet { field: self.simplify.clone(), input: ValueInput::Literal(number) });
-        // what is found stands on the bar while the body is to be made of surfaces: as it is, none is looked for, and
-        // the side of a plane is not cut before Enter, so the count of the whole would say what Enter does not build
-        if !by_plane && state.choice(&self.way) == Some(&self.exact) {
+        // what is found stands on the bar while the body is to be made of surfaces: as it is, none is looked for. The
+        // side of a plane is counted as the split leaves it, and nothing is before the plane is picked
+        let of = if by_plane { self.side_of(state, read) } else { Some(MeshPart::Whole) };
+        if let Some(of) = of.filter(|_| state.choice(&self.way) == Some(&self.exact)) {
             // counted at the simplification just offered: the host puts it in the field after this answer, and read off
             // the field the count began at the next change of the tool
             let mut stands = state.clone();
             usual::put_derived_defaults(&self.spec, &mut stands, &derived);
-            derived.bar_says = self.kinds_found(&stands, body, read);
+            derived.bar_says = self.kinds_found(&stands, Counted { body, of }, read);
         }
         derived
     }
 }
 
+/// What a recognition in hand is counted of.
+#[derive(Clone, Copy)]
+struct Counted {
+    body: qymcad_doc::BodyRef,
+    of: MeshPart,
+}
+
 impl Recognise {
+    /// The side of the plane chosen; `None` before a plane is held.
+    fn side_of(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<MeshPart> {
+        let above = state.choice(&self.part.side) == Some(&self.part.above);
+        let half = if above { PlaneHalf::Above } else { PlaneHalf::Below };
+        Some(MeshPart::Side(PlaneSide { plane: self.cut.laid(state, read)?, half }))
+    }
+
     /// What the mesh is found to be at the tolerance and the sharp angle typed, before Enter: how many regions of each
     /// kind of surface, counted off the window's thread by the session ([`qymcad_ops::DerivedFacts::surface_kinds`]),
     /// or that the count runs. Nothing while a field waits or the count found nothing.
-    fn kinds_found(&self, state: &ToolState, body: qymcad_doc::BodyRef, read: &ToolRead<'_>) -> Vec<Phrase> {
+    fn kinds_found(&self, state: &ToolState, counted: Counted, read: &ToolRead<'_>) -> Vec<Phrase> {
         let number = |field| usual::field_number(state, field, read);
         let (Some(tolerance), Some(sharp), Some(simplify)) =
             (number(&self.tolerance), number(&self.sharp), number(&self.simplify))
@@ -364,7 +380,7 @@ impl Recognise {
             sharp: Angle::degrees(sharp),
             within: Length::mm(simplify.max(0.0)),
         };
-        match read.facts.surface_kinds(KindsAsk { body, settings }) {
+        match read.facts.surface_kinds(KindsAsk { body: counted.body, settings, of: counted.of }) {
             KindFacts::Counted(counts) => [
                 Found { key: key!("recognise-planes"), count: counts.plane },
                 Found { key: key!("recognise-cylinders"), count: counts.cylinder },

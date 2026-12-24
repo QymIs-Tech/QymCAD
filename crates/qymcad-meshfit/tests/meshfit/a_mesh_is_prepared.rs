@@ -4,6 +4,7 @@
 //! cases `prepare_contract` already holds (a soup of the box, a third of its windings turned, a triangle missing,
 //! repeated and collapsed triangles) are not repeated here.
 
+use qymcad_kernel_port::NeverStop;
 use qymcad_math::Point3;
 use qymcad_meshfit::{Closure, PreparedReport, RecogniseSettings, SurfaceKind, prepare_report};
 
@@ -182,7 +183,7 @@ fn a_mesh_is_prepared_into_the_solid_it_was() {
     for row in rows() {
         match row.soup.mesh() {
             Ok(mesh) => {
-                let report = prepare_report(&mesh);
+                let report = prepare_report(&mesh, &NeverStop).expect("not stopped");
                 failures.extend(wrong(&report, row.expected).into_iter().map(|w| format!("{}: {w}", row.name)));
             }
             Err(refusal) => failures.push(format!("{}: no mesh: {refusal:?}", row.name)),
@@ -204,7 +205,7 @@ fn a_mended_t_junction_leaves_the_box_whole() {
 #[test]
 fn a_side_three_triangles_share_is_counted_not_guessed() {
     let mesh = three_on_a_side().mesh().expect("a mesh");
-    let report = prepare_report(&mesh);
+    let report = prepare_report(&mesh, &NeverStop).expect("not stopped");
     assert_eq!(report.non_manifold, 1, "{report:?}");
     assert_eq!(report.dropped, 0, "{report:?}");
 }

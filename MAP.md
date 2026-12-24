@@ -70,6 +70,7 @@ Doors:
 - `work::did`, `work::done_here`, `work::WorkKind`, `WorkKind::ALL`, `work::WorkDone`, `WorkDone::of`, `WorkDone::since`, `WorkDone::plus` - count work of a kind on this thread where it is done; read what a step did as the reading after it since the one before
 - `work::counted`, `work::Counted` - run a closure and answer what it answered with the work it did on this thread
 - `work::took_over` - count on this thread the work another thread did for it, as a map spreading its items hands it back
+- `work::handed_over`, `work::spent_here` - count on this thread the work of a job that ran beside it; read what this thread did itself or waited for, without what jobs handed over
 - `WorkDone::grown_past`, `work::Grown` - the kinds of which one work did more than a bound times another, with both amounts
 - `work::measures_time` - whether this run holds work to the clock: the tier of time (`QYMCAD_TIER=time`) of a release build; a check of time below it passes over
 - `Vec2`, `Point2`, `Unit2`, `Vec3`, `Point3`, `Unit3` - points, displacements and unit directions; `Vec3::unit` refuses a displacement too short to have a direction, and a direction read from a file is checked the same way, one of no length reading as +X in the plane and +Z in space
@@ -148,7 +149,7 @@ Must not:
 | `qymcad_math::single` | A number in single precision: the one f64 -> f32 narrowing of the program. The toolkit lays out, the graphics card |  | `single` |
 | `qymcad_math::tol` | Every tolerance of the program, each with the reason for its value. |  | `sag_for_radius`, `sag_on_screen`, `touch_for_radius` |
 | `qymcad_math::vector` | Points, displacements and unit directions in 2D and 3D, with the operators that keep their meanings apart. | `PlaneAxis`, `Point2`, `Point3`, `Unit2`, `Unit3`, `Vec2`, `Vec3` | `angle_to`, `any_perpendicular`, `at`, `at_heading`, `cross`, `distance`, `dot`, `flat`, `from_vec`, `get`, `heading`, `is_finite`, `left`, `length`, `lerp`, `of`, `reversed`, `same_bits`, `to_vec`, `turn_about`, `turn_to`, `unit` |
-| `qymcad_math::work` | The work done on this thread, counted by kind where it is done. A check reads it before and after a step and says | `Counted`, `Grown`, `WorkDone`, `WorkKind` | `counted`, `did`, `done_here`, `grown_past`, `measures_time`, `of`, `plus`, `since`, `took_over` |
+| `qymcad_math::work` | The work done on this thread, counted by kind where it is done. A check reads it before and after a step and says | `Counted`, `Grown`, `WorkDone`, `WorkKind` | `counted`, `did`, `done_here`, `grown_past`, `handed_over`, `measures_time`, `of`, `plus`, `since`, `spent_here`, `took_over` |
 
 ## qymcad-phrase
 
@@ -2497,7 +2498,7 @@ Must not:
 | `qymcad_ops::drag_snap` | The snap of an amount dragged by the hand: a travel to the step of the grid, a turn to the step of a ring, counted | `DragSnap`, `DragSteps` | `amount` |
 | `qymcad_ops::face_outline` | The outline of a flat face of a body as a region of a plane: which edges lie on the face, each laid into the plane | `BodyDrawn`, `FaceDrawn`, `FaceLaidOn` | `edges_on`, `face_outline`, `flat_edge_named`, `line_named`, `lines_on` |
 | `qymcad_ops::facts::nothing` | The facts of a document nothing was derived for: every question answers that there is nothing yet. The one job owned | `NothingDerived` |  |
-| `qymcad_ops::facts` | The facts of the derived data a check or an apply may read: what the rebuild and the solvers worked out, which the | `AnchorAsk`, `BlendChainAsk`, `BodyFacts`, `BodyMade`, `ChainFacts`, `Clash`, `ClashFacts`, `DatumAt`, `Derive`, `DeriveAsk`, `DerivedAnswer`, `DerivedFacts`, `EdgeAt`, `EdgeFacts`, `EdgeVertices`, `FaceAxis`, `FaceFacts`, `FacePlace`, `Keeps`, `KindFacts`, `KindsAsk`, `LastOf`, `MeshCounts`, `PlateAsk`, `ProjectedEdge`, `PullAsk`, `PullFacts`, `RoundFace`, `RuleState`, `ShapeCopy`, `ShapeDrawn`, `ShapeOf`, `ShownBody` |  |
+| `qymcad_ops::facts` | The facts of the derived data a check or an apply may read: what the rebuild and the solvers worked out, which the | `AnchorAsk`, `BlendChainAsk`, `BodyFacts`, `BodyMade`, `ChainFacts`, `Clash`, `ClashFacts`, `DatumAt`, `Derive`, `DeriveAsk`, `DerivedAnswer`, `DerivedFacts`, `EdgeAt`, `EdgeFacts`, `EdgeVertices`, `FaceAxis`, `FaceFacts`, `FacePlace`, `Keeps`, `KindFacts`, `KindsAsk`, `LastOf`, `MeshCounts`, `MeshPart`, `PlaneHalf`, `PlaneSide`, `PlateAsk`, `ProjectedEdge`, `PullAsk`, `PullFacts`, `RoundFace`, `RuleState`, `ShapeCopy`, `ShapeDrawn`, `ShapeOf`, `ShownBody` |  |
 | `qymcad_ops::feature::apply` | The writes of the feature requests: a node put into the timeline with its spec, and the operation of a node |  |  |
 | `qymcad_ops::feature::body` | The requests about a body rather than a node: moved by the gizmo or a number typed at it, a piece made a part of |  |  |
 | `qymcad_ops::feature::copies` | The behaviour of the kinds that copy, place or combine whole bodies (mirror, the arrays, the boolean of two bodies, |  |  |
@@ -2796,7 +2797,8 @@ Doors:
 - `BodyDerived::world_box` - the box of a body standing at a place in the world, laid once for a place and kept beside the body
 - `BodyDerived::lighter` - THE mesh a node made of a mesh body reads (a recognition and its count before Enter, a mesh
   made solid): the body's mesh made lighter within a distance on the threads given, simplified once per distance and
-  kept beside the body; none when told to stop
+  kept beside the body; none when told to stop; `mesh_within` - the same of a mesh that stands as no body yet: the side
+  of a plane counted before Enter
 - `BodyDerived::placed_by` - the component whose world placement places a body; `Derived::body_owner` - the component a
   body stands for (its part, or the copy a pattern of components laid it for), the part of its node for a body not built
 - `Derived::to_cache`, `Derived::from_cache`, `CacheRefusal`, `CACHE_VERSION` - the derived data as the cache section
@@ -2863,7 +2865,7 @@ Must not:
 | `qymcad_rebuild::datum` | Where the datums of a part stand: planes, points and axes placed from their definitions at every rebuild, so a |  |  |
 | `qymcad_rebuild::derive` | THE PASS: the derived data of one revision from the revision, the previous derived data and the document's kernel | `EmbeddedFiles`, `RebuildWatch` | `derive` |
 | `qymcad_rebuild::derived::boxes` | THE BOX OF A BODY WHERE IT STANDS IN THE WORLD, kept beside the body: the one job owned here is that box, made once |  | `world_box` |
-| `qymcad_rebuild::derived::lighter` | The mesh a node made of a mesh body reads: the body's mesh made lighter within the simplification the node asks |  | `lighter` |
+| `qymcad_rebuild::derived::lighter` | The mesh a node made of a mesh body reads: the body's mesh made lighter within the simplification the node asks |  | `lighter`, `mesh_within` |
 | `qymcad_rebuild::derived::on_face` | WHICH EDGES LIE ON A FACE OF A BODY AS BUILT: those the kernel lists with the face on one of their sides now |  | `edges_on` |
 | `qymcad_rebuild::derived::settled` | What a pass knows of a sketch as its constraints place it: not looked at, standing where they place it, or a copy | `SettledCopy`, `SketchSettled` |  |
 | `qymcad_rebuild::derived::solved` | What the assembly solve derived: the placement of every component, what every joint slot reads, the anchors of | `AssemblyDerived`, `AssemblyFault`, `SlotOf`, `SurfacePlace`, `TangentPlaces` |  |
@@ -3635,9 +3637,10 @@ Doors:
 - `Scene::edge_source`, `EdgeSource` - what the edges of a scene are laid from: the blocks shown that have edges, the sheet of a sketch open; the same, the edges in the frames of their bodies are the same wherever the bodies stand
 - `edge_budget`, `SegmentBudget`, `SegmentBudget::FRAME`, `EdgeDraw`, `DrawnEdge` (each edge in the frame of its body with where the body stands), `Emphasis` - the edges a frame draws: every picked one first, the rest within the budget of segments
 - `Look`, `Paint`, `Pass`, `Fill`, `LookRow` - how an item looks, which pass draws it, and a row of the look table the card and the raster read
-- `blocks_ahead`, `BlocksAhead`, `BlocksAhead::laid`, `SceneCache::leave_out`, `SceneCache::leaves_out`, `LeftOut`,
-  `SceneCache::forget_bodies` - the heavy blocks of bodies shown for the first time, laid by a job: what is to be laid,
-  the bodies left out of the scene until it is, and the bodies of a document closed forgotten
+- `blocks_ahead`, `BlocksAhead`, `BlocksAhead::laid`, `AheadWay`, `SceneCache::leave_out`, `SceneCache::leaves_out`,
+  `LeftOut`, `SceneCache::of_document` - the heavy blocks of bodies shown, new or changed, laid by a job with what the
+  card takes of them: what is to be laid, how, the last scene standing until it is - the bodies left out where there is
+  none - and the bodies of a document closed forgotten
 - `coarse_within` - how far a corner of the coarse triangles of a piece, drawn where it is small, stands from its own
 - `gpu_blocks`, `BlockCache`, `BlockCache::on` (its blocks laid on threads), `BlockAsk`, `BufferLimits`, `GpuBlocks` - THE blocks of the scene for the graphics card, as plain data, each item's block in the frame of its body, reused wherever the body stands or made again, the bodies of one mesh in one look laid once
 - `HeldPieces`, `HeldPieces::laid`, `HeldPieces::took`, `HeldPieces::holds`, `HeldPieces::place_of`, `HeldPieces::keep`, `HeldPieces::sending`, `Sending`, `PieceMade` - what the card holds of the pieces, told piece by piece as each is written whole, and what of a frame's blocks it must be sent: only the pieces it does not hold where they lie, all when a buffer is made longer or shorter
@@ -3655,7 +3658,7 @@ Must not:
 | Module | Holds | Types | Functions |
 |---|---|---|---|
 | `qymcad_scene::block` | The block of one shown item, in the frame of its body: its triangles as the section leaves them, each with the face | `BlockTriangle`, `Clipped` | `tree_of` |
-| `qymcad_scene::cache` | The cache of the scene: the last scene made and the block of every item shown. Owned by the viewport and passed by | `Answer`, `BlocksAhead`, `LaidWeight`, `LeftOut`, `ReadyBlock`, `SceneCache`, `SceneKey`, `SceneStats`, `ViewDigest` | `block_ahead`, `digest`, `forget_bodies`, `laid`, `leave_out`, `leaves_out`, `of`, `on`, `stats`, `take`, `weight` |
+| `qymcad_scene::cache` | The cache of the scene: the last scene made and the block of every item shown. Owned by the viewport and passed by | `AheadWay`, `Answer`, `BlocksAhead`, `LaidWeight`, `LeftOut`, `ReadyBlock`, `SceneCache`, `SceneKey`, `SceneStats`, `ViewDigest` | `block_ahead`, `digest`, `laid`, `leave_out`, `leaves_out`, `of`, `of_document`, `on`, `stats`, `take`, `weight` |
 | `qymcad_scene::cast` | The questions the pick asks of a scene: the nearest surface a ray meets, and the edge segments within reach of a | `Cast`, `ConeReach`, `EdgeNear`, `EdgeProbe`, `EdgesNear`, `RayStart`, `SceneRay`, `SurfaceHit` | `cast`, `edges_near` |
 | `qymcad_scene::coarse` | THE TRIANGLES A PIECE IS DRAWN BY WHERE IT IS SMALL ON THE SCREEN. The one job owned here: of the vertices a piece |  | `coarse_within` |
 | `qymcad_scene::datum` | The planes and axes of the view as they are drawn: the datums of the document and the three base planes of the | `DatumShape`, `DrawnPiece`, `DrawnSquare`, `PlaneMet`, `SceneBasePlane` | `corners`, `meet`, `plane_met` |
@@ -3798,7 +3801,7 @@ Doors:
 - `ViewState::apply`, `CameraChange`, `Applied`, `OrbitCentre`, `ZoomHold`, `ZoomSteps` - THE door for every change of the camera or the sheet, and what it did (a lens reaches the 3D views kept aside too)
 - `ViewState::tick`, `Repaint`, `Turning`, `TURN_TIME` - a turn spread over time, eased in and out, and whether the window repaints
 - `ViewState::enter`, `ViewState::leave`, `KeepReason`, `KeptView` - a view put aside for another and returned to: a component stepped into, a sketch opened, a tool's flat view, another section of the program worked in
-- `FirstFraming` - whether the 3D view of a document has framed its model yet; a sketch entered ends it
+- `FirstFraming`, `ViewState::ask_whole` - whether the 3D view of a document has framed its model yet, a sketch entered ending it, and the whole asked for by the person, framed by the next frame that shows it
 - `SPACE_MARGIN`, `SHEET_MARGIN`, `SHEET_OPEN_SCALE` - the margins of a fit and the scale an empty sketch opens at,
   the most a sketch entered is framed at
 - `zoom_anchor`, `ZoomPlaces` - THE rule of where a zoom holds still: the edited part while a command is open, else the cursor or the middle
@@ -3841,7 +3844,7 @@ Must not:
 | `qymcad_view::screen` | Points, displacements and rectangles of the screen, and the two numbers that tie the screen to the model: the scale | `Depth`, `Scale`, `ScreenPoint`, `ScreenRect`, `ScreenVec` | `at`, `centre`, `contains`, `distance`, `height`, `length`, `moved`, `overlaps`, `px_per_mm`, `since`, `width` |
 | `qymcad_view::sheet` | The flat view of a sketch: a sheet in the sketch's own plane, seen square on, turned by quarters as the person | `Sheet`, `SheetTurn` | `angle`, `apply`, `camera`, `lift`, `next`, `project`, `screen_way`, `undo`, `unproject`, `upright` |
 | `qymcad_view::standard` | THE named table of standard views: the six faces, the twelve edges and the eight corners of the view cube, and the | `CubeEdge`, `Octant`, `StandardView` | `direction`, `key`, `orbit_of`, `orbit_towards` |
-| `qymcad_view::state` | The view of a document window and its one door for changes. The one job owned here: every change of the camera or | `Applied`, `CameraChange`, `FirstFraming`, `KeepReason`, `KeptView`, `OrbitCentre`, `Repaint`, `Turning`, `View`, `ViewArea`, `ViewState`, `ZoomHold`, `ZoomPlaces`, `ZoomSteps` | `apply`, `camera`, `enter`, `leave`, `new`, `projection_of`, `px_per_mm`, `tick`, `zoom_anchor` |
+| `qymcad_view::state` | The view of a document window and its one door for changes. The one job owned here: every change of the camera or | `Applied`, `CameraChange`, `FirstFraming`, `KeepReason`, `KeptView`, `OrbitCentre`, `Repaint`, `Turning`, `View`, `ViewArea`, `ViewState`, `ZoomHold`, `ZoomPlaces`, `ZoomSteps` | `apply`, `ask_whole`, `camera`, `enter`, `leave`, `new`, `projection_of`, `px_per_mm`, `tick`, `zoom_anchor` |
 
 ## qymcad-session
 
@@ -3989,7 +3992,7 @@ Must not:
 | `qymcad_session::section_view` | THE VIEW OF ANOTHER SECTION OF THE PROGRAM. A section worked in beside the CAD (an add-on: the Machining) shows | `SectionView` | `section_view` |
 | `qymcad_session::session::context` | The context a session works in: the scope of the sketch open, the face sheet of a sketch on a face, the way into |  | `drag_lead`, `joint_acts_here`, `navigate`, `sketch_scope` |
 | `qymcad_session::session::gestures` | THE GESTURES OF THE SESSION: drags, values tried while typed and joints being edited, one step of the history each. |  | `gesture` |
-| `qymcad_session::session` | THE SESSION: the one owner of the open document and the doors that change it. | `NewKind`, `Session`, `SessionStart`, `SketchScoped` | `ask_kernel`, `faults`, `hand_show`, `let_trials_go`, `new`, `new_event`, `rebuild_everything`, `run`, `say`, `select`, `settings_changed`, `stop_rebuild`, `view` |
+| `qymcad_session::session` | THE SESSION: the one owner of the open document and the doors that change it. | `NewKind`, `Session`, `SessionStart`, `SketchScoped` | `ask_kernel`, `faults`, `hand_show`, `let_trials_go`, `new`, `new_event`, `rebuild_everything`, `run`, `say`, `select`, `settings_changed`, `stop_rebuild`, `view`, `view_whole` |
 | `qymcad_session::side_kernel` | The kernel a side job of the session asks: a job that holds no lock of the document (a count of the surfaces of a |  |  |
 | `qymcad_session::stood` | THE CONTEXT A STEP STOOD IN: the component worked in when a step of the document was laid, and the one worked in |  |  |
 | `qymcad_session::tick` | The tick of the session, once per frame: the jobs that ended land, the rebuild follows the head, a trial whose |  | `autosave_now`, `autosave_waited`, `tick` |

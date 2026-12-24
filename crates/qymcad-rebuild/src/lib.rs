@@ -77,7 +77,7 @@ pub use derive::{EmbeddedFiles, RebuildWatch, derive};
 pub use derived::{
     AssemblyDerived, AssemblyFault, BodyDerived, DatumPlace, Derived, DerivedRev, Found, FoundBy, Kept, NodeDerived,
     NodeOutcome, PieceAt, PieceMemo, SettledCopy, ShapeHeld, Sheetness, SketchDerived, SketchSettled, SlotOf, Standing,
-    SurfacePlace, TangentPlaces, ToLay, UnbuiltCause,
+    SurfacePlace, TangentPlaces, ToLay, UnbuiltCause, mesh_within,
 };
 pub use export::{ExportItem, ExportSet, ExportShape, ExportTarget, export_set};
 pub use first_names::{MadeBody, earliest_consumed, first_names, made_bodies};

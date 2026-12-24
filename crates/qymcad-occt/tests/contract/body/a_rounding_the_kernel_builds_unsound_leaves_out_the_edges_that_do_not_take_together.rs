@@ -105,7 +105,8 @@ fn a_rounding_the_kernel_builds_unsound_leaves_out_fewer_than_half_its_edges_and
                         | LandingNote::KeptAsItCame { .. }
                         | LandingNote::InnerRoundingSharp { .. }
                         | LandingNote::KeptOnSurface { .. }
-                        | LandingNote::CutLeftOpen { .. } => None,
+                        | LandingNote::CutLeftOpen { .. }
+                        | LandingNote::LeftOpen { .. } => None,
                     })
                     .flatten()
                     .collect();

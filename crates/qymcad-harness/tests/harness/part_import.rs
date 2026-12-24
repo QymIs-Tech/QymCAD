@@ -5,7 +5,7 @@
 use qymcad_harness::{Driver, KeyChoice};
 use qymcad_phrase::key;
 
-use crate::mesh_files::{Corners, binary_stl, cube_stl, squares_ply};
+use crate::mesh_files::{GridCorner, cube_stl, relief_stl, squares_ply};
 use crate::start;
 
 /// The size of the pictures of the view the checks of shading and colour read, pixels: the released program's.
@@ -329,21 +329,14 @@ struct SheetOf {
 /// The binary STL file of `of`.
 fn sheet_stl(of: &SheetOf) -> Vec<u8> {
     let SheetOf { side, sheet } = *of;
-    let corner = |i: u16, j: u16| {
+    relief_stl(side, |GridCorner { i, j }| {
         let inside = i > 0 && j > 0 && i < side && j < side;
-        let z = match sheet {
+        f64::from(match sheet {
             Sheet::Rippled if inside => RIPPLE * (f32::from((i * 7 + j * 13) % 3) - 1.0),
             Sheet::Steep if inside => STEEP_RIPPLE * (f32::from((i * 7 + j * 13) % 3) - 1.0),
             Sheet::Flat | Sheet::Rippled | Sheet::Steep => 0.0,
-        };
-        [f32::from(i), f32::from(j), z]
-    };
-    let square = |i: u16, j: u16| {
-        let [a, b, c, d] = [corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1)];
-        [[a, b, c], [a, c, d]]
-    };
-    let triangles: Vec<Corners> = (0..side).flat_map(|j| (0..side).flat_map(move |i| square(i, j))).collect();
-    binary_stl(&triangles)
+        })
+    })
 }
 
 /// A HEAVY MESH SAYS HOW MANY TRIANGLES IT HAS, as the released recognition warned of a mesh of 50 000 triangles and
@@ -623,7 +616,7 @@ fn the_recognition_counts_on_the_mesh_enter_recognises() {
 
 /// What the bar of the recognition in hand counts once its count landed, waited for over at most
 /// [`crate::part_bar::COUNT_WAIT`] settles: the phrases of the kinds found, in the bar's order.
-fn counted_on_bar(driver: &mut Driver) -> Vec<qymcad_phrase::Phrase> {
+pub(crate) fn counted_on_bar(driver: &mut Driver) -> Vec<qymcad_phrase::Phrase> {
     let counting = qymcad_phrase::Phrase::new(key!("recognise-counting"));
     let says = |driver: &Driver| driver.harness().held(|held| held.derived.bar_says.clone()).unwrap_or_default();
     let landed = |says: &[qymcad_phrase::Phrase]| !says.is_empty() && !says.contains(&counting);
@@ -645,7 +638,7 @@ struct CountedAs {
 
 /// The kinds of the faces of the body the node `made` built, said as the bar of the recognition counts them, in its
 /// order; a screw surface and a coil are free forms to the kernel, and the sheet has neither.
-fn kinds_built(driver: &Driver, made: qymcad_doc::AnyId) -> Vec<qymcad_phrase::Phrase> {
+pub(crate) fn kinds_built(driver: &Driver, made: qymcad_doc::AnyId) -> Vec<qymcad_phrase::Phrase> {
     use qymcad_kernel_port::SurfaceKind;
     let qymcad_doc::AnyId::Node(node) = made else { return Vec::new() };
     let kinds: Vec<SurfaceKind> = driver

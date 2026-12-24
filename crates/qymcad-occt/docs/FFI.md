@@ -17,15 +17,15 @@ when one of them finds the contract wrong or missing something, it stops and say
 | `src/ffi/walls.rs` | the asks of the walls of a thickness: a shell, a plate, faces offset | contract |
 | `src/ffi/questions.rs` | question asks, their fixed answers and the rows of their list answers | contract |
 | `src/ffi/answers.rs` | the views of result objects, naming rows, exchange records, how a list answer reads its rows, opaque result types | contract |
-| `src/ffi/recognised.rs` | the request of `qym_build_recognised` and `qym_try_recognised`, its codes, and the row of the trial (`QymFaceTriedRow`) | contract |
+| `src/ffi/recognised.rs` | the request of `qym_build_recognised` and `qym_try_recognised`, the step the trial draws at (`QymDrawnAt`), its codes, and the row of the trial (`QymFaceTriedRow`) | contract |
 | `cpp/ffi.hpp` | the contract in words, the role table, the 82 entry declarations | contract |
 | `cpp/ffi_codes.hpp` | the codes, written from the Rust lists | contract |
 | `cpp/ffi_records.hpp`, `cpp/ffi_asks.hpp`, `cpp/ffi_walls.hpp`, `cpp/ffi_recognised.hpp`, `cpp/ffi_answers.hpp` | the C++ twins of the records | contract |
-| `cpp/common.hpp` | the helpers every C++ file is written with: status and guard, checks, conversions, labels, the shape, the one lookup of faces and edges by name (`qym_find_by_name`), the one middle of a face (`qym_face_middle`) and the point and normal of a face at its parameters (`qym_face_at`), the one asking of a skin offset into a solid (`qym_skin_offset_asked`), the order of the legs of a chamfer by the axes (`qym_leg_faces`), rows, booleans, locks, the naming door, the one heal of a shape (`qym_healed`), the largest tolerance (`qym_largest_tolerance`), the one check of soundness (`qym_sound`), whether a face is a crack (`qym_crack_face`), whether a boolean came clean (`qym_came_clean`) and the ceiling of its tolerance (`qym_boolean_ceiling`), a solid turned to face out (`qym_face_out`), whether an edge can carry a blend (`qym_bladeable`), the tolerance of the derivatives a normal or a curvature is read with (`QYM_NORMAL_TOLERANCE`), the shared declarations | contract |
+| `cpp/common.hpp` | the helpers every C++ file is written with: status and guard, checks, conversions, labels, the shape, the one lookup of faces and edges by name (`qym_find_by_name`), the one middle of a face (`qym_face_middle`) and the point and normal of a face at its parameters (`qym_face_at`), the one asking of a skin offset into a solid (`qym_skin_offset_asked`), the order of the legs of a chamfer by the axes (`qym_leg_faces`), rows, booleans, locks, the naming door, the one heal of a shape (`qym_healed`), the largest tolerance (`qym_largest_tolerance`), the one check of soundness (`qym_sound`), whether a face is a crack (`qym_crack_face`), whether a boolean came clean (`qym_came_clean`) and the ceiling of its tolerance (`qym_boolean_ceiling`), a solid turned to face out (`qym_face_out`), whether an edge can carry a blend (`qym_bladeable`), the tolerance of the derivatives a normal or a curvature is read with (`QYM_NORMAL_TOLERANCE`), the shared declarations; the one laying of display triangles on a shape (`qym_lay_triangles`, `mesh.cpp`) | contract |
 | `cpp/histories.hpp` | what became of an element in an algorithm: the history records the carrying of labels reads (included by `common.hpp`) | contract |
 | `cpp/build.hpp` | the declarations shared by the split files of half A: `qym_chain_build`, `qym_islands_swept` (`build.cpp`), `qym_blend_seams_moved_off`, `QymSeamTurn`, `QymSeamWhere`, `QymSeamNear` and `QYM_SEAM_ON_END` (`blend_seams.cpp`; the wall moves seams too, `shell.cpp`), `qym_chord_rounding`, `qym_spine_parameter_at`, `qym_crossings_of` (`blend_chord.cpp`; the inner rounding of a wall reads them too, `shell_inner.cpp`), `qym_runout_rounding` (`blend_runout.cpp`), `qym_smooth_step` (the law 3u^2 - 2u^3 of both) | half A |
 | `cpp/blend_job.hpp` | the job of a blend (`BlendJob`), the edges of a body carrying the names asked, and the one build of a blend (`blend`, its way of running off a face chosen in `blend_overflow.cpp`), the radii of a varied fillet laid on its contours (`qym_varied_rounding`, `blend_varied.cpp`) - shared by `blend.cpp` and `blend_alone.cpp` | half A |
-| `cpp/recognised.hpp` | what the split recognised files share: `QymRecognisedFaces`, `qym_recognised_faces`, `qym_recognised_surface` | half B |
+| `cpp/recognised.hpp` | what the split recognised files share: `QymRecognisedFaces`, `qym_recognised_faces`, `qym_recognised_surface`, `qym_not_filled` (the faces the drawing of a body leaves with a hole, `recognised_drawn.cpp`) | half B |
 | `cpp/naming.hpp` | what the split naming files share: `qym_round_faces_laid` (`naming_surfaces.cpp`), run by the merging of faces in `naming.cpp` | half B |
 | `cpp/exchange.hpp` | what the split exchange files share: `qym_step_name`, `qym_iges_name`, `qym_iges_own_name` | half B |
 | `cpp/exchange_tree.hpp` | the tree of a file as it is read, shared by the reading of STEP (`exchange.cpp`) and of IGES (`exchange_iges.cpp`): `QymTree`, its colours, `qym_iges_tree`, `qym_iges_shape` | half B |
@@ -164,7 +164,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 68 | `qym_exchange_write` | `exchange_write.cpp` | B | `bridge::exchange` | `BodyNotHeld{Asked}`, `FileWriteFailed` |
 | 69 | `qym_blob_write` | `blob.cpp` | B | `bridge::blob` | `BodyNotHeld{Asked}` |
 | 70 | `qym_blob_read` | `blob.cpp` | B | `bridge::blob` | `ShapeBytesUnreadable` |
-| 71 | `qym_try_recognised` | `recognised.cpp` (with `recognised_edges.cpp`, `recognised_faces.cpp`, `recognised_surfaces.cpp`) | B | `bridge::recognised` | - (a face that fails is a row, not a refusal) |
+| 71 | `qym_try_recognised` | `recognised.cpp` (with `recognised_drawn.cpp`, `recognised_edges.cpp`, `recognised_faces.cpp`, `recognised_surfaces.cpp`) | B | `bridge::recognised` | - (a face that fails is a row, not a refusal) |
 | 72 | `qym_blob_state` | `blob.cpp` | B | `bridge::blob` | `BodyNotHeld{Asked}` |
 | 73 | `qym_process_heaps` | `signals.cpp` | B | `bridge::process` | - |
 | 73a | `qym_process_leave` | `signals.cpp` | B | `bridge::process` | never returns |
@@ -189,7 +189,7 @@ Split summary: half A, 38 entries (`build.cpp` 0 - the reader of profiles and th
 `shell_rounds.cpp` and `shell_slabs.cpp`, `thicken.cpp` 1,
 `offset_faces.cpp` 1, `faces_tilt.cpp` 2, `faces_cut.cpp` 3, `faces_design.cpp` 4, `helical.cpp` 1, `heal.cpp` 3); half
 B, 46 entries (`signals.cpp` 5, `handles.cpp` 4, `questions.cpp` 14 with `questions_curvature.cpp` 1, `mesh.cpp` 6,
-`mesh_body.cpp` 1, `recognised.cpp` 2 with `recognised_edges.cpp`, `recognised_faces.cpp` and `recognised_surfaces.cpp`, `naming.cpp` 6 with
+`mesh_body.cpp` 1, `recognised.cpp` 2 with `recognised_drawn.cpp`, `recognised_edges.cpp`, `recognised_faces.cpp` and `recognised_surfaces.cpp`, `naming.cpp` 6 with
 `naming_merge.cpp`, `exchange.cpp` 3 with `exchange_names.cpp` and `exchange_iges.cpp`,
 `exchange_write.cpp` 1, `blob.cpp` 3). Half B also defines the shared functions `common.hpp` declares for it:
 `qym_signals_here`, `qym_alone` (`signals.cpp`), `qym_own_copy` (`handles.cpp`), `qym_exact_volume`, `qym_rough_volume`,
@@ -289,7 +289,7 @@ The door asks `qym_ask_names_held` before every work that names faces or edges, 
 | `Boolean` | `qym_build_boolean` |
 | `TakeSolid` | `qym_build_take_solid` |
 | `FromMesh` | `qym_build_from_mesh` |
-| `Recognise` | `qymcad_meshfit::recognise` (Rust, asks `Stop` per region), each of its rounds asking `qym_try_recognised` what every face came to (built or failed, its area, its unsewn sides), then `qym_build_recognised` |
+| `Recognise` | `qymcad_meshfit::recognise` (Rust, asks `Stop` per region), each of its rounds asking `qym_try_recognised` what every face came to (built or failed - a face of a sound body drawn with a hole has failed -, its area, its unsewn sides), then `qym_build_recognised` |
 | `LandImport` | `qym_blob_read`, `qym_build_scale` when the scale is not 1, the door on a copy (`qym_shape_copy`); refused, the body lands as it came with `LandingNote::KeptAsItCame` |
 
 ### 4.3 `Question`

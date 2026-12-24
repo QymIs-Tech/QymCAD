@@ -35,7 +35,7 @@ use solve::CachedAssembly;
 /// hold, what a recipe key covers or what the kernel builds of one key changes - a body saved cut through by an
 /// extrusion along a face stands until it is built again. Bytes of another layout are refused and the document is
 /// rebuilt.
-pub const CACHE_VERSION: u32 = 30;
+pub const CACHE_VERSION: u32 = 31;
 
 /// Why derived data was not written to a cache, or a cache was not read back.
 #[derive(Clone, Debug, PartialEq, Eq)]

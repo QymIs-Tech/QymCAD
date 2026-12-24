@@ -15,11 +15,11 @@ use std::sync::Arc;
 use qymcad_doc::ItemRef;
 use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Angle, PackedDirection, Placement, Point3, Unit3, Vec3, pack_direction};
-use qymcad_mesh::{Bvh, Triangle3};
+use qymcad_mesh::{Bvh, Mesh, Triangle3};
 use qymcad_settings::FaceShading;
 use qymcad_threads::{ThreadBudget, map_on};
 
-use crate::block::{BodyBlock, Clipped};
+use crate::block::{BlockTriangle, BodyBlock, Clipped};
 use crate::coarse::coarse_of;
 use crate::places::Places;
 use crate::{Fill, LookRow, Paint, Pass, Scene, SceneItem, SectionPlane, section_caps};
@@ -108,6 +108,9 @@ pub struct ChunkRoom {
 }
 
 impl ChunkRoom {
+    /// The most a part takes, on a card of any limit past it.
+    const MOST: ChunkRoom = ChunkRoom { vertices: PART_VERTICES, indices: PART_INDICES };
+
     /// The room of a buffer of the card's limit: vertices and indices apart, since a closed mesh carries about six
     /// indices per vertex and the indices fill their buffer first.
     fn of(limits: BufferLimits) -> ChunkRoom {
@@ -278,6 +281,39 @@ struct CapsEntry {
     made: u64,
 }
 
+/// THE PARTS OF A BLOCK LAID AHEAD OF THE FRAME THAT DRAWS IT, every triangle in the body's own colour, in the buffers
+/// of a card of no limit under that of a part: a card of less lays its own.
+#[derive(Clone, Debug)]
+pub(crate) struct CardParts {
+    shading: FaceShading,
+    parts: Arc<[Part]>,
+}
+
+impl CardParts {
+    /// The parts of `block`, the block of a body of `mesh`, shaded as `shading` says; its normals worked on `threads`.
+    pub(crate) fn of(mesh: &Mesh, triangles: &[BlockTriangle], look: CardLook<'_>) -> CardParts {
+        let CardLook { shading, threads } = look;
+        let laying = Laying { shading, room: ChunkRoom::MOST, threads };
+        CardParts { shading, parts: parts_of(&LaidOnCard { mesh, triangles, slots: &[] }, &laying).into() }
+    }
+
+    /// These parts for `item`, where they are what it would be laid as.
+    fn for_item(&self, item: &SceneItem, laying: &Laying<'_>) -> Option<Arc<[Part]>> {
+        let same =
+            self.shading == laying.shading && laying.room == ChunkRoom::MOST && item.colours().slots().is_empty();
+        same.then(|| Arc::clone(&self.parts))
+    }
+}
+
+/// How the parts of a block are laid ahead: shaded, and on which threads.
+#[derive(Clone, Copy)]
+pub(crate) struct CardLook<'a> {
+    /// Smooth or flat.
+    pub(crate) shading: FaceShading,
+    /// The threads the normals are worked on, where there are any.
+    pub(crate) threads: Option<&'a ThreadBudget>,
+}
+
 /// One part of a block.
 #[derive(Clone, Debug)]
 struct Part {
@@ -405,9 +441,15 @@ fn entries_of(scene: &Scene, making: &mut Making, cache: &mut BlockCache) -> BTr
     let laying = Laying { shading, room: making.room, threads: cache.threads.as_ref() };
     let items: Vec<&SceneItem> = missing.iter().map(|one| one.first).collect();
     // a heavy mesh has its normals worked on every thread; beside others it takes the threads left
-    let made: Vec<Vec<Part>> = map_on(cache.threads.as_ref(), &items, 1, |item| parts_of(item, &laying));
+    let made: Vec<Arc<[Part]>> = map_on(cache.threads.as_ref(), &items, 1, |item| {
+        let ahead = item.block().card.as_ref().and_then(|card| card.for_item(item, &laying));
+        ahead.unwrap_or_else(|| parts_of(&LaidOnCard::of(item), &laying).into())
+    });
     for (one, parts) in missing.into_iter().zip(made) {
-        let parts: Arc<[Part]> = written(parts).into();
+        let ahead = one.first.block().card.as_ref().is_some_and(|card| Arc::ptr_eq(&card.parts, &parts));
+        if !ahead {
+            did(WorkKind::VertexWritten, parts.iter().map(|part| part.vertices.len()).sum());
+        }
         let number = making.next();
         for item in std::iter::once(one.first).chain(one.more) {
             making.stats.rebuilt = making.stats.rebuilt.saturating_add(1);
@@ -446,10 +488,22 @@ fn stands(old: &Entry, item: &SceneItem, shading: FaceShading) -> bool {
     Arc::ptr_eq(&old.block, item.shared_block()) && same_slots && old.shading == shading
 }
 
-/// `parts`, their vertices counted as written ([`WorkKind::VertexWritten`]).
-fn written(parts: Vec<Part>) -> Vec<Part> {
-    did(WorkKind::VertexWritten, parts.iter().map(|part| part.vertices.len()).sum());
-    parts
+/// What the parts of a block are laid from.
+struct LaidOnCard<'a> {
+    /// The mesh of its body.
+    mesh: &'a Mesh,
+    /// Its triangles, as the section leaves them.
+    triangles: &'a [BlockTriangle],
+    /// The slot of the colour of each triangle of the mesh; empty for the body's own.
+    slots: &'a [u8],
+}
+
+impl LaidOnCard<'_> {
+    /// What `item` is laid from.
+    fn of(item: &SceneItem) -> LaidOnCard<'_> {
+        let (mesh, triangles) = (item.built().mesh(), item.own_triangles());
+        LaidOnCard { mesh, triangles, slots: item.colours().slots() }
+    }
 }
 
 /// The normals of the corners of a body's triangles, in its own frame, for smooth shading: the surface's own at the
@@ -457,8 +511,7 @@ fn written(parts: Vec<Part>) -> Vec<Part> {
 /// corners smoothed within the crease for a mesh that carries none, whatever laid it - a file, a copy a workbench
 /// keeps, a clamp, a cutter: it shares its vertices across sharp edges too. Reported behaviour: a mesh from a file
 /// brought into machining was drawn with spikes of shade along its edges.
-fn corner_normals(item: &SceneItem, laying: &Laying<'_>) -> Vec<Option<Unit3>> {
-    let mesh = item.built().mesh();
+fn corner_normals(mesh: &Mesh, laying: &Laying<'_>) -> Vec<Option<Unit3>> {
     match laying.shading {
         FaceShading::Flat => Vec::new(),
         FaceShading::Smooth if mesh.normals().is_empty() => {
@@ -488,22 +541,22 @@ struct Written {
     normal: PackedDirection,
 }
 
-/// The parts of one item: its triangles, a vertex of the mesh written once and shared by every whole triangle of one
+/// The parts of one block: its triangles, a vertex of the mesh written once and shared by every whole triangle of one
 /// row and one normal; the pieces of cut triangles bring vertices of their own.
-fn parts_of(item: &SceneItem, laying: &Laying<'_>) -> Vec<Part> {
-    let normals = corner_normals(item, laying);
+fn parts_of(laid: &LaidOnCard<'_>, laying: &Laying<'_>) -> Vec<Part> {
+    let LaidOnCard { mesh, triangles, slots } = *laid;
+    let normals = corner_normals(mesh, laying);
     let room = laying.room;
-    let mesh = item.built().mesh();
     let mut parts: Vec<Part> = Vec::new();
     let mut filling = Filling { vertices: Vec::new(), indices: Vec::new(), written: vec![None; mesh.vertices().len()] };
-    for triangle in item.own_triangles() {
+    for triangle in triangles {
         if qymcad_value::count32(filling.vertices.len()).saturating_add(3) > room.vertices
             || qymcad_value::count32(filling.indices.len()).saturating_add(3) > room.indices
         {
             parts.push(close(&mut filling, room));
         }
         let index = usize::try_from(triangle.from.get()).unwrap_or(usize::MAX);
-        let slot = u32::from(item.colours().slot(index));
+        let slot = u32::from(slots.get(index).copied().unwrap_or(0));
         let normal_at =
             |k: usize| -> Option<Unit3> { normals.get(index.saturating_mul(3).saturating_add(k)).copied().flatten() };
         match triangle.clip {

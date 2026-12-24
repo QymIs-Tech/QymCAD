@@ -72,7 +72,8 @@ before its first rebuild lands.
 - `BodyDerived::world_box` - the box of a body standing at a place in the world, laid once for a place and kept beside the body
 - `BodyDerived::lighter` - THE mesh a node made of a mesh body reads (a recognition and its count before Enter, a mesh
   made solid): the body's mesh made lighter within a distance on the threads given, simplified once per distance and
-  kept beside the body; none when told to stop
+  kept beside the body; none when told to stop; `mesh_within` - the same of a mesh that stands as no body yet: the side
+  of a plane counted before Enter
 - `BodyDerived::placed_by` - the component whose world placement places a body; `Derived::body_owner` - the component a
   body stands for (its part, or the copy a pattern of components laid it for), the part of its node for a body not built
 - `Derived::to_cache`, `Derived::from_cache`, `CacheRefusal`, `CACHE_VERSION` - the derived data as the cache section

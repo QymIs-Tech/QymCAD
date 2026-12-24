@@ -277,6 +277,8 @@ The triangle mesh and its one job: hold vertices and triangles whose every index
 - `impl fmt::Display for MeshRefusal`
   - `fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result`
 - `pub struct Mesh` - A triangle mesh whose every index is in range and every coordinate finite (see the module).
+- `impl Default for Mesh`
+  - `fn default() -> Mesh` - The mesh of no triangle.
 - `struct MeshParts` - The stored form of a [`Mesh`], read back only through [`Mesh::new`].
 - `impl TryFrom<MeshParts> for Mesh`
   - `type Error`

@@ -999,9 +999,17 @@ THE NAMED VALUES OF THE DOCUMENT a formula field offers while a name is typed ([
 THE OPEN BORDERS OF A BODY OF A MESH THAT DID NOT CLOSE, drawn over it as the released view drew them
 
 - `const BORDER_WIDTH: f64` - The width of a border, logical points: the released 3.
+- `const BORDERS: &str` - The name the borders of a body are kept under, till the document closes.
 - `pub(crate) struct OpenBorders` - The borders found for the last scene asked.
+- `type Rings` - The borders of one body, each a closed ring of points in the frame of the body.
+- `struct BordersOf` - The body whose borders a job finds.
+- `impl Derive for BordersOf`
+  - `fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
 - `impl OpenBorders`
-  - `pub(crate) fn of(&mut self, scene: &Scene, derived: &qymcad_rebuild::Derived) -> &[Overlay]` - The borders of the bodies of `scene` whose nodes did not close in `derived`, found again only for a scene not seen last.
+  - `pub(crate) fn of(&mut self, scene: &Scene, read: SessionView<'_>) -> &[Overlay]` - The borders of the bodies of `scene` whose nodes did not close in what `read` holds, asked again only for a scene not seen last, or while a job finds some of them.
+- `enum Found` - What is known of the borders of a body.
+- `fn rings_of(read: SessionView<'_>, body: BodyRef) -> Found` - The borders of `body` as `read` holds it, asked of a job once per build of it: none where they were not found.
+- `fn border(item: &SceneItem, ring: &Arc<[Point3]>) -> Overlay` - The line of one border of `item`.
 
 ## `qymcad::panels::params`
 
@@ -1900,7 +1908,7 @@ THE ONE PLACE A REQUEST OF THE WINDOW IS ANSWERED: every [`Ask`] of a frame, in 
   - `pub(crate) fn answer(&mut self, ask: Ask)` - ANSWER ONE REQUEST of the window.
   - `fn undo_past_box(&mut self) -> UndoOutcome` - Undo with the tool in hand let past its box: a tool whose box takes Undo starts again first, empty, its draft not laid ([`ToolEvent::Undo`]), then the document's last step is taken back unless the box stood at a record not made yet ([`qymcad_tool::ToolView::undo_at_box`]).
   - `fn orbit_3d(&mut self, tick: qymcad_tool::Lit)` - "3D ORBIT" of the View menu ticked: the 3D view in front of the sheet of the sketch open, or the sheet again.
-  - `fn fit_view(&mut self)` - THE VIEW FRAMED round the whole scene as it is drawn now.
+  - `fn fit_view(&mut self)` - THE VIEW FRAMED round the whole scene, by the next frame that draws it.
   - `pub(crate) fn say(&mut self, notice: Notice, source: Source)` - Words for the person on the session's board.
   - `pub(crate) fn operation(&mut self, request: &OpRequest)` - RUN AN OPERATION through the session's edit door.
   - `pub(crate) fn operation_answered(&mut self, request: &OpRequest) -> OpOutcome` - An operation run as [`Program::operation`] runs it, what the door did handed back: a door that says what the step came to says it only once the step is made.
@@ -2054,13 +2062,13 @@ THE SCENE OF A FRAME, made by the scene crate's one door ([`scene_of`]) from wha
 - `pub(crate) fn held_ask(program: &crate::program::Program) -> HeldAsk` - WHAT THE TOOL IN HAND ASKS OF THE SCENE: the base planes beside the bodies while it takes a plane, so a base plane clear of a body is clicked, as the released program offered them while a sketch plane was chosen; the sketches it works on shown, a sketch an operation was made of among them; the sketches and datums selected whole shown too.
 - `pub(crate) fn scene_now(world: &World, hand: &HeldAsk, cache: &mut SceneCache) -> Arc<Scene>` - THE SCENE SHOWN NOW, the looks the tool in hand asks for laid on it and those the workbenches ask where the person stands (the bodies of a clash), each workbench through its own door; the base planes beside the bodies and the sketches in hand and the bodies a node edited is built from as `hand` says ([`held_ask`]).
 - `pub(crate) fn scene_cut(world: &World, hand: &HeldAsk, cache: &mut SceneCache, section: Option<qymcad_scene::SectionPlane>) -> Arc<Scene>` - The scene of the view as [`scene_now`] makes it, cut by `section` instead of the view's: the picture of a part saved into the library is drawn whole, whatever the view cuts away.
-- `pub(crate) fn scene_drawn(world: &World, hand: &HeldAsk, cache: &mut SceneCache) -> Arc<Scene>` - THE SCENE THE WINDOW DRAWS NOW: as [`scene_now`] makes it, but the heavy blocks of bodies shown for the first time are laid by a job, and until they are the bodies are left out of the scene, drawn and picked alike.
+- `pub(crate) fn scene_drawn(world: &World, hand: &HeldAsk, cache: &mut SceneCache) -> Arc<Scene>` - THE SCENE THE WINDOW DRAWS NOW: as [`scene_now`] makes it, but the heavy blocks of bodies it shows are laid by a job, and until they are the scene before stands; where there is none, the bodies are left out.
 - `const BLOCKS_AHEAD: &str` - The name the blocks laid ahead are kept under, till those of another scene are asked.
 - `enum Laying` - What became of blocks asked of a job.
 - `struct BlocksLaid` - The blocks to be laid by a job.
 - `impl Derive for BlocksLaid`
   - `fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
-- `fn lay_ahead(facts: &dyn DerivedFacts, ahead: &qymcad_scene::BlocksAhead, cache: &mut SceneCache) -> Laying` - The blocks of `ahead` asked of a job, and taken into `cache` once it laid them.
+- `fn lay_ahead(world: &World, ahead: &qymcad_scene::BlocksAhead, cache: &mut SceneCache) -> Laying` - The blocks of `ahead` asked of a job, and taken into `cache` once it laid them.
 - `fn take_laid(world: &World, input: &SceneInput<'_>, cache: &mut SceneCache)` - The blocks of what the add-ons lay, made by a job, taken where no section cuts the view.
 - `fn under<R>(world: &World, hand: &HeldAsk, section: Option<qymcad_scene::SectionPlane>, read_input: impl FnOnce(&SceneInput<'_>) -> R) -> R` - `read_input` over what the scene of the view is made from, cut by `section`.
 - `pub(crate) fn used_sketches(world: &World) -> UsedSketches` - Whether a sketch an operation is made of is hidden while the person has not ticked it: as the setting "Hide the sketch after the first operation" of whichever workbench declares it stands; shown while none declares it.

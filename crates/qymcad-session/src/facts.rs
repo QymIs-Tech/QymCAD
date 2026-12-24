@@ -28,8 +28,9 @@ use qymcad_mesh::cylinders::side_of_face;
 use qymcad_mesh::{EdgeShape, MeshEdge};
 use qymcad_ops::{
     AnchorAsk, BlendChainAsk, BodyFacts, BodyMade, ChainFacts, Clash, ClashFacts, DatumAt, DerivedFacts, DragLead,
-    EdgeAt, EdgeFacts, FaceAxis, FaceFacts, FacePlace, Grab, KindFacts, KindsAsk, MeshCounts, PlacedComponent,
-    ProjSource, ProjectedEdge, PullAsk, PullFacts, PullMechanism, RoundFace, RuleState, ShownBody, drag_lead,
+    EdgeAt, EdgeFacts, FaceAxis, FaceFacts, FacePlace, Grab, KindFacts, KindsAsk, MeshCounts, MeshPart,
+    PlacedComponent, PlaneSide, ProjSource, ProjectedEdge, PullAsk, PullFacts, PullMechanism, RoundFace, RuleState,
+    ShownBody, drag_lead,
 };
 use qymcad_rebuild::{
     BodyDerived, BodyKey, ChainAnswer, ChainAsk, DatumPlace, Derived, FreedomAsk, FreedomMemo, InterferenceAnswer,
@@ -38,7 +39,7 @@ use qymcad_rebuild::{
 };
 use qymcad_threads::ThreadBudget;
 
-use crate::kinds::{KindsKey, KindsSeat};
+use crate::kinds::{CountOf, KindsKey, KindsSeat};
 use crate::mesh_copy::{MeshCopied, MeshKept, mesh_file_kept};
 
 /// The share of a component's width along X kept free between it and its copy: a fifth, so the copy is seen and
@@ -574,9 +575,17 @@ impl DerivedFacts for Facts {
         if self.derived.body(body).is_none() {
             return KindFacts::NotDerived;
         }
-        let key = KindsKey::of(body, &self.derived, ask.settings);
+        let part = match ask.of {
+            MeshPart::Whole => MeshPart::Whole,
+            MeshPart::Side(side) => {
+                let Some(world) = self.world_of_body(body) else { return KindFacts::NotDerived };
+                MeshPart::Side(PlaneSide { plane: side.plane.moved(world.inverse()), ..side })
+            }
+        };
+        let of = CountOf { settings: ask.settings, part };
+        let key = KindsKey::of(body, &self.derived, of);
         let mut kinds = seat.kinds.lock().unwrap_or_else(PoisonError::into_inner);
-        kinds.answer(key, &self.derived, ask.settings)
+        kinds.answer(key, &self.derived, of)
     }
 
     fn derived(&self, ask: &qymcad_ops::DeriveAsk<'_>) -> qymcad_ops::DerivedAnswer {

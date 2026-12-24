@@ -4,6 +4,7 @@
 // (`recognised_surfaces.cpp`), read by the entries of `recognised.cpp`. One definition and one declaration each, so the
 // files cannot drift apart.
 
+#include "collections.hpp"
 #include "common.hpp"
 
 #include <Geom_Surface.hxx>
@@ -45,3 +46,7 @@ void qym_recognised_faces(const QymContext& cx, const QymRecognisedAsk& ask, Qym
 /// The surface of a recognised face, `inside` a point amid it; null for a free form and where it cannot be made.
 /// Defined in `recognised_surfaces.cpp`.
 occ::handle<Geom_Surface> qym_recognised_surface(const QymRecSurface& s, const gp_Pnt& inside);
+
+/// The faces of `body` the drawing of it at `drawn` has a hole in, the triangles laid into the body. The stop of `cx`
+/// is heard within the mesher and among the faces. Defined in `recognised_drawn.cpp`.
+QymShapeSet qym_not_filled(const QymContext& cx, const TopoDS_Shape& body, const QymDrawnAt& drawn);

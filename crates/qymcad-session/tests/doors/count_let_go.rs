@@ -11,7 +11,7 @@ use qymcad_doc::{FeatureKind, MeshRecognisedFeature, Value};
 use qymcad_jobs::{JobKind, StopState};
 use qymcad_math::{Angle, Length, Relative};
 use qymcad_meshfit::RecogniseSettings;
-use qymcad_ops::{DerivedFacts, KindFacts, KindsAsk};
+use qymcad_ops::{DerivedFacts, KindFacts, KindsAsk, MeshPart};
 use qymcad_session::ImportFrom;
 
 use crate::bench::{Bench, Jobs};
@@ -35,7 +35,7 @@ fn the_count_of_a_tool_put_down_is_stopped_and_counted_anew_when_asked_again() {
     bench.enter(part);
     bench.settle();
     let mesh = bench.doc(|doc| doc.timeline().in_order().last().map(|node| node.id)).expect("the node of the mesh");
-    let ask = KindsAsk { body: Bench::body_ref(mesh), settings: RecogniseSettings::default() };
+    let ask = KindsAsk { body: Bench::body_ref(mesh), settings: RecogniseSettings::default(), of: MeshPart::Whole };
     {
         let _hold = bench.hold_workers();
         assert_eq!(bench.session.read().facts().surface_kinds(ask), KindFacts::Counting, "GUARD: the count is asked");
@@ -77,6 +77,7 @@ fn a_count_at_other_settings_stops_the_one_before() {
     let at = |factor: f64| KindsAsk {
         body: Bench::body_ref(mesh),
         settings: RecogniseSettings { tolerance_factor: Relative::of(factor), ..RecogniseSettings::default() },
+        of: MeshPart::Whole,
     };
     let _hold = bench.hold_workers();
     for factor in [1.0, 2.0, 3.0] {
@@ -128,7 +129,7 @@ fn the_count_of_the_recognition_applied_goes_on_until_the_step_is_taken_back() {
             sharp: Angle::degrees(30.0),
             within: Length::mm(0.0),
         };
-        let ask = KindsAsk { body: Bench::body_ref(mesh), settings };
+        let ask = KindsAsk { body: Bench::body_ref(mesh), settings, of: MeshPart::Whole };
         let _hold = bench.hold_workers();
         assert_eq!(bench.session.read().facts().surface_kinds(ask), KindFacts::Counting, "GUARD: the count is asked");
         let _started = bench.session.tick(Instant::now());

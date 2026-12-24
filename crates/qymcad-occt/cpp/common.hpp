@@ -1282,6 +1282,22 @@ std::vector<uint8_t> qym_blob_of(const QymShape& body);
 /// well.
 QymBoundsOut qym_bounds_of(const Bnd_Box& box);
 
+/// How the faces of a shape are given triangles: within `deflection` of the faces and `angle` between the normals of
+/// neighbours, a face left without any tried on its own, at `fallback` too where that is the coarser; whether the shape
+/// carries its triangles, and only the faces without any are laid; whether the faces are laid on the pool.
+struct QymLayStep {
+    double deflection;
+    double angle;
+    double fallback;
+    QymTrianglesHeld held;
+    QymParallel parallel;
+};
+
+/// THE TRIANGLES OF A SHAPE LAID INTO ITS FACES, the one way a body is drawn. The stop of `cx` is heard at the steps of
+/// the mesher and at every face tried on its own; a face no step meshes is left without triangles. Defined in
+/// `mesh.cpp`; also read by `recognised_drawn.cpp`, which looks at the drawing a recognised body will have.
+void qym_lay_triangles(const QymContext& cx, const TopoDS_Shape& shape, const QymLayStep& step);
+
 /// What a mesh is made into.
 enum class QymMeshUse {
     /// A body: solids of the closed pieces, a run of sides of one line along the border between the same two faces

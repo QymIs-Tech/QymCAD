@@ -1231,6 +1231,12 @@ kernel-note-cut-left-open = Жазықтық кесетін жерде тор а
     [one] { $ends } үзік
    *[other] { $ends } үзік
 }). Жазықтықты тесіктен әрі жылжытыңыз немесе торды жөндеңіз.
+# A warning on a body made of a mesh: it is a skin with holes, not a solid; $sides is how many of its sides one face alone
+# stands at.
+kernel-note-left-open = Дене тұйықталмады: { $sides ->
+    [one] { $sides } жағы ашық қалды
+   *[other] { $sides } жағы ашық қалды
+}, ол қызылмен белгіленген. Қатты дене керек операциялар онымен істемейді. Тордың тесіктерін жабыңыз не басқа дәлдік таңдаңыз.
 # An operation refusal: it was to add material and added none; volumes in mm^3.
 kernel-nothing-added = Операция материал қоспады ({ $before } -> { $after } мм³). Операция мәндерін және оның денеге қатысты орнын тексеріңіз.
 # An intersection refusal: the bodies share no volume.

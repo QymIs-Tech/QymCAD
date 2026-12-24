@@ -53,6 +53,27 @@ pub(crate) fn squares_ply() -> String {
 /// A triangle by its corners, as the numbers of a mesh file.
 pub(crate) type Corners = [[f32; 3]; 3];
 
+/// A corner of a grid of squares of 1 mm: how many squares along X and along Y.
+#[derive(Clone, Copy)]
+pub(crate) struct GridCorner {
+    pub(crate) i: u16,
+    pub(crate) j: u16,
+}
+
+/// A sheet of `side` by `side` squares of 1 mm facing up from the origin, open round its rim and under, its corners at
+/// the `height` told, as a binary STL file: two triangles a square.
+pub(crate) fn relief_stl(side: u16, height: impl Fn(GridCorner) -> f64) -> Vec<u8> {
+    let corner = |i: u16, j: u16| [f32::from(i), f32::from(j), qymcad_math::single(height(GridCorner { i, j }))];
+    let mut triangles: Vec<Corners> = Vec::new();
+    for j in 0..side {
+        for i in 0..side {
+            let [a, b, c, d] = [corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1)];
+            triangles.extend([[a, b, c], [a, c, d]]);
+        }
+    }
+    binary_stl(&triangles)
+}
+
 /// The triangles `triangles` as a binary STL file.
 pub(crate) fn binary_stl(triangles: &[Corners]) -> Vec<u8> {
     let mut bytes = vec![0u8; 80];

@@ -11,15 +11,15 @@
 
 use egui::{Pos2, Rect, Sense, Ui};
 use qymcad_doc::{ContourRec, Id, SketchRec};
-use qymcad_math::AxisLine;
+use qymcad_math::{AxisLine, Box3};
 use qymcad_pick::{
     EmptyPlace, Hit, HitLayout, Hover, PlaceKind, PointerAt, ReachTable, ScreenBox, SketchHit, SketchKind, Snapped,
     WantKind, Wants, space::beyond_context,
 };
 use qymcad_raster::{FloorLook, FrameInput, Grid, NoLetters, Overlay, OverlayList, OverlayRole, PixelSize};
 use qymcad_view::{
-    BareClick, Began, CameraChange, GestureState, MiddleClick, NavAction, NavTable, Over, PointerInput, SceneExtent,
-    ScreenPoint, ScreenRect, View, nav_table, sheet_action,
+    BareClick, Began, CameraChange, FirstFraming, GestureState, MiddleClick, NavAction, NavTable, Over, PointerInput,
+    SPACE_MARGIN, SceneExtent, ScreenPoint, ScreenRect, View, nav_table, sheet_action,
 };
 
 use crate::canvas::{FrameCanvas, OverlaysDrawn, Painted};
@@ -172,7 +172,7 @@ pub fn viewport_frame(ui: &mut Ui, view: &ViewportView<'_>, hand: ViewportHand<'
             clear: view.clear,
         })));
     }
-    frame_first_model(view, &mut events);
+    frame_whole(view, &mut events);
     let shown = shown_in(view.view, area);
     let space = qymcad_pick::space::SpaceScene {
         scene: view.scene,
@@ -271,15 +271,19 @@ pub fn viewport_frame(ui: &mut Ui, view: &ViewportView<'_>, hand: ViewportHand<'
     events
 }
 
-/// THE FIRST FRAMING: the view frames the whole scene the first frame it shows a model in 3D, while the view of the
-/// document still waits for it ([`qymcad_view::FirstFraming`]).
-fn frame_first_model(view: &ViewportView<'_>, events: &mut Vec<ViewportEvent>) {
-    if !matches!(view.view, View::Space(_)) || view.framing != qymcad_view::FirstFraming::Waiting {
-        return;
-    }
-    if let Some(fit) = qymcad_raster::fit_whole(view.scene) {
-        events.push(ViewportEvent::Camera(fit));
-    }
+/// THE WHOLE SCENE FRAMED where the view of the document waits for it ([`FirstFraming`]): the first frame that shows a
+/// model in 3D, and the frame after the person asked, in the 3D view or on a sheet. What was asked of an empty scene by
+/// a view framed before is answered too: nothing drawn later moves it.
+fn frame_whole(view: &ViewportView<'_>, events: &mut Vec<ViewportEvent>) {
+    let fit = qymcad_raster::fit_whole(view.scene);
+    let fit = match view.framing {
+        FirstFraming::Waiting if matches!(view.view, View::Space(_)) => fit,
+        FirstFraming::Asked => {
+            Some(fit.unwrap_or(CameraChange::Fit { bounds: Box3::Empty, margin: SPACE_MARGIN, most: None }))
+        }
+        FirstFraming::Waiting | FirstFraming::Done => None,
+    };
+    events.extend(fit.map(ViewportEvent::Camera));
 }
 
 /// Where a press may begin: the rectangle of the area, and whether the pointer is over it with nothing laid on top.

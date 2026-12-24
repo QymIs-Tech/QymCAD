@@ -1055,8 +1055,10 @@ Recognition of a mesh: a mesh body turned into a body of exact surfaces (planes,
   - `fn read_back(&self, kind: &FeatureKind, state: &mut ToolState)`
   - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A body that is no mesh is refused in words: this tool works on a mesh.
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - A heavy mesh says how many triangles it has and is offered its simplification; a light one opens on none.
+- `struct Counted` - What a recognition in hand is counted of.
 - `impl Recognise`
-  - `fn kinds_found(&self, state: &ToolState, body: qymcad_doc::BodyRef, read: &ToolRead<'_>) -> Vec<Phrase>` - What the mesh is found to be at the tolerance and the sharp angle typed, before Enter: how many regions of each kind of surface, counted off the window's thread by the session ([`qymcad_ops::DerivedFacts::surface_kinds`]), or that the count runs.
+  - `fn side_of(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<MeshPart>` - The side of the plane chosen; `None` before a plane is held.
+  - `fn kinds_found(&self, state: &ToolState, counted: Counted, read: &ToolRead<'_>) -> Vec<Phrase>` - What the mesh is found to be at the tolerance and the sharp angle typed, before Enter: how many regions of each kind of surface, counted off the window's thread by the session ([`qymcad_ops::DerivedFacts::surface_kinds`]), or that the count runs.
 - `struct Found` - How many regions of one kind of surface were found, and the words that say it.
 - `fn offered(size: f64) -> f64` - The simplification a heavy mesh of `size` across (the diagonal of the mesh's own box) is offered: [`OFFER_SHARE`] of it, at least [`OFFER_FLOOR`], rounded to one figure so the field reads as a number a person would type.
 - `const BESIDE_ON_THE_GROUND: Point3` - A point of the ground beside the block's right front corner, on the side of the eye: a click there meets nothing.
@@ -1220,6 +1222,7 @@ The splits by a plane: a body split into pieces of one part, and the faces of a 
   - `pub(super) fn shift(&self, inputs: usual::Inputs<'_>) -> Result<Value, Wanted>` - The shift typed.
   - `pub(super) fn picked(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<SplitPlane, Wanted>` - The plane the slot holds - a face with the place it stood at - and the body of the face when it is a face.
   - `pub(super) fn arrow_place(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<HandlePlace>` - Where the arrow stands, as the released command drew it (`cmd_arrow_ref`: the origin and the normal of the plane chosen): at the plane laid off its base by the shift, pointing the way a larger shift moves it - the face's outward normal, the positive axis across a base plane.
+  - `pub(super) fn laid(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<Plane>` - The plane the body is cut by, in the world: the plane chosen laid off its base by the shift, its normal the way a larger shift moves it.
 - `struct Splitter` - A split by a plane.
 - `impl Splitter`
   - `fn new(bench: &WorkbenchId, splits: Splits) -> Result<Splitter, PartFault>`

@@ -1,15 +1,15 @@
 //! ONE SIDE OF A PLANE OF A MESH IS RECOGNISED IN ONE GO, by the path of the person: the mesh brought in, Recognise
 //! taken, the mesh clicked, "By a plane" chosen from the list, the plane XY picked, 10 typed, the side chosen and Enter
-//! - an exact body on that side, a mesh on the other, in one step of undo.
+//! - its walls counted on the bar before Enter, an exact body on that side, a mesh on the other, in one step of undo.
 
 use qymcad_doc::{AnyId, BodySlot, FeatureCode};
 use qymcad_harness::NewDoc;
-use qymcad_phrase::{MessageKey, key};
+use qymcad_phrase::{Arg, MessageKey, Phrase, key};
 use qymcad_rebuild::{BodyKey, Sheetness};
 use qymcad_tool::{Aim, ChoiceKey, FieldKey, ModeIs, ModeKey, code};
 
 use crate::mesh_files::cube_stl;
-use crate::part_import::brought_in;
+use crate::part_import::{brought_in, counted_on_bar};
 use crate::part_mesh_split::{seen_on, side};
 use crate::start;
 
@@ -46,6 +46,7 @@ fn recognised(chosen: &Chosen) -> Vec<String> {
     driver.set_mode(&ModeIs { group: ModeKey::of(code!("side")), choice: side_of }).expect("the side");
     driver.type_field(&FieldKey::of(code!("offset")), &format!("{CUT}")).expect("the offset typed");
     driver.settle().expect("the cut tried");
+    let counted = counted_on_bar(&mut driver);
     let _picture = driver.save_picture(&format!("mesh-side-{}", chosen.choice));
     driver.enter().expect("Enter");
     driver.settle().expect("recognised");
@@ -53,6 +54,11 @@ fn recognised(chosen: &Chosen) -> Vec<String> {
     let split = driver.last_node(Some(FeatureCode::SplitBody));
     let made = driver.last_node(Some(FeatureCode::MeshRecognised));
     let mut faults = Vec::new();
+    // the side is a box of six walls, the cut among them
+    let six = Phrase::new(key!("recognise-planes")).with("n", Arg::count(6));
+    if counted != [six] {
+        faults.push(format!("{}: before Enter the bar says {counted:?}", chosen.choice));
+    }
     if let (Ok(AnyId::Node(split)), Ok(AnyId::Node(made))) = (split, made) {
         let exact = side(&driver, BodyKey { node: made, slot: BodySlot::OWN });
         let rest = side(&driver, BodyKey { node: split, slot: chosen.other });

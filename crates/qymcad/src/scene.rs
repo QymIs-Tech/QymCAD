@@ -16,11 +16,10 @@ use qymcad_raster::{
     picture_of_view,
 };
 use qymcad_scene::{
-    BasePlaneRule, DocCurves, Editing, ItemLook, LookAsk, Neighbours, ReadyBlock, Scene, SceneCache, SceneInput,
-    SegmentBudget, ShowRules, UsedSketches, blocks_ahead, scene_of,
+    AheadWay, BasePlaneRule, DocCurves, Editing, ItemLook, LookAsk, Neighbours, ReadyBlock, Scene, SceneCache,
+    SceneInput, SegmentBudget, ShowRules, UsedSketches, blocks_ahead, scene_of,
 };
 use qymcad_settings::{SettingValue, Switched};
-use qymcad_threads::ThreadBudget;
 use qymcad_tool::{HIDE_SKETCH_SETTING, IN_CONTEXT_SWITCH, Lit, OpenFreedom, PathSwitchRef, SwitchKey};
 use qymcad_view::{Camera, SceneExtent, View};
 use qymcad_viewport::{Argue, BasePlanes, MarksAsk, MarksView, PointsJudged, picked_overlays};
@@ -265,17 +264,15 @@ pub(crate) fn scene_cut(
     })
 }
 
-/// THE SCENE THE WINDOW DRAWS NOW: as [`scene_now`] makes it, but the heavy blocks of bodies shown for the first time
-/// are laid by a job, and until they are the bodies are left out of the scene, drawn and picked alike. A document not
-/// framed yet has nothing on the screen, and the bodies of the one before it are forgotten.
+/// THE SCENE THE WINDOW DRAWS NOW: as [`scene_now`] makes it, but the heavy blocks of bodies it shows are laid by a
+/// job, and until they are the scene before stands; where there is none, the bodies are left out. The bodies of
+/// a document shown before this one are forgotten.
 pub(crate) fn scene_drawn(world: &World, hand: &HeldAsk, cache: &mut SceneCache) -> Arc<Scene> {
-    if world.session.read().view().framing == qymcad_view::FirstFraming::Waiting {
-        cache.forget_bodies();
-    }
+    cache.of_document(world.session.read().replaced());
     under(world, hand, world.section, |input| {
         take_laid(world, input, cache);
         let ahead = blocks_ahead(input, cache);
-        let waits = ahead.filter(|ahead| lay_ahead(&world.session.read().facts(), ahead, cache) == Laying::Waits);
+        let waits = ahead.filter(|ahead| lay_ahead(world, ahead, cache) == Laying::Waits);
         cache.leave_out(waits.as_ref());
         scene_of(input, cache)
     })
@@ -296,24 +293,26 @@ enum Laying {
 /// The blocks to be laid by a job.
 struct BlocksLaid {
     ahead: qymcad_scene::BlocksAhead,
-    threads: Option<ThreadBudget>,
+    way: AheadWay,
 }
 
 impl Derive for BlocksLaid {
     fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
         // a job nobody waits for ends with no block, and no scene asks for it
-        let laid = self.ahead.laid(self.threads.as_ref(), &|| stop.asked()).unwrap_or_default();
+        let laid = self.ahead.laid(&self.way, &|| stop.asked()).unwrap_or_default();
         Ok(Arc::new(laid))
     }
 }
 
 /// The blocks of `ahead` asked of a job, and taken into `cache` once it laid them.
-fn lay_ahead(facts: &dyn DerivedFacts, ahead: &qymcad_scene::BlocksAhead, cache: &mut SceneCache) -> Laying {
+fn lay_ahead(world: &World, ahead: &qymcad_scene::BlocksAhead, cache: &mut SceneCache) -> Laying {
+    let facts = world.session.read().facts();
+    let shading = world.store.settings().viewport.shading;
     let mut hash = Fnv128::new();
     hash.bytes(BLOCKS_AHEAD.as_bytes());
     hash.bytes(&ahead.digest().to_le_bytes());
-    let make =
-        || -> Arc<dyn Derive> { Arc::new(BlocksLaid { ahead: ahead.clone(), threads: facts.threads().cloned() }) };
+    let way = || AheadWay { shading, threads: facts.threads().cloned() };
+    let make = || -> Arc<dyn Derive> { Arc::new(BlocksLaid { ahead: ahead.clone(), way: way() }) };
     match facts.derived(&DeriveAsk { key: hash.value(), make: &make, keeps: Keeps::Last(BLOCKS_AHEAD) }) {
         DerivedAnswer::Waiting => return Laying::Waits,
         DerivedAnswer::Ready(value) => {

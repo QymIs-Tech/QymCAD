@@ -337,6 +337,9 @@ pub enum FirstFraming {
     /// No model was framed yet.
     #[default]
     Waiting,
+    /// The person asked for the whole of what is shown ([`ViewState::ask_whole`]): the next frame that shows all of it
+    /// frames it, in the 3D view and on a sheet alike, unless the view is moved before.
+    Asked,
     /// The model was framed, or the 3D view was moved.
     Done,
 }
@@ -364,11 +367,20 @@ impl ViewState {
         }
     }
 
+    /// THE WHOLE OF WHAT IS SHOWN IS TO BE FRAMED: by the frame that shows it, which has its box, so nothing is laid a
+    /// second time to measure it. A mesh of 105 800 triangles was laid whole for the measure on the thread of the window.
+    /// A 3D view that waits for its first framing goes on waiting: it frames the first model shown, now or when it lands.
+    pub fn ask_whole(&mut self) {
+        if !(matches!(self.view, View::Space(_)) && self.framing == FirstFraming::Waiting) {
+            self.framing = FirstFraming::Asked;
+        }
+    }
+
     /// THE door: apply one change. A change made by the person stops a turn in progress.
     pub fn apply(&mut self, change: CameraChange) -> Applied {
         // a move of the 3D view, a fit among them, ends its first framing; a resize, a lens and a sheet's moves do not
-        if matches!(self.view, View::Space(_)) && !matches!(change, CameraChange::Resize(_) | CameraChange::Lens { .. })
-        {
+        let framed = matches!(self.view, View::Space(_)) || self.framing == FirstFraming::Asked;
+        if framed && !matches!(change, CameraChange::Resize(_) | CameraChange::Lens { .. }) {
             self.framing = FirstFraming::Done;
         }
         match change {
@@ -444,8 +456,8 @@ impl ViewState {
     /// Put the view shown aside for `reason` and show `view`.
     pub fn enter(&mut self, reason: KeepReason, view: View) {
         // a sketch entered ends the first framing of the model: what is drawn on its sheet does not pull the 3D view in
-        // on it while the person goes on drawing
-        if reason == KeepReason::Sketch {
+        // on it while the person goes on drawing; the whole asked for of the view put aside is not that of this one
+        if reason == KeepReason::Sketch || self.framing == FirstFraming::Asked {
             self.framing = FirstFraming::Done;
         }
         self.turning = None;

@@ -151,11 +151,11 @@ pub(crate) use questions::{
     QymSharesAsk, QymSolidRow, QymToleranceOut, QymValidityOut, QymVolumeAsk, QymVolumeOut,
 };
 pub(crate) use recognised::{
-    QymAngleSpan, QymCircle, QymCoilFace, QymCone, QymCylinder, QymEdgeUse, QymEllipse, QymFaceBuilt, QymFaceTriedRow,
-    QymFacing, QymFreeFace, QymHelixFace, QymHold, QymLengthSpan, QymParamSpan, QymRecCurve, QymRecEdge, QymRecEnds,
-    QymRecFace, QymRecLoop, QymRecMeshFace, QymRecSide, QymRecSurface, QymRecSurfaceFace, QymRecognisedAsk,
-    QymRecognisedOut, QymRoundHelixFace, QymRunWay, QymScrew, QymSphere, QymSplineFace, QymSplineFrame, QymTorus,
-    QymTriangle3,
+    QymAngleSpan, QymCircle, QymCoilFace, QymCone, QymCylinder, QymDrawnAt, QymEdgeUse, QymEllipse, QymFaceBuilt,
+    QymFaceTriedRow, QymFacing, QymFreeFace, QymHelixFace, QymHold, QymLengthSpan, QymParamSpan, QymRecCurve,
+    QymRecEdge, QymRecEnds, QymRecFace, QymRecLoop, QymRecMeshFace, QymRecSide, QymRecSurface, QymRecSurfaceFace,
+    QymRecognisedAsk, QymRecognisedOut, QymRoundHelixFace, QymRunWay, QymScrew, QymSphere, QymSplineFace,
+    QymSplineFrame, QymTorus, QymTriangle3,
 };
 pub(crate) use walls::{QymOffsetAsk, QymPlateJoin, QymPlateOf, QymShellAsk, QymShellNotes, QymThickenAsk};
 pub(crate) use wire::{Code, CodeOf};
@@ -613,10 +613,11 @@ unsafe extern "C" {
 
     /// Every face of a recognition built on its surface and the faces sewn as `qym_build_recognised` sews them, to tell
     /// face by face what each came to: rows of [`QymFaceTriedRow`], one per face of the ask, in its order. Nothing else
-    /// is handed out.
+    /// is handed out. A face of a closed body its drawing at `drawn` has a hole in is told as not built.
     pub(crate) fn qym_try_recognised(
         cx: *const QymContext,
         ask: *const QymRecognisedAsk,
+        drawn: *const QymDrawnAt,
         rows: *mut *mut QymRows,
     ) -> QymStatus;
 

@@ -46,10 +46,13 @@ impl core::fmt::Debug for BoxMemo {
 }
 
 impl BodyDerived {
-    /// THE BOX OF THIS BODY STANDING AT `world`: every vertex of its mesh placed, once for a place; [`Box3::Empty`] for
-    /// a mesh of no vertex.
+    /// THE BOX OF THIS BODY STANDING AT `world`: the box of its mesh where it stands as it was made, else every vertex
+    /// of its mesh placed, once for a place; [`Box3::Empty`] for a mesh of no vertex.
     #[must_use]
     pub fn world_box(&self, world: Placement) -> Box3 {
+        if world == Placement::IDENTITY {
+            return self.built.mesh().bounds();
+        }
         let mut kept = self.boxes.kept.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(found) = kept.iter().find(|placed| placed.world == world) {
             return found.bounds;

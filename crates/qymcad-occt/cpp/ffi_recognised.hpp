@@ -317,6 +317,14 @@ struct QymRecognisedOut {
 };
 QYM_LAYOUT(QymRecognisedOut, 16, 4);
 
+/// `qym_try_recognised`: the step the body is to be drawn at, `deflection` (mm) and `angle` (rad), both above zero.
+struct QymDrawnAt {
+    double deflection;
+    double angle;
+};
+QYM_LAYOUT(QymDrawnAt, 16, 8);
+QYM_AT(QymDrawnAt, angle, 8);
+
 /// A row of `qym_try_recognised`: what one face of the ask came to, in the order of the ask's faces.
 struct QymFaceTriedRow {
     QymFaceBuilt build;

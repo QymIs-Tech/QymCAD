@@ -71,6 +71,7 @@ impl Size {
             | WorkKind::BodySought
             | WorkKind::RegionSought
             | WorkKind::RequestChecked
+            | WorkKind::TrianglePrepared
             | WorkKind::TrianglePlaced
             | WorkKind::VertexWritten
             | WorkKind::RecordAudited

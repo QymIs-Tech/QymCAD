@@ -467,6 +467,17 @@ pub(crate) struct QymRecognisedOut {
 }
 layout!(QymRecognisedOut, size 16, align 4, faces_built @ 0, faces_refused @ 4, free_edges @ 8, loose_dropped @ 12);
 
+/// The step the body of `qym_try_recognised` is to be drawn at: [`qymcad_kernel_port::MeshStep`]. Both above zero.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct QymDrawnAt {
+    /// The largest distance between a face and its triangles, mm.
+    pub(crate) deflection: f64,
+    /// The largest turn between the normals of two neighbouring triangles, rad.
+    pub(crate) angle: f64,
+}
+layout!(QymDrawnAt, size 16, align 8, deflection @ 0, angle @ 8);
+
 /// A row of `qym_try_recognised`: what one face of the ask came to ([`qymcad_meshfit::FaceTried`]), in the order of
 /// the ask's faces.
 #[repr(C)]

@@ -637,6 +637,9 @@ The facts of the derived data a check or an apply may read: what the rebuild and
 - `pub struct PullAsk` - A body of a component grabbed and pulled ([`DerivedFacts::pull`]).
 - `pub enum PullFacts` - What a pull leads and where it puts what it moves ([`DerivedFacts::pull`]).
 - `pub struct KindsAsk` - A mesh body asked how many regions of each kind of surface it holds ([`DerivedFacts::surface_kinds`]).
+- `pub enum MeshPart` - What of a mesh a recognition reads.
+- `pub struct PlaneSide` - A side of a plane ([`MeshPart::Side`]).
+- `pub enum PlaneHalf` - Which side of a plane.
 - `pub trait Derive` - WHAT AN ADD-ON COMPUTES OFF THE WINDOW'S THREAD ([`DerivedFacts::derived`]): pure, from what it holds; the value comes back as `Any`, read back by the add-on that asked under its own key.
 - `pub struct DeriveAsk` - A value an add-on asks derived: its key - the add-on's digest of everything the value is computed from, so equal keys are equal values - and what computes it when the key is new.
 - `pub enum Keeps` - How long a derived value is kept.

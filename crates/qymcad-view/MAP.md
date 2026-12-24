@@ -336,6 +336,7 @@ The view of a document window and its one door for changes. The one job owned he
 - `impl ViewState`
   - `pub fn new(view: View) -> ViewState` - A state showing `view`, nothing kept, nothing moving.
   - `pub fn camera(&self) -> Option<&Camera>` - The camera, when the 3D view is shown.
+  - `pub fn ask_whole(&mut self)` - THE WHOLE OF WHAT IS SHOWN IS TO BE FRAMED: by the frame that shows it, which has its box, so nothing is laid a second time to measure it.
   - `pub fn apply(&mut self, change: CameraChange) -> Applied` - THE door: apply one change.
   - `pub fn tick(&mut self, dt: Duration) -> Repaint` - Advance a turn by `dt`, eased in and out (a linear turn looks mechanical).
   - `pub fn enter(&mut self, reason: KeepReason, view: View)` - Put the view shown aside for `reason` and show `view`.

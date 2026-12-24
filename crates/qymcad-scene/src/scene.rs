@@ -371,7 +371,8 @@ impl Scene {
 }
 
 /// THE SCENE of `input`: the last one when every input is the same, otherwise made again, every block of an item
-/// whose body, place and section are the same taken from `cache`.
+/// whose body, place and section are the same taken from `cache`. While heavy bodies are left out of it for a job
+/// ([`SceneCache::leave_out`]) the last scene that shows bodies stands.
 #[must_use]
 pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
     let key = cache.key_of(input);
@@ -379,6 +380,10 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
         let last = Arc::clone(last);
         cache.stats = SceneStats { answer: Answer::Cached, built: 0, reused: 0 };
         return last;
+    }
+    if let Some(standing) = cache.standing().cloned() {
+        cache.stats = SceneStats { answer: Answer::Cached, built: 0, reused: 0 };
+        return standing;
     }
     cache.stats = SceneStats { answer: Answer::Made, built: 0, reused: 0 };
     let rules = Rules::of(input);
@@ -424,10 +429,10 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
     scene
 }
 
-/// THE BLOCKS OF THE SCENE OF `input` A JOB IS TO LAY before the bodies are shown: those of the bodies `cache` holds no
-/// block of, where they are heavy together; `None` where the frame lays them itself. A file of hundreds of bodies
-/// brought in, or opened, held the window for as long as their hierarchies were grown. A view cut by a section lays
-/// blocks of that cut alone, another at every step of its plane, in the frame.
+/// THE BLOCKS OF THE SCENE OF `input` A JOB IS TO LAY before the bodies are shown: those of the bodies whose mesh
+/// `cache` holds no block of, where they are heavy together; `None` where the frame lays them itself. A file of
+/// hundreds of bodies brought in, or opened, held the window for as long as their hierarchies were grown. A view cut by
+/// a section lays blocks of that cut alone, another at every step of its plane, in the frame.
 #[must_use]
 pub fn blocks_ahead(input: &SceneInput<'_>, cache: &SceneCache) -> Option<BlocksAhead> {
     let stands = |last: &Arc<Scene>| last.key == SceneKey::of(input);
@@ -435,7 +440,11 @@ pub fn blocks_ahead(input: &SceneInput<'_>, cache: &SceneCache) -> Option<Blocks
         return None;
     }
     // told before the rule is asked of any body: a drag makes the scene anew at every step
-    let bare = input.derived.bodies().iter().filter(|(key, _)| cache.has_none(ItemRef::Body(BodyRef::from(**key))));
+    let bare = input
+        .derived
+        .bodies()
+        .iter()
+        .filter(|(key, body)| cache.lacks(ItemRef::Body(BodyRef::from(**key)), &body.built));
     if bare.map(|(_, body)| body.built.mesh().triangles().len()).sum::<usize>() < HEAVY_MESH {
         return None;
     }

@@ -16,12 +16,12 @@ use std::sync::{Arc, PoisonError};
 use qymcad_doc::{AnyId, DocState, FeatureField, FeatureKind, FeatureValue, Id, Node, ValueKey};
 use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Stoppable};
 use qymcad_kernel_port::{KindCounts, RecogniseAsk, RefusalReason};
-use qymcad_math::{Angle, Length, Relative};
-use qymcad_mesh::Simplifying;
+use qymcad_math::{Angle, Length, Point3, Relative, Vec3};
+use qymcad_mesh::{Mesh, Simplifying};
 use qymcad_meshfit::RecogniseSettings;
-use qymcad_ops::{KindFacts, OpRequest};
+use qymcad_ops::{KindFacts, MeshPart, OpRequest, PlaneHalf, PlaneSide};
 use qymcad_phrase::{Phrase, key};
-use qymcad_rebuild::{BodyKey, Derived, DerivedRev};
+use qymcad_rebuild::{BodyKey, Derived, DerivedRev, mesh_within};
 
 use crate::Session;
 use crate::output::JobOut;
@@ -38,17 +38,65 @@ pub(crate) struct KindsKey {
     factor: u64,
     sharp: u64,
     within: u64,
+    of: PartKey,
+}
+
+/// What of the mesh is counted, by the bits of the numbers of its plane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+enum PartKey {
+    /// All of it.
+    Whole,
+    /// A side of a plane.
+    Side { origin: Bits3, normal: Bits3, half: PlaneHalf },
+}
+
+/// The bits of three numbers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+struct Bits3 {
+    x: u64,
+    y: u64,
+    z: u64,
+}
+
+impl Bits3 {
+    /// The bits of `v`.
+    fn of(v: Vec3) -> Bits3 {
+        Bits3 { x: v.x.to_bits(), y: v.y.to_bits(), z: v.z.to_bits() }
+    }
+}
+
+impl PartKey {
+    /// The key of `part`.
+    fn of(part: MeshPart) -> PartKey {
+        match part {
+            MeshPart::Whole => PartKey::Whole,
+            MeshPart::Side(PlaneSide { plane, half }) => PartKey::Side {
+                origin: Bits3::of(plane.origin - Point3::ORIGIN),
+                normal: Bits3::of(plane.normal.get()),
+                half,
+            },
+        }
+    }
+}
+
+/// What a count is made at: how strictly, and of what of the mesh, its plane in the frame of the body.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct CountOf {
+    pub(crate) settings: RecogniseSettings,
+    pub(crate) part: MeshPart,
 }
 
 impl KindsKey {
-    /// The key of a count of `body` in `derived` at `settings`.
-    pub(crate) fn of(body: BodyKey, derived: &Derived, settings: RecogniseSettings) -> KindsKey {
+    /// The key of a count of `body` in `derived` as `of` says.
+    pub(crate) fn of(body: BodyKey, derived: &Derived, of: CountOf) -> KindsKey {
+        let CountOf { settings, part } = of;
         KindsKey {
             body,
             rev: derived.rev(),
             factor: settings.tolerance_factor.share.to_bits(),
             sharp: settings.sharp.to_radians().to_bits(),
             within: settings.within.mm.to_bits(),
+            of: PartKey::of(part),
         }
     }
 
@@ -63,7 +111,8 @@ impl KindsKey {
             sharp: Angle::degrees(number(FeatureField::SharpAngle)?),
             within: Length::mm(number(FeatureField::Simplify)?.max(0.0)),
         };
-        Some(KindsKey::of(BodyKey::from(recognised.source), derived, settings))
+        let of = CountOf { settings, part: MeshPart::Whole };
+        Some(KindsKey::of(BodyKey::from(recognised.source), derived, of))
     }
 }
 
@@ -106,7 +155,7 @@ enum KindsState {
 /// A count asked and not started yet.
 struct Wanted {
     derived: Arc<Derived>,
-    settings: RecogniseSettings,
+    of: CountOf,
 }
 
 /// The counts asked, by what they were asked for.
@@ -138,7 +187,7 @@ impl KindsSeat {
     /// The answer for `key`: what landed, or that it runs; a key never asked is noted as wanted, with the derived data
     /// that holds its body, and the counts of other revisions, and those of the body going at other settings, are let
     /// go.
-    pub(crate) fn answer(&mut self, key: KindsKey, derived: &Arc<Derived>, settings: RecogniseSettings) -> KindFacts {
+    pub(crate) fn answer(&mut self, key: KindsKey, derived: &Arc<Derived>, of: CountOf) -> KindFacts {
         match self.asked.get(&key) {
             Some(KindsState::Counted(counts)) => KindFacts::Counted(*counts),
             Some(KindsState::Refused(reason)) => KindFacts::Refused(reason.clone()),
@@ -164,7 +213,7 @@ impl KindsSeat {
                         | KindsState::Ended => held.rev == key.rev,
                     }
                 });
-                let wanted = Wanted { derived: Arc::clone(derived), settings };
+                let wanted = Wanted { derived: Arc::clone(derived), of };
                 self.asked.insert(key, KindsState::Wanted(Box::new(wanted)));
                 KindFacts::Counting
             }
@@ -176,7 +225,7 @@ impl KindsSeat {
     pub(crate) fn start_wanted(&mut self, kernel: &SideKernel, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId) {
         for (key, state) in &mut self.asked {
             let KindsState::Wanted(wanted) = state else { continue };
-            let job = count_job(key.body, Arc::clone(&wanted.derived), wanted.settings, kernel.clone());
+            let job = count_job(key.body, Arc::clone(&wanted.derived), wanted.of, kernel.clone());
             *state = KindsState::Running(start(job));
         }
     }
@@ -243,6 +292,24 @@ impl KindsSeat {
     }
 }
 
+/// How the side of a mesh is made lighter: within what, and on which threads, till it is stopped.
+#[derive(Clone, Copy)]
+struct WithinHow<'a> {
+    within: Length,
+    how: Simplifying<'a>,
+}
+
+/// The mesh the recognition of `side` of `mesh` reads after Enter: cut as the node of the split cuts it, and made
+/// lighter as the node of the recognition does. `None` where the plane misses the mesh, or the cut is stopped.
+fn side_within(mesh: &Mesh, side: PlaneSide, by: WithinHow<'_>) -> Option<Arc<Mesh>> {
+    let halves = mesh.halves(side.plane, by.how.stopped).ok()?;
+    let half = match side.half {
+        PlaneHalf::Below => halves.below,
+        PlaneHalf::Above => halves.above,
+    };
+    mesh_within(&half, by.within, by.how).map(Arc::new)
+}
+
 /// The spec of a count: quiet, stopped when nobody waits for it.
 pub(crate) fn count_spec() -> JobSpec {
     quiet_spec(JobKind::Recognise, Phrase::new(key!("session-classify-running")), Stoppable::Yes)
@@ -253,19 +320,20 @@ pub(crate) fn count_spec() -> JobSpec {
 /// on the mesh the node recognises ([`qymcad_rebuild::BodyDerived::lighter`]: the body's mesh made lighter within the
 /// simplification asked), asked of a kernel session of its own that holds no body, so the count before Enter reads
 /// what Enter builds and holds no lock of the document. The lighter mesh is kept beside the body, and the build after
-/// Enter takes it as made. A body not there ends without
-/// an answer; a count the kernel refuses lands its reason, said on the bar as Enter would say it.
-fn count_job(
-    body: BodyKey,
-    derived: Arc<Derived>,
-    settings: RecogniseSettings,
-    kernel: SideKernel,
-) -> Box<dyn Job<JobOut>> {
+/// Enter takes it as made. The side of a plane
+/// is cut first ([`side_within`]). A body not there, or a plane that misses it, ends without an answer; a count the
+/// kernel refuses lands its reason, said on the bar as Enter would say it.
+fn count_job(body: BodyKey, derived: Arc<Derived>, of: CountOf, kernel: SideKernel) -> Box<dyn Job<JobOut>> {
     Box::new(move |watch: &JobWatch<'_>| {
         let Some(found) = derived.body(body) else { return JobEnd::Stopped };
         let stopped = || watch.stop.asked();
         let how = Simplifying { threads: Some(&kernel.settings.threads), stopped: &stopped };
-        let Some(mesh) = found.lighter(settings.within, how) else { return JobEnd::Stopped };
+        let CountOf { settings, part } = of;
+        let mesh = match part {
+            MeshPart::Whole => found.lighter(settings.within, how),
+            MeshPart::Side(side) => side_within(found.built.mesh(), side, WithinHow { within: settings.within, how }),
+        };
+        let Some(mesh) = mesh else { return JobEnd::Stopped };
         let ask =
             RecogniseAsk { mesh, tolerance: settings.tolerance_factor, sharp: settings.sharp, within: settings.within };
         let session = kernel.session();

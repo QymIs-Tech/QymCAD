@@ -57,7 +57,7 @@ pub(crate) use questions::{
     blend_ribbon, bounds, edge_curvature, face_axis, face_edges, faces, interference, keep_exact_box, kind, marks,
     names_held, shares, solids, tolerance, validity, volume,
 };
-pub(crate) use recognised::{build as build_recognised, try_faces as try_recognised};
+pub(crate) use recognised::{HeldTo, build as build_recognised, try_faces as try_recognised};
 pub(crate) use shell::{Plate, PlateOf, ShellWalls, Walled, offset_faces, shell, thicken};
 pub(crate) use status::{BlendCame, FileFault, Refused, Why};
 pub(crate) use stop::Hearing;

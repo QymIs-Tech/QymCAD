@@ -44,7 +44,7 @@ unprojects, moves the camera or reads the mouse as navigation comes here.
 - `ViewState::apply`, `CameraChange`, `Applied`, `OrbitCentre`, `ZoomHold`, `ZoomSteps` - THE door for every change of the camera or the sheet, and what it did (a lens reaches the 3D views kept aside too)
 - `ViewState::tick`, `Repaint`, `Turning`, `TURN_TIME` - a turn spread over time, eased in and out, and whether the window repaints
 - `ViewState::enter`, `ViewState::leave`, `KeepReason`, `KeptView` - a view put aside for another and returned to: a component stepped into, a sketch opened, a tool's flat view, another section of the program worked in
-- `FirstFraming` - whether the 3D view of a document has framed its model yet; a sketch entered ends it
+- `FirstFraming`, `ViewState::ask_whole` - whether the 3D view of a document has framed its model yet, a sketch entered ending it, and the whole asked for by the person, framed by the next frame that shows it
 - `SPACE_MARGIN`, `SHEET_MARGIN`, `SHEET_OPEN_SCALE` - the margins of a fit and the scale an empty sketch opens at,
   the most a sketch entered is framed at
 - `zoom_anchor`, `ZoomPlaces` - THE rule of where a zoom holds still: the edited part while a command is open, else the cursor or the middle

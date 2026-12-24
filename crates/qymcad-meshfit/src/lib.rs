@@ -329,7 +329,9 @@ fn parted(grower: &Grower<'_>) -> Result<Partition, RecogniseRefusal> {
 /// What preparing `mesh` finds - its borders, the triangles dropped, the sides three triangles share, the windings
 /// turned, the chord deflection it was made with - without splitting it: the renderer's door to the open borders of a
 /// mesh. The preparation reads the mesh alone, no setting of a recognition, so none is taken.
-#[must_use]
-pub fn prepare_report(mesh: &Mesh) -> PreparedReport {
-    prep::prepare(mesh, &qymcad_kernel_port::NeverStop).map(|prepared| prepared.report).unwrap_or_default()
+///
+/// # Errors
+/// [`Stopped`] where `stop` was asked before the end.
+pub fn prepare_report(mesh: &Mesh, stop: &dyn Stop) -> Result<PreparedReport, Stopped> {
+    prep::prepare(mesh, stop).map(|prepared| prepared.report)
 }

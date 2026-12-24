@@ -177,6 +177,35 @@ void qym_add_face(const TopoDS_Face& face, const QymLabel& label, QymMesh& mesh)
 
 }  // namespace
 
+void qym_lay_triangles(const QymContext& cx, const TopoDS_Shape& shape, const QymLayStep& step) {
+    // the mesher hears the stop of the call between its steps: a rounding of a grid of thousands of faces is
+    // meshed for a second after its blend, and a stop asked meanwhile is heard at the next face
+    if (step.held == QymTrianglesHeld::Dropped) {
+        IMeshTools_Parameters asked;
+        asked.Deflection = step.deflection;
+        asked.Angle = step.angle;
+        asked.Relative = false;
+        asked.InParallel = step.parallel == QymParallel::Pool;
+        const occ::handle<QymProgress> heard = new QymProgress(cx.stop);
+        // the mesher lays the triangles as it is made
+        const BRepMesh_IncrementalMesh mesher(shape, asked, heard->Start());
+        if ((mesher.GetStatusFlags() & IMeshData_UserBreak) != 0) throw QymStopped();
+    }
+    QymShapeIndex faces;
+    TopExp::MapShapes(shape, TopAbs_FACE, faces);
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        qym_hear(cx);
+        if (!qym_has_triangles(faces(i))) qym_mesh_again(faces(i), step.deflection, step.angle);
+    }
+    // a face left without triangles at a fine angle is tried at the coarser fallback: at 0.15 rad the rounded
+    // boss of the frame sample was left a face without triangles, at 0.3 it meshed
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        qym_hear(cx);
+        if (!qym_has_triangles(faces(i)) && step.angle < step.fallback)
+            qym_mesh_again(faces(i), step.deflection, step.fallback);
+    }
+}
+
 bool qym_meets_smoothly(const TopoDS_Edge& ed, const QymShapeList& faces, double t, const gp_Pnt& mid) {
     if (faces.Extent() != 2) return false;
     gp_Dir normals[2];
@@ -422,32 +451,10 @@ QymStatus qym_mesh_tessellate(const QymContext* cx, const QymTessellateAsk* ask,
             if (!qym_has_triangles(face)) ++laid;
         }
         if (cx->tally != nullptr) cx->tally->faces_meshed.fetch_add(laid, std::memory_order_relaxed);
-        // the mesher hears the stop of the call between its steps: a rounding of a grid of thousands of faces is
-        // meshed for a second after its blend, and a stop asked meanwhile is heard at the next face
-        IMeshTools_Parameters asked;
-        asked.Deflection = ask->deflection;
-        asked.Angle = ask->angle;
-        asked.Relative = false;
-        asked.InParallel = true;
         // a body that carries its triangles is not given to the mesher, which would lay anew every face whose step
-        // differs by a tenth; a face its original could not mesh is tried below on its own
-        if (kept == 0) {
-            const occ::handle<QymProgress> heard = new QymProgress(cx->stop);
-            // the mesher lays the triangles as it is made
-            const BRepMesh_IncrementalMesh mesher(s.shape, asked, heard->Start());
-            if ((mesher.GetStatusFlags() & IMeshData_UserBreak) != 0) throw QymStopped();
-        }
-        for (int i = 1; i <= faces.Extent(); ++i) {
-            qym_hear(*cx);
-            if (!qym_has_triangles(faces(i))) qym_mesh_again(faces(i), ask->deflection, ask->angle);
-        }
-        // a face left without triangles at a fine angle is tried at the coarser fallback: at 0.15 rad the rounded
-        // boss of the frame sample was left a face without triangles, at 0.3 it meshed
-        for (int i = 1; i <= faces.Extent(); ++i) {
-            qym_hear(*cx);
-            if (!qym_has_triangles(faces(i)) && ask->angle < ask->fallback)
-                qym_mesh_again(faces(i), ask->deflection, ask->fallback);
-        }
+        // differs by a tenth; a face its original could not mesh is tried on its own
+        const QymTrianglesHeld held = kept == 0 ? QymTrianglesHeld::Dropped : QymTrianglesHeld::Carried;
+        qym_lay_triangles(*cx, s.shape, QymLayStep{ask->deflection, ask->angle, ask->fallback, held, QymParallel::Pool});
         auto mesh = std::make_unique<QymMesh>();
         for (int i = 1; i <= faces.Extent(); ++i) {
             const QymLabel* label = s.faces.Seek(faces(i));

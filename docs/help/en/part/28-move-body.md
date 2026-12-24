@@ -19,6 +19,17 @@ own. With every number at zero the copy stands in place of the body.
 
 The move is a node of the timeline. Double-click its row to change its numbers; what is built after it follows.
 
+## A mesh
+
+An imported mesh (STL, OBJ, 3MF) moves the same way, and it need not be recognised for that: after **Enter** it is still
+a mesh, in its new place. **Create a copy** stands another mesh beside it. A mesh moved can be
+[recognised](part/26-recognise) or [split](part/13-split-body) later.
+
+![The mesh of a block moved 50 mm along X: the arrows and the rings on it, the values beside it.](img/part-move-mesh.png)
+
+This is how a scan or a model that came in far from the origin is put in place: move the mesh before recognising it, and
+the base planes pass where a cut and the sketches need them.
+
 ## If it did not work
 
 - **The part has no body** — make a body first, with an extrusion or a primitive.
