@@ -14,13 +14,18 @@
 //! - A layout (handles, glyphs, dimension lines) is drawn from the same value the pick hits ([`DrawLayout`]).
 //! - A region of a sketch is named by its contour ([`Overlay::Region`]): the painter lays its fill from the scene.
 
+mod kept;
 mod same;
+mod smooth;
+
+pub use kept::{HeldList, HeldOf, KeptList};
+pub(crate) use smooth::Ball;
+pub use smooth::{Rise, RisenCurve, SmoothLine, SmoothPiece};
 
 use std::borrow::Cow;
 use std::fmt::Debug;
 use std::sync::Arc;
 
-use qymcad_curve2::Curve;
 use qymcad_doc::{ContourRec, Id, ItemRef, NameId, SketchRec};
 use qymcad_math::{Angle, Frame3, Length, Placement, Point2, Point3, Span3};
 use qymcad_mesh::Triangle3;
@@ -65,16 +70,16 @@ pub enum Overlay {
         /// How it is drawn.
         stroke: Stroke,
     },
-    /// Exact curves following on, on the sheet of a sketch of the scene: laid as a line by the painter, smooth at the
-    /// scale of the camera ([`qymcad_math::tol::sag_on_screen`]), so a preview stays round however near it is seen.
+    /// A line with exact curves in it: laid by the painter smooth at the scale of the camera
+    /// ([`qymcad_math::tol::sag_on_screen`]), so a preview, an arc of a path stay round however near they are seen.
     Curves {
-        /// The sketch; one the scene does not show draws nothing.
-        sketch: Id<SketchRec>,
-        /// The curves in the coordinates of the sketch, shared.
-        curves: Arc<[Curve]>,
-        /// What they mean.
+        /// The frame the line is given in.
+        space: Space,
+        /// The line, shared: it keeps the points it was laid as.
+        line: Arc<SmoothLine>,
+        /// What it means.
         role: OverlayRole,
-        /// How they are drawn.
+        /// How it is drawn.
         stroke: Stroke,
     },
     /// A polyline on the screen.
@@ -157,6 +162,8 @@ pub enum Overlay {
         /// The layout.
         layout: Arc<dyn DrawLayout>,
     },
+    /// A list kept from frame to frame, drawn moved: the marks of a drawing at rest, and of one a drag carries whole.
+    Kept(KeptList),
 }
 
 /// The frame the points of a polyline are given in.
@@ -226,16 +233,15 @@ impl Overlay {
     pub fn line_points(&self, sag: Length) -> Option<Cow<'_, [Point3]>> {
         match self {
             Overlay::Lines { points, .. } => Some(Cow::Borrowed(points)),
-            Overlay::Curves { curves, .. } => {
-                Some(curves.iter().flat_map(|curve| curve.polyline(sag)).map(|p| Point3::at(p, 0.0)).collect())
-            }
+            Overlay::Curves { line, .. } => Some(Cow::Owned(line.points(sag))),
             Overlay::ScreenLines { .. }
             | Overlay::Faces { .. }
             | Overlay::Triangles { .. }
             | Overlay::Region { .. }
             | Overlay::Glyph { .. }
             | Overlay::Text { .. }
-            | Overlay::Layout { .. } => None,
+            | Overlay::Layout { .. }
+            | Overlay::Kept(_) => None,
         }
     }
 
@@ -456,6 +462,14 @@ pub enum OverlayRole {
     SplineHandle,
     /// The ring about the dot of a tangent handle of a spline (dark green in the factory schemes).
     SplineHandleRing,
+    /// A line of the grid of a sheet, seen through.
+    SheetGrid,
+    /// Every fifth line of the grid of a sheet, seen through less.
+    SheetGridFifth,
+    /// The X axis of a sheet.
+    SheetAxisX,
+    /// The Y axis of a sheet.
+    SheetAxisY,
     /// The square of the badge of a constraint of a sketch that is selected (amber in the factory schemes).
     BadgePicked,
     /// The square of the badge of a constraint of a sketch under the pointer (blue in the factory schemes).
@@ -633,6 +647,12 @@ pub trait DrawLayout: Send + Sync + Debug {
     /// The marks of the layout, in screen space ([`Overlay::ScreenLines`], [`Anchor::Screen`]); a mark the layout does
     /// not show is not among them.
     fn marks(&self) -> Vec<Overlay>;
+
+    /// THE LISTS OF THE LAYOUT KEPT FROM FRAME TO FRAME, drawn under its other marks and not among them: a card draws
+    /// the kept lists of a frame from its buffers and never looks inside a layout, so a layout hands them over apart.
+    fn kept(&self) -> Vec<KeptList> {
+        Vec::new()
+    }
 }
 
 /// HOW A CAPTION IS LETTERED and which point of it stands on its anchor.

@@ -25,7 +25,8 @@ use qymcad_home::Platform;
 use qymcad_math::{PackedDirection, Point3, Rgb};
 use qymcad_raster::{Canvas, Grid, PixelAt, PixelGrid, PixelSize};
 use qymcad_scene::{
-    BlockStats, ChunkPlace, Fill, GeometryKey, GpuBlocks, GpuPiece, GpuPoint, GpuVertex, LookRow, Paint, Pass, PieceOf,
+    BlockStats, ChunkPlace, ChunkRoom, Fill, GeometryKey, GpuBlocks, GpuPiece, GpuPoint, GpuVertex, LookRow, Paint,
+    Pass, PieceOf,
 };
 use qymcad_settings::{AdapterChoice, AdapterPick, Backend, Choice, GhostAlpha, GraphicsStep, MachineState, Samples};
 use qymcad_view::{Camera, Projection, Scale, SceneExtent, ScreenPoint, ScreenRect, StandardView, orbit_of};
@@ -401,7 +402,8 @@ fn square_covered(adapter: &wgpu::Adapter, offer: &AdapterOffer, samples: Sample
         pixel_grid: PixelGrid::of(&camera, side)?,
         segments: 0,
         marks: MarkCount::default(),
-        edge_worlds: &[],
+        under: MarkCount::default(),
+        places: &[],
     };
     renderer.draw_work(&work).ok()?;
     if !renderer.take_faults().is_empty() {
@@ -445,6 +447,7 @@ fn square_blocks() -> GpuBlocks {
     let grey = Rgb { r: SQUARE_GREY, g: SQUARE_GREY, b: SQUARE_GREY };
     GpuBlocks {
         pieces: vec![piece],
+        rooms: vec![ChunkRoom { vertices: 4, indices: 12 }],
         looks: vec![LookRow { tint: grey, paint: Paint::Plain, pass: Pass::Solid, fill: Fill::Flat }],
         stats: BlockStats::default(),
         geometry: GeometryKey { digest: 1 },

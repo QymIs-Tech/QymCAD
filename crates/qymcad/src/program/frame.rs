@@ -140,6 +140,7 @@ impl FrameHost<Ask> for Program {
         self.poll_chooser();
         self.open_wanted_chooser();
         self.retry_previews();
+        self.retry_copying();
         self.tick_tool(since);
         crate::panels::plane_face::forget_when_over(self);
         self.open_session_dialogs();
@@ -246,7 +247,8 @@ impl Program {
     /// barrier kind (a load, an import, an export) holds the whole window while it runs, its card over it.
     fn keep_awake(&mut self, ctx: &egui::Context, tick: &Tick) {
         let animates = self.hand.tools.animates() == qymcad_tool::Animates::EveryFrame;
-        if tick.landed > 0 || !tick.running.is_empty() || animates {
+        let copying = !self.hand.copying.is_empty();
+        if tick.landed > 0 || !tick.running.is_empty() || animates || copying {
             ctx.request_repaint();
         } else if !self.hand.previews.is_empty() {
             ctx.request_repaint_after(DEBOUNCE);

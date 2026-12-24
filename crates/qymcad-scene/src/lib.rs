@@ -26,8 +26,9 @@
 //! - [`edge_budget`]: the edges a frame draws, every picked one first.
 //! - [`gpu_blocks`]: the scene as the graphics card takes it, as plain data: indexed vertices per item, the look table
 //!   beside them, the pieces laid within the card's limit of a buffer, and what was made again ([`BlockStats`]).
+//!   A piece keeps its place among the buffers from call to call.
 //! - [`HeldPieces`]: what the card holds of the pieces, and what of a frame's blocks it must be sent ([`Sending`]): a
-//!   part dragged sends its own piece, not the whole board.
+//!   part dragged sends nothing, a tile of a stock cut sends that tile alone.
 //! - [`SceneCache`], [`BlockCache`]: owned by the viewport and passed by `&mut`; keyed by the revision of the
 //!   document, the revision of the derived data, the state of the view and the palette's fingerprint ([`SceneKey`]).
 //!
@@ -43,6 +44,7 @@ mod gpu;
 mod input;
 mod laid;
 mod look;
+mod places;
 mod region;
 mod scene;
 mod section;
@@ -51,15 +53,15 @@ mod shown;
 mod sketch;
 mod vertex;
 
-pub use block::{BlockTriangle, Clipped};
-pub use cache::{Answer, SceneCache, SceneKey, SceneStats, ViewDigest};
+pub use block::{BlockTriangle, Clipped, tree_of};
+pub use cache::{Answer, LaidWeight, ReadyBlock, SceneCache, SceneKey, SceneStats, ViewDigest};
 pub use cast::{Cast, ConeReach, EdgeNear, EdgeProbe, EdgesNear, RayStart, SceneRay, SurfaceHit};
 pub use datum::{AXIS_HALF, DatumShape, DrawnPiece, DrawnSquare, PlaneMet, SceneBasePlane, plane_met};
 pub use edges::{DrawnEdge, EdgeClosure, EdgeDraw, EdgeKey, Emphasis, SceneEdge, SegmentBudget, edge_budget};
 pub use free::SceneFreeContour;
 pub use gpu::{
-    BlockAsk, BlockCache, BlockStats, BufferLimits, ChunkPlace, GeometryKey, GpuBlocks, GpuPiece, GpuPoint, GpuVertex,
-    INDEX_BYTES, PieceMade, PieceOf, VERTEX_BYTES, gpu_blocks,
+    BlockAsk, BlockCache, BlockStats, BufferLimits, ChunkPlace, ChunkRoom, GeometryKey, GpuBlocks, GpuPiece, GpuPoint,
+    GpuVertex, INDEX_BYTES, PieceMade, PieceOf, VERTEX_BYTES, gpu_blocks,
 };
 pub use input::{
     BasePlaneRule, CadBodies, Carried, DocCurves, Editing, HandShown, HelperOutlines, ItemLook, LookAsk, Neighbours,

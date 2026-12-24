@@ -3,6 +3,7 @@
 //! the group tool, its spec, hooks and contract.
 
 use qymcad_doc::{AnyId, MateKind, Refusal, RefusalPlace};
+use qymcad_math::each_once;
 use qymcad_ops::{GROUP_FEWEST, MateSpec};
 use qymcad_phrase::{Key, Said, key};
 use qymcad_pick::WantKind;
@@ -105,13 +106,8 @@ impl Recipe for Group {
     /// (`group_pick_click`), and Enter says the operation's refusal ([`Recipe::short`]). A group reopened holds them
     /// instead of what it held.
     fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Product, Wanted> {
-        let mut members = Vec::new();
-        for value in inputs.items(&self.parts) {
-            let member = level_of(value, read).ok_or_else(|| Wanted::Slot(self.parts.clone()))?;
-            if !members.contains(&member) {
-                members.push(member);
-            }
-        }
+        let levels: Option<Vec<_>> = inputs.items(&self.parts).iter().map(|value| level_of(value, read)).collect();
+        let members = each_once(levels.ok_or_else(|| Wanted::Slot(self.parts.clone()))?);
         if members.len() < GROUP_FEWEST {
             return Err(Wanted::Slot(self.parts.clone()));
         }

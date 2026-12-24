@@ -1,15 +1,15 @@
 //! WHAT THE CARD HOLDS BETWEEN FRAMES: the buffers of the scene's blocks, the look table, the light table, the rows of
 //! every piece and the frame's uniform block. The one job owned here: put on the card what changed and nothing else.
 //!
-//! The geometry is uploaded again only when its identity changes ([`GeometryKey`]), and then, while the pieces lie
-//! where they lay, only the pieces made anew ([`qymcad_scene::HeldPieces`]): a part of a board dragged sends its own
-//! piece, not the board. A change of look (a highlight, a
+//! The geometry is uploaded again only when its identity changes ([`GeometryKey`]), and then, while the buffers are as
+//! long as they were, only the pieces the card does not hold where they lie ([`qymcad_scene::HeldPieces`]): a tile of a
+//! stock cut sends that tile, not the stock. A change of look (a highlight, a
 //! ghost, a colour) rewrites the look table alone, bytes and not megabytes. Reported behaviour: with the highlight
 //! baked into every vertex, the pointer over a part sent an engine of 23 million vertices (739 MB) to the card again,
 //! and the window froze.
 
 use qymcad_math::Placement;
-use qymcad_scene::{Fill, GeometryKey, GpuBlocks, LookRow, Paint, Pass};
+use qymcad_scene::{ChunkRoom, Fill, GeometryKey, GpuBlocks, HeldPieces, LookRow, Paint, Pass, Sending};
 use qymcad_scheme::Palette;
 use qymcad_view::Camera;
 
@@ -44,83 +44,36 @@ pub(crate) struct SceneBuffers {
     chunks: Vec<Chunk>,
     geometry: Option<GeometryKey>,
     /// The pieces the chunks hold, where each lies and what it was made under.
-    held: qymcad_scene::HeldPieces,
-}
-
-/// How much one chunk holds.
-#[derive(Clone, Copy, Debug, Default)]
-struct Filled {
-    vertices: u64,
-    indices: u64,
+    held: HeldPieces,
 }
 
 impl SceneBuffers {
-    /// Uploads the geometry of `blocks` when it is not what the card holds. Answers whether it was uploaded.
+    /// Uploads of the geometry of `blocks` what the card does not hold. Answers what was uploaded.
     pub(crate) fn upload(&mut self, gpu: &GpuDevice, blocks: &GpuBlocks) -> Uploaded {
         if self.geometry == Some(blocks.geometry) {
             return Uploaded::Kept;
         }
-        // the pieces laid as the chunks hold them: only those made anew (a part dragged) are written, over their own
-        // place; a board of hundreds of parts sends one part a step of a drag, not the whole board
-        if let qymcad_scene::Sending::Pieces(changed) = self.held.sending(blocks)
-            && !self.chunks.is_empty()
-        {
-            let now = qymcad_scene::HeldPieces::of(blocks);
-            for at in changed {
-                if let Some(piece) = blocks.pieces.get(at) {
+        let uploaded = match self.held.sending(blocks) {
+            // over the places they lie in, the buffers left as they are: a stock of hundreds of tiles sends the few cut
+            Sending::Pieces(new) => {
+                for piece in new.into_iter().filter_map(|at| blocks.pieces.get(at)) {
                     self.write_piece(gpu, piece);
                 }
+                Uploaded::Pieces
             }
-            self.geometry = Some(blocks.geometry);
-            self.held = now;
-            return Uploaded::Pieces;
-        }
-        let mut filled: Vec<Filled> = Vec::new();
-        for piece in &blocks.pieces {
-            let chunk = usize::try_from(piece.place.chunk).unwrap_or(usize::MAX);
-            if chunk == usize::MAX {
-                continue;
+            Sending::All => {
+                self.chunks = blocks.rooms.iter().map(|room| chunk_of(gpu.device(), *room)).collect();
+                // Pieces of one making lie in one place, written once.
+                let mut written = std::collections::HashSet::new();
+                for piece in blocks.pieces.iter().filter(|piece| written.insert(piece.made)) {
+                    self.write_piece(gpu, piece);
+                }
+                Uploaded::Sent
             }
-            if filled.len() <= chunk {
-                filled.resize(chunk + 1, Filled::default());
-            }
-            let ends = Filled {
-                vertices: u64::from(piece.place.first_vertex) + len(piece.vertices.len()),
-                indices: u64::from(piece.place.first_index) + len(piece.indices.len()),
-            };
-            if let Some(slot) = filled.get_mut(chunk) {
-                slot.vertices = slot.vertices.max(ends.vertices);
-                slot.indices = slot.indices.max(ends.indices);
-            }
-        }
-        let device = gpu.device();
-        self.chunks = filled
-            .iter()
-            .map(|f| Chunk {
-                vertices: device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("qymcad-vertices"),
-                    size: (f.vertices * qymcad_scene::VERTEX_BYTES).max(4),
-                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                }),
-                indices: device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("qymcad-indices"),
-                    size: (f.indices * qymcad_scene::INDEX_BYTES).max(4),
-                    usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                }),
-            })
-            .collect();
-        // Every piece goes straight from the blocks into the chunk that holds it, whole: its vertices at one offset,
-        // its indices at another, the indices local to the piece and its first vertex the base vertex of the draw.
-        // Pieces of one making lie in one place, written once.
-        let mut written = std::collections::HashSet::new();
-        for piece in blocks.pieces.iter().filter(|piece| written.insert(piece.made)) {
-            self.write_piece(gpu, piece);
-        }
+        };
         self.geometry = Some(blocks.geometry);
-        self.held = qymcad_scene::HeldPieces::of(blocks);
-        Uploaded::Sent
+        self.held = HeldPieces::of(blocks);
+        uploaded
     }
 
     /// Writes one piece into the chunk that holds it, whole: its vertices at one offset, its indices at another, the
@@ -160,12 +113,30 @@ impl SceneBuffers {
     }
 }
 
+/// The buffers of a chunk of `room`.
+fn chunk_of(device: &wgpu::Device, room: ChunkRoom) -> Chunk {
+    Chunk {
+        vertices: device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("qymcad-vertices"),
+            size: (u64::from(room.vertices) * qymcad_scene::VERTEX_BYTES).max(4),
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        }),
+        indices: device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("qymcad-indices"),
+            size: (u64::from(room.indices) * qymcad_scene::INDEX_BYTES).max(4),
+            usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        }),
+    }
+}
+
 /// Whether a frame sent the geometry to the card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Uploaded {
     /// It did, every piece into buffers made anew.
     Sent,
-    /// Only the pieces made anew, each over its own place.
+    /// Only the pieces the card did not hold, each where it lies, into the buffers that stand.
     Pieces,
     /// The card held it already.
     Kept,
@@ -208,8 +179,9 @@ pub(crate) struct TableAsk<'a> {
     pub(crate) palette: &'a Palette,
     /// The frame's uniform block.
     pub(crate) frame: &'a [u8],
-    /// Where the body of each run of edges stands, written after the pieces ([`crate::edges::EdgeRun`]).
-    pub(crate) edge_worlds: &'a [Placement],
+    /// The places after the pieces': where the body of each run of edges stands ([`crate::edges::EdgeRun`]), then where
+    /// each kept list is drawn ([`crate::kept::KeptBuffers::stands`]).
+    pub(crate) places: &'a [Placement],
 }
 
 impl Tables {
@@ -257,7 +229,7 @@ impl Tables {
             self.looks = look_texture(device, rows);
             regroup = true;
         }
-        let pieces = len(ask.blocks.pieces.len().saturating_add(ask.edge_worlds.len())).max(1);
+        let pieces = len(ask.blocks.pieces.len().saturating_add(ask.places.len())).max(1);
         if pieces > self.piece_room {
             self.pieces = piece_buffer_of(device, PieceRows { stride: self.stride, pieces });
             self.piece_room = pieces;
@@ -277,8 +249,8 @@ impl Tables {
             piece_row(&mut rows_of, PieceRow { first_row: piece.first_row, rows: piece.rows, world: piece.world });
             pad_to(&mut rows_of, self.stride);
         }
-        // the runs of the edges after the pieces: a place each, no row of looks
-        for world in ask.edge_worlds {
+        // the runs of the edges and the kept lists after the pieces: a place each, no row of looks
+        for world in ask.places {
             piece_row(&mut rows_of, PieceRow { first_row: 0, rows: 0, world: *world });
             pad_to(&mut rows_of, self.stride);
         }

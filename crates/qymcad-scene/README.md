@@ -19,13 +19,13 @@ an item is hidden (gone, consumed, suppressed, past the bar, outside the context
 so what is pickable is what is drawn. On a scene the crate answers the nearest surface a ray meets and every edge
 segment within reach of a ray, the box of what is shown or of a selection, the caps that close a section, the edges a
 frame draws within its budget (picked ones first), the looks that paint the clashes of an assembly, and the blocks
-the graphics card takes as plain data (indexed vertices per item, the look table, pieces packed within the card's
-limit of a buffer, smooth shading normals). `SceneCache` (the blocks, one for
+the graphics card takes as plain data (indexed vertices per item, the look table, pieces each keeping its
+place among buffers within the card's limit, smooth shading normals). `SceneCache` (the blocks, one for
 every item drawn by one shape and cut alike, and the tables of the colours of faces of the items shown, kept while what they were made
 from stands) and `BlockCache` are owned by the viewport and passed by `&mut`. A function that asks what is shown, where it stands in the world or what a ray meets in the view comes here.
 
 ## Doors
-- `scene_of`, `Scene`, `SceneCache`, `SceneCache::on` (its blocks laid on threads) - THE ONLY PRODUCER of what is shown: the scene of an input, the last one when every input is the same
+- `scene_of`, `Scene`, `SceneCache`, `SceneCache::on` (its blocks laid on threads), `SceneCache::take` with `ReadyBlock`, `LaidBody::block_ahead`, `LaidBody::weight` and `LaidWeight` (the block of a heavy laid body made by a job before the frame that shows it), `tree_of` (the hierarchy of a mesh grown on threads) - THE ONLY PRODUCER of what is shown: the scene of an input, the last one when every input is the same
 - `part_scene` - the scene of one component cut out of a scene: its bodies alone, for the picture of a part saved into the library
 - `SceneInput`, `Editing`, `SectionPlane`, `ShowRules`, `Neighbours`, `Outlines`, `HelperOutlines`, `CadBodies`, `BasePlaneRule`, `UsedSketches`, `SketchBodies`, `HandShown`, `Carried`, `SceneInput::carried` - what a scene is made from (a body or a sketch a tool in hand drags drawn carried past where it stands among them): the revision, the context, what is edited, the section, the switches of the view (a sketch an operation is made of hidden by the setting, the bodies behind a sketch open put aside by its switch, among them) and the items the person ticked shown or hidden
 - `LaidLook::StockLeft`, `LaidLook::StockWithin` - the stock of a simulation where it stands over the parts past the tolerance and where it is within it, beside `LaidLook::Gouge`
@@ -55,12 +55,12 @@ from stands) and `BlockCache` are owned by the viewport and passed by `&mut`. A 
 - `Visited` (of `qymcad-mesh`) - how much a ray query looked at: nodes walked, triangles or segments tested
 - `scene_bounds`, `BoundsOf` - THE box of what is shown or of the shown part of a selection, for the fit and the framing
 - `Scene::section`, `section_caps`, `CapMesh`, `Scene::cap_look` - the section the scene is cut by, the caps that close the cut from the meshes, and how they look
-- `Scene::edge_source`, `EdgeSource` - what the edges of a scene are laid from: the blocks shown, the sheet of a sketch open; the same, the edges in the frames of their bodies are the same wherever the bodies stand
+- `Scene::edge_source`, `EdgeSource` - what the edges of a scene are laid from: the blocks shown that have edges, the sheet of a sketch open; the same, the edges in the frames of their bodies are the same wherever the bodies stand
 - `edge_budget`, `SegmentBudget`, `SegmentBudget::FRAME`, `EdgeDraw`, `DrawnEdge` (each edge in the frame of its body with where the body stands), `Emphasis` - the edges a frame draws: every picked one first, the rest within the budget of segments
 - `Look`, `Paint`, `Pass`, `Fill`, `LookRow` - how an item looks, which pass draws it, and a row of the look table the card and the raster read
 - `gpu_blocks`, `BlockCache`, `BlockCache::on` (its blocks laid on threads), `BlockAsk`, `BufferLimits`, `GpuBlocks` - THE blocks of the scene for the graphics card, as plain data, each item's block in the frame of its body, reused wherever the body stands or made again, the bodies of one mesh in one look laid once
-- `HeldPieces`, `HeldPieces::of`, `HeldPieces::sending`, `Sending`, `PieceMade` - what the card holds of the pieces and what of a frame's blocks it must be sent: only the pieces made anew while they lie as before
-- `GpuPiece`, `GpuPiece::world`, `PieceOf`, `ChunkPlace`, `GpuVertex`, `GpuPoint`, `VERTEX_BYTES`, `INDEX_BYTES`, `GeometryKey`, `BlockStats` - the pieces of the card's buffers and where they lie, a vertex as the card takes it, the key the card uploads again on, and what was made again
+- `HeldPieces`, `HeldPieces::of`, `HeldPieces::sending`, `Sending`, `PieceMade` - what the card holds of the pieces and what of a frame's blocks it must be sent: only the pieces it does not hold where they lie, all when a buffer is made longer or shorter
+- `GpuPiece`, `GpuPiece::world`, `PieceOf`, `ChunkPlace`, `ChunkRoom`, `GpuBlocks::rooms`, `GpuVertex`, `GpuPoint`, `VERTEX_BYTES`, `INDEX_BYTES`, `GeometryKey`, `BlockStats` - the pieces of the card's buffers, where they lie from call to call and how long the buffers are, a vertex as the card takes it, the key the card uploads again on, and what was made again
 - `SceneCache::stats`, `SceneStats`, `Answer`, `SceneKey`, `SceneKey::of`, `ViewDigest` - what the last `scene_of` did, and the key a scene is made under: the revisions of the document and the derived data, the view and the palette
 
 ## Must not

@@ -9,6 +9,7 @@
 //! [`StartFailure`] in words, and the lifecycle comes back with it so the run ends with the reason in its journal.
 
 pub(crate) mod graphics;
+mod window_texture;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -42,7 +43,8 @@ use crate::look::Looks;
 use crate::program::{Hand, Program, World};
 use crate::registry;
 
-pub(crate) use graphics::{Canvas, Drawing};
+pub(crate) use graphics::{Canvas, CardCanvas, Drawing, DrawnBy};
+pub use window_texture::WindowTexture;
 
 /// The scale the 3D view starts at, points a millimetre: a part of 100 mm stands a third of the height of a window of
 /// 800 points. The view is fitted to the model as soon as it holds one.

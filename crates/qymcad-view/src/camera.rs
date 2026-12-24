@@ -177,11 +177,12 @@ impl Camera {
         self.frame = frame;
     }
 
-    /// THE CAMERA READ IN THE FRAME OF ITS LEVEL: the same picture, a point of the level's own coordinates landing where
-    /// the point of the world it stands for lands. The floor of the view - the plane Z = 0, its grid and its axes - is
-    /// drawn through it, so inside a part moved and turned in its assembly the floor is the part's own, the frame it was
-    /// built in, and at the top of the document the world's. Reported behaviour: a part dragged and turned by its gizmo
-    /// and stepped into again stood as built, but the grid and the axes under it were the world's, tilted and shifted.
+    /// THE CAMERA READ IN THE FRAME OF ITS LEVEL: the same picture, a point of the level's own coordinates landing
+    /// where the point of the world it stands for lands. The floor of the view (the plane Z = 0, its grid and its
+    /// axes) is drawn through it, so inside a part moved and turned in its assembly the floor is the part's own, the
+    /// frame it was built in, and at the top of the document the world's. Reported behaviour: a part dragged and turned
+    /// by its gizmo and stepped into again stood as built, but the grid and the axes under it were the world's, tilted
+    /// and shifted.
     #[must_use]
     pub fn in_level(&self) -> Camera {
         let back = self.frame.inverse();
@@ -190,6 +191,17 @@ impl Camera {
             SceneExtent::Unmeasured => SceneExtent::Unmeasured,
         };
         Camera { frame: Placement::IDENTITY, target: back.point(self.target), scene, ..*self }
+    }
+
+    /// THE CAMERA MOVED BY `by` OF THE WORLD, looking the same way: what it shows is the picture of everything moved
+    /// the other way, its depth among it. A drawing carried by a drag is laid by it without a point of it moved.
+    #[must_use]
+    pub fn moved(&self, by: Vec3) -> Camera {
+        let scene = match self.scene {
+            SceneExtent::Sphere { centre, radius } => SceneExtent::Sphere { centre: centre + by, radius },
+            SceneExtent::Unmeasured => SceneExtent::Unmeasured,
+        };
+        Camera { target: self.target + by, scene, ..*self }
     }
 
     /// `1 / d_eye`, the inverse distance from the eye to the centre; zero in orthographic. `d_eye` is the distance at
@@ -267,10 +279,11 @@ impl Camera {
     }
 
     /// THE BACK-FACE RULE, the one the pick, the CPU raster and the graphics card all follow: a triangle of the world
-    /// is seen from its front when its winding, counter-clockwise seen from outside the body, turns towards the eye. The sign of `(b - a) x (c - a) . (a - eye)` decides it in perspective
-    /// and `(b - a) x (c - a) . forward` in orthographic; every point of the triangle's plane gives the same sign, so
-    /// the corner read, the point hit or the middle never disagree. A triangle seen edge on, or one with no area, is
-    /// [`Facing::Back`]: it covers no pixel and is no surface to hit.
+    /// is seen from its front when its winding, counter-clockwise seen from outside the body, turns towards the eye.
+    /// The sign of `(b - a) x (c - a) . (a - eye)` decides it in perspective and `(b - a) x (c - a) . forward` in
+    /// orthographic; every point of the triangle's plane gives the same sign, so the corner read, the point hit or the
+    /// middle never disagree. A triangle seen edge on, or one with no area, is [`Facing::Back`]: it covers no pixel and
+    /// is no surface to hit.
     ///
     /// The graphics card mirrors it by culling back faces with the front face counter-clockwise on the screen (y up in
     /// clip space): the sign of a projected triangle's area on the screen is the sign above, since the projection from

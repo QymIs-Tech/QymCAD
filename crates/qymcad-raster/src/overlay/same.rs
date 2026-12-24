@@ -14,9 +14,9 @@ impl PartialEq for Overlay {
                 Overlay::Lines { space: s2, points: p2, role: r2, stroke: k2 },
             ) => space == s2 && (Arc::ptr_eq(points, p2) || points == p2) && role == r2 && stroke == k2,
             (
-                Overlay::Curves { sketch, curves, role, stroke },
-                Overlay::Curves { sketch: s2, curves: c2, role: r2, stroke: k2 },
-            ) => sketch == s2 && (Arc::ptr_eq(curves, c2) || curves == c2) && role == r2 && stroke == k2,
+                Overlay::Curves { space, line, role, stroke },
+                Overlay::Curves { space: s2, line: l2, role: r2, stroke: k2 },
+            ) => space == s2 && (Arc::ptr_eq(line, l2) || line == l2) && role == r2 && stroke == k2,
             (
                 Overlay::ScreenLines { points, role, stroke },
                 Overlay::ScreenLines { points: p2, role: r2, stroke: k2 },
@@ -48,6 +48,7 @@ impl PartialEq for Overlay {
             (Overlay::Layout { layout }, Overlay::Layout { layout: l2 }) => {
                 Arc::ptr_eq(layout, l2) || layout.marks() == l2.marks()
             }
+            (Overlay::Kept(kept), Overlay::Kept(other)) => kept == other,
             _ => false,
         }
     }

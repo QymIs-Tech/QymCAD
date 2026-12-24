@@ -56,7 +56,7 @@ pub(crate) fn overlay_marks(input: &FrameInput<'_>, grid: PixelGrid) -> PixelMar
                 Some(Mark::Line(LineMark {
                     from: end(line.from),
                     to: end(line.to),
-                    ink: Ink::opaque(line.colour),
+                    ink: Ink::covering(line.colour, line.cover),
                     width: line.width * scale,
                     depth: line.depth,
                     dash,

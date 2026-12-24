@@ -1,16 +1,13 @@
-//! The regions of the contours of a sketch: the boundary of a contour, the parent of a glyph, and a point inside a loop.
+//! The regions of the contours of a sketch: the boundary of a contour, the parent of a glyph, and a point inside a
+//! loop.
+
+use qymcad_math::each_once;
 
 use super::{Contour, EntityRec, GlyphLoopAt, INSIDE, Id, Point2, Region};
 
 /// The curves a contour is cut from, in order along it, each once.
 pub(super) fn boundary(contour: &Contour<Id<EntityRec>>) -> Vec<Id<EntityRec>> {
-    let mut out: Vec<Id<EntityRec>> = Vec::new();
-    for edge in contour.edges() {
-        if !out.contains(&edge.tag) {
-            out.push(edge.tag);
-        }
-    }
-    out
+    each_once(contour.edges().iter().map(|edge| edge.tag))
 }
 
 /// The place of the loop of a text the loop at `index` lies directly inside, among the loops of the same text: the

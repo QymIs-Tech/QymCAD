@@ -8,15 +8,14 @@
 //! k x first` without it turned a body by an arbitrary angle the moment the relation appeared.
 
 use core::f64::consts::TAU;
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use qymcad_doc::{
-    AnyId, ComponentRec, ConnectorAnchor, ConnectorLife, ConnectorRec, DocView, Edit, Evaluation, Id, JointKind,
-    MateKind, MateRec, NameKind, RatioMeaning, Refusal, RefusalPlace, RelationJoints, RelationKind, RelationMotion,
-    RelationRec, RelationSense, RelationSlot, TangentMate, TangentSurface, Value, ValueInput, ValueKey, ValueRefusal,
-    WidthMate,
+    AnyId, ConnectorAnchor, ConnectorLife, ConnectorRec, DocView, Edit, Evaluation, Id, JointKind, MateKind, MateRec,
+    NameKind, RatioMeaning, Refusal, RefusalPlace, RelationJoints, RelationKind, RelationMotion, RelationRec,
+    RelationSense, RelationSlot, TangentMate, TangentSurface, Value, ValueInput, ValueKey, ValueRefusal, WidthMate,
 };
+use qymcad_math::each_once;
 use qymcad_phrase::{Phrase, key};
 
 use super::joints::{anchor, joint, pick_owner, picked};
@@ -37,12 +36,6 @@ pub(super) fn mate(view: DocView<'_>, id: Id<MateRec>) -> Result<&MateRec, Refus
 /// The relation, or the refusal that it is gone.
 pub(super) fn relation(view: DocView<'_>, id: Id<RelationRec>) -> Result<&RelationRec, Refusal> {
     view.relation(id).ok_or_else(|| Refusal::gone(AnyId::Relation(id)))
-}
-
-/// The members of a group, each once, in the order given.
-fn distinct(members: &[Id<ComponentRec>]) -> Vec<Id<ComponentRec>> {
-    let mut met = BTreeSet::new();
-    members.iter().copied().filter(|m| met.insert(*m)).collect()
 }
 
 /// Why a mate may not be added: a group of fewer than two components or with one gone or the root; a width whose
@@ -77,7 +70,7 @@ pub const GROUP_FEWEST: usize = 2;
 fn check_spec(view: DocView<'_>, kind: &MateSpec, changed: Option<AnyId>) -> Result<(), Refusal> {
     match kind {
         MateSpec::Group { members } => {
-            let members = distinct(members);
+            let members = each_once(members.iter().copied());
             if members.len() < GROUP_FEWEST {
                 return Err(whole(Phrase::new(key!("j-group-need-two"))));
             }
@@ -134,7 +127,7 @@ fn surface(view: DocView<'_>, surface: &TangentSurface) -> Result<(), Refusal> {
 /// translation of a mate made and of one changed. A group holds each member once.
 fn mate_kind(edit: &mut Edit<'_>, kind: &MateSpec, made: &mut Vec<AnyId>) -> Result<MateKind, Refusal> {
     Ok(match kind {
-        MateSpec::Group { members } => MateKind::Group { members: distinct(members) },
+        MateSpec::Group { members } => MateKind::Group { members: each_once(members.iter().copied()) },
         MateSpec::Width(picks) => MateKind::Width(WidthMate {
             first_wall: picked(edit, &picks.first_wall, made)?,
             second_wall: picked(edit, &picks.second_wall, made)?,

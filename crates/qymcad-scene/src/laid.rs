@@ -214,6 +214,18 @@ impl LaidLook {
 }
 
 impl LaidBody {
+    /// What its block is laid from with nothing cut away, where it stands.
+    pub(crate) fn whole(&self) -> BlockSource<'_> {
+        BlockSource {
+            item: ItemRef::Laid(self.item),
+            built: &self.built,
+            lines: &self.lines,
+            vertices: if self.look.offers_elements() { &self.vertices } else { &[] },
+            world: self.world,
+            section: None,
+        }
+    }
+
     /// What keys the scene: the item, the very mesh, where it stands and how it looks.
     pub(crate) fn hash_into(&self, hasher: &mut impl std::hash::Hasher) {
         use std::hash::Hash;
@@ -227,21 +239,22 @@ impl LaidBody {
     }
 }
 
+/// What the block of `laid` is laid from in the scene of `rules`. A copy the tool in hand carries stands where it
+/// carries it, before Enter, as a body a gizmo drags does.
+pub(crate) fn source_of<'a>(rules: &Rules<'a>, laid: &'a LaidBody) -> BlockSource<'a> {
+    let input = rules.input;
+    let world = crate::input::carried_world(input.carried, ItemRef::Laid(laid.item), laid.world);
+    BlockSource { world, section: input.section, ..laid.whole() }
+}
+
 /// THE SCENE ITEM of `laid`: its block from `cache`, standing in the world of the document beside the root; `None`
 /// when the section leaves nothing of it.
 pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCache) -> Option<SceneItem> {
     let input = rules.input;
     let item = ItemRef::Laid(laid.item);
-    // a copy the tool in hand carries stands where it carries it, before Enter, as a body a gizmo drags does
-    let world = crate::input::carried_world(input.carried, item, laid.world);
-    let block = cache.block(&BlockSource {
-        item,
-        built: &laid.built,
-        lines: &laid.lines,
-        vertices: if laid.look.offers_elements() { &laid.vertices } else { &[] },
-        world,
-        section: input.section,
-    });
+    let source = source_of(rules, laid);
+    let world = source.world;
+    let block = cache.block(&source);
     block.kept?;
     let tint = match laid.look {
         LaidLook::Part { of } | LaidLook::Against { of } => {

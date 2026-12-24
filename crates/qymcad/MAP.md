@@ -201,8 +201,6 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
 - `pub enum WindowStands` - Whether the window stands, as [`Harness::window_stands`] answers it.
 - `enum CloseAsked` - Whether the program told the window to close, as a window of the system takes it: the request reaches the program in the next frame, and the program may still keep the window by cancelling it.
 - `impl Harness`
-  - `pub fn start(start: HarnessStart) -> Result<Harness, StartFailure>` - START THE PROGRAM on the home of `start` and run its first frame.
-  - `pub fn start_greeted(start: HarnessStart) -> Result<Harness, StartFailure>` - START THE PROGRAM as a person starts it, the start screen standing when the settings ask for it: a check of the start screen begins here.
   - `pub fn frame(&mut self, mut input: egui::RawInput) -> &Seen` - RUN ONE FRAME with `input`: the window's rectangle and the clock are the harness's when the input leaves them out.
   - `pub fn settle(&mut self, frames: u32) -> &Seen` - RUN FRAMES with no input until the program is at rest, at most `frames` of them.
   - `pub fn seen(&self) -> &Seen` - What the last frame showed.
@@ -228,7 +226,7 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
   - `pub fn view(&mut self) -> Option<ViewSeen>` - THE 3D VIEW as the last frame laid it: the scene made by the scene's one door from what the program holds, the camera of the view shown and the sketch open.
   - `pub fn laid_over(&self) -> Vec<qymcad_pick::LayoutElement>` - THE ELEMENTS THE WORKBENCHES LAY OVER THE VIEW as the window lays them now (the badges of the constraints of the open sketch), the pointer over nothing: what each stands for and whether it is drawn.
   - `pub fn words_laid_over(&self) -> Vec<String>` - THE WORDS THE WORKBENCHES LAY OVER THE VIEW as the window lays them now, in the language of the program: the work offset beside the zero of a setup, the letters of its axes.
-  - `pub fn marks_laid_over(&self) -> Vec<qymcad_raster::Overlay>` - THE MARKS THE WORKBENCHES LAY OVER THE VIEW as the window lays them now: the stocks, the zeros and the paths of the setups, the overlays of the sketch.
+  - `pub fn marks_laid_over(&self) -> Vec<qymcad_raster::Overlay>` - THE MARKS THE WORKBENCHES LAY OVER THE VIEW as the window lays them now: the stocks, the zeros and the paths of the setups, the overlays of the sketch; those of a list kept from frame to frame one by one, where they stand unmoved.
   - `pub fn section_records(&self, code: &qymcad_value::Code) -> Option<u32>` - HOW MANY RECORDS THE SECTION OF `code` HOLDS, as the add-on that keeps it counts them; `None` for a document that holds no such section.
   - `pub fn bench(&self) -> Option<WorkbenchId>` - The workbench worked in now.
   - `pub fn setting_rows(&self) -> Vec<SettingShown>` - THE ROWS OF THE SETTINGS WINDOW, each with the value the window shows: the program's own and every row a workbench registered, in the order of the store.
@@ -252,14 +250,12 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
   - `pub fn wheel_runs_on(&self) -> bool` - Whether a turn of the wheel still moves what it was turned over: the toolkit spreads it over several frames.
   - `pub fn dialog_open(&self, id: &str) -> bool` - Whether a dialog of the shell is open.
   - `pub fn quit(mut self)` - END THE PROGRAM as a closed window ends it: the session waits for its jobs, the run ends.
-  - `pub fn window_would_not_open(start: HarnessStart)` - A START WHOSE WINDOW WOULD NOT OPEN on the graphics it planned, as the toolkit fails on a driver that cannot draw: the graphics planned and journalled, then the run ended as a failed start ends, with its report.
-- `fn drawing_of(graphics: MachineGraphics, started: &qymcad_diag::Started, store: &SettingsStore) -> Drawing` - What draws a run on a machine with `graphics`, planned after the journal of the run before `started`.
 - `fn toolkit_rect(rect: &egui::accesskit::Rect) -> egui::Rect` - A rectangle of the accessibility tree as the toolkit's: the tree keeps the toolkit's f32 points as f64.
 - `fn picture_of(frontend: &Frontend, cache: &mut SceneCache, renderer: &mut dyn qymcad_raster::Renderer, size: PixelSize) -> Result<Picture, PictureRefused>` - A picture of the 3D view of the program `frontend` runs, `size` pixels, drawn by `renderer`; refused as empty when no program runs.
 
 ## `qymcad::harness::start`
 
-What a check starts the program with: its home, language, window, graphics, copy, splash and the pixels a point of
+THE START OF THE PROGRAM UNDER A CHECK. The one job owned here: the record of what a check starts it with - its
 
 - `pub struct HarnessStart` - WHAT A CHECK STARTS THE PROGRAM WITH.
 - `pub enum WindowDensity` - HOW DENSE THE WINDOW OF A CHECK IS DRAWN, as a screen tells the window its pixels a point: the whole window - the panels, the text and the picture of the 3D view, which the view draws at the window's density - follows it.
@@ -267,6 +263,14 @@ What a check starts the program with: its home, language, window, graphics, copy
   - `pub(super) fn pixels_per_point(self) -> f32` - The pixels a point of this density.
 - `pub enum StartSplash` - Whether the window of a check opens under the splash of the start.
 - `pub enum MachineGraphics` - THE GRAPHICS ADAPTERS OF A MACHINE A CHECK STARTS THE PROGRAM ON. The processor draws the check's pictures either way; what differs is what the program planned and says.
+- `impl Harness`
+  - `pub fn start(start: HarnessStart) -> Result<Harness, StartFailure>` - START THE PROGRAM on the home of `start` and run its first frame.
+  - `pub fn start_on_card(start: HarnessStart, card: GpuRenderer, way: Box<dyn PictureTexture<GpuRenderer>>) -> Result<Harness, StartFailure>` - START THE PROGRAM as [`Harness::start`] does, its 3D view drawn by `card`, a renderer of a graphics card the check brings, as a window's run draws it: the check holds the card's device, so it may take it away.
+  - `fn start_drawn(start: HarnessStart, canvas: Canvas) -> Result<Harness, StartFailure>` - The program started with its view drawn by `canvas`, the start screen let go.
+  - `pub fn start_greeted(start: HarnessStart) -> Result<Harness, StartFailure>` - START THE PROGRAM as a person starts it, the start screen standing when the settings ask for it: a check of the start screen begins here.
+  - `fn opened(start: HarnessStart, canvas: Canvas) -> Result<Harness, StartFailure>` - The program started, its view drawn by `canvas`, and its first frame run.
+  - `pub fn window_would_not_open(start: HarnessStart)` - A START WHOSE WINDOW WOULD NOT OPEN on the graphics it planned, as the toolkit fails on a driver that cannot draw: the graphics planned and journalled, then the run ended as a failed start ends, with its report.
+- `fn drawing_of(graphics: MachineGraphics, started: &qymcad_diag::Started, store: &SettingsStore) -> Drawing` - What draws a run on a machine with `graphics`, planned after the journal of the run before `started`.
 
 ## `qymcad::harness::words`
 
@@ -340,8 +344,14 @@ What the workbench worked in, or the tool in hand in its place, lays in the view
 - `pub(crate) fn lay(world: &mut World, laid: LaidNow)` - WHAT IS LAID NOW becomes `laid`.
 - `pub(crate) struct InHand` - What the tool in hand has to do with what is laid.
 - `pub(crate) fn laid_now(world: &World, hand: &InHand<'_>) -> LaidNow` - THE BODIES LAID NOW where the person stands: those the tool in hand lays itself in place of the others, else, as it says what it holds, what each workbench names, drawn by the session, and those the tool lays beside them; a shape the kernel refused is left out.
+- `const BLOCK_TAG: &str` - What tells the block of a laid body apart from another value derived under its digest.
+- `enum BlockSeen` - The block of a laid body as a frame finds it.
+- `struct BlockMade` - A heavy body whose block is to be made.
+- `impl Derive for BlockMade`
+  - `fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
+- `fn block_seen(facts: &dyn DerivedFacts, body: &LaidBody) -> BlockSeen` - THE BLOCK OF `body`, made once by a job where it is the heavy copy of a part: the first frame of a mesh of a million triangles held the window for as long as its hierarchy was grown.
 - `pub(crate) struct Turned` - What a workbench lays, turned into the bodies a scene lays.
-- `pub(crate) fn turned(facts: &dyn qymcad_ops::DerivedFacts, laid: &qymcad_tool::BenchLaid) -> Turned` - THE BODIES `laid` NAMES: every shape drawn through the session's seat of drawings, a shape the kernel refused left out; the one turning of what a workbench lays, for the view and for a picture of it.
+- `pub(crate) fn turned(facts: &dyn DerivedFacts, laid: &qymcad_tool::BenchLaid) -> Turned` - THE BODIES `laid` NAMES: every shape drawn through the session's seat of drawings, a shape the kernel refused left out; the one turning of what a workbench lays, for the view and for a picture of it.
 - `pub(crate) fn let_go_unlaid(world: &mut World)` - THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no pick of it standing, invisible and acted on by nothing; a face, an edge or a vertex of a copy brought in again that the new copy does not draw is let go too, and a record with no body its add-on names no more.
 
 ## `qymcad`
@@ -631,9 +641,9 @@ THE PROGRAM'S DIALOGS, hosted by the shell: the question about unsaved work and 
   - `fn section_name(&self, bench: &WorkbenchCode) -> Phrase`
   - `fn fill(&mut self, ui: &mut egui::Ui, row: &SettingRow, value: &SettingValue) -> Option<SettingValue>`
   - `fn show_folder(&mut self)`
-- `struct ResourceFolder` - A button that shows the person's folder of a kind of resource: the kind and the words of the button.
+- `pub(super) struct ResourceFolder` - A button that shows the person's folder of a kind of resource: the kind and the words of the button.
+- `pub(super) fn folder_button(ui: &mut egui::Ui, words: &Words, folder: ResourceFolder) -> Option<Ask>` - The button that shows the person's `folder`, where a scheme, a theme or a part of their own is put: what it asks when pressed - the folder is made where it is missing and the system shows it.
 - `impl SectionNames<'_>`
-  - `fn folder_button(&mut self, ui: &mut egui::Ui, folder: ResourceFolder)` - The button beside a page of resources that shows the person's folder of them, where a scheme or a theme of their own is put; pressed, the folder is made where it is missing and the system shows it.
   - `fn adapter(&mut self, ui: &mut egui::Ui, current: &AdapterChoice) -> Option<SettingValue>` - WHAT DRAWS AND WHAT TO DRAW WITH: who draws the 3D view this run; the adapter for the starts to come, chosen by the program or named among those the machine offered, with the word that it takes effect at the next start; after a start that died drawing, the step the program took down and the way back to drawing as usual.
 - `pub(crate) fn help_language(program: &Program) -> HelpLanguage` - The language the help is read in: the one the settings choose for it, else the interface's.
 - `pub(crate) fn help_language_of(world: &crate::program::World) -> HelpLanguage` - The language the help is read in, by the owners of the program alone.
@@ -814,12 +824,26 @@ THE PAGE OF THE KEYS in the settings ("Mouse and selection -> Keys"): every acti
 
 ## `qymcad::panels::kept_marks`
 
-THE MARKS OF THE SCENE KEPT from the frame that laid them. The one job owned here: the datums and the sketches as
+THE MARKS OF THE VIEW KEPT from the frame that laid them. The one job owned here: the datums and the sketches, the
 
-- `pub(super) struct KeptMarks` - THE MARKS OF THE SCENE LAID LAST: laid every frame, the sheet of a drawing of 3236 curves lays each of them and 4593 points for a window at rest.
-- `struct MarksKept` - The marks and what they were laid from.
+- `pub(crate) struct KeptMarks` - THE MARKS OF THE VIEW LAID LAST: laid every frame, the sheet of a drawing of 3236 curves lays each of them and 4593 points for a window at rest, and as many again of the selection where the drawing is selected.
+- `struct Laid` - Marks laid, and what they were laid from.
+- `fn kept<Of: PartialEq, Marks>(slot: &mut Option<Laid<Of, Marks>>, of: Of, lay: impl FnOnce(&Of) -> Marks) -> &Marks` - The marks of `slot` when they were laid from the same, else those `lay` lays now.
+- `struct OneScene` - A scene told from another by which it is: one is made for every revision of the document and of the view.
+- `impl PartialEq for OneScene`
+  - `fn eq(&self, other: &OneScene) -> bool`
+- `struct SceneOf` - What the marks of the scene are laid from.
+- `struct SelectionOf` - What the marks of the selection are laid from.
+- `struct SelectionMarks` - The marks of the selection: those of what a drag carries, and those of what stays.
+- `struct HeldOf` - What the marks of the picks the tool in hand holds are laid from.
+- `pub(crate) struct MarksOf` - What the marks of a frame are asked with.
+- `pub(crate) struct FrameMarks` - The marks of a frame, as the view draws them.
 - `impl KeptMarks`
-  - `pub(super) fn of(&mut self, scene: &Arc<Scene>, shown: &View, open: Option<Id<SketchRec>>, freedom: Option<OpenFreedom>) -> &OverlayList` - The marks of `scene` in the view `shown`, the sketch `open` drawn by its `freedom`.
+  - `pub(crate) fn of(&mut self, ask: MarksOf<'_>, freedom: Option<OpenFreedom>) -> FrameMarks` - The marks of `ask`, the sketch open drawn by its `freedom`.
+- `struct LitOf` - What the marks of the selection are told apart by: the tool in hand, which lights what it holds, and what a drag carries.
+- `fn selection_marks(read: SessionView<'_>, scene: &Scene, of: LitOf<'_>) -> SelectionMarks` - The marks of the selection beside what the tool in hand lights ([`crate::scene::selection_lit_beside`]).
+- `fn goes_with(carried: &CarriedSketch, scene: &Scene, picked: &Picked) -> bool` - Whether `picked` goes with what a drag carries: a point carried, a curve standing on one, a contour every curve of which does.
+- `fn carried_by(carried: &CarriedSketch, scene: &Scene) -> Vec3` - How far a drag has carried what it carries, in the world.
 
 ## `qymcad::panels::laid_sheet`
 
@@ -863,6 +887,7 @@ THE PARTS LIBRARY WINDOW: the categories of each tier on the left, the parts of 
 - `const SEARCH_WIDTH: f32` - The width of the library's search, points.
 - `pub(crate) fn all() -> Vec<Box<dyn Dialog<Ask>>>` - The windows of this module.
 - `struct PartsLibrary` - THE PARTS LIBRARY: the categories of each tier on the left, the parts of the one picked on the right, a search over every category on top, as the released window laid it: each part a card with its picture, its name, its description and tags, and the button that puts it into the assembly worked in.
+- `struct PickedCategory` - A CATEGORY PICKED: the tier its tree is of, and its place in it.
 - `struct PartShown` - What the window read of a part's bundle without opening it.
 - `impl PartShown`
   - `fn of(part: &LibraryPart) -> PartShown` - What `part`'s bundle says of it, read from its bytes.
@@ -883,7 +908,8 @@ THE PARTS LIBRARY WINDOW: the categories of each tier on the left, the parts of 
 - `const THUMB_SIDE: f32` - The side of the picture of a part on its card, points: the released card's.
 - `fn count(node: &CategoryNode) -> usize` - The number of parts under a category, its sub-categories included.
 - `fn find<'a>(node: &'a CategoryNode, path: &CategoryPath) -> Option<&'a CategoryNode>` - The category of a path under a node, the node itself included.
-- `fn category(ui: &mut egui::Ui, words: &Words, node: &CategoryNode, picked: &mut Option<CategoryPath>)` - One category of the list: a folder with its count, opened to its sub-categories when it has any.
+- `struct OfTier` - A category of the tree of a tier.
+- `fn category(ui: &mut egui::Ui, words: &Words, shown: OfTier<'_>, picked: &mut Option<PickedCategory>)` - One category of the list: a folder with its count, opened to its sub-categories when it has any.
 
 ## `qymcad::panels::menu`
 
@@ -892,6 +918,7 @@ THE MENU: the program's own menus - the document's files, the history and the cl
 - `pub(crate) struct MenuBar` - THE MENU BAR.
 - `impl Panel<Ask> for MenuBar`
   - `fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask>`
+- `fn help_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - The menu of the help: the help itself, the keys, the updates, the report of a fault and what the program is.
 - `fn edit_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - The menu of the history and the clipboard: undo and redo name the step they take.
 - `fn view_menu(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - The menu of the view: "3D orbit", the whole model framed, "Turn view" while a sketch's sheet is shown, the view from the corner.
 - `struct PlacedMenu` - A menu of commands the registry places under one title.
@@ -909,6 +936,7 @@ THE MENU: the program's own menus - the document's files, the history and the cl
 - `pub(crate) fn menu_stands(ctx: &egui::Context) -> bool` - WHETHER A MENU STANDS OPEN over the window, read before a frame is drawn: one of the toolkit's - a menu of the bar, the list of a choice - or one of [`menu_at`] drawn in the frame before.
 - `pub(crate) fn bench_menu(program: &Program) -> Option<qymcad_tool::ViewMenu>` - The menu the workbench worked in lays out over what is selected ([`qymcad_tool::Workbench::view_menu`]).
 - `pub(crate) fn bench_items(ui: &mut egui::Ui, program: &Program, items: &[MenuItem], asks: &mut Vec<Ask>)` - THE ITEMS A WORKBENCH LAID IN THE MENU OF THE VIEW ([`qymcad_tool::Workbench::view_menu`]), in its order: an item greyed while it has nothing to work on, its tip under the pointer; a submenu opening its list; a line across.
+- `fn bench_entry(ui: &mut egui::Ui, program: &Program, entry: &MenuEntry) -> Option<Ask>` - The row of `entry`, and what it asks once chosen; `None` while it is not, or where it has nothing to do now.
 - `pub(crate) fn clip_label(words: &Words, how: ClipHow, several: Option<usize>) -> String` - THE ICON AND WORDS OF A COPY OR A CUT in a menu: of `several` things counted in the words when there are several, with its key when it takes one thing, as the released menus of the tree and of the view said them.
 - `pub(crate) fn piece_at(program: &Program, picked: Option<&qymcad_select::Picked>) -> qymcad_tool::OnPiece` - Whether a menu opened on `picked` is opened on a piece ([`qymcad_tree::Facts::is_piece`]).
 - `fn scheme_items(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - THE COLOUR SCHEMES under a line of the View menu, each a click away, as the released menu listed them: the built-in ones with a sun or a moon for their light or dark ground, then the person's own with a pencil, each by the name the page of the schemes shows.
@@ -1446,6 +1474,17 @@ WHETHER A NEWER VERSION EXISTS, as the window asks and says it: the check at sta
   - `fn crossed(&mut self, _view: &dyn PanelView) -> Vec<Ask>`
   - `fn show(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> DialogOutcome<Ask>`
 
+## `qymcad::panels::viewport::canvas`
+
+WHAT THE VIEW IS DRAWN BY: the graphics card or the raster of the processor, and what becomes of a picture refused.
+
+- `pub(super) enum ViewCanvas` - THE RENDERER OF THE VIEW, as the area draws through it.
+- `impl ViewCanvas`
+  - `pub(super) fn processor(threads: ThreadBudget) -> ViewCanvas` - The raster of the processor, on `threads`.
+  - `pub(super) fn told_to(&mut self, lifecycle: &Lifecycle) -> &mut dyn FrameCanvas` - The canvas to draw on; a card lost since the last call is told to `lifecycle`, where the next start reads it.
+- `impl ViewPanel`
+  - `pub(super) fn not_drawn(&mut self, refused: &PictureRefused, world: &World, ctx: &egui::Context) -> Option<Ask>` - WHAT IS SAID AND DONE OF A PICTURE REFUSED: the first refusal is said, those after it are not.
+
 ## `qymcad::panels::viewport::menu`
 
 The menu of the view: whether it stays open, what it offers for one component and for several, the items it expands,
@@ -1473,7 +1512,6 @@ The box and the plate of the tool the view shows, laid clear of the handles, of 
 
 THE 3D VIEW: the scene of the frame drawn by the renderer of the run through the viewport crate's one frame
 
-- `enum ViewCanvas` - THE RENDERER OF THE VIEW, as the area draws through it.
 - `pub(crate) struct ViewPanel` - THE PANEL OF THE 3D VIEW and what it keeps between frames.
 - `struct EmptyHand` - A click as the path of nothing in hand reads it: what it landed on, the click, the pick made of it, the change of the selection it asks and that change as an ask.
 - `impl ViewPanel`
@@ -1576,7 +1614,7 @@ THE SIGN OF WORK IN THE BACKGROUND, as the released program painted it. A file o
 - `const CARD_ROUND: f32` - The rounding of the corners of the card and its border, points, as released.
 - `const CARD_BORDER: f32`
 - `const TITLE_SIZE: f32` - The size of the title of the card, points, as released.
-- `const LOGO: &[u8]` - The logo on the card, the program's icon of 256 x 256 points.
+- `pub(crate) const LOGO: &[u8]` - The logo on the card, the program's icon of 256 x 256 points.
 - `const CARD_WIDTH: f32` - The width of the card, points, as released.
 - `const LOGO_SIDE: f32` - The side of the logo on the card, points, as released.
 - `const SPINNER_SIDE: f32` - The side of the spinner on the card, points, as released.
@@ -1871,7 +1909,18 @@ WHAT THE ANSWER TO "THE SUPPORT IS GONE" DOES ([`crate::panels::seat_lost`]): a 
 
 THE TOOL IN HAND, wired to the program: the read view its host is handed ([`HostView`]) built from the session,
 
+- `pub(crate) enum CopyWaited` - What waits for the copies of heavy meshes to be written.
+- `enum Told` - Whether the person was told that the copies are being written.
+- `struct CopiesWait` - A request not carried out yet: the copies it needs are being written, in the words that say so.
+- `enum SectionStopped` - Why a request on an add-on's section made none of the document.
 - `impl Program`
+  - `pub(crate) fn retry_copying(&mut self)` - ASK AGAIN every request that waited for the copies of heavy meshes.
+  - `pub(crate) fn copying_waits(&self) -> bool` - Whether a request of a workbench waits for a copy.
+  - `pub(crate) fn copying_dropped(&mut self) -> bool` - THE REQUESTS OF A WORKBENCH WAITING FOR A COPY let go: whether there was one.
+  - `fn copies_wait(&mut self, wait: &CopiesWait, told: Told)` - The words that the copies are being written, said once.
+  - `fn apply_job(&mut self, job: ApplyJob, told: Told) -> Vec<HostEffect>` - AN APPLY of the tool in hand carried out and answered; one that waits for copies is kept and answered later.
+  - `fn applied(&mut self, job: ApplyJob, outcome: Result<ApplyOutcome, CopiesWait>, told: Told) -> Vec<HostEffect>` - The tool answered with `outcome` of `job`, or the job kept while its copies are written.
+  - `fn section_asked(&mut self, section: SectionRequest, told: Told)` - A request on an add-on's section a workbench asked for, run as one step or kept while its copies are written.
   - `pub(crate) fn with_host<R>(&mut self, act: impl FnOnce(&mut ToolHost, &HostView<'_>) -> R) -> R` - Hand the tool host and a read view of the world to `act`.
   - `pub(crate) fn tool_event(&mut self, event: ToolEvent)` - TELL THE TOOL IN HAND an event of its frame and carry out what it answers.
   - `pub(crate) fn tool_request(&mut self, request: ToolRequest, origin: Origin)` - A REQUEST OF THE TOOL HOST: take a tool, reopen what a record was made by, put the tool down, press a button.
@@ -1880,8 +1929,8 @@ THE TOOL IN HAND, wired to the program: the read view its host is handed ([`Host
   - `pub(crate) fn carry_out(&mut self, effects: Vec<HostEffect>)` - CARRY OUT what the tool host answered, and what the tool answers to each answer, until nothing is left.
   - `fn effect(&mut self, effect: HostEffect) -> Vec<HostEffect>`
   - `fn gesture(&mut self, job: GestureJob) -> Vec<HostEffect>` - A STEP OF THE GESTURE a tool lays its draft in: the session's gesture door, the answer handed back to the tool as the answer of a preview or of an Apply.
-  - `fn finish_gesture(&mut self, request: ApplyRequest) -> ApplyOutcome` - The draft laid once more over where the gesture began, and the gesture finished: one undo step.
-  - `fn apply_request(&mut self, request: ApplyRequest) -> ApplyOutcome` - APPLY a request of the tool: one step of the session's edit door; a section of an add-on is made a request of the document by the tool crate's one door first.
+  - `fn finish_gesture(&mut self, request: &ApplyRequest) -> Result<ApplyOutcome, CopiesWait>` - The draft laid once more over where the gesture began, and the gesture finished: one undo step.
+  - `fn apply_request(&mut self, request: &ApplyRequest) -> Result<ApplyOutcome, CopiesWait>` - APPLY a request of the tool: one step of the session's edit door; a section of an add-on is made a request of the document by the tool crate's one door first.
   - `fn view_request(&mut self, request: ViewRequest)` - A VIEW a tool asked for: a section of the scene, the sketch's sheet shown flat or the space in front, both borrowed through the one loan of the session, or the view as it was - the section taken off and a view borrowed given back whole, the camera as the person left it before the tool.
   - `pub(crate) fn bench_asks(&mut self, asks: Vec<BenchAsk>)` - WHAT A WORKBENCH ASKED in answer to an action, a row of its panel or a late answer of a plugin.
   - `pub(crate) fn change_shelf(&mut self, ask: crate::doors::shelves::ShelfDo)` - THE CHANGE `ask` OF THE PERSON'S FOLDER carried out, and what came of it said.
@@ -1899,10 +1948,15 @@ THE TOOL IN HAND, wired to the program: the read view its host is handed ([`Host
 - `pub(crate) struct Holding` - What the tool in hand holds of the document, as the workbenches read it: the records in its slots, and the record it reopened for editing.
 - `pub(crate) fn held_records(tools: &ToolHost) -> Holding` - What the tool in hand holds of the document; nothing with nothing in hand.
 - `fn zoom_of(view: &qymcad_view::View) -> GrabReach` - The reach of a pick at the zoom `view` stands at, as the viewport gives a pick its reach.
-- `fn section_run(world: &World, section: &SectionRequest) -> Result<OpRequest, Refusal>` - THE REQUEST OF THE DOCUMENT a request on an add-on's section makes, through the tool crate's one door, the copies of shapes taken from the session.
+- `fn section_run(world: &World, section: &SectionRequest) -> Result<OpRequest, SectionStopped>` - THE REQUEST OF THE DOCUMENT a request on an add-on's section makes, through the tool crate's one door, the copies of shapes taken from the session.
+- `enum CopyStood` - Whether the copies asked through a [`Copier`] were answered.
 - `struct Copier` - The copies of shapes the session takes, as the tool crate asks them.
+- `impl<'s> Copier<'s>`
+  - `fn of(read: qymcad_session::SessionView<'s>) -> Copier<'s>` - The copies `read` gives, none asked yet.
+  - `fn stopped(&self, refused: &CopyRefused) -> Refusal` - The words of `refused`, a wait noted.
 - `impl ShapeDoor for Copier<'_>`
   - `fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, Refusal>`
+  - `fn copies_drawn(&self, bodies: &[BodyRef]) -> Result<(), Refusal>`
 - `pub(crate) fn watch_rebuilds(world: &mut World)` - WHAT STANDS AFTER A REBUILD, asked of the workbenches once for every revision of the derived data of a document, and each thing said once, when it first stands: a part copied into an add-on that changed in the CAD is told at the rebuild that changed it, not at every frame after.
 
 ## `qymcad::program::tree`
@@ -1962,9 +2016,12 @@ THE SCENE OF A FRAME, made by the scene crate's one door ([`scene_of`]) from wha
 
 - `pub(crate) fn lit_selection(read: qymcad_session::SessionView<'_>, scene: &Scene) -> Vec<qymcad_select::Picked>` - THE SELECTION AS THE VIEW LIGHTS IT: a node of the timeline picked in the tree stands for the faces it made on every body shown, read by the node each face name records.
 - `fn node_faces(read: qymcad_session::SessionView<'_>, scene: &Scene, node: Id<Node>) -> Vec<qymcad_select::Picked>` - The faces `node` made on every body shown, each as a pick of the face: read by the node each face name records.
-- `pub(crate) fn selection_lit_beside(read: qymcad_session::SessionView<'_>, scene: &Scene, tool: Option<&qymcad_tool::ToolView<'_>>) -> qymcad_raster::OverlayList` - THE OVERLAYS OF THE SELECTION BESIDE THE TOOL IN HAND: what the tool holds it lights itself ([`qymcad_viewport::held_picks`]), so each pick is lit once - a face selected and held, lit twice, tinted darker than one only selected.
+- `pub(crate) struct LitAsk` - Which of the selection is lit: beside what the tool in hand lights, the picks asked for.
+- `pub(crate) fn selection_lit_beside(read: qymcad_session::SessionView<'_>, scene: &Scene, ask: LitAsk<'_>) -> OverlayList` - THE OVERLAYS OF THE SELECTION BESIDE THE TOOL IN HAND: what the tool holds it lights itself ([`qymcad_viewport::held_picks`]), so each pick is lit once - a face selected and held, lit twice, tinted darker than one only selected.
 - `pub(crate) fn laid_over_by(program: &crate::program::Program, hover: &Hover) -> Vec<Arc<dyn ViewLayout>>` - What the workbenches lay over the view now for `program`: what its tool in hand drafts, the item of a list under the pointer ([`laid_over`]).
-- `pub(crate) fn drawn_layouts(laid: &[Arc<dyn ViewLayout>]) -> Vec<qymcad_raster::Overlay>` - THE LAYOUTS `laid` AS THE PAINTERS DRAW THEM: one mark each, drawn where the picker hits it.
+- `pub(crate) struct OverScene` - WHAT LIES OVER THE MARKS OF THE SCENE: the marks of the tool in hand, the open borders of the meshes, and what the workbenches lay over the view.
+- `impl OverScene<'_>`
+  - `pub(crate) fn lay(self, marks: &mut OverlayList)` - LAYS IT OVER `marks`, for the window and for a picture of the view: the fills of the tool in hand, the lists the layouts keep from frame to frame ([`qymcad_raster::DrawLayout::kept`]), the rest of the tool, and one mark for each layout, drawn where the picker hits it.
 - `pub(crate) struct LaidAsk` - What the layouts of the workbenches are asked with: what the pointer was over, what the tool in hand would apply now, what the item of a list under the pointer stands for, what the tool holds.
 - `pub(crate) enum LaidOn` - What the layouts are laid on: the view as the window shows it, or a camera of its own - a picture of the 3D view drawn at a size of its own, where a mark of the screen stands as it stands in that picture.
 - `pub(crate) fn laid_over(world: &World, asked: &LaidAsk<'_>, on: LaidOn<'_>) -> Vec<Arc<dyn ViewLayout>>` - WHAT THE WORKBENCHES LAY OVER THE VIEW NOW (the badges of the constraints and the dimensions of the open sketch), asked with `asked`, laid on what `on` says: the one value the view draws and the picker hits, read the same by a check and laid into a picture of the view.
@@ -1980,7 +2037,6 @@ THE SCENE OF A FRAME, made by the scene crate's one door ([`scene_of`]) from wha
 - `pub(crate) fn open_freedom(world: &World) -> Option<OpenFreedom>` - THE FREEDOM OF THE SKETCH OPEN, as the workbench worked in keeps it ([`qymcad_tool::Workbench::open_freedom`]): the points a motion still moves are drawn yellow, the held ones green, every one red while the constraints argue.
 - `pub(crate) fn camera_of(view: &View, scene: &Scene) -> Camera` - The camera a view is drawn by: the 3D view's own, or the one square on the sheet of a sketch.
 - `pub(crate) fn extent_of(scene: &Scene) -> SceneExtent` - How far the scene reaches, for the depth of a camera.
-- `pub(crate) fn tool_lit(scene: &Scene, tool: &qymcad_tool::ToolView<'_>, laid: &Arc<qymcad_viewport::ToolHandles>, shown: &View) -> Vec<qymcad_raster::Overlay>` - WHAT THE TOOL IN HAND LIGHTS OVER THE VIEW: its preview, its picks, its inputs and its handles laid as `laid`, its curves laid as the view draws curves ([`qymcad_math::tol::sag_on_screen`]).
 - `pub(crate) struct Pictured` - What a picture of the view is taken of: the world, what the hand holds as the scene asks it, and the tool in hand.
 - `pub(crate) fn picture(pictured: &Pictured<'_>, cache: &mut SceneCache, renderer: &mut dyn qymcad_raster::Renderer, size: PixelSize) -> Result<Picture, PictureRefused>` - A PICTURE OF THE 3D VIEW as the program shows it, `size` pixels, drawn by the processor's raster: the scene, the marks of the view and of the selection, the tool in hand - its preview, its picks, its handles - as the window lays it, what the workbenches lay over the view (the setups of a machining, the glyphs of the joints) laid for the picture's camera, the faces as the settings shade them.
 
@@ -1999,6 +2055,7 @@ THE GRAPHICS OF THE RUN, chosen ON THE WINDOW: the toolkit makes the window and 
   - `pub(crate) fn processor() -> Drawing` - The processor draws, and no adapter was asked: a check, or a run without a window.
   - `pub(crate) fn told(&self) -> Vec<Notice>` - What the person should be told about the graphics of this run: the step the ladder took, and the processor drawing when a card was looked for and none draws.
 - `pub(crate) enum Canvas` - THE RENDERER the 3D view draws with.
+- `pub(crate) struct CardCanvas` - THE GRAPHICS CARD drawing the 3D view, and how the window shows its pictures.
 - `const ADAPTER_NAME: &str` - The variable of the environment naming a part of the name of the adapter to draw with, as wgpu reads it.
 - `const BACKEND: &str` - The variable of the environment naming the backends to draw through, as wgpu reads it.
 - `pub(crate) struct Windowing` - THE GRAPHICS OF THE WINDOWS OF A RUN: how the toolkit makes the device of a window, and what the choice left.
@@ -2037,6 +2094,17 @@ THE START OF THE PROGRAM: every owner made once, in the order their inputs need 
 - `pub(crate) fn end_failed(lifecycle: Option<Lifecycle>, reason: &str)` - THE RUN OF A START THAT FAILED ENDS with a report of its reason written (the next start shows it) and the reason in its journal.
 - `fn start_view(settings: &Settings) -> View` - THE VIEW THE PROGRAM STARTS WITH: the model seen from the corner of the home view, at the origin, by the lens the settings name, over the window it opens in.
 
+## `qymcad::start::window_texture`
+
+THE PICTURE OF THE CARD SHOWN BY THE WINDOW WHERE IT LIES. The one job owned here: the view the renderer of the
+
+- `pub struct WindowTexture` - The renderer the toolkit draws the window with, and the picture of the card registered with it.
+- `struct Registered` - A picture registered with the toolkit.
+- `impl WindowTexture`
+  - `pub fn new(gpu: GpuDevice, toolkit: Arc<RwLock<egui_wgpu::Renderer>>) -> WindowTexture` - The pictures drawn on `gpu` shown by `toolkit`, which draws on the same device.
+- `impl PictureTexture<GpuRenderer> for WindowTexture`
+  - `fn texture(&mut self, renderer: &mut GpuRenderer, pixels: PixelSize, _ctx: &egui::Context) -> Result<egui::TextureId, PictureRefused>`
+
 ## `qymcad::window`
 
 THE WINDOW: the program and the shell it is drawn through, run as one frame of the toolkit at a time - by the
@@ -2054,6 +2122,7 @@ THE WINDOW: the program and the shell it is drawn through, run as one frame of t
   - `fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame)`
   - `fn on_exit(&mut self)`
 - `pub(crate) fn run() -> ExitCode` - THE PROCESS from its start to its end.
+- `pub fn window_icon() -> egui::IconData` - THE ICON OF THE WINDOW, the picture of the start page: with none given the toolkit puts its own on the task bar of Windows and over the icon of the bundle in the Dock of macOS.
 - `fn open_window(windowing: &Rc<Windowing>, pending: &Rc<RefCell<Option<StartAsk>>>, failed: &Rc<RefCell<Option<FailedStart>>>) -> eframe::Result` - THE WINDOW OPENED, as many times as it takes: a window that did not open on the adapter planned is opened again on the next one in the same run - the toolkit keeps its loop of events between two windows - each turn leaving one adapter out, so the turns end.
 - `fn signalled(lifecycle: Option<&Lifecycle>) -> bool` - Whether a signal of the system asked the run to end.
 - `pub(crate) fn check_start() -> ExitCode` - THE START WITHOUT A WINDOW, for a check of the built program: every owner made as the window's start makes them - home, run, settings, words, threads, the kernel and its self-test, the session, the plugins, the registry - then ended.

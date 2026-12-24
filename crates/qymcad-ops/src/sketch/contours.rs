@@ -116,8 +116,8 @@ pub(super) fn refresh(edit: &mut Edit<'_>, refound: &Refound<'_>, kept: &mut Kep
     Ok(())
 }
 
-/// Whether the contours of `sketch` are drawn of anything but what they were before the edit: its curves, its points and
-/// its texts, the size of the letters, the curves of its projections.
+/// Whether the contours of `sketch` are drawn of anything but what they were before the edit: its curves, its points
+/// and its texts, the size of the letters, the curves of its projections.
 fn drawn_otherwise(edit: &Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>) -> bool {
     let Some(was) = edit.base().view().sketch(sketch.id) else {
         return !sketch.entities.is_empty() || !sketch.texts.is_empty();
@@ -302,7 +302,8 @@ impl KeptCurves {
 /// it began with put back and every contour found again from them by the whole pass, the contours of regions gone
 /// removed - what the whole pass of the last frame made when every frame was applied to where the gesture began. The
 /// ids of the contours a gesture ends with do not depend on the frames it went through. `hold`, the hold of the
-/// frames of a drag, gives what the last frame found by the whole pass where it found that ([`DragHold::found_for`]).
+/// frames of a drag, gives what the last frame found by the whole pass where it found that ([`DragHold::found_for`]);
+/// how far a drag carried what it moves as one body is written by its last frame ([`super::DragHold::landed`]).
 ///
 /// [`DragHold::found_for`]: super::DragHold
 ///
@@ -403,9 +404,10 @@ fn in_place(found: &Found, old: &ContourRec) -> bool {
 /// the rectangle a prism stood on was deleted is another profile, and the prism stays red with its profile lost instead
 /// of building quietly from the circle. A record that never kept its place takes it as before.
 ///
-/// A found contour `standing` says can only be one contour ([`ContourIndex::only_ones`]) takes its id at once: the first
-/// matching would pair the two whatever the rest is, so the others are matched as if the pair were in it. In a grid of
-/// 128 by 128 a line dragged leaves every cell cut from the lines it was cut from, and none of 15 876 is matched.
+/// A found contour `standing` says can only be one contour ([`ContourIndex::only_ones`]) takes its id at once: the
+/// first matching would pair the two whatever the rest is, so the others are matched as if the pair were in it. In a
+/// grid of 128 by 128 a line dragged leaves every cell cut from the lines it was cut from, and none of 15 876 is
+/// matched.
 fn match_ids(
     standing: Option<&ContourIndex>,
     before: &Before<'_>,

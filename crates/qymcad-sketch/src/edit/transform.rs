@@ -7,6 +7,7 @@
 
 use qymcad_doc::{AnyId, EntityRec, Id, ItemRef, SketchPointRec, SketchRec, TextRec};
 use qymcad_math::Point2;
+use qymcad_math::each_once;
 use qymcad_notice::Notice;
 use qymcad_ops::{ItemTransform, SketchOp, SketchSize, TransformItems};
 use qymcad_phrase::{Arg, Key, Phrase, key};
@@ -99,15 +100,12 @@ fn carried(
     to: &dyn Fn(Point2) -> Point2,
     judged: HeldBy,
 ) -> Option<Carried> {
-    let mut points: Vec<CarriedPoint> = Vec::new();
     let of_curves = curves.iter().filter_map(|curve| sketch.entities.get(*curve)).flat_map(|c| c.kind.points());
-    for point in of_curves.chain(lone.iter().copied()) {
-        if points.iter().any(|p| p.point == point) {
-            continue;
-        }
-        let Some(record) = sketch.points.get(point) else { continue };
-        points.push(CarriedPoint { point, from: record.at, to: to(record.at) });
-    }
+    let points: Vec<CarriedPoint> = each_once(of_curves.chain(lone.iter().copied()))
+        .into_iter()
+        .filter_map(|point| sketch.points.get(point))
+        .map(|record| CarriedPoint { point: record.id, from: record.at, to: to(record.at) })
+        .collect();
     (!points.is_empty()).then_some(Carried { sketch: sketch.id, points, judged })
 }
 
@@ -226,7 +224,7 @@ impl EditHooks for Translate {
             Carry::Copy => ghost::Shade::Copied,
         };
         let laid = ghost::Ghost::Laid(shade);
-        let mut drawn = ghost::shifted(sketch.id, sketch, moved, by, laid);
+        let mut drawn = ghost::shifted(sketch.id, moved.filter_map(|entity| sketch.curve(entity)), by, laid);
         for text in texts(state.values(&WHAT)).into_iter().filter_map(|text| sketch.texts.get(text)) {
             if let Some(place) = qymcad_ops::text_place(sketch, text, read.evaluation) {
                 drawn.items.extend(ghost::text(sketch.id, text, place, by, laid).items);

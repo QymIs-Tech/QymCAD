@@ -48,14 +48,50 @@ pub trait FrameCanvas {
     fn paint(&mut self, input: &FrameInput<'_>, ctx: &Context) -> Painted;
 }
 
-/// A canvas over any renderer of the contract: the frame drawn, read back and uploaded as a texture of the toolkit.
-/// The graphics card's renderer can stand here too (its read-back copies the picture to the processor); the program
-/// may hand its picture to the toolkit without the copy through a canvas of its own.
+/// HOW THE PICTURE A RENDERER DREW BECOMES A TEXTURE OF THE TOOLKIT: read back and uploaded by any renderer
+/// ([`ReadBack`]), or handed over where it lies by a card whose device the window shares.
+pub trait PictureTexture<R> {
+    /// The texture showing the picture of `pixels` that `renderer` drew last.
+    ///
+    /// # Errors
+    /// The refusal of a picture that was not drawn or cannot be shown.
+    fn texture(&mut self, renderer: &mut R, pixels: PixelSize, ctx: &Context) -> Result<TextureId, PictureRefused>;
+}
+
+/// The picture read back to the processor and uploaded as a texture of the toolkit.
+#[derive(Default)]
+pub struct ReadBack {
+    texture: Option<TextureHandle>,
+}
+
+impl<R: Renderer> PictureTexture<R> for ReadBack {
+    fn texture(&mut self, renderer: &mut R, pixels: PixelSize, ctx: &Context) -> Result<TextureId, PictureRefused> {
+        let picture = renderer.read_back(pixels).ok_or(PictureRefused::NotDrawn { size: pixels })?;
+        let image = image_of(&picture)?;
+        if let Some(texture) = &mut self.texture {
+            texture.set(image, TextureOptions::LINEAR);
+            return Ok(texture.id());
+        }
+        let texture = ctx.load_texture("qymcad-viewport-frame", image, TextureOptions::LINEAR);
+        let id = texture.id();
+        self.texture = Some(texture);
+        Ok(id)
+    }
+}
+
+/// A canvas over any renderer of the contract: the frame drawn and shown as a texture of the toolkit, read back by
+/// [`ReadBack`] unless another way is given ([`PictureCanvas::shown_by`]).
 pub struct PictureCanvas<R: Renderer> {
     renderer: R,
     overlays: OverlaysDrawn,
-    texture: Option<TextureHandle>,
-    shown: Option<Drawn>,
+    way: Box<dyn PictureTexture<R>>,
+    shown: Option<Shown>,
+}
+
+/// The texture on the screen and what its picture was drawn from.
+struct Shown {
+    texture: TextureId,
+    drawn: Drawn,
 }
 
 /// WHAT THE PICTURE IN THE TEXTURE WAS DRAWN FROM. The toolkit runs a frame on every move of the pointer; a frame whose
@@ -123,7 +159,13 @@ impl<R: Renderer> PictureCanvas<R> {
     /// A canvas drawing with `renderer`, which draws the overlays as `overlays` says.
     #[must_use]
     pub fn new(renderer: R, overlays: OverlaysDrawn) -> PictureCanvas<R> {
-        PictureCanvas { renderer, overlays, texture: None, shown: None }
+        PictureCanvas { renderer, overlays, way: Box::new(ReadBack::default()), shown: None }
+    }
+
+    /// The canvas with its pictures made textures by `way`.
+    #[must_use]
+    pub fn shown_by(self, way: Box<dyn PictureTexture<R>>) -> PictureCanvas<R> {
+        PictureCanvas { way, shown: None, ..self }
     }
 
     /// The renderer.
@@ -140,32 +182,18 @@ impl<R: Renderer> PictureCanvas<R> {
 
 impl<R: Renderer> FrameCanvas for PictureCanvas<R> {
     fn paint(&mut self, input: &FrameInput<'_>, ctx: &Context) -> Painted {
-        if let Some(texture) = &self.texture
-            && self.shown.as_ref().is_some_and(|shown| shown.stands_for(input))
-        {
-            return Painted::Picture { texture: texture.id(), overlays: self.overlays };
+        if let Some(shown) = self.shown.as_ref().filter(|shown| shown.drawn.stands_for(input)) {
+            return Painted::Picture { texture: shown.texture, overlays: self.overlays };
         }
         self.shown = None;
         if let DrawResult::Refused(refused) = self.renderer.draw(input) {
             return Painted::Refused(refused);
         }
-        let Some(picture) = self.renderer.read_back(input.pixels) else {
-            return Painted::Refused(PictureRefused::NotDrawn { size: input.pixels });
-        };
-        let image = match image_of(&picture) {
-            Ok(image) => image,
+        let texture = match self.way.texture(&mut self.renderer, input.pixels, ctx) {
+            Ok(texture) => texture,
             Err(refused) => return Painted::Refused(refused),
         };
-        let texture = if let Some(texture) = &mut self.texture {
-            texture.set(image, TextureOptions::LINEAR);
-            texture.id()
-        } else {
-            let texture = ctx.load_texture("qymcad-viewport-frame", image, TextureOptions::LINEAR);
-            let id = texture.id();
-            self.texture = Some(texture);
-            id
-        };
-        self.shown = Some(Drawn::of(input));
+        self.shown = Some(Shown { texture, drawn: Drawn::of(input) });
         Painted::Picture { texture, overlays: self.overlays }
     }
 }

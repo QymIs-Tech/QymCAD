@@ -200,7 +200,7 @@ The items of the sketches set apart by id. Schema 2 numbered the points, curves,
 - `fn beside_the_items(cx: &Ctx<'_>, sketches: &BTreeMap<Id<SketchRec>, SketchRec>) -> BTreeSet<u64>` - The raw ids of every record of the document that is not an item of a sketch: the sketches themselves, the nodes, the components, the datums and the records of the assembly.
 - `pub(super) fn sketch_items_apart(apart: &Apart, sketches: &mut BTreeMap<Id<SketchRec>, SketchRec>, readers: &mut Readers<'_>)` - SETS THE ITEMS OF THE SKETCHES APART as `apart` planned: each sketch with an item moved, the nodes that read it and the names of its values.
 - `fn held_by(sketch: &SketchRec) -> BTreeSet<AnyId>` - The sketch and the records it holds that a node reads it by: the sketch, and its contours.
-- `fn moved_key(key: ValueKey, sketch: Id<SketchRec>, map: &IdMap) -> ValueKey` - A key of a value of the sketch `sketch` with its item taken through `map`; any other key as it is.
+- `fn moved_key(key: ValueKey, sketch: Id<SketchRec>, map: &IdMap) -> ValueKey` - A key of a value of the sketch `sketch` with its item taken through `map`; any other key as it is: another sketch may hold an item of the same number.
 
 ## `qymcad_compat::v2::to_v3::assembly`
 

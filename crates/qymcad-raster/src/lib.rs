@@ -40,6 +40,7 @@ mod laid;
 mod light;
 mod lit;
 mod marks;
+mod model;
 mod numbers;
 mod overlay;
 mod overlay_marks;
@@ -58,11 +59,12 @@ pub use laid::{
 };
 pub use light::{Lights, role_colour};
 pub use lit::{PaintLit, light_whole};
+pub use model::{ModelAsk, ModelEnd, ModelPiece, PieceLook, model_pieces};
 pub use numbers::{DepthNumbers, FloorNumbers, LineNumbers, ShadeNumbers, VIEW_NUMBERS, ViewNumbers};
 pub use overlay::{
-    Anchor, CONSTRUCTION_DASH, Cover, CrossLook, Dash, DrawLayout, GlyphPiece, GlyphShape, LetterAsk, Lettered,
-    Lettering, Letters, NoLetters, OverDepth, Overlay, OverlayList, OverlayRole, RegionFill, Space, Stroke, VeilLook,
-    both_ways, box_veil, free_words, plane_sheet,
+    Anchor, CONSTRUCTION_DASH, Cover, CrossLook, Dash, DrawLayout, GlyphPiece, GlyphShape, HeldList, HeldOf, KeptList,
+    LetterAsk, Lettered, Lettering, Letters, NoLetters, OverDepth, Overlay, OverlayList, OverlayRole, RegionFill, Rise,
+    RisenCurve, SmoothLine, SmoothPiece, Space, Stroke, VeilLook, both_ways, box_veil, free_words, plane_sheet,
 };
 pub use picture::{Counted, Factor, MAX_PIXELS, Picture, PixelAt, PixelSize, Rgba8};
 pub use refused::{CardTrouble, PictureRefused};

@@ -111,13 +111,15 @@ impl Selection {
     pub fn revalidate(&mut self, view: &DocView<'_>, names: &NameTable) -> Vec<Dropped> {
         let ground = Ground::of(*view, names);
         let mut dropped = Vec::new();
-        self.items.retain(|picked| match ground.fate(picked) {
+        let mut items = std::mem::take(&mut self.items);
+        items.retain(|picked| match ground.fate(picked) {
             Some(why) => {
                 dropped.push(Dropped { item: *picked, why });
                 false
             }
             None => true,
         });
+        self.hold(items);
         if self.anchor.is_some_and(|anchor| ground.fate(&anchor).is_some()) {
             self.anchor = None;
         }

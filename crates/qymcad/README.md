@@ -35,10 +35,12 @@ window.
 ## Doors
 - `run` - the process from start to end: the lifecycle starts first and ends on every way out, the graphics are chosen before the window opens; started with the argument `CHECK_START` (`--check-start`) it makes every owner without a window and ends at once, answering by its exit code and journal
 - `main` - the binary that runs the program until its window closes
+- `harness::window_icon` - the icon of the window, the picture of the start page
 - `StartFailure` - why a start cannot go on (the kernel among the reasons), said by the system's own message
 - `harness::HistoryMove` - the way of the history an item of the Edit menu takes, which a check names the item by
 - `harness::built_in_add_ons`, `harness::MACHINING` - the add-ons the program ships, which a check switches on before it starts, and the code of the Machining a check names it by
-- `harness::Harness::start`, `Harness::start_greeted`, `HarnessStart`, `MachineGraphics`, `ScreenSize`, `ThisCopy`, `AnswerFrom`, `WindowDensity` - the program started for a check on a given home, language, window size, pixels a point and graphics, as a given copy (a release or not, how it is installed, whether a check of updates asks the site or is given its answer); greeted, the start screen stands as a person's start shows it
+- `harness::Harness::start`, `Harness::start_on_card`, `Harness::start_greeted`, `HarnessStart`, `MachineGraphics`, `ScreenSize`, `ThisCopy`, `AnswerFrom`, `WindowDensity` - the program started for a check on a given home, language, window size, pixels a point and graphics, as a given copy (a release or not, how it is installed, whether a check of updates asks the site or is given its answer); greeted, the start screen stands as a person's start shows it
+- `harness::WindowTexture` - the way the picture of the view goes from the card to the toolkit of the window, which a check of the graphics paints by the toolkit's own renderer
 - `Harness::window_would_not_open` - a start whose window fails on the graphics it planned, ended as a failed start ends, with its report
 - `Harness::frame`, `Harness::settle`, `Harness::busy`, `Busy`, `Harness::sign_shown`, `Harness::wheel_runs_on`, `Harness::ask_close`, `Harness::window_stands`, `WindowStands`, `Harness::quit` - run one frame with the toolkit's raw input, run frames until the program is at rest, whether a job runs, whether the sign of a rebuild is still painted or a turn of the wheel still moves a page, end the program as a closed window ends it
 - `Harness::seen`, `Seen`, `SeenNode`, `Seen::labelled` - what the last frame showed, as the accessibility tree reads it, and the first widget with given words

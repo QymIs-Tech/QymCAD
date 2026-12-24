@@ -8,7 +8,8 @@ use std::sync::Arc;
 use qymcad_doc::{AnyId, Id, ItemRef, Node, SketchRec};
 use qymcad_ops::OpRequest;
 use qymcad_raster::{
-    EdgeLook, FaceLook, FloorLook, FrameInput, NoLetters, Picture, PictureRefused, PixelSize, picture_of_view,
+    EdgeLook, FaceLook, FloorLook, FrameInput, NoLetters, Overlay, OverlayList, Picture, PictureRefused, PixelSize,
+    picture_of_view,
 };
 use qymcad_scene::{
     BasePlaneRule, DocCurves, Editing, ItemLook, LookAsk, Neighbours, Scene, SceneCache, SceneInput, SegmentBudget,
@@ -17,11 +18,12 @@ use qymcad_scene::{
 use qymcad_settings::{SettingValue, Switched};
 use qymcad_tool::{HIDE_SKETCH_SETTING, IN_CONTEXT_SWITCH, Lit, OpenFreedom, PathSwitchRef, SwitchKey};
 use qymcad_view::{Camera, SceneExtent, View};
-use qymcad_viewport::{Argue, BasePlanes, MarksAsk, MarksView, PointsJudged, picked_overlays, scene_overlays};
+use qymcad_viewport::{Argue, BasePlanes, MarksAsk, MarksView, PointsJudged, picked_overlays};
 
 use qymcad_pick::Hover;
 use qymcad_tool::{ViewLayout, ViewOver};
 
+use crate::panels::{FrameMarks, KeptMarks, MarksOf};
 use crate::program::World;
 
 /// THE SELECTION AS THE VIEW LIGHTS IT: a node of the timeline picked in the tree stands for the faces it made on every
@@ -50,6 +52,15 @@ fn node_faces(read: qymcad_session::SessionView<'_>, scene: &Scene, node: Id<Nod
     faces
 }
 
+/// Which of the selection is lit: beside what the tool in hand lights, the picks asked for.
+#[derive(Clone, Copy)]
+pub(crate) struct LitAsk<'a> {
+    /// The tool in hand.
+    pub(crate) tool: Option<&'a qymcad_tool::ToolView<'a>>,
+    /// Whether a pick is asked for.
+    pub(crate) takes: &'a dyn Fn(&qymcad_select::Picked) -> bool,
+}
+
 /// THE OVERLAYS OF THE SELECTION BESIDE THE TOOL IN HAND: what the tool holds it lights itself
 /// ([`qymcad_viewport::held_picks`]), so each pick is lit once - a face selected and held, lit twice, tinted darker
 /// than one only selected. A node the tool holds (the feature a pattern repeats) lights nothing by itself, so its faces
@@ -58,17 +69,18 @@ fn node_faces(read: qymcad_session::SessionView<'_>, scene: &Scene, node: Id<Nod
 pub(crate) fn selection_lit_beside(
     read: qymcad_session::SessionView<'_>,
     scene: &Scene,
-    tool: Option<&qymcad_tool::ToolView<'_>>,
-) -> qymcad_raster::OverlayList {
+    ask: LitAsk<'_>,
+) -> OverlayList {
+    let LitAsk { tool, takes } = ask;
     let held: Vec<_> = tool.map(qymcad_viewport::held_picks).unwrap_or_default();
     let of_tool: HashSet<_> = held.iter().copied().collect();
-    let mut lit: Vec<_> = lit_selection(read, scene).into_iter().filter(|picked| !of_tool.contains(picked)).collect();
+    let mut lit: Vec<_> = lit_selection(read, scene).into_iter().filter(|p| !of_tool.contains(p) && takes(p)).collect();
     let mut seen: HashSet<_> = lit.iter().copied().collect();
     for picked in &held {
         let (ItemRef::Record(AnyId::Node(node)), None) = (picked.item, picked.sub) else { continue };
         for face in node_faces(read, scene, node) {
             // a face lit already - selected, or of a node selected and held - is lit once
-            if !of_tool.contains(&face) && seen.insert(face) {
+            if !of_tool.contains(&face) && takes(&face) && seen.insert(face) {
                 lit.push(face);
             }
         }
@@ -76,7 +88,7 @@ pub(crate) fn selection_lit_beside(
     let sag = qymcad_math::tol::sag_on_screen(read.view().view.px_per_mm());
     let mut overlays = picked_overlays(scene, &lit, sag);
     // the middle of a line a tool holds is lit by the tool, as the line is
-    let places = read.selection().places().filter(|placed| !of_tool.contains(&placed.picked));
+    let places = read.selection().places().filter(|placed| !of_tool.contains(&placed.picked) && takes(&placed.picked));
     overlays.items.extend(qymcad_viewport::middle_marks(scene, places).items);
     overlays
 }
@@ -90,20 +102,41 @@ pub(crate) fn laid_over_by(program: &crate::program::Program, hover: &Hover) -> 
     laid_over(&program.world, &asked, LaidOn::AsShown)
 }
 
-/// THE LAYOUTS `laid` AS THE PAINTERS DRAW THEM: one mark each, drawn where the picker hits it. The one turning of the
-/// layouts into marks, for the window and for a picture of the view.
-pub(crate) fn drawn_layouts(laid: &[Arc<dyn ViewLayout>]) -> Vec<qymcad_raster::Overlay> {
-    laid.iter()
-        .map(|layout| {
-            let drawn: Arc<dyn qymcad_raster::DrawLayout> = layout.clone();
-            qymcad_raster::Overlay::Layout { layout: drawn }
-        })
-        .collect()
+/// WHAT LIES OVER THE MARKS OF THE SCENE: the marks of the tool in hand, the open borders of the meshes, and what the
+/// workbenches lay over the view.
+pub(crate) struct OverScene<'a> {
+    /// The marks of the tool in hand.
+    pub(crate) tool: Vec<Overlay>,
+    /// The open borders.
+    pub(crate) borders: Vec<Overlay>,
+    /// The layouts of the workbenches.
+    pub(crate) laid: &'a [Arc<dyn ViewLayout>],
+}
+
+impl OverScene<'_> {
+    /// LAYS IT OVER `marks`, for the window and for a picture of the view: the fills of the tool in hand, the lists the
+    /// layouts keep from frame to frame ([`qymcad_raster::DrawLayout::kept`]), the rest of the tool, and one mark for
+    /// each layout, drawn where the picker hits it. The kept lists lie over the fills, so the face picked for a cut
+    /// hides no path of another over it, and before the first mark the window paints itself, so the card draws them
+    /// from its buffers: laid by the processor, the path over a relief of 1.1 million triangles takes 1.7 s a frame.
+    pub(crate) fn lay(self, marks: &mut OverlayList) {
+        let OverScene { tool: mut fills, borders, laid } = self;
+        // a stable sort: the fills first, each kind in the order the tool laid it
+        fills.sort_by_key(|mark| !mark.is_fill());
+        let rest = fills.split_off(fills.partition_point(Overlay::is_fill));
+        marks.items.extend(fills);
+        marks.items.extend(laid.iter().flat_map(|layout| layout.kept()).map(Overlay::Kept));
+        marks.items.extend(borders);
+        marks.items.extend(rest);
+        marks.items.extend(laid.iter().map(|layout| {
+            let layout: Arc<dyn qymcad_raster::DrawLayout> = layout.clone();
+            Overlay::Layout { layout }
+        }));
+    }
 }
 
 /// What the layouts of the workbenches are asked with: what the pointer was over, what the tool in hand would apply
-/// now,
-/// what the item of a list under the pointer stands for, what the tool holds.
+/// now, what the item of a list under the pointer stands for, what the tool holds.
 pub(crate) struct LaidAsk<'a> {
     /// What the pointer was over.
     pub(crate) hover: &'a Hover,
@@ -146,8 +179,16 @@ pub(crate) fn laid_over(world: &World, asked: &LaidAsk<'_>, on: LaidOn<'_>) -> V
         View::Flat(_) => None,
     };
     let trials = read.trials();
-    let over =
-        ViewOver { sheet, space, hover: asked.hover, probe: &trials, drafted: asked.drafted, listed: asked.listed };
+    let carried = read.carried_sketch();
+    let over = ViewOver {
+        sheet,
+        space,
+        hover: asked.hover,
+        probe: &trials,
+        drafted: asked.drafted,
+        listed: asked.listed,
+        carried: carried.as_ref(),
+    };
     world.with_bench(asked.held, |view| world.registry.layouts(view, &over))
 }
 
@@ -259,6 +300,9 @@ pub(crate) fn scene_cut(
         laid: &world.laid.bodies,
         plate: world.laid.stand.map(|stand| stand.plate),
     };
+    if section.is_none() {
+        world.laid.ready.iter().for_each(|ready| cache.take(ready));
+    }
     scene_of(&input, cache)
 }
 
@@ -312,7 +356,7 @@ pub(crate) fn marks_of<'a>(view: &View, sketch: Option<Id<SketchRec>>, open: Opt
         argue: if open.freedom.conflicts > 0 { Argue::Yes } else { Argue::No },
         shown: open.shown,
     });
-    MarksAsk { base_planes: BasePlanes::Hidden, view, points, open: sketch, sag }
+    MarksAsk { base_planes: BasePlanes::Hidden, view, points, open: sketch, carried: None, sag }
 }
 
 /// THE FREEDOM OF THE SKETCH OPEN, as the workbench worked in keeps it ([`qymcad_tool::Workbench::open_freedom`]): the
@@ -337,18 +381,6 @@ pub(crate) fn camera_of(view: &View, scene: &Scene) -> Camera {
 /// How far the scene reaches, for the depth of a camera.
 pub(crate) fn extent_of(scene: &Scene) -> SceneExtent {
     qymcad_raster::whole_scene(scene).map_or(SceneExtent::Unmeasured, qymcad_view::scene_extent)
-}
-
-/// WHAT THE TOOL IN HAND LIGHTS OVER THE VIEW: its preview, its picks, its inputs and its handles laid as `laid`, its
-/// curves laid as the view draws curves ([`qymcad_math::tol::sag_on_screen`]). The one laying of the tool in hand, for
-/// the window and for a picture of the view.
-pub(crate) fn tool_lit(
-    scene: &Scene,
-    tool: &qymcad_tool::ToolView<'_>,
-    laid: &Arc<qymcad_viewport::ToolHandles>,
-    shown: &View,
-) -> Vec<qymcad_raster::Overlay> {
-    qymcad_viewport::tool_overlays(scene, tool, laid, qymcad_math::tol::sag_on_screen(shown.px_per_mm())).items
 }
 
 /// What a picture of the view is taken of: the world, what the hand holds as the scene asks it, and the tool in hand.
@@ -384,18 +416,18 @@ pub(crate) fn picture(
         qymcad_view::ScreenVec { x: f64::from(size.width), y: f64::from(size.height) },
     );
     let open = open_freedom(world);
-    let mut overlays = scene_overlays(&scene, marks_of(view, world.sketch(), open.as_ref()));
-    overlays.items.extend(selection_lit_beside(world.session.read(), &scene, tool).items);
-    overlays.items.extend(qymcad_viewport::middle_marks(&scene, world.session.read().selection().places()).items);
-    // the tool in hand as the window lays it: its handles laid for the camera of the picture
-    if let Some(tool) = tool {
-        let handles = Arc::new(qymcad_viewport::ToolHandles::lay(tool, &camera, world.store.settings().viewport.gizmo));
-        overlays.items.extend(tool_lit(&scene, tool, &handles, view));
-    }
+    let ask = MarksOf { read, scene: &scene, open: world.sketch(), tool };
+    let FrameMarks { mut overlays, held: lit } = KeptMarks::default().of(ask, open);
     // what the workbenches lay over the 3D view, laid for the camera of the picture, as the window lays it for its own
     let hover = Hover { hit: None };
     let asked = LaidAsk { hover: &hover, drafted: None, listed: None, held: &hand.records };
-    overlays.items.extend(drawn_layouts(&laid_over(world, &asked, LaidOn::Camera(&camera))));
+    let laid_over = laid_over(world, &asked, LaidOn::Camera(&camera));
+    // the tool in hand as the window lays it: its handles laid for the camera of the picture
+    let tool = tool.map(|tool| {
+        let handles = Arc::new(qymcad_viewport::ToolHandles::lay(tool, &camera, world.store.settings().viewport.gizmo));
+        qymcad_viewport::tool_overlays(tool, &handles, lit).items
+    });
+    OverScene { tool: tool.unwrap_or_default(), borders: Vec::new(), laid: &laid_over }.lay(&mut overlays);
     let viewport = &world.store.settings().viewport;
     let input = FrameInput {
         scene: &scene,

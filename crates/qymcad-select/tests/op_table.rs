@@ -284,3 +284,51 @@ fn a_run_of_clicks_in_each_place_follows_its_rows() {
         assert_eq!(selection.items(), expected.as_slice(), "{place:?}");
     }
 }
+
+/// WHATEVER IS PICKED AND HOWEVER OFTEN IT IS NAMED, EACH THING STANDS ONCE: every pair of changes by lists that name a
+/// thing twice leaves what sets of the same things leave, in the order picked, and the selection says it holds exactly
+/// what it lists.
+#[test]
+fn every_pair_of_changes_holds_each_thing_once_and_says_what_it_lists() {
+    let Rows { first, second, third, .. } = rows();
+    let lists = [
+        vec![],
+        vec![first],
+        vec![second, second],
+        vec![first, second, first],
+        vec![third, first, second],
+        vec![second, third, third, second],
+    ];
+    let ops = [SelectionOp::Replace, SelectionOp::Add, SelectionOp::Toggle];
+    for (one, other) in ops.iter().flat_map(|one| ops.iter().map(move |other| (*one, *other))) {
+        for (before, after) in lists.iter().flat_map(|before| lists.iter().map(move |after| (before, after))) {
+            let mut selection = Selection::default();
+            selection.apply(change(SelectionOp::Replace, &[third, second]), &NoRows);
+            let mut meant = vec![third, second];
+            for (op, items) in [(one, before), (other, after)] {
+                selection.apply(change(op, items), &NoRows);
+                let stood = meant.clone();
+                let mut named = Vec::new();
+                for item in items {
+                    if !named.contains(item) {
+                        named.push(*item);
+                    }
+                }
+                match op {
+                    SelectionOp::Replace => meant = named,
+                    SelectionOp::Toggle => {
+                        meant.retain(|held| !named.contains(held));
+                        meant.extend(named.into_iter().filter(|item| !stood.contains(item)));
+                    }
+                    SelectionOp::Add | SelectionOp::Range | SelectionOp::Clear => {
+                        meant.extend(named.into_iter().filter(|item| !stood.contains(item)));
+                    }
+                }
+                assert_eq!(selection.items(), meant, "{one:?} {before:?}, then {other:?} {after:?}");
+                for item in [first, second, third] {
+                    assert_eq!(selection.contains(&item), meant.contains(&item), "{item:?} told held");
+                }
+            }
+        }
+    }
+}

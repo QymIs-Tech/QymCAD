@@ -61,6 +61,7 @@ mod spots;
 pub use spots::{SketchSpot, SketchSpots, sketch_spots};
 mod seat;
 mod shapes;
+mod shifted;
 mod sizes;
 mod solve;
 mod standings;
@@ -99,6 +100,7 @@ pub use runs::{
     RegionRuns, RunsAsk, RunsRefused, SketchRead, SketchRun, SketchRuns, run_of_curve, sketch_picked, sketch_runs,
 };
 pub(crate) use seat::{drop_refs, left_unread};
+pub use shifted::CarriedSketch;
 pub(crate) use sizes::{size_key, size_keys};
 pub use solve::{CopyRead, SolvedMarks, solved_copy};
 pub(crate) use solve::{KeptSettles, Pace, Settling, solve_touched, values_reached};

@@ -18,10 +18,14 @@ use qymcad_scheme::Palette;
 use qymcad_view::{Camera, Facing, ScreenPoint, ScreenVec};
 
 use crate::grid::PixelGrid;
-use crate::light::role_colour;
+use crate::light::{LineInk, line_ink, role_colour};
 use crate::lit::{FacesOf, lit_by_paint};
+use crate::overlay::Ball;
 use crate::prepare::{Lifted, Projector};
-use crate::{Anchor, Cover, Dash, GlyphPiece, OverDepth, Overlay, OverlayList, OverlayRole, RegionFill, Space, Stroke};
+use crate::{
+    Anchor, Cover, Dash, GlyphPiece, KeptList, OverDepth, Overlay, OverlayList, OverlayRole, RegionFill, SmoothLine,
+    Space, Stroke,
+};
 
 /// A layout may hand over marks that are layouts again; past this depth they are not followed, so a layout that
 /// names itself cannot hang the frame.
@@ -55,9 +59,13 @@ pub struct LayAsk<'a> {
 pub enum MarksAsked {
     /// Every mark.
     All,
-    /// Those drawn over everything and the captions.
+    /// Those drawn over everything and the captions, but those the card holds: the marks of a kept list it draws from
+    /// its buffer ([`Overlay::held_by_card`]) and the regions filled under one ([`MarksAsked::UnderKept`]).
     OnTop,
-    /// Those a body may hide: the window paints the rest over the picture.
+    /// THE FILLS OF REGIONS THAT COME BEFORE A KEPT LIST, whose lines lie over them: the card draws the lines, so it
+    /// draws what lies under them too.
+    UnderKept,
+    /// Those a body may hide, but the lines of a kept list the card holds: the window paints the rest over the picture.
     Hidden,
     /// The captions alone: the picture holds the rest.
     Captions,
@@ -68,7 +76,7 @@ impl MarksAsked {
     fn lays(self, depth: OverDepth) -> bool {
         match self {
             MarksAsked::All => true,
-            MarksAsked::OnTop => depth == OverDepth::OnTop,
+            MarksAsked::OnTop | MarksAsked::UnderKept => depth == OverDepth::OnTop,
             MarksAsked::Hidden => depth == OverDepth::Hidden,
             MarksAsked::Captions => false,
         }
@@ -82,7 +90,7 @@ impl MarksAsked {
             Overlay::Faces { .. } => self.lays(OverDepth::Hidden),
             Overlay::ScreenLines { .. } | Overlay::Region { .. } | Overlay::Glyph { .. } => self.lays(OverDepth::OnTop),
             Overlay::Text { .. } => self.lays_captions(),
-            Overlay::Layout { .. } => true,
+            Overlay::Layout { .. } | Overlay::Kept(_) => true,
         }
     }
 
@@ -90,9 +98,50 @@ impl MarksAsked {
     fn lays_captions(self) -> bool {
         match self {
             MarksAsked::All | MarksAsked::OnTop | MarksAsked::Captions => true,
-            MarksAsked::Hidden => false,
+            MarksAsked::Hidden | MarksAsked::UnderKept => false,
         }
     }
+
+    /// Whether `overlay` is laid at the place `at`: the card's part of the marks, and the window's.
+    fn takes(self, overlay: &Overlay, at: Place) -> bool {
+        let under = at.held == HeldPart::ListsAndFills && matches!(overlay, Overlay::Region { .. });
+        match self {
+            MarksAsked::OnTop => {
+                !under && (at.held == HeldPart::Nothing || overlay.held_by_card() != Some(OverDepth::OnTop))
+            }
+            MarksAsked::UnderKept => under || matches!(overlay, Overlay::Kept(_)),
+            MarksAsked::Hidden => at.of == ListOf::Frame || overlay.held_by_card() != Some(OverDepth::Hidden),
+            MarksAsked::All | MarksAsked::Captions => true,
+        }
+    }
+}
+
+/// What a card draws of an overlay at a place of a display list ([`OverlayList::held_to`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HeldPart {
+    /// Nothing over everything: the window paints it.
+    Nothing,
+    /// The marks of the last kept list it draws.
+    Lists,
+    /// The marks of a kept list, and the fills of regions: a kept list comes after.
+    ListsAndFills,
+}
+
+/// Where an overlay being laid stands.
+#[derive(Clone, Copy)]
+struct Place {
+    /// What a card draws over everything of the overlay of the display list it is, or is in.
+    held: HeldPart,
+    of: ListOf,
+}
+
+/// The list an overlay is of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ListOf {
+    /// The display list of the frame, or a layout in it.
+    Frame,
+    /// A kept list of the frame, held by the card.
+    Kept,
 }
 
 /// The marks of a display list, in its order, and how many of its overlays laid something.
@@ -146,8 +195,10 @@ pub struct MarkLine {
     pub from: MarkPoint,
     /// Where it ends.
     pub to: MarkPoint,
-    /// Its colour, opaque.
+    /// Its colour.
     pub colour: Rgb,
+    /// How much of a pixel it covers, 0..1: below one for a line of the grid of a sheet alone.
+    pub cover: f32,
     /// Its width, logical points.
     pub width: f64,
     /// Solid, or where the piece stands in the dashes of its polyline.
@@ -227,9 +278,24 @@ pub struct MarkText {
 }
 
 /// The work of one layout.
+#[derive(Clone, Copy)]
 struct Work<'a> {
     ask: &'a LayAsk<'a>,
     projector: Projector<'a>,
+    /// Where the overlay being laid stands.
+    at: Place,
+}
+
+impl<'a> Work<'a> {
+    /// The work of the marks inside a mark: those of a layout or a list within a kept list are no pieces of the card,
+    /// so the window lays every one.
+    fn nested(self) -> Work<'a> {
+        let at = match self.at.of {
+            ListOf::Kept => Place { held: HeldPart::Nothing, of: ListOf::Frame },
+            ListOf::Frame => self.at,
+        };
+        Work { at, ..self }
+    }
 }
 
 /// THE LAYOUT OF THE OVERLAYS: every item of `ask.overlays` placed by the camera, in its order. A polyline in the model
@@ -241,10 +307,17 @@ struct Work<'a> {
 #[must_use]
 pub fn lay_overlays(ask: &LayAsk<'_>) -> LaidOverlays {
     let ppp = ask.px_per_point.max(f64::MIN_POSITIVE);
-    let work = Work { ask, projector: Projector::new(ask.camera, PixelGrid::even(ppp)) };
+    let at = Place { held: HeldPart::Nothing, of: ListOf::Frame };
+    let work = Work { ask, projector: Projector::new(ask.camera, PixelGrid::even(ppp)), at };
     let mut laid = LaidOverlays::default();
-    for overlay in &ask.overlays.items {
-        lay(&work, overlay, 0, &mut laid);
+    let held_to = ask.overlays.held_to();
+    for (at, overlay) in ask.overlays.items.iter().enumerate() {
+        let held = match at.saturating_add(1).cmp(&held_to) {
+            std::cmp::Ordering::Less => HeldPart::ListsAndFills,
+            std::cmp::Ordering::Equal => HeldPart::Lists,
+            std::cmp::Ordering::Greater => HeldPart::Nothing,
+        };
+        lay(&Work { at: Place { held, of: ListOf::Frame }, ..work }, overlay, 0, &mut laid);
     }
     did(WorkKind::MarkLaid, laid.marks.len());
     laid
@@ -315,37 +388,56 @@ enum Counted {
 /// How a line of the model is drawn.
 #[derive(Clone, Copy)]
 struct LineLook {
-    colour: Rgb,
+    ink: LineInk,
     stroke: Stroke,
 }
 
 /// The marks of the line through `points` given in `space`; none where the scene does not show what the space is of.
 fn model_line(work: &Work<'_>, space: Space, points: &[Point3], look: LineLook, marks: &mut Vec<LaidMark>) {
     if let Some(world) = placed(work.ask.scene, space, points) {
-        let pen = Pen { colour: look.colour, width: look.stroke.width, dash: look.stroke.dash };
+        let pen = Pen { ink: look.ink, width: look.stroke.width, dash: look.stroke.dash };
         world_lines(work, &world, pen, look.stroke.depth, marks);
+    }
+}
+
+/// The marks of a line with curves in it, each curve laid for the scale of the camera; none where the scene does not
+/// show what the space is of. A solid line lays the curves on the screen alone; the dashes of a broken one run on
+/// through every curve, so it is laid whole.
+fn smooth_line(work: &Work<'_>, space: Space, line: &SmoothLine, look: LineLook, marks: &mut Vec<LaidMark>) {
+    let camera = work.ask.camera;
+    let Some(carrier) = Carrier::of(work.ask.scene, space) else { return };
+    let sag = qymcad_math::tol::sag_on_screen(camera.scale.px_per_mm);
+    match look.stroke.dash {
+        Dash::Solid => {
+            let seen = |ball: Ball| Ball { centre: carrier.point(ball.centre), ..ball }.on_screen(camera);
+            for points in line.laid(sag, &seen) {
+                model_line(work, space, &points, look, marks);
+            }
+        }
+        Dash::Dashed { .. } => {
+            let points = line.laid(sag, &|_| true).concat();
+            model_line(work, space, &points, look, marks);
+        }
     }
 }
 
 /// The marks of one overlay, by its kind.
 fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays) -> Counted {
-    if !work.ask.marks.wants(overlay) {
+    if !work.ask.marks.wants(overlay) || !work.ask.marks.takes(overlay, work.at) {
         return Counted::ByItsMarks;
     }
     let palette = work.ask.palette;
     match overlay {
         Overlay::Lines { space, points, role, stroke } => {
-            let look = LineLook { colour: role_colour(*role, palette), stroke: *stroke };
+            let look = LineLook { ink: line_ink(*role, palette), stroke: *stroke };
             model_line(work, *space, points, look, &mut laid.marks);
         }
-        Overlay::Curves { sketch, curves: _, role, stroke } => {
-            let sag = qymcad_math::tol::sag_on_screen(work.ask.camera.scale.px_per_mm);
-            let points = overlay.line_points(sag).unwrap_or_default();
-            let look = LineLook { colour: role_colour(*role, palette), stroke: *stroke };
-            model_line(work, Space::Sketch(*sketch), &points, look, &mut laid.marks);
+        Overlay::Curves { space, line, role, stroke } => {
+            let look = LineLook { ink: line_ink(*role, palette), stroke: *stroke };
+            smooth_line(work, *space, line, look, &mut laid.marks);
         }
         Overlay::ScreenLines { points, role, stroke } => {
-            let pen = Pen { colour: role_colour(*role, palette), width: stroke.width, dash: stroke.dash };
+            let pen = Pen { ink: line_ink(*role, palette), width: stroke.width, dash: stroke.dash };
             screen_lines(points, pen, &mut laid.marks);
         }
         Overlay::Faces { item, faces, role, cover } => {
@@ -380,14 +472,33 @@ fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOver
         }
         Overlay::Layout { layout } => {
             if depth < LAYOUT_DEPTH {
+                let nested = work.nested();
                 for mark in layout.marks() {
-                    lay(work, &mark, depth + 1, laid);
+                    lay(&nested, &mark, depth + 1, laid);
                 }
+            }
+            return Counted::ByEachMark;
+        }
+        Overlay::Kept(kept) => {
+            if depth < LAYOUT_DEPTH {
+                lay_kept(work, kept, depth, laid);
             }
             return Counted::ByEachMark;
         }
     }
     Counted::ByItsMarks
+}
+
+/// The marks of a kept list drawn moved: laid by the camera moved the other way, so each lands where it would with the
+/// marks themselves moved; those the card draws from its buffer left to it.
+fn lay_kept(work: &Work<'_>, kept: &KeptList, depth: u32, laid: &mut LaidOverlays) {
+    let camera = work.ask.camera.moved(-kept.by());
+    let ask = LayAsk { camera: &camera, ..*work.ask };
+    let at = if depth == 0 { Place { of: ListOf::Kept, ..work.at } } else { work.nested().at };
+    let moved = Work { ask: &ask, projector: Projector::new(&camera, work.projector.grid), at };
+    for mark in &kept.marks().items {
+        lay(&moved, mark, depth + 1, laid);
+    }
 }
 
 /// Faces of an item shaded: the item, the faces, and the fill they take.
@@ -409,9 +520,22 @@ fn fill_faces(work: &Work<'_>, shaded: Shaded<'_>, marks: &mut Vec<LaidMark>) {
         // the names asked by a set: a rounding of a grid lights thousands of faces at once, and each triangle of the
         // body is read against them
         let faces: std::collections::BTreeSet<qymcad_doc::NameId> = faces.iter().copied().collect();
-        did(WorkKind::TriangleSought, shown.own_triangles().len());
-        for t in shown.triangles().filter(|t| t.face.is_some_and(|f| faces.contains(&f))) {
-            fill_one(work, t.corners, fill, marks);
+        if work.ask.scene.section().is_some() {
+            // cut by the section the triangles are pieces, no more in the order of the mesh
+            did(WorkKind::TriangleSought, shown.own_triangles().len());
+            for t in shown.triangles().filter(|t| t.face.is_some_and(|f| faces.contains(&f))) {
+                fill_one(work, t.corners, fill, marks);
+            }
+            return;
+        }
+        // whole, the triangles stand as the mesh numbers them: those of the faces alone are read
+        for named in shown.built().faces().iter().filter(|named| faces.contains(&named.name)) {
+            did(WorkKind::TriangleSought, named.face.triangles().len());
+            let own = named.face.triangles().iter().filter_map(|at| usize::try_from(at.get()).ok());
+            let own = own.filter_map(|at| shown.own_triangles().get(at)).filter(|t| t.face == Some(named.name));
+            for t in own {
+                fill_one(work, t.corners.moved(shown.world()), fill, marks);
+            }
         }
     }
 }
@@ -463,7 +587,7 @@ fn region_look(fill: RegionFill) -> RegionLook {
 /// How a polyline is drawn.
 #[derive(Clone, Copy)]
 struct Pen {
-    colour: Rgb,
+    ink: LineInk,
     width: f64,
     dash: Dash,
 }
@@ -480,7 +604,7 @@ fn placed<'p>(scene: &Scene, space: Space, points: &'p [Point3]) -> Option<Cow<'
 }
 
 /// How points given in a space are carried to the world.
-enum Carrier {
+pub(crate) enum Carrier {
     /// They are given there.
     AsGiven,
     /// With the item they are given in.
@@ -491,7 +615,7 @@ enum Carrier {
 
 impl Carrier {
     /// The carrier of `space`; `None` for an item or a sketch the scene does not show.
-    fn of(scene: &Scene, space: Space) -> Option<Carrier> {
+    pub(crate) fn of(scene: &Scene, space: Space) -> Option<Carrier> {
         Some(match space {
             Space::World => Carrier::AsGiven,
             Space::Item(item) => Carrier::ByItem(scene.item(item)?.world()),
@@ -501,7 +625,7 @@ impl Carrier {
     }
 
     /// Where `p` stands in the world.
-    fn point(&self, p: Point3) -> Point3 {
+    pub(crate) fn point(&self, p: Point3) -> Point3 {
         match self {
             Carrier::AsGiven => p,
             Carrier::ByItem(world) => world.point(p),
@@ -544,7 +668,8 @@ fn world_lines(work: &Work<'_>, points: &[Point3], pen: Pen, depth: OverDepth, o
         out.push(LaidMark::Line(MarkLine {
             from: MarkPoint { at: a.screen, depth: a.z },
             to: MarkPoint { at: b.screen, depth: b.z },
-            colour: pen.colour,
+            colour: pen.ink.colour,
+            cover: pen.ink.cover,
             width: pen.width,
             dash: dash_at(pen.dash, along),
             depth,
@@ -561,7 +686,8 @@ fn screen_lines(points: &[ScreenPoint], pen: Pen, out: &mut Vec<LaidMark>) {
         out.push(LaidMark::Line(MarkLine {
             from: MarkPoint { at: *from, depth: 0.0 },
             to: MarkPoint { at: *to, depth: 0.0 },
-            colour: pen.colour,
+            colour: pen.ink.colour,
+            cover: pen.ink.cover,
             width: pen.width,
             dash: dash_at(pen.dash, along),
             depth: OverDepth::OnTop,
@@ -589,7 +715,7 @@ fn glyph_piece(centre: ScreenPoint, piece: &GlyphPiece, colour: Rgb, out: &mut V
     match piece {
         GlyphPiece::Line { points, width } => {
             let screen: Vec<ScreenPoint> = points.iter().map(|v| at(*v)).collect();
-            screen_lines(&screen, Pen { colour, width: *width, dash: Dash::Solid }, out);
+            screen_lines(&screen, Pen { ink: LineInk { colour, cover: 1.0 }, width: *width, dash: Dash::Solid }, out);
         }
         GlyphPiece::Fill { corners } => {
             let screen: Vec<MarkPoint> = corners.iter().map(|v| MarkPoint { at: at(*v), depth: 0.0 }).collect();

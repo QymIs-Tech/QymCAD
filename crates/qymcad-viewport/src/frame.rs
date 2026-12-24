@@ -28,7 +28,7 @@ use crate::event::{BoxDone, ClickAt, ClickCount, DragAt, DragPhase, MenuAt, Scre
 use crate::navigate::{Steer, ZoomHeld, look_at, moved, wheeled};
 use crate::paint::{PaintAsk, Which, paint_box, paint_overlays};
 use crate::read::{Reading, pointer_input};
-use crate::sheet_grid::{SheetGridAsk, paint_sheet_grid};
+use crate::sheet_grid::sheet_grid;
 use crate::under::{Under, UnderOnce, laid_over, lays_places};
 use crate::view::MovingPicture;
 use crate::{MarksView, Picker, ViewportView, hit_overlays, snap_overlays};
@@ -135,9 +135,9 @@ impl Frame<'_> {
         self.under.of(at, || self.picker.hit(at, self.view.wants, &self.reach))
     }
 
-    /// THE HIT UNDER THE POINTER: the picker's; and in the 3D view with a sketch open, the empty place a tool that takes
-    /// places of the sheet clicks is the point of the sheet where the line of sight meets the sketch's plane - a drawing
-    /// tool draws in the 3D view on the sketch it stands in.
+    /// THE HIT UNDER THE POINTER: the picker's; and in the 3D view with a sketch open, the empty place a tool that
+    /// takes places of the sheet clicks is the point of the sheet where the line of sight meets the sketch's plane - a
+    /// drawing tool draws in the 3D view on the sketch it stands in.
     fn hit(&self, at: PointerAt) -> Option<Hit> {
         if self.other.is_some() {
             return self.other;
@@ -187,11 +187,11 @@ pub fn viewport_frame(ui: &mut Ui, view: &ViewportView<'_>, hand: ViewportHand<'
         }
         (View::Flat(_) | View::Space(_), _) => Picker::Space(space),
     };
-    // A widget laid over the area (the box of the tool, a plate, a menu) takes the pointer where it stands: a press, the
-    // wheel and the hover there are its, not the view's. A panel set over the view takes the pointer on all of itself,
-    // the empty room under its rows too: a press, the wheel and the hover reach the view only in the part no panel lies
-    // over. Reported behaviour: a drag on the empty room of the tree drew a box of selection in the view under it, the
-    // right button there turned the view, and the wheel there zoomed it.
+    // A widget laid over the area (the box of the tool, a plate, a menu) takes the pointer where it stands: a press,
+    // the wheel and the hover there are its, not the view's. A panel set over the view takes the pointer on all of
+    // itself, the empty room under its rows too: a press, the wheel and the hover reach the view only in the part no
+    // panel lies over. Reported behaviour: a drag on the empty room of the tree drew a box of selection in the view
+    // under it, the right button there turned the view, and the wheel there zoomed it.
     let in_room =
         ui.ctx().input(|i| i.pointer.latest_pos()).is_some_and(|at| view.clear.contains(qymcad_ui::screen_of(at)));
     let over = if response.contains_pointer() && in_room { Over::Canvas } else { Over::Elsewhere };
@@ -604,13 +604,7 @@ fn draw_frame(
     box_drawn: Option<ScreenBox>,
 ) -> Option<qymcad_raster::PictureRefused> {
     let view = draw.view;
-    let layouts: &[&dyn HitLayout] = view.layouts;
-    let marks_view = match draw.shown.view {
-        View::Space(_) => MarksView::Space,
-        View::Flat(_) => MarksView::Sheet,
-    };
-    let lit = lit_marks(draw, marks_view, layouts);
-    let overlays = under_the_lines(FrameLists { given: view.overlays, lit: &lit });
+    let overlays = frame_list(draw);
     let ppp = f64::from(ui.ctx().pixels_per_point());
     // while the person moves the 3D view the processor draws at half, and a frame more follows at full once it rests
     let half = draw.moving == ViewMoves::ByHand && view.look.moving == MovingPicture::Half;
@@ -637,8 +631,7 @@ fn draw_frame(
         letters: &NoLetters,
     };
     let painter = ui.painter_at(draw.area);
-    let answer = canvas.paint(&input, ui.ctx());
-    let (which, refused) = match answer {
+    let PictureLaid { which, refused } = match canvas.paint(&input, ui.ctx()) {
         Painted::Picture { texture, overlays: drawn } => {
             let uv = Rect::from_min_max(Pos2::ZERO, Pos2 { x: 1.0, y: 1.0 });
             painter.image(texture, draw.area, uv, egui::Color32::WHITE);
@@ -647,18 +640,14 @@ fn draw_frame(
                 OverlaysDrawn::HiddenInPicture => Which::OnTop,
                 OverlaysDrawn::ByWindow => Which::All,
             };
-            (which, None)
+            PictureLaid { which, refused: None }
         }
         Painted::Refused(refused) => {
             let back = qymcad_ui::colour(view.look.palette.colour(qymcad_scheme::Role::ViewportBg));
             painter.rect_filled(draw.area, 0.0, back);
-            (Which::All, Some(refused))
+            PictureLaid { which: Which::All, refused: Some(refused) }
         }
     };
-    if let View::Flat(sheet) = &draw.shown.view {
-        let step_mm = view.snap.map_or(1.0, |snap| snap.settings.grid.mm);
-        paint_sheet_grid(&SheetGridAsk { painter: &painter, sheet, palette: view.look.palette, step_mm });
-    }
     let ask = PaintAsk {
         painter: &painter,
         scene: view.scene,
@@ -685,6 +674,31 @@ fn draw_frame(
         paint_cube(&ask);
     }
     refused
+}
+
+/// The picture of a frame laid in the window.
+struct PictureLaid {
+    /// What is left to paint over it.
+    which: Which,
+    /// Why there is none.
+    refused: Option<qymcad_raster::PictureRefused>,
+}
+
+/// The display list of the frame: what it was given, what lights under the pointer and, of a sheet, its grid.
+fn frame_list(draw: &Draw<'_>) -> OverlayList {
+    let marks_view = match draw.shown.view {
+        View::Space(_) => MarksView::Space,
+        View::Flat(_) => MarksView::Sheet,
+    };
+    let lit = lit_marks(draw, marks_view, draw.view.layouts);
+    let mut overlays = under_the_lines(FrameLists { given: draw.view.overlays, lit: &lit });
+    if let View::Flat(sheet) = &draw.shown.view {
+        let step_mm = draw.view.snap.map_or(1.0, |snap| snap.settings.grid.mm);
+        // over the fills of regions, which the card lays before every list it keeps
+        let fills = overlays.items.iter().take_while(|overlay| region_of(overlay).is_some()).count();
+        overlays.items.insert(fills, sheet_grid(sheet, step_mm));
+    }
+    overlays
 }
 
 /// The two display lists of a frame: the one the frame was given and the one of what lights under the pointer.
@@ -731,8 +745,8 @@ fn pixels_across(points: f32, ppp: f64) -> u32 {
     qymcad_value::grid_cell(pixels, qymcad_value::CellSide::UNIT).and_then(|n| u32::try_from(n).ok()).unwrap_or(1)
 }
 
-/// What the frame lights: the mark of the snap of a drag of the points of a sheet; else what the cursor hovers, by the mark of the
-/// snap's kind under a tool that lays places of a sheet, or the thing lit.
+/// What the frame lights: the mark of the snap of a drag of the points of a sheet; else what the cursor hovers, by the
+/// mark of the snap's kind under a tool that lays places of a sheet, or the thing lit.
 fn lit_marks(draw: &Draw<'_>, marks_view: MarksView, layouts: &[&dyn HitLayout]) -> OverlayList {
     let view = draw.view;
     // on a sheet a tool that lays places of it shows where the cursor snapped by the mark of the snap's kind

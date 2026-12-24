@@ -58,7 +58,7 @@ pub(in crate::assembly) struct CopyAt {
 ///
 /// The refusals of the copy and of its graft.
 pub(in crate::assembly) fn part_copied(edit: &mut Edit<'_>, names: &NameTable, at: CopyAt) -> Result<Grafted, Refusal> {
-    let piece = clone_subtree(&edit.view().as_view(), at.source, names)?;
+    let piece = clone_subtree(&edit.view().as_view(), at.source, names, &edit.base().evaluation)?;
     let grafted = graft(edit, piece, at.into, Origin::ThisDocument)?;
     let mut components = edit.components();
     components.set_name(grafted.root, at.name)?;

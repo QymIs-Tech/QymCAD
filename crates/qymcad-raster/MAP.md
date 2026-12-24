@@ -176,6 +176,10 @@ THE OVERLAYS LAID OUT: every item of a display list placed by the camera into ma
   - `fn lays(self, depth: OverDepth) -> bool` - Whether a mark of `depth` that is no caption is laid.
   - `fn wants(self, overlay: &Overlay) -> bool` - Whether the marks of `overlay` are laid; a layout is gone into, its marks asked one by one.
   - `fn lays_captions(self) -> bool` - Whether a caption is laid.
+  - `fn takes(self, overlay: &Overlay, at: Place) -> bool` - Whether `overlay` is laid at the place `at`: the card's part of the marks, and the window's.
+- `enum HeldPart` - What a card draws of an overlay at a place of a display list ([`OverlayList::held_to`]).
+- `struct Place` - Where an overlay being laid stands.
+- `enum ListOf` - The list an overlay is of.
 - `pub struct LaidOverlays` - The marks of a display list, in its order, and how many of its overlays laid something.
 - `pub enum LaidMark` - One mark of the overlays, in logical points of the screen.
 - `impl LaidMark`
@@ -188,6 +192,8 @@ THE OVERLAYS LAID OUT: every item of a display list placed by the camera into ma
 - `pub struct MarkDisc` - A disc or a ring.
 - `pub struct MarkText` - A caption centred on a point.
 - `struct Work` - The work of one layout.
+- `impl<'a> Work<'a>`
+  - `fn nested(self) -> Work<'a>` - The work of the marks inside a mark: those of a layout or a list within a kept list are no pieces of the card, so the window lays every one.
 - `pub fn lay_overlays(ask: &LayAsk<'_>) -> LaidOverlays` - THE LAYOUT OF THE OVERLAYS: every item of `ask.overlays` placed by the camera, in its order.
 - `struct TrianglesLook` - How triangles of no item are filled: the frame of their corners, what the fill means, how much shows through.
 - `fn fill_triangles(work: &Work<'_>, triangles: &[Triangle3], look: TrianglesLook, marks: &mut Vec<LaidMark>)` - The fills of triangles of no item ([`Overlay::Triangles`]), in the frame of `look.space`.
@@ -197,7 +203,9 @@ THE OVERLAYS LAID OUT: every item of a display list placed by the camera into ma
 - `enum Counted` - How an overlay is counted as drawn.
 - `struct LineLook` - How a line of the model is drawn.
 - `fn model_line(work: &Work<'_>, space: Space, points: &[Point3], look: LineLook, marks: &mut Vec<LaidMark>)` - The marks of the line through `points` given in `space`; none where the scene does not show what the space is of.
+- `fn smooth_line(work: &Work<'_>, space: Space, line: &SmoothLine, look: LineLook, marks: &mut Vec<LaidMark>)` - The marks of a line with curves in it, each curve laid for the scale of the camera; none where the scene does not show what the space is of.
 - `fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays) -> Counted` - The marks of one overlay, by its kind.
+- `fn lay_kept(work: &Work<'_>, kept: &KeptList, depth: u32, laid: &mut LaidOverlays)` - The marks of a kept list drawn moved: laid by the camera moved the other way, so each lands where it would with the marks themselves moved; those the card draws from its buffer left to it.
 - `struct Shaded` - Faces of an item shaded: the item, the faces, and the fill they take.
 - `fn fill_faces(work: &Work<'_>, shaded: Shaded<'_>, marks: &mut Vec<LaidMark>)` - The triangles of the faces of an item shown, filled; none for a heavy body filled whole, lit by its paint ([`crate::light_whole`]).
 - `struct FilledRegion` - A region of a sketch shown and how it is filled.
@@ -206,10 +214,10 @@ THE OVERLAYS LAID OUT: every item of a display list placed by the camera into ma
 - `fn region_look(fill: RegionFill) -> RegionLook` - THE LOOK OF A FILL OF A REGION: a profile picked in the colour of a profile at 110 of 255, the region a click would take in the colour of a contour under the pointer at 90 of 255, as the sketcher filled them.
 - `struct Pen` - How a polyline is drawn.
 - `fn placed<'p>(scene: &Scene, space: Space, points: &'p [Point3]) -> Option<Cow<'p, [Point3]>>` - The points of a polyline in the world: those given there as they stand, the others carried, each counted as [`WorkKind::PointCarried`]; `None` for an item the scene does not show.
-- `enum Carrier` - How points given in a space are carried to the world.
+- `pub(crate) enum Carrier` - How points given in a space are carried to the world.
 - `impl Carrier`
-  - `fn of(scene: &Scene, space: Space) -> Option<Carrier>` - The carrier of `space`; `None` for an item or a sketch the scene does not show.
-  - `fn point(&self, p: Point3) -> Point3` - Where `p` stands in the world.
+  - `pub(crate) fn of(scene: &Scene, space: Space) -> Option<Carrier>` - The carrier of `space`; `None` for an item or a sketch the scene does not show.
+  - `pub(crate) fn point(&self, p: Point3) -> Point3` - Where `p` stands in the world.
 - `fn dash_at(dash: Dash, along: f64) -> MarkDash` - Where a piece starting `along` points into its polyline stands in the dashes.
 - `struct Ended` - The end of the piece of a line laid last.
 - `fn world_lines(work: &Work<'_>, points: &[Point3], pen: Pen, depth: OverDepth, out: &mut Vec<LaidMark>)` - A polyline in the world as pieces of lines on the screen, cut at the near plane, the dashes running on along it.
@@ -235,6 +243,10 @@ THE LIGHT OF A FACE AND THE COLOUR OF A MEANING. The two lights carried with the
 - `pub(crate) struct ShadeFrame` - What the colour of a face is made from besides its look.
 - `pub(crate) fn shade(row: LookRow, light: f64, frame: &ShadeFrame<'_>) -> Ink` - The ink of a face of look `row` taking `light` (0..1 from [`Lights::on`]).
 - `pub fn role_colour(role: OverlayRole, palette: &Palette) -> Rgb` - THE COLOUR OF AN OVERLAY ROLE: the one place a meaning of the display list becomes a colour of the palette.
+- `const GRID_COVER: f32` - How much of a pixel a line of the grid of a sheet covers: 40 of 255, and every fifth 90 of 255, so the grid reads at any zoom without turning into a ripple.
+- `const GRID_FIFTH_COVER: f32` - See [`GRID_COVER`].
+- `pub(crate) struct LineInk` - How a line of a meaning is inked: its colour and how much of a pixel it covers, 0..1.
+- `pub(crate) fn line_ink(role: OverlayRole, palette: &Palette) -> LineInk` - THE INK OF A LINE OF AN OVERLAY ROLE: opaque in the colour of the role ([`role_colour`]), a line of the grid of a sheet seen through.
 
 ## `qymcad_raster::lit`
 
@@ -270,6 +282,19 @@ What the raster lays into a band of pixels, in pixel coordinates: triangles with
 - `impl Mark`
   - `pub(crate) fn rows(&self) -> RowSpan` - The rows it touches.
 
+## `qymcad_raster::model`
+
+THE MARKS OF A KEPT LIST IN THE MODEL, for a card that projects them itself. The one job owned here: the marks a
+
+- `pub struct ModelAsk` - What the marks of a kept list are laid in the model from.
+- `pub struct ModelEnd` - An end of a piece: a point of the world, and how far from where it lands on the screen the end is, logical points.
+- `pub struct ModelPiece` - A straight piece with round ends; one whose ends are one is a disc of its width.
+- `pub enum PieceLook` - How a piece is drawn.
+- `pub fn model_pieces(ask: &ModelAsk<'_>, out: &mut dyn FnMut(ModelPiece))` - THE PIECES OF THE MARKS A CARD HOLDS, each handed to `out` in the order of the list: the path over a relief is 2.5 million of them, written as they come.
+- `struct LineIn` - The frame a line is given in and how it is drawn.
+- `fn line(ask: &ModelAsk<'_>, mark: &Overlay, look: LineIn, out: &mut dyn FnMut(ModelPiece))` - The pieces of a line of the model.
+- `fn glyph_pieces(glyph: &GlyphShape, anchor: ModelEnd, colour: Rgb, out: &mut dyn FnMut(ModelPiece))` - The pieces of a glyph about `anchor`.
+
 ## `qymcad_raster::numbers`
 
 THE NUMBERS THE 3D VIEW IS DRAWN WITH: the floor, the shading of ghosts and of the selection, the widths of the
@@ -281,12 +306,62 @@ THE NUMBERS THE 3D VIEW IS DRAWN WITH: the floor, the shading of ghosts and of t
 - `pub struct ViewNumbers` - Every number the 3D view is drawn with that both renderers read.
 - `pub const VIEW_NUMBERS: ViewNumbers` - THE NUMBERS OF THE 3D VIEW, read by the processor's raster and by the graphics card.
 
+## `qymcad_raster::overlay::kept`
+
+A DISPLAY LIST KEPT FROM FRAME TO FRAME, drawn moved. The one job owned here: a list shared by the frames that draw
+
+- `pub struct KeptList` - A display list kept from frame to frame and how far it is drawn moved in the world.
+- `impl KeptList`
+  - `pub fn new(marks: Arc<OverlayList>, by: Vec3) -> KeptList` - `marks` drawn moved by `by`.
+  - `pub fn standing(marks: &Arc<OverlayList>) -> KeptList` - `marks` drawn where they stand.
+  - `pub fn marks(&self) -> &Arc<OverlayList>` - The marks, where they stand unmoved.
+  - `pub fn by(&self) -> Vec3` - How far they are drawn moved.
+- `pub struct HeldList` - A kept list as a card draws it ([`OverlayList::held_lists`]).
+- `pub enum HeldOf` - What of a kept list a card draws.
+- `impl PartialEq for KeptList`
+  - `fn eq(&self, other: &KeptList) -> bool`
+- `impl OverlayList`
+  - `pub fn held_to(&self) -> usize` - HOW MANY OF THE FIRST OVERLAYS OF THE LIST A CARD DRAWS OR LAYS UNDER WHAT IT DRAWS: one past its last kept list with nothing before it the window paints over everything, 0 with none.
+  - `pub fn held_lists(&self) -> impl Iterator<Item = HeldList<'_>>` - The kept lists a card draws from its buffers, in their order, each with what of it: the lines a body may hide of every one, tested against its own depth whatever comes before them, the marks over everything of those [`OverlayList::held_to`] counts.
+- `impl Overlay`
+  - `pub fn standing(marks: &Arc<OverlayList>) -> Overlay` - The list `marks` kept, drawn where its marks stand.
+  - `fn painted_by_window(&self) -> bool` - Whether the window beside a card paints this overlay over everything: not a region, a kept list or a caption, which lie as the card's lists let them.
+  - `pub fn is_fill(&self) -> bool` - Whether this mark fills what it lies on - faces of an item, a region of a sheet, triangles a body may hide - and would hide a line laid there before it; a kept list holding such a mark fills too.
+  - `pub fn held_by_card(&self) -> Option<OverDepth>` - AT WHICH DEPTH A CARD HOLDS THIS MARK OF A KEPT LIST in the model ([`crate::model_pieces`]): a line of the model, drawn over everything or hidden by the bodies in front of it, and a glyph of lines, rings and discs about a point of the world, over everything.
+
 ## `qymcad_raster::overlay::same`
 
 When two overlays are one: the comparison a view makes before it draws its picture again.
 
 - `impl PartialEq for Overlay`
   - `fn eq(&self, other: &Overlay) -> bool`
+
+## `qymcad_raster::overlay::smooth`
+
+A LINE OF STRAIGHT RUNS AND EXACT CURVES, laid for the screen it is seen on. The one job owned here: the curves of
+
+- `const EDGE_PX: f64` - How far past the edge of the view a curve is still laid, points: more than half of any line drawn.
+- `pub enum Rise` - How the height of a curve off its sheet runs.
+- `pub struct RisenCurve` - An exact curve of a smooth line, on a sheet of its own.
+- `struct Heights` - The heights a curve starts and ends at off its sheet, mm.
+- `impl RisenCurve`
+  - `fn heights(&self) -> Heights` - The heights it starts and ends at.
+  - `fn laid(&self, sag: Length) -> Vec<Point3>` - The curve as points within `sag`, counted as [`WorkKind::CurveDrawn`].
+  - `fn ball(&self) -> Ball` - A ball the curve cannot leave, read off its numbers without laying it.
+- `pub(crate) struct Ball` - A ball a curve stands in.
+- `impl Ball`
+  - `pub(crate) fn on_screen(self, camera: &Camera) -> bool` - WHETHER ANY OF THE BALL MAY STAND ON THE SCREEN of `camera`, its centre given in the world.
+- `pub enum SmoothPiece` - A piece of a smooth line.
+- `struct Kept` - The points the curves of a line were laid as, by the place of each in the line.
+- `pub struct SmoothLine` - A LINE SMOOTH AT ANY SCALE: straight runs and exact curves following on.
+- `impl PartialEq for SmoothLine`
+  - `fn eq(&self, other: &SmoothLine) -> bool`
+- `impl SmoothLine`
+  - `pub fn new(pieces: Vec<SmoothPiece>) -> SmoothLine` - The line of `pieces` in their order.
+  - `pub fn flat(curves: &[Curve]) -> SmoothLine` - The line of `curves` following on, lying on the sheet the line is given on.
+  - `pub fn pieces(&self) -> &[SmoothPiece]` - Its pieces, in order.
+  - `pub fn points(&self, sag: Length) -> Vec<Point3>` - The whole line as points within `sag`, kept nowhere.
+  - `pub(crate) fn laid(&self, sag: Length, seen: &dyn Fn(Ball) -> bool) -> Vec<Arc<[Point3]>>` - THE PIECES AS POINTS WITHIN `sag`: every straight run, and the curves whose ball is `seen`.
 
 ## `qymcad_raster::overlay`
 

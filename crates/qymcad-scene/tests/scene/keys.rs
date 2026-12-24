@@ -170,8 +170,8 @@ fn a_part_moved_or_turned_keeps_its_block_and_stands_by_its_placement() {
 
 /// A STEP OF A DRAG SENDS THE CARD NO VERTEX, WHATEVER THE NUMBER OF PARTS: an assembly of 1, 8 and 40 blocks in a
 /// row, the last led 5 mm along X and then turned by 10 deg - the card holding the blocks before is sent no piece, and
-/// the moved part's piece alone stands elsewhere, by its placement; a part added lays the pieces anew and every piece
-/// is sent. Reported behaviour: a board of hundreds of parts dragged by one part slowed to a crawl while orbiting
+/// the moved part's piece alone stands elsewhere, by its placement; a part added is past the end of the buffers, every
+/// piece is sent. Reported behaviour: a board of hundreds of parts dragged by one part slowed to a crawl while orbiting
 /// stayed smooth: each step sent the whole board to the card.
 #[test]
 fn a_step_of_a_drag_sends_the_card_no_vertex_whatever_the_number_of_parts() {

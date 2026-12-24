@@ -56,8 +56,11 @@ The display list over the view:
   and its outline, over everything - a plane a pick lights, the plane cutting the view
 - `Overlay`, `Overlay::words`, `Overlay::number`, `Overlay::Triangles`, `Overlay::snap_mark` - one thing drawn over the scene (the dot in a ring of a place a click took; triangles of no item filled: the faces a node adds in a preview); the number of a point of a sketch; a person's own words as typed, never looked up in the
   catalogue
-- `Overlay::Curves`, `Overlay::line_points` - exact curves of a sketch drawn over the scene, laid for the scale of the
-  camera at every frame, so a round stays round at any zoom; the points of a line of either kind within a sag
+- `Overlay::Curves`, `SmoothLine`, `SmoothLine::new`, `SmoothLine::flat`, `SmoothLine::pieces`, `SmoothLine::points`,
+  `SmoothPiece`, `RisenCurve`, `Rise`, `Overlay::line_points` - a line with exact curves in it (a preview of a sketch, a
+  path with its arcs, rising or level), laid for the scale of the camera, so a round stays round at any zoom; the
+  points it was laid as are kept while the scale asks for the same sag, and a solid line lays only the curves on the
+  screen; the points of a line of either kind within a sag
 - `free_words` - the phrase of a person's own words, by the key that says its text as it is
 - `Space`, `Anchor` - the frame the points of a polyline come in (world, item, sketch, sheet, screen); where a glyph or
   a caption stands
@@ -71,7 +74,8 @@ The display list over the view:
 - `OverlayRole`, `OverlayRole::of_axis`, `role_colour` - what an overlay means (the role of an axis among them), and the one map from that meaning to a palette colour
 - `GlyphShape`, `GlyphPiece`, `GlyphShape::cross`, `CrossLook` - a small drawing in logical points about its anchor, the same pieces on every painter; a cross with a ring about its crossing (a datum point, the base point of a copy)
 - `DrawLayout` - a layout (handles, glyphs, dimension lines and their captions) drawn over the view and hit by the
-  pick from the same value
+  pick from the same value; the lists it keeps from frame to frame handed over apart (`DrawLayout::kept`), for a card
+  that never looks inside a layout
 
 Captions lettered by the interface:
 - `Lettering`, `LetterAsk`, `Lettered` - the door through which the interface letters a caption in its own font, and
@@ -82,8 +86,10 @@ Captions lettered by the interface:
 
 The one layout of the overlays:
 - `lay_overlays`, `LayAsk`, `LaidOverlays`, `MarksAsked` - a display list laid out for a camera, a scene and a palette
-  into marks in logical points, in its order, those `MarksAsked` names (all, those over everything, the hidden, the captions); what the card and the window's
+  into marks in logical points, in its order, those `MarksAsked` names (all, those over everything the card does not hold, the fills under a kept list, the hidden the card does not hold, the captions); what the card and the window's
   painter draw from
+- `Overlay::Kept`, `KeptList`, `KeptList::new`, `KeptList::standing`, `KeptList::marks`, `KeptList::by`, `Overlay::standing`, `Overlay::held_by_card`, `Overlay::is_fill` (whether a mark fills what it lies on and would hide a line laid before it), `OverlayList::held_to`, `OverlayList::held_lists`, `HeldList`, `HeldOf` - a display list kept from frame to frame and how far it is drawn moved; at which depth a card holds each of its marks in the model, and what of each list it draws: the lines a body may hide of every one, the marks over everything of those no mark of the window comes before
+- `model_pieces`, `ModelAsk`, `ModelPiece`, `ModelEnd`, `PieceLook` - those marks of one depth as straight pieces and rings of the world, handed over as they come, for a card that projects them itself
 - `light_whole`, `PaintLit` - a heavy body every face of which is filled lit by the colours of its blocks, with no mark
 - `LaidMark`, `LaidMark::depth`, `MarkPoint`, `MarkLine`, `MarkDash`, `MarkFill`, `MarkDisc`, `DiscShape`,
   `MarkText` - one laid mark (a piece of a line, a filled triangle, a disc or a ring, a caption) and whether a body in

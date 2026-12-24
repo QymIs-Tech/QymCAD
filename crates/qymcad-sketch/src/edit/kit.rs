@@ -4,6 +4,7 @@
 //! contract. The one job owned here: a click on the sheet becomes a slot value, and a slot value becomes the curve,
 //! the point or the place a request names, in one place for every editing tool.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use qymcad_doc::{
@@ -11,6 +12,8 @@ use qymcad_doc::{
     ValueInput,
 };
 use qymcad_math::Point2;
+use qymcad_math::each_once;
+use qymcad_math::work::{WorkKind, did};
 use qymcad_notice::Notice;
 use qymcad_ops::{EndIds, OpRequest, SketchOp};
 use qymcad_phrase::{Key, MessageKey, Phrase, key};
@@ -578,22 +581,33 @@ pub(super) fn kept(first: f64) -> FieldDefault {
 /// Whether a point stands alone in the sketch: no curve ends or turns about it, it is no point of the sketch's frame,
 /// and it is not a place held on a shape - the centre of a rectangle, the middle of a line or an arc.
 pub(super) fn alone(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool {
-    let held_on_a_shape =
-        sketch.constraints.iter().any(|c| {
-            matches!(c.kind, ConstraintKind::Midpoint { point: middle, .. }
-            | ConstraintKind::MidpointOnArc { point: middle, .. } if middle == point)
-        }) || sketch.figures.iter().any(|f| matches!(&f.shape, FigureShape::Rectangle(frame) if frame.centre == point));
-    !held_on_a_shape && sketch.lone_points().any(|p| p.id == point)
+    alone_in(sketch).contains(&point)
+}
+
+/// Every point standing alone in `sketch` ([`alone`]), found in one walk of it.
+fn alone_in(sketch: &SketchRec) -> HashSet<Id<SketchPointRec>> {
+    did(WorkKind::RecordWalked, sketch.entities.len());
+    let mut points: HashSet<Id<SketchPointRec>> = sketch.lone_points().map(|point| point.id).collect();
+    for constraint in sketch.constraints.iter() {
+        if let ConstraintKind::Midpoint { point, .. } | ConstraintKind::MidpointOnArc { point, .. } = constraint.kind {
+            points.remove(&point);
+        }
+    }
+    for figure in sketch.figures.iter() {
+        if let FigureShape::Rectangle(frame) = &figure.shape {
+            points.remove(&frame.centre);
+        }
+    }
+    points
 }
 
 /// The points among `held` that stand alone in `sketch` ([`alone`]), each once, in the order held: what a tool that
 /// carries curves carries of the points chosen with them.
 pub(super) fn lone_held(held: &[SlotValue], sketch: &SketchRec) -> Vec<Id<SketchPointRec>> {
-    let mut points: Vec<Id<SketchPointRec>> = Vec::new();
-    for point in held.iter().filter_map(point_rec_of).filter(|p| alone(sketch, *p)) {
-        if !points.contains(&point) {
-            points.push(point);
-        }
+    let mut points = each_once(held.iter().filter_map(point_rec_of));
+    if !points.is_empty() {
+        let alone = alone_in(sketch);
+        points.retain(|point| alone.contains(point));
     }
     points
 }

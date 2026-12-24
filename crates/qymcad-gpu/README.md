@@ -6,9 +6,11 @@ Layer: 9 UI (egui)
 The picture of the 3D view on the graphics card, and the choice of the card it is drawn on. `GpuRenderer` is the second
 renderer behind the `qymcad_raster::Renderer` contract: it takes the same `FrameInput` the processor draws from and
 draws it in the raster's order (the solid bodies, the floor, the edges within their budget with the picked ones first,
-the overlay marks a body may hide as laid by `lay_overlays`, the ghosts as one pane) into an offscreen picture, which
+the overlay marks a body may hide as laid by `lay_overlays`, the ghosts as one pane, the kept lists - their lines a body may hide tested against its own depth, the rest over everything -
+from buffers in the model's own coordinates, written again only when a list changes) into an offscreen picture, which
 is read back for the window to show. The blocks of the scene are uploaded as the scene hands them over; when their
-geometry changes and the pieces lie as before only the pieces made anew are written, else all; a piece's vertices
+geometry changes and the buffers are as long as before only the pieces they do not hold are written, else all; a
+piece's vertices
 stand in the frame of its body, carried by the placement each piece reads beside its rows, so a part or a whole
 assembly dragged writes no vertex; the edges are laid in the frames of their bodies too, in runs of one body each
 carried by a placement written after the pieces'; the look table and the placements are rewritten every frame.
@@ -37,5 +39,5 @@ never a panic. The crate also holds the shader's vertex step and back-face rule 
 - hold a formula of the view twice: the shader projects with `Camera::uniforms`, lights with `Lights::on` and shades with the palette
 - keep a sample count, step or adapter outside the one plan from `plan_graphics`
 - panic on a lost device or a fault in a frame
-- draw the overlays on its own: it draws the marks a body may hide, laid by `lay_overlays`, and the window paints the rest
+- draw the overlays on its own: it draws the marks a body may hide and the fills under a kept list, laid by `lay_overlays`, and the marks of the kept lists it holds (`model_pieces`), written once and projected by the shader; the window paints the rest
 - depend on a workbench, the session, the shell or `qymcad-occt`

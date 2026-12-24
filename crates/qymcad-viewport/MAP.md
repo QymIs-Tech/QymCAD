@@ -9,7 +9,12 @@ The frame of the view drawn through the renderer contract and shown by the toolk
 - `pub enum OverlaysDrawn` - Who draws the overlays of a frame.
 - `pub enum Painted` - What drawing a frame answered.
 - `pub trait FrameCanvas` - A renderer seen by the area: it draws a frame and answers the texture that shows it.
-- `pub struct PictureCanvas` - A canvas over any renderer of the contract: the frame drawn, read back and uploaded as a texture of the toolkit.
+- `pub trait PictureTexture` - HOW THE PICTURE A RENDERER DREW BECOMES A TEXTURE OF THE TOOLKIT: read back and uploaded by any renderer ([`ReadBack`]), or handed over where it lies by a card whose device the window shares.
+- `pub struct ReadBack` - The picture read back to the processor and uploaded as a texture of the toolkit.
+- `impl<R: Renderer> PictureTexture<R> for ReadBack`
+  - `fn texture(&mut self, renderer: &mut R, pixels: PixelSize, ctx: &Context) -> Result<TextureId, PictureRefused>`
+- `pub struct PictureCanvas` - A canvas over any renderer of the contract: the frame drawn and shown as a texture of the toolkit, read back by [`ReadBack`] unless another way is given ([`PictureCanvas::shown_by`]).
+- `struct Shown` - The texture on the screen and what its picture was drawn from.
 - `struct Drawn` - WHAT THE PICTURE IN THE TEXTURE WAS DRAWN FROM. The toolkit runs a frame on every move of the pointer; a frame whose input is the one the picture was drawn from shows the texture it has.
 - `enum EdgesDrawn` - The edges a picture was drawn with, held past the frame.
 - `impl Drawn`
@@ -17,6 +22,7 @@ The frame of the view drawn through the renderer contract and shown by the toolk
   - `fn stands_for(&self, input: &FrameInput<'_>) -> bool` - Whether the picture drawn with these is the picture of `input`.
 - `impl<R: Renderer> PictureCanvas<R>`
   - `pub fn new(renderer: R, overlays: OverlaysDrawn) -> PictureCanvas<R>` - A canvas drawing with `renderer`, which draws the overlays as `overlays` says.
+  - `pub fn shown_by(self, way: Box<dyn PictureTexture<R>>) -> PictureCanvas<R>` - The canvas with its pictures made textures by `way`.
   - `pub fn renderer(&self) -> &R` - The renderer.
   - `pub fn renderer_mut(&mut self) -> &mut R` - The renderer, to read a picture back from it.
 - `impl<R: Renderer> FrameCanvas for PictureCanvas<R>`
@@ -121,6 +127,8 @@ One frame of the 3D area. The one job owned here: the order of a frame - the poi
 - `struct Draw` - What the drawing of a frame reads.
 - `enum ViewMoves` - Whether the person moves the 3D view in a frame.
 - `fn draw_frame(ui: &Ui, draw: &Draw<'_>, canvas: &mut dyn FrameCanvas, box_drawn: Option<ScreenBox>) -> Option<qymcad_raster::PictureRefused>` - Draws the frame: the picture through the canvas, the overlays the picture does not hold, the box, the cube.
+- `struct PictureLaid` - The picture of a frame laid in the window.
+- `fn frame_list(draw: &Draw<'_>) -> OverlayList` - The display list of the frame: what it was given, what lights under the pointer and, of a sheet, its grid.
 - `struct FrameLists` - The two display lists of a frame: the one the frame was given and the one of what lights under the pointer.
 - `fn under_the_lines(lists: FrameLists<'_>) -> OverlayList` - The display list of a frame: the fills of regions first, so every line lies over them, a region under the pointer left out where the list given already fills it (a profile picked keeps its own look); then the list given and what lights, in their order.
 - `struct RegionOf` - The region a fill of the display list names.
@@ -270,7 +278,9 @@ THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodie
 - `pub struct MarksAsk` - What the overlays of the scene lay.
 - `pub struct PointsJudged` - How defined the points of a sketch are: the ones a motion its constraints allow still moves, and whether its constraints argue.
 - `pub enum Argue` - Whether the constraints of a sketch argue with each other.
-- `pub fn scene_overlays(scene: &Scene, ask: MarksAsk<'_>) -> OverlayList` - THE OVERLAYS OF THE SCENE: the datums shown by their shapes, the base planes by their squares, the sketches shown by their curves (construction dashed; at rest in the colour of a sketch in the model in the 3D view and of a contour on a sheet), the outlines of their texts (solid, in the colour of an annotation on a sheet), and their points (the origin as a ring).
+- `pub struct SceneMarks` - THE MARKS OF THE SCENE IN FOUR LISTS, apart by what moves them: each is kept from frame to frame and drawn from a buffer of the card ([`qymcad_raster::KeptList`]), what a drag carries of the open sketch apart from what stands.
+- `impl SceneMarks`
+  - `pub fn lay(scene: &Scene, ask: MarksAsk<'_>) -> SceneMarks` - THE MARKS OF `scene` AS `ask` SAYS: the datums shown by their shapes, the base planes by their squares, the sketches shown by their curves (construction dashed; at rest in the colour of a sketch in the model in the 3D view and of a contour on a sheet), the outlines of their texts (solid, in the colour of an annotation on a sheet), and their points (the origin as a ring).
 - `fn datum_marks(shape: DatumShape, paint: Paint) -> Vec<Overlay>` - The marks of a datum of `shape`, as the released view drew them: a plane by its outline in the colour of a plane at rest with its normal, an axis by a solid line, a point by a cross in a ring; a datum selected bolder, in the colour of the highlight.
 - `fn datum_point(at: Point3, role: OverlayRole, paint: Paint) -> Overlay` - A datum point: a cross with a ring about it, larger when selected.
 - `fn lit_plane(drawn: &DrawnSquare, role: OverlayRole) -> Vec<Overlay>` - A plane a pick may take, lit: filled 70 of 255 with its outline over it, as the released picker drew a plane under the pointer or picked.
@@ -291,14 +301,20 @@ THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodie
 - `fn letter_line(usage: EntityUse, paint: Paint, rest: Rest) -> LineLook` - The look of the letters of a text: solid whatever their use, as the sketcher drew a text, since dashes along the small loops of a letter break it apart; construction letters in the colour of construction at the width of letters at rest, letters of geometry as the lines of the sketch ([`sketch_line`]).
 - `const CENTRE_LINE: f64` - The width of the dashed centre line of a circle of the open sketch, in logical points: thinner than a construction line (0.7).
 - `const CENTRE_DASH: f64` - The length of a dash of a centre line, in logical points (7).
-- `fn centre_lines(sketch: &SceneSketch, list: &mut OverlayList)` - THE DASHED CENTRE LINES of every whole circle of the open sketch, faint, where the snap takes them: a tangent or a dimension is laid to them as to the quadrants.
+- `fn centre_lines(sketch: &SceneSketch, curves: &[&SceneCurve], list: &mut OverlayList)` - THE DASHED CENTRE LINES of every whole circle of the open sketch, faint, where the snap takes them: a tangent or a dimension is laid to them as to the quadrants.
 - `fn sketch_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayList)` - The marks of a sketch shown in `view`.
-- `fn arc_middles(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayList)` - THE MIDDLE OF EVERY ARC OF THE OPEN SKETCH, a dot on the curve half way between its ends, drawn always as a centre is: an arc is led by it, its ends standing still and its curve through the pointer.
-- `fn line_state(curve: &qymcad_scene::SceneCurve, judged: PointsJudged<'_>) -> OverlayRole` - THE ROLE OF A LINE OF THE OPEN SKETCH by how defined it is, as its points are coloured: red while a constraint that argues ties a point of it, the colour of a free line while a point it runs through is free, held otherwise.
+- `fn text_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayList)` - The outlines of the texts of a sketch.
+- `fn point_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayList)` - The points of a sketch shown at rest: the drawn ones dots, its origin a ring in space.
+- `struct ArcsOf` - The curves of a sketch whose arcs show their middles.
+- `fn arc_middles(arcs: ArcsOf<'_>, marking: &Marking<'_>, list: &mut OverlayList)` - THE MIDDLE OF EVERY ARC OF THE OPEN SKETCH, a dot on the curve half way between its ends, drawn always as a centre is: an arc is led by it, its ends standing still and its curve through the pointer.
+- `fn line_state(curve: &SceneCurve, judged: PointsJudged<'_>) -> OverlayRole` - THE ROLE OF A LINE OF THE OPEN SKETCH by how defined it is, as its points are coloured: red while a constraint that argues ties a point of it, the colour of a free line while a point it runs through is free, held otherwise.
 - `enum Defined` - How defined a curve of the open sketch is, by its points.
-- `fn defined(curve: &qymcad_scene::SceneCurve, judged: PointsJudged<'_>) -> Defined` - How defined `curve` is ([`Defined`]).
+- `fn defined(curve: &SceneCurve, judged: PointsJudged<'_>) -> Defined` - How defined `curve` is ([`Defined`]).
 - `fn at_rest_shown(point: &qymcad_scene::ScenePoint, judged: Option<PointsJudged<'_>>) -> bool` - Whether `point` stands at rest: every point but a point of a curve of the open sketch while its settings show those only when the curve is lit and its constraints do not argue (a point in conflict is drawn always).
 - `struct Marking` - How the marks of one sketch are laid: the view, and how defined its points are where it was judged.
+- `enum Part` - Which marks of a sketch are laid, by the points a drag carries.
+- `impl Part<'_>`
+  - `fn takes(self, points: &[Id<SketchPointRec>]) -> bool` - Whether what stands on `points` is of this part ([`CarriedSketch::takes`]).
 - `enum PointsDrawn` - Whether the points of a sketch are drawn: those of the sketch open in the editor, and no other.
 - `fn closed_outline(shown: &qymcad_scene::SceneContour, sag: qymcad_math::Length) -> Vec<Point2>` - The outline of a contour in the coordinates of its sketch, closed.
 - `pub struct HitLight` - How a thing under the pointer lights: in what meaning, in which view, with the sag the view draws curves with.
@@ -362,7 +378,7 @@ The window's painting over the picture of the view. The one job owned here: the 
   - `fn add(&mut self, fill: &MarkFill)` - `fill` laid at the end of the run, tinted by its cover.
   - `fn paint(&mut self, painter: &Painter)` - The run painted, and begun afresh.
 - `fn caption(painter: &Painter, text: &MarkText, words: &Words)` - Paints a caption centred on its point, turned about its middle by its turn: a level caption by its centre, a turned one by the corner the text turns about, put where the turned middle lands on its point.
-- `struct Pen` - The colour and width of a run of solid pieces.
+- `struct Pen` - The colour, the cover and the width of a run of solid pieces.
 - `fn joined(last: Pos2, line: &MarkLine) -> bool` - Whether `line` starts where the run ends.
 - `fn path(painter: &Painter, run: &[Pos2], pen: Option<Pen>)` - Paints a run of solid pieces as one open path.
 - `fn dashed(painter: &Painter, line: &MarkLine)` - Paints the dashes of a dashed piece: a dash and a gap of the dash's length alternate along its polyline, the first a dash, the raster's own rule.
@@ -385,16 +401,16 @@ THE GRID OF A SHEET: the flat view of an open sketch lies on a grid of its own p
 
 - `const LEAST_GAP: f64` - The least distance between two lines of the grid, points.
 - `const LEVEL_RATIO: f64` - A level of the grid five times coarser than the one under it; every fifth line is bolder.
-- `const MINOR_ALPHA: u8` - The alpha of an ordinary line and of every fifth.
-- `const MAJOR_ALPHA: u8`
 - `const MOST_LINES: f64` - More lines than this on one side: the grid is not drawn.
-- `const AXIS_WIDTH: f32` - The width of an axis, points.
-- `const ORIGIN_RADIUS: f32` - The ring of the origin: radius and width, points.
-- `const ORIGIN_WIDTH: f32`
-- `pub(crate) struct SheetGridAsk` - What the grid of a sheet is painted with.
-- `fn with_alpha(colour: egui::Color32, alpha: u8) -> egui::Color32`
+- `const LINE_WIDTH: f64` - The width of a line of the grid and of an axis, points.
+- `const AXIS_WIDTH: f64` - See [`LINE_WIDTH`].
+- `const ORIGIN_RADIUS: f64` - The ring of the origin: radius and width, points.
+- `const ORIGIN_WIDTH: f64` - See [`ORIGIN_RADIUS`].
 - `pub fn drawn_step(sheet: &Sheet, step_mm: f64) -> f64` - THE STEP OF THE GRID A SHEET IS DRAWN WITH, mm: the snap grid's `step_mm`, five times coarser until its lines stand at least 8 points apart - one cell of the grid the person sees, what the readout of the place names as the scale.
-- `pub(crate) fn paint_sheet_grid(ask: &SheetGridAsk<'_>)` - Paint the grid, the axes and the origin of `ask.sheet`.
+- `struct Shown` - The part of a sheet the view shows along one of its axes, mm.
+- `impl Shown`
+  - `fn lines(self, step: f64) -> Option<impl Iterator<Item = f64>>` - The lines of the grid of `step` across it, by their number from the origin; `None` where they are too many.
+- `pub(crate) fn sheet_grid(sheet: &Sheet, step_mm: f64) -> Overlay` - THE GRID, THE AXES AND THE ORIGIN of `sheet`, its snap grid of `step_mm`, as a kept list.
 
 ## `qymcad_viewport::sheet_pick`
 
@@ -410,18 +426,22 @@ WHAT THE SHEET OF THE OPEN SKETCH IS TO ITS PICK: the sketch the scene shows, as
 The overlays of the tool in hand. The one job owned here: what the tool's own state shows over the view - the inputs
 
 - `const PREVIEW_LINE: f64` - The width of the outline of a preview body, points.
-- `pub fn tool_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, handles: &Arc<ToolHandles>, sag: qymcad_math::Length) -> OverlayList` - THE OVERLAYS OF THE TOOL IN HAND: the fill and outline of the previewed body, over them the picks it holds lit in `scene` ([`held_picks_overlays`]), its inputs and the ghost of the pointer, then its handles, laid as `handles` (made by [`ToolHandles::lay`] for the camera of the frame and handed to the pick too).
+- `pub fn tool_overlays(view: &ToolView<'_>, handles: &Arc<ToolHandles>, held: OverlayList) -> OverlayList` - THE OVERLAYS OF THE TOOL IN HAND: the fill and outline of the previewed body, over them the picks it holds lit, `held` ([`HeldLit::overlays`], or the list of them kept), its inputs and the ghost of the pointer, then its handles, laid as `handles` (made by [`ToolHandles::lay`] for the camera of the frame and handed to the pick too).
 - `struct RefusedEdges` - WHAT A REFUSAL OF THE TOOL NAMES OVER THE VIEW: the edges it names (of a fillet that refused its radius, the edges the kernel named of a blend it did not build) and the bodies they are lit on - each body an edge the tool picked among them stands on, or, where it picked none of them, each body of its picks, once.
 - `fn refused_edges_of(view: &ToolView<'_>) -> RefusedEdges` - What the refusal the tool stands at names over the view; nothing where it stands at none or names no edge.
 - `fn items_once<'a>(picks: impl Iterator<Item = &'a qymcad_select::Picked>) -> Vec<qymcad_doc::ItemRef>` - The items `picks` stand on, each once, in the order they first come.
 - `impl RefusedEdges`
   - `fn holds(&self, picked: &qymcad_select::Picked) -> bool` - Whether `picked` is an edge this refusal names on a body it is lit on: lit as refused, not as held.
   - `fn lit(&self, scene: &qymcad_scene::Scene, sag: qymcad_math::Length) -> Vec<Overlay>` - The edges named and the faces too narrow for them, lit in the colour of a refusal on the bodies they are lit on.
-- `pub fn held_picks_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, sag: qymcad_math::Length) -> OverlayList` - THE PICKS THE TOOL IN HAND HOLDS, LIT: every thing of the model a slot holds (a face, an edge, a body, a record of a sketch), lit as the selection is ([`crate::picked_overlays`]), as the released commands lit what they had taken.
+- `pub struct HeldLit` - THE PICKS THE TOOL IN HAND HOLDS, LIT: every thing of the model a slot holds (a face, an edge, a body, a record of a sketch), lit as the selection is ([`crate::picked_overlays`]), as the released commands lit what they had taken.
+- `impl HeldLit`
+  - `pub fn of(view: &ToolView<'_>) -> HeldLit` - What the tool of `view` holds and lights now: two that are one light the same in one scene.
+  - `pub fn overlays(&self, scene: &qymcad_scene::Scene, sag: qymcad_math::Length) -> OverlayList` - The things held, lit in `scene`, curves laid within `sag`.
+- `fn edges_of<'p>(scene: &qymcad_scene::Scene, picks: impl Iterator<Item = &'p qymcad_select::Picked>, role: OverlayRole, sag: qymcad_math::Length) -> Vec<Overlay>` - The edges among `picks` lit as `role` says, item by item in the order they first come.
 - `fn pointed_row_values(view: &ToolView<'_>) -> Vec<qymcad_select::Picked>` - The things of the model the row the pointer stands on in the box stands for ([`ToolView::pointed_row`]): the value at the row's place for a field given per item, every value of the row's set for a field given per set; nothing with no row pointed at, a row of a field not shown, or one whose place the slot no longer holds.
 - `fn in_other_sets(view: &ToolView<'_>) -> Vec<qymcad_select::Picked>` - The things of the model the shown slots of the tool in hand hold in a set other than the one picked into now: the values of a slot of sets ([`qymcad_tool::SlotSets`]) standing in another set.
 - `pub fn held_picks(view: &ToolView<'_>) -> Vec<qymcad_select::Picked>` - The things of the model the shown slots of the tool in hand hold: a slot kept out of sight (the end a reopened joint stood on) lights nothing, as the records it holds count as held by nothing ([`qymcad_tool::ToolState::records_held`]).
-- `pub fn held_painted(view: &ToolView<'_>) -> Vec<qymcad_scene::ItemLook>` - THE WHOLE BODIES AND COMPONENTS THE TOOL IN HAND HOLDS, painted hot by the scene ([`crate::painted_whole`]): the picks it lights as held ([`held_picks_overlays`]), those refused or in another set of a slot left out.
+- `pub fn held_painted(view: &ToolView<'_>) -> Vec<qymcad_scene::ItemLook>` - THE WHOLE BODIES AND COMPONENTS THE TOOL IN HAND HOLDS, painted hot by the scene ([`crate::painted_whole`]): the picks it lights as held ([`HeldLit`]), those refused or in another set of a slot left out.
 - `fn held_lit(view: &ToolView<'_>, refused: &RefusedEdges, others: &[qymcad_select::Picked]) -> Vec<qymcad_select::Picked>` - The picks the tool holds lit as held: neither refused nor in another set of a slot.
 - `pub fn items_of(values: &[qymcad_tool::SlotValue]) -> Vec<qymcad_select::Picked>` - The things of the model among the values of a slot: a thing picked, and the thing a place in space was taken on (a corner a measure stands on); a plane, an axis, a free place in space or a place on the sheet is no pick the selection lights.
 - `fn fresh_fill(fresh: &Arc<[Triangle3]>, space: Space) -> Option<Overlay>` - The fill of the faces a node adds ([`qymcad_ops::PreviewBody::fresh`]): their triangles in the green of what is added, 110 of 255, over everything, as the released preview filled a command's new faces with no test of depth - the faces a fillet, a shell or a hole adds lie inside the body they change, where the model would hide them; nothing when it adds none.

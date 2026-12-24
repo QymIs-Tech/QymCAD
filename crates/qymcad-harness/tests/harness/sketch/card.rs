@@ -379,7 +379,7 @@ fn the_row_of_a_dimension_whose_box_stands_at_the_geometry_says_it_in_words() {
     // the field of the value is the box's alone: no field of the list holds the formula while the box stands
     let view = driver.view().expect("the view").clear;
     let listed_field = driver.harness().seen().nodes.iter().any(|node| {
-        node.role == "TextInput"
+        node.role == qymcad_harness::TEXT_INPUT
             && node.value.as_deref() == Some("2*20")
             && node.bounds.is_some_and(|at| !view.contains(qymcad_ui::screen_of(at.center())))
     });

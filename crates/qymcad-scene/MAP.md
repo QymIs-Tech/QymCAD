@@ -14,7 +14,7 @@ The block of one shown item, in the frame of its body: its triangles as the sect
 - `pub(crate) struct ShapeKey` - The shape a block is laid from, told by what the bodies of it share: two bodies that are one body share all three.
 - `impl BlockSource<'_>`
   - `pub(crate) fn shape(&self) -> ShapeKey` - The shape this source lays.
-- `pub(crate) fn tree_of(mesh: &Mesh, threads: Option<&ThreadBudget>) -> Bvh` - The hierarchy of the triangles of `mesh` whole, in its own frame, grown on `threads` where there are any.
+- `pub fn tree_of(mesh: &Mesh, threads: Option<&ThreadBudget>) -> Bvh` - The hierarchy of the triangles of `mesh` whole, in its own frame, grown on `threads` where there are any.
 - `fn box_of(triangle: &Triangle3) -> Span3` - The box of a triangle.
 - `pub(crate) fn build_block(source: &BlockSource<'_>, tree: Option<Arc<Bvh>>) -> BodyBlock` - THE BLOCK of one item: placed, cut, and indexed for rays and reaches; `tree` is the hierarchy of the triangles of its mesh ([`tree_of`]) where no section cuts it, none to build it here.
 
@@ -35,6 +35,11 @@ The cache of the scene: the last scene made and the block of every item shown. O
 - `fn section_in_body(source: &BlockSource<'_>) -> Option<SectionPlane>` - The section of `source` read in the frame of its body.
 - `fn build_in_body(source: &BlockSource<'_>, tree: Option<Arc<Bvh>>) -> BodyBlock` - The block of `source` in the frame of its body, over the hierarchy `tree` of its mesh where it is known.
 - `const HEAVY_MESH: usize` - A mesh of so many triangles has its hierarchy grown on every thread, before those of the lighter ones are grown one a thread: beside them it would hold the frame for as long as it takes one thread.
+- `pub struct ReadyBlock` - THE BLOCK OF A LAID BODY MADE BEFORE THE FRAME THAT SHOWS IT, with nothing cut away: by a job, so the frame takes it ([`SceneCache::take`]) instead of laying a million triangles.
+- `pub enum LaidWeight` - How long the block of a laid body holds the frame that lays it.
+- `impl LaidBody`
+  - `pub fn weight(&self) -> LaidWeight` - How heavy its block is.
+  - `pub fn block_ahead(&self, threads: Option<&ThreadBudget>) -> ReadyBlock` - Its block made now, for a cache to take: the hierarchy grown on `threads` where there are any.
 - `struct KeptTree` - The hierarchy of the triangles of a mesh, whole.
 - `struct Firsts` - The first source of each shape and cut, found by the shape.
 - `impl<'a> Firsts<'a>`
@@ -42,6 +47,7 @@ The cache of the scene: the last scene made and the block of every item shown. O
 - `struct CachedBlock` - A block and what it was built from.
 - `impl SceneCache`
   - `pub fn on(threads: ThreadBudget) -> SceneCache` - An empty cache building the blocks missing from a scene on `threads`, side by side.
+  - `pub fn take(&mut self, ready: &ReadyBlock)` - THE BLOCK `ready` TAKEN as the one of its item, unless the item has the block of that mesh already.
   - `fn held(&self, source: &BlockSource<'_>) -> Option<&Arc<BodyBlock>>` - The block cached for `source` standing as the scene reads it, or `None`: what it was built from has changed.
   - `pub(crate) fn prepare(&mut self, sources: Vec<BlockSource<'_>>)` - THE BLOCKS OF `sources` THE CACHE DOES NOT HOLD, so the scene takes them ready-made: each shape laid once, however many items stand of it - the items of one shape and one cut take one block, the one a held item has already where there is one - and the shapes side by side on the threads there are.
   - `fn laid(&mut self, sources: &[BlockSource<'_>]) -> Vec<Arc<BodyBlock>>` - The blocks of `sources`, no two of one shape and cut, in their order.
@@ -148,6 +154,13 @@ The blocks the graphics card takes, as plain data: indexed vertices per item, th
 - `pub struct BufferLimits` - The limit of one buffer of the card.
 - `pub struct BlockAsk` - What the blocks are asked for.
 - `pub struct ChunkPlace` - Where a piece lies among the card's buffers: which one, and from which vertex and index.
+- `pub struct ChunkRoom` - How many vertices and indices: what a piece takes, what a place holds, how long a buffer is.
+- `impl ChunkRoom`
+  - `fn of(limits: BufferLimits) -> ChunkRoom` - The room of a buffer of the card's limit: vertices and indices apart, since a closed mesh carries about six indices per vertex and the indices fill their buffer first.
+  - `pub(crate) fn needed_by(piece: &GpuPiece) -> ChunkRoom` - The room `piece` takes.
+  - `pub(crate) fn holds(self, other: ChunkRoom) -> bool` - Whether `other` fits in it, by its vertices and by its indices.
+  - `pub(crate) fn with(self, other: ChunkRoom) -> ChunkRoom` - This room and `other` one after the other.
+  - `pub(crate) fn roomy(self, most: ChunkRoom) -> ChunkRoom` - Half as much again, up to `most`; never less than itself.
 - `pub enum PieceOf` - What a piece draws.
 - `pub struct GpuPiece` - One piece of the scene for the card.
 - `pub struct PieceMade` - What the contents of a piece were made under: the number of the block entry made, and which of its parts the piece is - a body past the room of a buffer is laid in several parts of one entry.
@@ -165,16 +178,12 @@ The blocks the graphics card takes, as plain data: indexed vertices per item, th
 - `struct Making` - What making the blocks of one call carries along.
 - `impl Making`
   - `fn next(&mut self) -> u64` - The number of the next entry made.
-- `struct Room` - How much one buffer holds.
-- `impl Room`
-  - `fn of(limits: BufferLimits) -> Room` - The room of a buffer of the card's limit: vertices and indices apart, since a closed mesh carries about six indices per vertex and the indices fill their buffer first.
-- `fn pack(pieces: &mut [GpuPiece], room: Room)` - Lays the pieces into buffers one after another, a buffer closed as soon as the next piece would not fit by its vertices or by its indices.
 - `fn entries_of(scene: &Scene, making: &mut Making, cache: &mut BlockCache) -> BTreeMap<ItemRef, Entry>` - THE ENTRIES OF THE ITEMS of `scene`: each taken as `cache` holds it, or made again - the ones to make side by side on its threads, one for all the items of one mesh in one look of its faces.
 - `struct Laying` - What the parts of an item are laid with.
 - `struct Missing` - An item whose entry is to be made, and the others that take the same.
 - `fn stands(old: &Entry, item: &SceneItem, shading: FaceShading) -> bool` - Whether the entry `old` stands for `item`: its block and the look of its faces the same, wherever the body now is.
 - `fn written(parts: Vec<Part>) -> Vec<Part>` - `parts`, their vertices counted as written ([`WorkKind::VertexWritten`]).
-- `fn corner_normals(item: &SceneItem, laying: &Laying<'_>) -> Vec<Option<Unit3>>` - The normals of the corners of a body's triangles, in its own frame, for smooth shading: the kernel's surface normals at the vertices of a body it built (it lays a body face by face, so a sharp edge is never smoothed), the corners smoothed within the crease for a bare mesh, which shares its vertices across sharp edges too.
+- `fn corner_normals(item: &SceneItem, laying: &Laying<'_>) -> Vec<Option<Unit3>>` - The normals of the corners of a body's triangles, in its own frame, for smooth shading: the surface's own at the vertices of a mesh that carries them (the kernel lays a body face by face, so a sharp edge is never smoothed), the corners smoothed within the crease for a mesh that carries none, whatever laid it - a file, a copy a workbench keeps, a clamp, a cutter: it shares its vertices across sharp edges too.
 - `struct Filling` - A part being filled.
 - `struct Written` - A vertex of the mesh written into a part.
 - `fn parts_of(item: &SceneItem, laying: &Laying<'_>) -> Vec<Part>` - The parts of one item: its triangles, a vertex of the mesh written once and shared by every whole triangle of one row and one normal; the pieces of cut triangles bring vertices of their own.
@@ -242,7 +251,9 @@ What a workbench, or its tool in hand, lays in the view beside the bodies of the
   - `pub fn pickable(self) -> Pickable` - WHETHER THE PICK TAKES IT AT ALL: the table under the stock is what everything stands on, never a thing picked - as large as the view and taken, it lit the whole view as a body under the pointer, off and on again as the pointer crossed the edges of the parts on it.
   - `pub fn frames_the_view(self) -> bool` - WHETHER ONE MORE OF IT FRAMES THE VIEW AGAIN: a copy of a part brought in is to be seen, and a body laid beside it to be held against it; a clamp put, a stock or a cutter of a simulation laid moves no camera - a clamp put and taken back by undo left the view zoomed out.
 - `impl LaidBody`
+  - `pub(crate) fn whole(&self) -> BlockSource<'_>` - What its block is laid from with nothing cut away, where it stands.
   - `pub(crate) fn hash_into(&self, hasher: &mut impl std::hash::Hasher)` - What keys the scene: the item, the very mesh, where it stands and how it looks.
+- `pub(crate) fn source_of<'a>(rules: &Rules<'a>, laid: &'a LaidBody) -> BlockSource<'a>` - What the block of `laid` is laid from in the scene of `rules`.
 - `pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCache) -> Option<SceneItem>` - THE SCENE ITEM of `laid`: its block from `cache`, standing in the world of the document beside the root; `None` when the section leaves nothing of it.
 
 ## `qymcad_scene::look`
@@ -273,6 +284,32 @@ How a shown item looks: its colour, whether it is painted as selected, which pas
 - `fn look_pass(standing: Standing, pass: Pass) -> Pass` - The pass an item is drawn in: a neighbour or an item asked to be a ghost is drawn see-through.
 - `pub(crate) struct BodyOf` - A body of the scene, as a look asked of an item is matched against it.
 - `pub(crate) fn covers_body(asked: ItemRef, of: BodyOf<'_>) -> bool` - Whether a looked-at item names the body `of`: the item itself, the body, its node, or a component it stands in, so a component lights its whole subtree.
+
+## `qymcad_scene::places`
+
+WHERE THE PIECES OF THE SCENE LIE AMONG THE BUFFERS OF THE CARD, from one call to the next. The one job owned here:
+
+- `const MOST_LAID: u64` - How many times what is drawn the places laid may take before every piece is laid anew.
+- `struct PlaceOf` - Whose place it is: the same from call to call, where the making of the piece ([`PieceMade`]) is another each time it is made.
+- `impl PlaceOf`
+  - `fn of(piece: &GpuPiece) -> PlaceOf` - Whose place `piece` takes.
+- `enum Fit` - How much a piece is given where it is laid.
+- `struct Within` - What is to be given room, and the most one buffer holds.
+- `impl Fit`
+  - `fn given(self, within: Within) -> ChunkRoom` - The room given to `within.needs`.
+- `struct Stood` - What a piece was laid as in the last call.
+- `struct Lot` - A place: where it begins, how much it holds and how much of it is drawn.
+- `struct Chunk` - A buffer: how much of it is given out as places, and how long it is.
+- `struct Homeless` - A piece with no place yet.
+- `pub(crate) struct Places` - THE PLACES OF THE PIECES, kept from call to call.
+- `impl Places`
+  - `pub(crate) fn place(&mut self, pieces: &mut [GpuPiece], most: ChunkRoom)` - Gives each of `pieces` its place among buffers holding `most`.
+  - `pub(crate) fn rooms(&self) -> Vec<ChunkRoom>` - How long each buffer is.
+  - `fn lay(&mut self, pieces: &[GpuPiece])` - Finds a place for the making of each of `pieces`: the one it lies in, the one the piece had where that holds it, one let go, or a new one at the end.
+  - `fn housed(&mut self, pieces: &[GpuPiece], stood: &HashMap<PlaceOf, Stood>, before: &mut BTreeMap<PieceMade, Lot>) -> Vec<Homeless>` - Each of `pieces` with no place taken into the one it had in the last call, out of those `before`, where that holds it; those with none, their old places let go.
+  - `fn let_go(&mut self, room: ChunkRoom) -> Option<Lot>` - The smallest place let go that holds `room`, taken.
+  - `fn appended(&mut self, room: ChunkRoom) -> Lot` - A new place of `room` after the last, in a new buffer where the last one does not hold it.
+  - `fn is_wasteful(&self) -> bool` - Whether the places laid take more than [`MOST_LAID`] times what is drawn, of vertices or of indices.
 
 ## `qymcad_scene::region`
 
@@ -322,7 +359,7 @@ THE SCENE: what is shown, as one value every reader takes (the renderers, the pi
   - `pub(crate) fn same_contents(&self, other: &SceneItem) -> bool` - Whether the vertices laid for this item stand for `other`: one mesh whole - the hierarchy of its triangles is one for all the blocks of a mesh no section cuts - in one look of its faces.
   - `pub(crate) fn shared_block(&self) -> &Arc<BodyBlock>` - The shared block, for the graphics blocks to key on.
   - `pub fn named_by(&self, item: ItemRef) -> bool` - Whether a looked-at or selected item names this one: itself, its body, its node, or a component it stands in.
-- `pub struct EdgeSource` - What the edges of a scene are laid from ([`Scene::edge_source`]): two are the same when they hold the very blocks in the same order, the same sheet, and the same places of the bodies under a sheet.
+- `pub struct EdgeSource` - What the edges of a scene are laid from ([`Scene::edge_source`]): two are the same when they hold the very blocks with edges in the same order under the same items, the same sheet, and the same places of the bodies under a sheet.
 - `impl PartialEq for EdgeSource`
   - `fn eq(&self, other: &EdgeSource) -> bool`
 - `pub struct SceneDatum` - One datum shown.
@@ -338,10 +375,12 @@ THE SCENE: what is shown, as one value every reader takes (the renderers, the pi
   - `pub fn base_planes(&self) -> &[SceneBasePlane]` - The three base planes of the component worked in, where it stands in the world.
   - `pub fn section(&self) -> Option<SectionPlane>` - The section the scene is cut by.
   - `pub fn cap_look(&self) -> Look` - How the caps of the section look.
-  - `pub fn edge_source(&self) -> EdgeSource` - WHAT THE EDGES OF THE SCENE ARE LAID FROM ([`crate::edge_budget`]): the blocks shown in their order and the sheet of a sketch open, with where the bodies stand while a sketch is open (only the edges lying on its sheet are drawn).
+  - `pub fn edge_source(&self) -> EdgeSource` - WHAT THE EDGES OF THE SCENE ARE LAID FROM ([`crate::edge_budget`]): the blocks shown that have edges, in their order, and the sheet of a sketch open, with where their bodies stand while a sketch is open (only the edges lying on its sheet are drawn).
   - `pub fn edges(&self) -> impl Iterator<Item = SceneEdge> + '_` - Every edge of every item in the world, in the order of the items.
   - `pub fn edge(&self, key: EdgeKey) -> Option<SceneEdge>` - The edge `key`, when shown: looked for among the edges of its own item, not of every item, as the lights of a tool ask it for every edge it holds at every frame.
 - `pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene>` - THE SCENE of `input`: the last one when every input is the same, otherwise made again, every block of an item whose body, place and section are the same taken from `cache`.
+- `fn items_shown(rules: &Rules<'_>, input: &SceneInput<'_>, cache: &mut SceneCache) -> Vec<SceneItem>` - The bodies shown and what the add-ons laid beside them, each on its block of `cache`.
+- `fn base_planes_stand(input: &SceneInput<'_>, items: &[SceneItem]) -> bool` - Whether the base planes stand in the scene of `items`.
 - `pub fn part_scene(scene: &Scene, component: Id<ComponentRec>) -> Scene` - THE SCENE OF ONE COMPONENT of `scene`: the bodies of `component` and of everything inside it, as they stand in the world and as `scene` cut them, with no sketch, datum or base plane: what the picture of a part saved into the library shows, as the released thumbnail drew the body in its own frame (made from a scene with no section).
 - `struct ShownItem` - An item shown and how it stands.
 - `fn block_source<'a>(rules: &Rules<'a>, item: ItemRef, drawn: &DrawnMesh<'a>) -> BlockSource<'a>` - What the block of `item`, drawing `drawn`, is built from.
@@ -371,12 +410,11 @@ The section view: triangles and edge segments cut by the plane, and the caps tha
 
 WHAT THE CARD HOLDS OF THE GEOMETRY, piece by piece, and what of a new frame's blocks it must be sent: the one job
 
-- `pub struct HeldPieces` - What the card holds: each piece where it lies, how long it is and the number it was made under, in the order of the blocks sent.
-- `struct HeldPiece` - One piece the card holds.
+- `pub struct HeldPieces` - What the card holds: how long its buffers are and where the pieces of each making lie in them.
 - `pub enum Sending` - What of a frame's blocks goes to the card.
 - `impl HeldPieces`
   - `pub fn of(blocks: &GpuBlocks) -> HeldPieces` - What the card holds once `blocks` were sent.
-  - `pub fn sending(&self, blocks: &GpuBlocks) -> Sending` - WHAT OF `blocks` THE CARD MUST BE SENT: every piece where the buffers it holds no longer fit them, else only the pieces made under another number, each written over its own place.
+  - `pub fn sending(&self, blocks: &GpuBlocks) -> Sending` - WHAT OF `blocks` THE CARD MUST BE SENT: every piece where its buffers are not the ones they are laid in, else only the pieces it does not hold where they lie.
 
 ## `qymcad_scene::shown`
 

@@ -66,14 +66,12 @@ impl EditHooks for Paste {
     }
 
     /// The geometry the clipboard holds follows the pointer, its base point where a click would land: its curves as
-    /// they stand in the sketch they were taken from, shifted, and a dot at the base point, in the colour of the
-    /// clipboard.
+    /// they were drawn when they were taken, shifted, and a dot at the base point, in the colour of the clipboard.
     fn pointer(&self, _state: &ToolState, at: &Pick, sketch: &SketchRec, read: &ToolRead<'_>) -> Follow {
         let Some(clip) = read.clip.geometry() else { return Follow::Nothing };
         let Some(point) = sheet_point(at, sketch) else { return Follow::Nothing };
-        let Some(from) = read.doc.sketch(clip.from) else { return Follow::Nothing };
         let laid = ghost::Ghost::Laid(ghost::Shade::Copied);
-        let mut drawn = ghost::shifted(sketch.id, from, &clip.entities, point.at - clip.base, laid);
+        let mut drawn = ghost::shifted(sketch.id, clip.drawn.iter().cloned(), point.at - clip.base, laid);
         drawn.items.extend(ghost::points(sketch.id, &[point.at], ghost::Shade::Copied.base()).items);
         Follow::Ghost(drawn)
     }

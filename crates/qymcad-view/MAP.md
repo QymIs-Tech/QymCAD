@@ -40,6 +40,7 @@ THE camera of the 3D view and all of its projection math: where a model point la
   - `pub fn basis(&self) -> Basis` - The camera's three directions in the world: the orbit's, turned by the frame of the level.
   - `pub fn seat_in(&mut self, frame: Placement)` - The camera seated in the frame of another level: its angles and its centre kept as they read in the frame it stood in, now read in `frame`.
   - `pub fn in_level(&self) -> Camera` - THE CAMERA READ IN THE FRAME OF ITS LEVEL: the same picture, a point of the level's own coordinates landing where the point of the world it stands for lands.
+  - `pub fn moved(&self, by: Vec3) -> Camera` - THE CAMERA MOVED BY `by` OF THE WORLD, looking the same way: what it shows is the picture of everything moved the other way, its depth among it.
   - `pub fn inv_d_eye(&self) -> f64` - `1 / d_eye`, the inverse distance from the eye to the centre; zero in orthographic.
   - `pub fn eye(&self) -> Option<Point3>` - Where the eye stands, in perspective; `None` in orthographic, where it stands at infinity.
   - `pub fn project(&self, p: Point3) -> Projected` - THE projection: where a model point lands on screen and how deep it lies ([`Lens::project`]).

@@ -101,6 +101,7 @@ The selection and its one door: [`Selection::apply`] with a [`SelectionChange`].
   - `pub fn is_empty(&self) -> bool` - Whether nothing is selected.
   - `pub fn places(&self) -> impl Iterator<Item = &PlacedPick>` - Where on the things selected the clicks that picked them stood, for those whose place means something.
   - `pub fn apply(&mut self, change: SelectionChange, order: &dyn RowOrder)` - Changes the selection: the one door.
+  - `fn hold(&mut self, items: Vec<Picked>)` - The selection holding `items`, each once, and nothing else.
   - `fn add(&mut self, items: &[Picked])` - Adds every item not yet selected, in order.
   - `fn range_to(&mut self, last: Picked, rows: &[Picked])` - Selects the run of `rows` from the anchor to `last`, either way; the anchor stays.
 

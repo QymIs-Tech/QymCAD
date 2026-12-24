@@ -16,7 +16,7 @@ use qymcad_threads::{ThreadBudget, map_on};
 
 use crate::block::{BlockSource, BodyBlock, ShapeKey, build_block, tree_of};
 use crate::look::{FaceColours, FileColours, face_colours};
-use crate::{Scene, SceneInput, SectionPlane};
+use crate::{LaidBody, Scene, SceneInput, SectionPlane};
 
 /// What a scene is made from, as four numbers: the revision of the document, the revision of the derived data, a
 /// digest of the state of the view (context, editing, section, looks asked, switches, items hidden by hand) and the
@@ -171,6 +171,41 @@ fn build_in_body(source: &BlockSource<'_>, tree: Option<Arc<Bvh>>) -> BodyBlock 
 /// a thread: beside them it would hold the frame for as long as it takes one thread.
 const HEAVY_MESH: usize = 100_000;
 
+/// THE BLOCK OF A LAID BODY MADE BEFORE THE FRAME THAT SHOWS IT, with nothing cut away: by a job, so the frame takes it
+/// ([`SceneCache::take`]) instead of laying a million triangles.
+#[derive(Clone, Debug)]
+pub struct ReadyBlock {
+    item: ItemRef,
+    shape: Arc<Built<NameId>>,
+    block: Arc<BodyBlock>,
+}
+
+/// How long the block of a laid body holds the frame that lays it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaidWeight {
+    /// Laid within a frame.
+    Light,
+    /// Of so many triangles that its block is made ahead of the frame.
+    Heavy,
+}
+
+impl LaidBody {
+    /// How heavy its block is.
+    #[must_use]
+    pub fn weight(&self) -> LaidWeight {
+        if self.built.mesh().triangles().len() < HEAVY_MESH { LaidWeight::Light } else { LaidWeight::Heavy }
+    }
+
+    /// Its block made now, for a cache to take: the hierarchy grown on `threads` where there are any.
+    #[must_use]
+    pub fn block_ahead(&self, threads: Option<&ThreadBudget>) -> ReadyBlock {
+        let source = self.whole();
+        let tree = Arc::new(tree_of(self.built.mesh(), threads));
+        let block = Arc::new(build_in_body(&source, Some(tree)));
+        ReadyBlock { item: source.item, shape: Arc::clone(&self.built), block }
+    }
+}
+
 /// The hierarchy of the triangles of a mesh, whole.
 #[derive(Debug)]
 struct KeptTree {
@@ -218,6 +253,20 @@ impl SceneCache {
     #[must_use]
     pub fn on(threads: ThreadBudget) -> SceneCache {
         SceneCache { threads: Some(threads), ..SceneCache::default() }
+    }
+
+    /// THE BLOCK `ready` TAKEN as the one of its item, unless the item has the block of that mesh already.
+    pub fn take(&mut self, ready: &ReadyBlock) {
+        let stands = |cached: &CachedBlock| Arc::ptr_eq(&cached.shape, &ready.shape) && cached.section.is_none();
+        if self.blocks.get(&ready.item).is_some_and(stands) {
+            return;
+        }
+        let mesh = ready.shape.mesh();
+        if !self.trees.iter().any(|kept| kept.mesh.shares(mesh)) {
+            self.trees.push(KeptTree { mesh: mesh.clone(), tree: Arc::clone(&ready.block.tree) });
+        }
+        let (shape, block) = (Arc::clone(&ready.shape), Arc::clone(&ready.block));
+        self.blocks.insert(ready.item, CachedBlock { shape, section: None, block });
     }
 
     /// The block cached for `source` standing as the scene reads it, or `None`: what it was built from has changed.

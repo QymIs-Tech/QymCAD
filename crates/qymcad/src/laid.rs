@@ -5,11 +5,15 @@
 //! frame that shows it, and the view framed on them once they are drawn as an add-on is entered - the view of the CAD
 //! put aside, given back on leaving.
 
+use std::any::Any;
 use std::sync::Arc;
 
-use qymcad_math::Span3;
-use qymcad_ops::ShapeDrawn;
-use qymcad_scene::{LaidBody, LaidLook, PlateFramed};
+use qymcad_kernel_port::Stop;
+use qymcad_math::{Fnv128, Span3};
+use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, DerivedFacts, Keeps, LastOf, ShapeDrawn};
+use qymcad_phrase::Phrase;
+use qymcad_scene::{LaidBody, LaidLook, LaidWeight, PlateFramed, ReadyBlock};
+use qymcad_threads::ThreadBudget;
 use qymcad_tool::{LaidBy, Stand};
 
 use crate::program::World;
@@ -20,6 +24,8 @@ use crate::program::tool::Holding;
 pub(crate) struct LaidNow {
     /// The bodies drawn, each where it stands.
     pub(crate) bodies: Vec<LaidBody>,
+    /// The blocks of the heavy ones among them, made by a job: the scene takes them.
+    pub(crate) ready: Vec<ReadyBlock>,
     /// The plate asked under them and the frame the view is seated in over it.
     pub(crate) stand: Option<Stand>,
     /// The items whose shape is asked of the session and not drawn yet: the next frames show them.
@@ -139,8 +145,8 @@ impl CopiesSeen {
     }
 }
 
-/// Whether what is laid shows its plate alone, with copies laid `seen` so far: the table standing before any part was on
-/// it; not when every copy is hidden by its tick, so a tick moves no camera.
+/// Whether what is laid shows its plate alone, with copies laid `seen` so far: the table standing before any part was
+/// on it; not when every copy is hidden by its tick, so a tick moves no camera.
 fn bare(laid: &LaidNow, seen: CopiesSeen) -> bool {
     seen == CopiesSeen::Never && laid.waiting.is_empty() && copies(laid).next().is_none()
 }
@@ -158,8 +164,8 @@ fn plate_whole(laid: &LaidNow) -> bool {
 /// WHETHER THE PLATE ASKS FOR THE VIEW TO BE FRAMED as `laid` takes the place of what is laid now. Looked at whole from
 /// now on ([`PlateFramed::Whole`]), it does, be it the very plate that stood there; looked at still, for another plate
 /// alone. Looked at no more, it does when no step changed the document since it last was - the machine let go, the view
-/// comes back onto the parts - and does not when one did: applied, the table stays in the view whole, be it as large as the
-/// one before. A bare table does as it changes for another.
+/// comes back onto the parts - and does not when one did: applied, the table stays in the view whole, be it as large as
+/// the one before. A bare table does as it changes for another.
 fn plate_reframes(world: &World, laid: &LaidNow, before: CopiesSeen) -> bool {
     let another = plate_span(laid) != plate_span(&world.laid);
     match (plate_whole(&world.laid), plate_whole(laid)) {
@@ -231,14 +237,76 @@ pub(crate) fn laid_now(world: &World, hand: &InHand<'_>) -> LaidNow {
     let mut now = LaidNow { stand, ..LaidNow::default() };
     for laid in asked {
         let turned = turned(&facts, &laid);
-        now.bodies.extend(turned.bodies);
         now.waiting.extend(turned.waiting);
+        for body in turned.bodies {
+            // asked under a section too, so the block of the whole stands ready when the section is taken off
+            let whole = block_seen(&facts, &body);
+            // a block cut by the section is another at every step of the plane: it is laid in the frame
+            let ahead = if world.section.is_none() { whole } else { BlockSeen::InFrame };
+            match ahead {
+                BlockSeen::Ready(block) => now.ready.push(block),
+                BlockSeen::InFrame => {}
+                BlockSeen::Waiting => {
+                    now.waiting.push(body.item);
+                    continue;
+                }
+            }
+            now.bodies.push(body);
+        }
         now.stand = now.stand.or(laid.stand);
         now.records.extend(laid.records);
         now.carried.extend(laid.carried);
     }
     now.bodies.extend(lays.into_iter().flat_map(|own| own.bodies.iter().cloned()));
     now
+}
+
+/// What tells the block of a laid body apart from another value derived under its digest.
+const BLOCK_TAG: &str = "laid-block";
+
+/// The block of a laid body as a frame finds it.
+enum BlockSeen {
+    /// Laid by the frame itself.
+    InFrame,
+    /// Made by a job.
+    Ready(ReadyBlock),
+    /// Being made.
+    Waiting,
+}
+
+/// A heavy body whose block is to be made.
+struct BlockMade {
+    body: LaidBody,
+    threads: Option<ThreadBudget>,
+}
+
+impl Derive for BlockMade {
+    fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        Ok(Arc::new(self.body.block_ahead(self.threads.as_ref())))
+    }
+}
+
+/// THE BLOCK OF `body`, made once by a job where it is the heavy copy of a part: the first frame of a mesh of a million
+/// triangles held the window for as long as its hierarchy was grown. A stock being cut is another mesh at every step
+/// and is laid by the frame, as a light body is.
+fn block_seen(facts: &dyn DerivedFacts, body: &LaidBody) -> BlockSeen {
+    if body.weight() == LaidWeight::Light || !body.look.frames_the_view() {
+        return BlockSeen::InFrame;
+    }
+    let mut hash = Fnv128::new();
+    hash.bytes(BLOCK_TAG.as_bytes());
+    hash.bytes(&body.item.whole().to_le_bytes());
+    // the address names the mesh as long as the value is kept: the block holds the mesh
+    hash.bytes(&Arc::as_ptr(&body.built).addr().to_le_bytes());
+    let make = || -> Arc<dyn Derive> { Arc::new(BlockMade { body: body.clone(), threads: facts.threads().cloned() }) };
+    let keeps = Keeps::LastOf(LastOf { name: BLOCK_TAG, of: body.item.whole() });
+    match facts.derived(&DeriveAsk { key: hash.value(), make: &make, keeps }) {
+        DerivedAnswer::Ready(value) => value
+            .downcast::<ReadyBlock>()
+            .map_or(BlockSeen::InFrame, |block| BlockSeen::Ready(ReadyBlock::clone(&block))),
+        DerivedAnswer::Waiting => BlockSeen::Waiting,
+        DerivedAnswer::Refused(_) | DerivedAnswer::Unfinished => BlockSeen::InFrame,
+    }
 }
 
 /// What a workbench lays, turned into the bodies a scene lays.
@@ -251,7 +319,7 @@ pub(crate) struct Turned {
 
 /// THE BODIES `laid` NAMES: every shape drawn through the session's seat of drawings, a shape the kernel refused left
 /// out; the one turning of what a workbench lays, for the view and for a picture of it.
-pub(crate) fn turned(facts: &dyn qymcad_ops::DerivedFacts, laid: &qymcad_tool::BenchLaid) -> Turned {
+pub(crate) fn turned(facts: &dyn DerivedFacts, laid: &qymcad_tool::BenchLaid) -> Turned {
     let mut turned = Turned { bodies: Vec::new(), waiting: Vec::new() };
     for shape in &laid.shapes {
         match facts.drawn_shape(&shape.shape, qymcad_kernel_port::Fineness::View) {

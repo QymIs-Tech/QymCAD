@@ -346,10 +346,13 @@ THE MARKS OF A JOINT REOPENED, drawn while its tool edits it, as the released vi
 
 - `const REACH: f64` - How far an axis and a range reach from the anchor, mm: the released handle's length.
 - `const TICK: f64` - The share of the reach a tick across a stop stands out on each side.
-- `const ARC_PIECES: u32` - The pieces an arc of a turn is drawn with: the released 24.
+- `const RANGE_LINE: f64` - The width of the line of a range, points.
 - `pub(super) fn marks(joint: &JointRec, read: &ToolRead<'_>) -> Vec<Overlay>` - THE MARKS of `joint` as `read` places it: the faces its two anchors stand on, lit A in the green of what is added and B in the blue of a preview, as the released view kept both anchors lit while a joint was edited (`pickers.rs`); then each freedom's axis and range, nothing for a slot that is no freedom of its kind.
 - `struct Range` - The bounds of a freedom; an open end stands half a turn, or the reach, away.
 - `fn range(frame: &Frame3, along: Vec3, motion: RelationMotion, bounds: &Range) -> Vec<Overlay>` - The range drawn of a freedom about or along `along` from the anchor `frame`.
+- `struct Turned` - The angles a turn runs between, degrees.
+- `fn turn_plane(frame: &Frame3, along: Vec3) -> Option<Frame3>` - The plane a turn about `along` goes round in, through the anchor `frame`, its X the zero of the turn.
+- `fn turn_arc(sheet: Frame3, turned: &Turned) -> Option<Overlay>` - The arc of a turn on its plane, exact, so it is round at any zoom; the whole circle for a turn of 360 deg or more, `None` where the two stops are one.
 - `fn axis_of(frame: &Frame3, axis: Axis3) -> Vec3` - The direction of an axis of the connector frame.
 - `fn perpendicular_zero(frame: &Frame3, along: Vec3) -> Vec3` - The zero of a turn about `along`: the X of the connector frame, or Y when X lies along the axis.
 - `fn line(points: Vec<Point3>, role: OverlayRole, width: f64) -> Overlay` - A solid line over the bodies in the world.

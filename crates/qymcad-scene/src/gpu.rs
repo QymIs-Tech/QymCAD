@@ -8,7 +8,7 @@
 //! the same is taken ready-made wherever the body now stands, and a drag of a whole assembly sends the card no
 //! vertex.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
@@ -16,11 +16,11 @@ use qymcad_doc::ItemRef;
 use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Angle, PackedDirection, Placement, Point3, Unit3, Vec3, pack_direction};
 use qymcad_mesh::Triangle3;
-use qymcad_rebuild::Sheetness;
 use qymcad_settings::FaceShading;
 use qymcad_threads::{ThreadBudget, map_on};
 
 use crate::block::{BodyBlock, Clipped};
+use crate::places::Places;
 use crate::{Fill, LookRow, Paint, Pass, Scene, SceneItem, SectionPlane, section_caps};
 
 /// A point as the card takes it.
@@ -97,6 +97,56 @@ pub struct ChunkPlace {
     pub first_index: u32,
 }
 
+/// How many vertices and indices: what a piece takes, what a place holds, how long a buffer is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct ChunkRoom {
+    /// The vertices.
+    pub vertices: u32,
+    /// The indices.
+    pub indices: u32,
+}
+
+impl ChunkRoom {
+    /// The room of a buffer of the card's limit: vertices and indices apart, since a closed mesh carries about six
+    /// indices per vertex and the indices fill their buffer first.
+    fn of(limits: BufferLimits) -> ChunkRoom {
+        let cap = |per: u64| qymcad_value::count32(limits.max_buffer_bytes / per.max(1)).max(3);
+        ChunkRoom { vertices: cap(VERTEX_BYTES).min(PART_VERTICES), indices: cap(INDEX_BYTES).min(PART_INDICES) }
+    }
+
+    /// The room `piece` takes.
+    pub(crate) fn needed_by(piece: &GpuPiece) -> ChunkRoom {
+        ChunkRoom {
+            vertices: qymcad_value::count32(piece.vertices.len()),
+            indices: qymcad_value::count32(piece.indices.len()),
+        }
+    }
+
+    /// Whether `other` fits in it, by its vertices and by its indices.
+    pub(crate) fn holds(self, other: ChunkRoom) -> bool {
+        other.vertices <= self.vertices && other.indices <= self.indices
+    }
+
+    /// This room and `other` one after the other.
+    pub(crate) fn with(self, other: ChunkRoom) -> ChunkRoom {
+        ChunkRoom {
+            vertices: self.vertices.saturating_add(other.vertices),
+            indices: self.indices.saturating_add(other.indices),
+        }
+    }
+
+    /// Half as much again, up to `most`; never less than itself. Measured on a stock of 100 tiles cut three a frame for
+    /// 2400 frames: the buffers were made anew 26 times with a half spared, 30 with a quarter, and nearly every other
+    /// frame with a whole, which alone is the waste the places are laid anew at ([`crate::places`]).
+    pub(crate) fn roomy(self, most: ChunkRoom) -> ChunkRoom {
+        let half = self.with(ChunkRoom { vertices: self.vertices / 2, indices: self.indices / 2 });
+        ChunkRoom {
+            vertices: half.vertices.min(most.vertices).max(self.vertices),
+            indices: half.indices.min(most.indices).max(self.indices),
+        }
+    }
+}
+
 /// What a piece draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PieceOf {
@@ -132,7 +182,7 @@ pub struct GpuPiece {
 
 /// What the contents of a piece were made under: the number of the block entry made, and which of its parts the piece
 /// is - a body past the room of a buffer is laid in several parts of one entry.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PieceMade {
     /// The number of the entry made.
     pub entry: u64,
@@ -162,12 +212,14 @@ pub struct GeometryKey {
 pub struct GpuBlocks {
     /// The pieces, in the order of the scene's items, the caps last.
     pub pieces: Vec<GpuPiece>,
+    /// How long each buffer is, by [`ChunkPlace::chunk`]: the places of the pieces and the room spared after them.
+    pub rooms: Vec<ChunkRoom>,
     /// The table of looks, one row per item and per colour of its faces, the caps' row last; rewritten every frame,
     /// bytes and not megabytes.
     pub looks: Vec<LookRow>,
     /// What was made again.
     pub stats: BlockStats,
-    /// The identity of the geometry: the same, nothing to send; another, the pieces made anew are sent
+    /// The identity of the geometry: the same, nothing to send; another, the pieces the card does not hold are sent
     /// ([`crate::HeldPieces`]).
     pub geometry: GeometryKey,
 }
@@ -178,6 +230,8 @@ pub struct BlockCache {
     entries: BTreeMap<ItemRef, Entry>,
     caps: Option<CapsEntry>,
     made: u64,
+    /// Where the pieces lie among the buffers.
+    places: Places,
     /// The threads the entries made in one call are made on; none makes them on the calling thread.
     threads: Option<ThreadBudget>,
 }
@@ -229,7 +283,7 @@ fn gpu_point(p: Point3) -> GpuPoint {
 /// caps of the section, the look table, and each piece placed among buffers within the card's limit.
 #[must_use]
 pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBlocks {
-    let room = Room::of(ask.limits);
+    let room = ChunkRoom::of(ask.limits);
     let mut making = Making { stats: BlockStats::default(), made: cache.made, room, shading: ask.shading };
     let mut looks: Vec<LookRow> = Vec::new();
     let mut pieces: Vec<GpuPiece> = Vec::new();
@@ -281,11 +335,13 @@ pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBl
     } else {
         cache.caps = None;
     }
-    pack(&mut pieces, room);
+    cache.places.place(&mut pieces, room);
+    let rooms = cache.places.rooms();
+    rooms.hash(&mut digest);
     for piece in &pieces {
         piece.place.hash(&mut digest);
     }
-    GpuBlocks { pieces, looks, stats: making.stats, geometry: GeometryKey { digest: digest.finish() } }
+    GpuBlocks { pieces, rooms, looks, stats: making.stats, geometry: GeometryKey { digest: digest.finish() } }
 }
 
 /// What making the blocks of one call carries along.
@@ -295,7 +351,7 @@ struct Making {
     /// The number of the last entry made.
     made: u64,
     /// How much one buffer holds.
-    room: Room,
+    room: ChunkRoom,
     /// Smooth or flat.
     shading: FaceShading,
 }
@@ -305,50 +361,6 @@ impl Making {
     fn next(&mut self) -> u64 {
         self.made = self.made.saturating_add(1);
         self.made
-    }
-}
-
-/// How much one buffer holds.
-#[derive(Clone, Copy, Debug)]
-struct Room {
-    vertices: u32,
-    indices: u32,
-}
-
-impl Room {
-    /// The room of a buffer of the card's limit: vertices and indices apart, since a closed mesh carries about six
-    /// indices per vertex and the indices fill their buffer first.
-    fn of(limits: BufferLimits) -> Room {
-        let cap = |per: u64| qymcad_value::count32(limits.max_buffer_bytes / per.max(1)).max(3);
-        Room { vertices: cap(VERTEX_BYTES).min(PART_VERTICES), indices: cap(INDEX_BYTES).min(PART_INDICES) }
-    }
-}
-
-/// Lays the pieces into buffers one after another, a buffer closed as soon as the next piece would not fit by its
-/// vertices or by its indices. A piece bigger than an empty buffer is laid in one of its own rather than lost. Pieces
-/// of one making are the same contents and lie in one place.
-fn pack(pieces: &mut [GpuPiece], room: Room) {
-    let mut chunk = 0_u32;
-    let mut vertices = 0_u32;
-    let mut indices = 0_u32;
-    let mut laid: HashMap<PieceMade, ChunkPlace> = HashMap::new();
-    for piece in pieces {
-        if let Some(place) = laid.get(&piece.made) {
-            piece.place = *place;
-            continue;
-        }
-        let v = qymcad_value::count32(piece.vertices.len());
-        let i = qymcad_value::count32(piece.indices.len());
-        let fits = vertices.saturating_add(v) <= room.vertices && indices.saturating_add(i) <= room.indices;
-        if !fits && (vertices > 0 || indices > 0) {
-            chunk = chunk.saturating_add(1);
-            vertices = 0;
-            indices = 0;
-        }
-        piece.place = ChunkPlace { chunk, first_vertex: vertices, first_index: indices };
-        laid.insert(piece.made, piece.place);
-        vertices = vertices.saturating_add(v);
-        indices = indices.saturating_add(i);
     }
 }
 
@@ -395,7 +407,7 @@ fn entries_of(scene: &Scene, making: &mut Making, cache: &mut BlockCache) -> BTr
 /// What the parts of an item are laid with.
 struct Laying<'a> {
     shading: FaceShading,
-    room: Room,
+    room: ChunkRoom,
     /// The threads its normals are worked on.
     threads: Option<&'a ThreadBudget>,
 }
@@ -420,22 +432,22 @@ fn written(parts: Vec<Part>) -> Vec<Part> {
     parts
 }
 
-/// The normals of the corners of a body's triangles, in its own frame, for smooth shading: the kernel's surface
-/// normals at the vertices of a body it built (it lays a body face by face, so a sharp edge is never smoothed), the
-/// corners smoothed within the crease for a bare mesh, which shares its vertices across sharp edges too.
+/// The normals of the corners of a body's triangles, in its own frame, for smooth shading: the surface's own at the
+/// vertices of a mesh that carries them (the kernel lays a body face by face, so a sharp edge is never smoothed), the
+/// corners smoothed within the crease for a mesh that carries none, whatever laid it - a file, a copy a workbench
+/// keeps, a clamp, a cutter: it shares its vertices across sharp edges too. Reported behaviour: a mesh from a file
+/// brought into machining was drawn with spikes of shade along its edges.
 fn corner_normals(item: &SceneItem, laying: &Laying<'_>) -> Vec<Option<Unit3>> {
     let mesh = item.built().mesh();
-    match (laying.shading, item.sheet()) {
-        (FaceShading::Flat, Sheetness::Solid | Sheetness::Sheet | Sheetness::Mesh) => Vec::new(),
-        (FaceShading::Smooth, Sheetness::Mesh) => mesh.corner_normals(Angle::degrees(CREASE_DEG), laying.threads),
-        (FaceShading::Smooth, Sheetness::Solid | Sheetness::Sheet) => {
+    match laying.shading {
+        FaceShading::Flat => Vec::new(),
+        FaceShading::Smooth if mesh.normals().is_empty() => {
+            mesh.corner_normals(Angle::degrees(CREASE_DEG), laying.threads)
+        }
+        FaceShading::Smooth => {
             let at = mesh.vertex_normals();
-            mesh.triangles()
-                .iter()
-                .flat_map(|t| {
-                    t.corners.map(|c| usize::try_from(c.get()).ok().and_then(|i| at.get(i)).copied().flatten())
-                })
-                .collect()
+            let corners = mesh.triangles().iter().flat_map(|triangle| triangle.corners);
+            corners.map(|c| usize::try_from(c.get()).ok().and_then(|i| at.get(i)).copied().flatten()).collect()
         }
     }
 }

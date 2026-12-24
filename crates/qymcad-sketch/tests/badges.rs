@@ -97,7 +97,8 @@ fn glyphs(overlays: &[Overlay]) -> Vec<Drawn<'_>> {
             | Overlay::Triangles { .. }
             | Overlay::Region { .. }
             | Overlay::Text { .. }
-            | Overlay::Layout { .. } => panic!("a badge is drawn of glyphs only: {overlay:?}"),
+            | Overlay::Layout { .. }
+            | Overlay::Kept(_) => panic!("a badge is drawn of glyphs only: {overlay:?}"),
         })
         .collect()
 }

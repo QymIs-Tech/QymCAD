@@ -9,10 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use qymcad_doc::{
-    AnyId, DimensionValue, Id, IdMap, IdMove, NameGiven, Record, RefSet, SketchItem, SketchItemValue, SketchRec, Store,
-    TimelineFile, ValueKey,
-};
+use qymcad_doc::{AnyId, Id, IdMap, IdMove, NameGiven, Record, RefSet, SketchRec, Store, TimelineFile, ValueKey};
 
 use super::Ctx;
 use crate::refusal::UpgradeRefusal;
@@ -60,8 +57,8 @@ pub(super) struct Readers<'r> {
     pub(super) names: &'r mut Vec<NameGiven>,
 }
 
-/// The items of the sketches that meet a number an earlier sketch holds, and the fresh ids they move to: per sketch with
-/// an item moved, the map of its items, keyed by the raw id the sketch keeps in both schemas.
+/// The items of the sketches that meet a number an earlier sketch holds, and the fresh ids they move to: per sketch
+/// with an item moved, the map of its items, keyed by the raw id the sketch keeps in both schemas.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Apart {
     /// The map of each sketch with an item moved.
@@ -69,8 +66,8 @@ pub(crate) struct Apart {
 }
 
 /// WHICH ITEMS OF THE SKETCHES MOVE: an item holding the number of a record beside the items (a sketch, a node, a
-/// datum, a component), or a number an earlier sketch (by id) holds, is given a fresh id. Planned before the nodes are read, so the names of the faces a moved curve makes
-/// are translated with the curve's new number.
+/// datum, a component), or a number an earlier sketch (by id) holds, is given a fresh id. Planned before the nodes are
+/// read, so the names of the faces a moved curve makes are translated with the curve's new number.
 ///
 /// # Errors
 ///
@@ -151,35 +148,8 @@ fn held_by(sketch: &SketchRec) -> BTreeSet<AnyId> {
     own
 }
 
-/// A key of a value of the sketch `sketch` with its item taken through `map`; any other key as it is.
+/// A key of a value of the sketch `sketch` with its item taken through `map`; any other key as it is: another sketch
+/// may hold an item of the same number.
 fn moved_key(key: ValueKey, sketch: Id<SketchRec>, map: &IdMap) -> ValueKey {
-    match key {
-        ValueKey::Dimension(dimension) if dimension.sketch == sketch => {
-            ValueKey::Dimension(DimensionValue { sketch, constraint: map.get(dimension.constraint) })
-        }
-        ValueKey::SketchItem(value) if value.sketch == sketch => {
-            let item = match value.item {
-                SketchItem::Pattern(mut number) => {
-                    number.pattern = map.get(number.pattern);
-                    SketchItem::Pattern(number)
-                }
-                SketchItem::TextHeight(text) => SketchItem::TextHeight(map.get(text)),
-                SketchItem::PolygonSides(figure) => SketchItem::PolygonSides(map.get(figure)),
-                SketchItem::PolygonTurn(figure) => SketchItem::PolygonTurn(map.get(figure)),
-                SketchItem::EllipseWidth(entity) => SketchItem::EllipseWidth(map.get(entity)),
-                SketchItem::EllipseHeight(entity) => SketchItem::EllipseHeight(map.get(entity)),
-                SketchItem::EllipseTurn(entity) => SketchItem::EllipseTurn(map.get(entity)),
-            };
-            ValueKey::SketchItem(SketchItemValue { sketch, item })
-        }
-        ValueKey::Dimension(_)
-        | ValueKey::SketchItem(_)
-        | ValueKey::Param(_)
-        | ValueKey::Feature(_)
-        | ValueKey::Datum(_)
-        | ValueKey::Joint(_)
-        | ValueKey::Connector(_)
-        | ValueKey::Relation(_)
-        | ValueKey::CompPattern(_) => key,
-    }
+    if qymcad_doc::value_record(&key) == Some(AnyId::Sketch(sketch)) { key.moved(map) } else { key }
 }

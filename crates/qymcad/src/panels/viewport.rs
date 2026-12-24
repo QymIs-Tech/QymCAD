@@ -5,14 +5,14 @@
 //! click or a drag to the tool in hand - else to the selection, or to the tool the workbench takes for a press on a
 //! body - and a menu of the commands placed on what is under the pointer.
 
-use super::kept_marks::KeptMarks;
+use super::kept_marks::{FrameMarks, KeptMarks, MarksOf};
 use super::laid_sheet::{KeptSheet, laid_sheet};
 use std::sync::Arc;
 
 use qymcad_doc::{AnyId, Id, ItemRef, SketchRec};
 use qymcad_math::Point3;
 use qymcad_pick::{EmptyPlace, Hit, HitLayout, PickScope, PlaceKind as PickPlace, SketchKind, WantKind, Wants};
-use qymcad_raster::{CpuRenderer, EdgeLook, FaceLook, FloorLook, LaidMark, LayAsk, MarksAsked, lay_overlays};
+use qymcad_raster::{EdgeLook, FaceLook, FloorLook, LaidMark, LayAsk, MarksAsked, lay_overlays};
 use qymcad_scene::{AxisGuides, BoundsOf, Scene, SceneCache, SegmentBudget, scene_bounds};
 use qymcad_select::{Picked, PlaceKind, SelectionChange, SelectionOp, selection_op};
 use qymcad_shell::{Panel, PanelView};
@@ -26,9 +26,9 @@ use qymcad_ui::{
 };
 use qymcad_view::{Camera, ScreenPoint, View};
 use qymcad_viewport::{
-    ClickAt, ClickCount, DragAt, DragPhase, FrameCanvas, Grips, MenuAt, MovingPicture, OverlaysDrawn, PictureCanvas,
-    TOOL_HANDLES, ToolHandles, ViewLook, ViewportEvent, ViewportHand, ViewportMemory, ViewportView, picked_overlays,
-    point_under, viewport_frame,
+    ClickAt, ClickCount, DragAt, DragPhase, Grips, MenuAt, MovingPicture, OverlaysDrawn, PictureCanvas, TOOL_HANDLES,
+    ToolHandles, ViewLook, ViewportEvent, ViewportHand, ViewportMemory, ViewportView, picked_overlays, point_under,
+    tool_overlays, viewport_frame,
 };
 
 mod tool_box;
@@ -37,25 +37,21 @@ use tool_box::{FrameSpotsOf, ShownTool};
 
 use crate::ask::{Ask, ToolAsk};
 use crate::program::Program;
-use crate::scene::{camera_of, open_freedom, scene_now};
-use crate::start::Canvas;
+use crate::scene::{OverScene, camera_of, open_freedom, scene_now};
+use crate::start::{Canvas, CardCanvas};
 
+mod canvas;
 mod menu;
+use canvas::ViewCanvas;
 use menu::{canvas_menu, look_of};
 
 use crate::panels::menu::{MenuAge, MenuStays};
 
-/// THE RENDERER OF THE VIEW, as the area draws through it.
-enum ViewCanvas {
-    /// The graphics card: it draws the marks a body may hide; the window paints the rest over its picture.
-    Card(Box<PictureCanvas<qymcad_gpu::GpuRenderer>>),
-    /// The processor's raster: it draws every mark into its picture.
-    Processor(Box<PictureCanvas<CpuRenderer>>),
-}
-
 /// THE PANEL OF THE 3D VIEW and what it keeps between frames.
 pub(crate) struct ViewPanel {
     canvas: ViewCanvas,
+    /// The threads the processor draws on, should the card be lost.
+    threads: ThreadBudget,
     cache: SceneCache,
     gesture: qymcad_view::GestureState,
     memory: ViewportMemory,
@@ -65,7 +61,7 @@ pub(crate) struct ViewPanel {
     open_borders: super::open_borders::OpenBorders,
     /// The sheet of the open sketch laid for its pick by the frame before.
     sheet: KeptSheet,
-    /// The marks of the scene kept from the frame that laid them.
+    /// The marks of the scene, the selection and the tool kept from the frame that laid them.
     marks: KeptMarks,
 }
 
@@ -83,16 +79,18 @@ impl ViewPanel {
     /// The view drawn by `canvas`; the processor's raster runs on `threads`.
     pub(crate) fn new(canvas: Canvas, threads: ThreadBudget) -> ViewPanel {
         let cache = SceneCache::on(threads.clone());
+        let own = threads.clone();
         let canvas = match canvas {
-            Canvas::Card(renderer) => {
-                ViewCanvas::Card(Box::new(PictureCanvas::new(renderer.on(threads), OverlaysDrawn::HiddenInPicture)))
+            Canvas::Card(card) => {
+                let CardCanvas { renderer, way } = *card;
+                let card = PictureCanvas::new(renderer.on(threads), OverlaysDrawn::HiddenInPicture);
+                ViewCanvas::Card(Box::new(card.shown_by(way)))
             }
-            Canvas::Processor => {
-                ViewCanvas::Processor(Box::new(PictureCanvas::new(CpuRenderer::new(threads), OverlaysDrawn::InPicture)))
-            }
+            Canvas::Processor => ViewCanvas::processor(threads),
         };
         ViewPanel {
             canvas,
+            threads: own,
             cache,
             gesture: qymcad_view::GestureState::default(),
             memory: ViewportMemory::new(),
@@ -119,15 +117,14 @@ impl Panel<Ask> for ViewPanel {
         let held = program.hand.tools.held();
         let settings = &world.store.settings().viewport;
         let handles = held.as_ref().map(|tool| Arc::new(ToolHandles::lay(tool, &camera, settings.gizmo)));
-        let mut overlays = self.marks.of(&scene, shown, world.sketch(), open_freedom(world)).clone();
-        let picked = crate::scene::selection_lit_beside(world.session.read(), &scene, held.as_ref()).items;
+        let ask = MarksOf { read, scene: &scene, open: world.sketch(), tool: held.as_ref() };
+        let FrameMarks { mut overlays, held: lit } = self.marks.of(ask, open_freedom(world));
         let open = self.open_borders.of(&scene, read.derived()).iter().cloned();
-        let tool =
-            held.as_ref().zip(handles.as_ref()).map(|(tool, laid)| crate::scene::tool_lit(&scene, tool, laid, shown));
-        overlays.items.extend(picked.into_iter().chain(open).chain(tool.into_iter().flatten()));
+        let tool = held.as_ref().zip(handles.as_ref()).map(|(tool, laid)| tool_overlays(tool, laid, lit).items);
         // what the workbenches lay over the view (the badges of the constraints of the open sketch): drawn and hit
         let laid_over = crate::scene::laid_over_by(program, self.memory.hover());
-        overlays.items.extend(crate::scene::drawn_layouts(&laid_over));
+        let over = OverScene { tool: tool.unwrap_or_default(), borders: open.collect(), laid: &laid_over };
+        over.lay(&mut overlays);
         let layouts: Vec<&dyn HitLayout> = handles
             .iter()
             .map(|laid| -> &dyn HitLayout { laid.as_ref() })
@@ -163,13 +160,7 @@ impl Panel<Ask> for ViewPanel {
             framing: read.view().framing,
             look: look_of(world, settings, &self.canvas),
         };
-        let canvas: &mut dyn FrameCanvas = match &mut self.canvas {
-            ViewCanvas::Card(card) => {
-                let _health = card.renderer_mut().report_to(&world.lifecycle);
-                card.as_mut()
-            }
-            ViewCanvas::Processor(raster) => raster.as_mut(),
-        };
+        let canvas = self.canvas.told_to(&world.lifecycle);
         // the box of the tool stands in the part of the view no panel covers, as the released box stood clear of the
         // bars (`tool_frame/place.rs`); laid in the whole view it went under the tree or the properties
         let area = qymcad_shell::clear_view_of(ui).unwrap_or_else(|| ui.max_rect());
@@ -185,12 +176,7 @@ impl Panel<Ask> for ViewPanel {
         let reading = Reading { program, scene: &scene, view: shown, camera: &camera, handles: handles.as_deref() };
         for event in events {
             match event {
-                ViewportEvent::PictureRefused(refused) => {
-                    // said once: the first refusal marks it said
-                    if !std::mem::replace(&mut self.refused, true) {
-                        asks.push(Ask::Say(qymcad_notice::Notice::of(&refused)));
-                    }
-                }
+                ViewportEvent::PictureRefused(refused) => asks.extend(self.not_drawn(&refused, world, ui.ctx())),
                 ViewportEvent::ContextMenu(at) => {
                     asks.extend(reading.menu_select(&at));
                     self.menu = Some(at);

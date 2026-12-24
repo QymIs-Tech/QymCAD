@@ -57,14 +57,7 @@ fn laid(driver: &mut Driver) -> Laid {
 /// bar of the tool is none of them.
 fn switches(driver: &Driver) -> Vec<SeenNode> {
     let words = driver.say(key!("sk-ref-short"));
-    let fields: Vec<egui::Rect> = driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .filter(|node| node.role == "TextInput")
-        .filter_map(|node| node.bounds)
-        .collect();
+    let fields: Vec<egui::Rect> = driver.text_fields().filter_map(|node| node.bounds).collect();
     let in_row = |node: &SeenNode| {
         node.bounds.is_some_and(|rect| {
             fields.iter().any(|field| (field.center().y - rect.center().y).abs() < 4.0 && field.right() < rect.left())
@@ -294,8 +287,8 @@ fn polygon_with_a_reference_turn(driver: &mut Driver) {
 }
 
 /// A POLYGON WHOSE TURN STANDS AS A REFERENCE IS DELETED ALONE: the polygon of
-/// [`polygon_with_a_reference_turn`], a side clicked and Delete - the polygon is gone, the sketch and its line stay, the
-/// name pa goes with the turn it named.
+/// [`polygon_with_a_reference_turn`], a side clicked and Delete - the polygon is gone, the sketch and its line stay,
+/// the name pa goes with the turn it named.
 #[test]
 fn a_polygon_whose_turn_stands_as_a_reference_is_deleted_alone() {
     let mut driver = start("ref-polygon-deleted");
@@ -327,10 +320,10 @@ struct Held {
 
 /// THE WIDTH OF AN ELLIPSE NAMED AND MADE A REFERENCE READS THE WIDTH IT STANDS AT, as the released box of an ellipse
 /// gave each value it keeps its "ref." (`item_field_name`) and read a reference size off the ellipse: an ellipse laid
-/// about (0, 40) to (20, 40) through (0, 50), reopened by a double click on its rim, its width named "ew" and its "ref."
-/// pressed, Enter - reopened, the "ref." of the width stands on, its place stands empty and the name reads twice the
-/// major semi-axis the ellipse stands at (the reading after a move is the turn of a polygon's probe: a press on a point
-/// of an ellipse takes no drag).
+/// about (0, 40) to (20, 40) through (0, 50), reopened by a double click on its rim, its width named "ew" and its
+/// "ref." pressed, Enter - reopened, the "ref." of the width stands on, its place stands empty and the name reads twice
+/// the major semi-axis the ellipse stands at (the reading after a move is the turn of a polygon's probe: a press on a
+/// point of an ellipse takes no drag).
 #[test]
 fn the_width_of_an_ellipse_made_a_reference_reads_the_width_it_stands_at() {
     let mut driver = start("ref-ellipse-width");

@@ -232,10 +232,12 @@ impl SceneItem {
     }
 }
 
-/// What the edges of a scene are laid from ([`Scene::edge_source`]): two are the same when they hold the very blocks in
-/// the same order, the same sheet, and the same places of the bodies under a sheet.
+/// What the edges of a scene are laid from ([`Scene::edge_source`]): two are the same when they hold the very blocks
+/// with edges in the same order under the same items, the same sheet, and the same places of the bodies under a sheet.
 #[derive(Clone, Debug)]
 pub struct EdgeSource {
+    /// Whose each block is: where a run of edges stands is looked for by its item, and a twin shares the block.
+    items: Vec<ItemRef>,
     blocks: Vec<Arc<BodyBlock>>,
     sheet: Option<Frame3>,
     worlds: Vec<Placement>,
@@ -243,7 +245,8 @@ pub struct EdgeSource {
 
 impl PartialEq for EdgeSource {
     fn eq(&self, other: &EdgeSource) -> bool {
-        self.blocks.len() == other.blocks.len()
+        self.items == other.items
+            && self.blocks.len() == other.blocks.len()
             && self.blocks.iter().zip(&other.blocks).all(|(mine, theirs)| Arc::ptr_eq(mine, theirs))
             && self.sheet == other.sheet
             && self.worlds == other.worlds
@@ -335,21 +338,20 @@ impl Scene {
         self.cap
     }
 
-    /// WHAT THE EDGES OF THE SCENE ARE LAID FROM ([`crate::edge_budget`]): the blocks shown in their order and the
-    /// sheet of a sketch open, with where the bodies stand while a sketch is open (only the edges lying on its sheet
-    /// are drawn). The same, the edges drawn are the same in the frames of their bodies, wherever the bodies now
-    /// stand.
+    /// WHAT THE EDGES OF THE SCENE ARE LAID FROM ([`crate::edge_budget`]): the blocks shown that have edges, in
+    /// their order, and the sheet of a sketch open, with where their bodies stand while a sketch is open (only the
+    /// edges lying on its sheet are drawn). The same, the edges drawn are the same in the frames of their bodies,
+    /// wherever the bodies now stand. A block of no edges is left out: the tiles of a stock have none, and each frame
+    /// of a simulation cuts some of them.
     #[must_use]
     pub fn edge_source(&self) -> EdgeSource {
+        let edged = || self.items.iter().filter(|item| !item.block.edges.is_empty());
         let worlds = match self.sheet {
-            Some(_) => self.items.iter().map(SceneItem::world).collect(),
+            Some(_) => edged().map(SceneItem::world).collect(),
             None => Vec::new(),
         };
-        EdgeSource {
-            blocks: self.items.iter().map(|item| Arc::clone(&item.block)).collect(),
-            sheet: self.sheet,
-            worlds,
-        }
+        let blocks = edged().map(|item| Arc::clone(&item.block)).collect();
+        EdgeSource { items: edged().map(SceneItem::item).collect(), blocks, sheet: self.sheet, worlds }
     }
 
     /// Every edge of every item in the world, in the order of the items.
@@ -380,29 +382,7 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
     }
     cache.stats = SceneStats { answer: Answer::Made, built: 0, reused: 0 };
     let rules = Rules::of(input);
-    let mut items: Vec<SceneItem> = Vec::new();
-    let candidates: Vec<ItemRef> =
-        input.derived.bodies().keys().map(|key| ItemRef::Body(BodyRef::from(*key))).collect();
-    let shown: Vec<ShownItem> = candidates
-        .into_iter()
-        .filter_map(|item| match rules.item(item) {
-            Shown::Yes(standing) => Some(ShownItem { item, standing }),
-            Shown::No(_) => None,
-        })
-        .collect();
-    cache.prepare(
-        shown.iter().filter_map(|one| Some(block_source(&rules, one.item, &rules.drawn_mesh(one.item)?))).collect(),
-    );
-    for ShownItem { item, standing } in shown {
-        if let Some(made) = scene_item(&rules, item, standing, cache) {
-            items.push(made);
-        }
-    }
-    for laid in input.laid {
-        if let Some(made) = crate::laid::laid_item(&rules, laid, cache) {
-            items.push(made);
-        }
-    }
+    let mut items = items_shown(&rules, input, cache);
     let plate = input.plate.and_then(|plate| crate::laid::plate_body(plate, &mut cache.plate));
     let plate = plate.and_then(|plate| crate::laid::laid_item(&rules, &plate, cache)).map(|made| {
         let item = made.item();
@@ -419,16 +399,7 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
     let sketches = sketches_of(&rules);
     let free_contours = free_contours_of(&rules);
     let datums = datums_of(&rules);
-    // The base planes stand at rest only in an empty view, where they are what a first sketch is laid on; beside a
-    // body they hide it behind three squares and the faces of the body take a sketch instead - unless the tool in hand
-    // takes a plane, when they stand beside the body to be clicked clear of it. A sketch open is drawn on its own
-    // sheet, where the square of its plane is no drawing: the sheet shows its axes and its grid instead.
-    let open_sketch = matches!(input.editing, Editing::Sketch(_));
-    let asked = input.show.base_planes == crate::BasePlaneRule::Asked;
-    // the CAD aside for an add-on worked in takes its base planes with it
-    let cad = input.show.cad == crate::CadBodies::Shown;
-    let base_planes =
-        if (items.is_empty() || asked) && !open_sketch && cad { base_planes_of(&rules, half) } else { Vec::new() };
+    let base_planes = if base_planes_stand(input, &items) { base_planes_of(&rules, half) } else { Vec::new() };
     let cap = Look { tint: input.palette.colour(Role::CutLine), paint: Paint::Plain, pass: Pass::Solid };
     let sheet = match input.editing {
         Editing::Sketch(open) => sketches.iter().find(|shown| shown.sketch == open).map(|shown| shown.frame),
@@ -450,6 +421,45 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
     });
     cache.last = Some(Arc::clone(&scene));
     scene
+}
+
+/// The bodies shown and what the add-ons laid beside them, each on its block of `cache`.
+fn items_shown(rules: &Rules<'_>, input: &SceneInput<'_>, cache: &mut SceneCache) -> Vec<SceneItem> {
+    let mut items: Vec<SceneItem> = Vec::new();
+    let candidates: Vec<ItemRef> =
+        input.derived.bodies().keys().map(|key| ItemRef::Body(BodyRef::from(*key))).collect();
+    let shown: Vec<ShownItem> = candidates
+        .into_iter()
+        .filter_map(|item| match rules.item(item) {
+            Shown::Yes(standing) => Some(ShownItem { item, standing }),
+            Shown::No(_) => None,
+        })
+        .collect();
+    let bodies = shown.iter().filter_map(|one| Some(block_source(rules, one.item, &rules.drawn_mesh(one.item)?)));
+    // what an add-on lays is laid side by side with them: the hierarchy of a heavy copy is grown on every thread
+    cache.prepare(bodies.chain(input.laid.iter().map(|laid| crate::laid::source_of(rules, laid))).collect());
+    for ShownItem { item, standing } in shown {
+        if let Some(made) = scene_item(rules, item, standing, cache) {
+            items.push(made);
+        }
+    }
+    for laid in input.laid {
+        if let Some(made) = crate::laid::laid_item(rules, laid, cache) {
+            items.push(made);
+        }
+    }
+    items
+}
+
+/// Whether the base planes stand in the scene of `items`. At rest only in an empty view, where they are what a first
+/// sketch is laid on; beside a body they hide it behind three squares and the faces of the body take a sketch instead -
+/// unless the tool in hand takes a plane, when they stand beside the body to be clicked clear of it. A sketch open is
+/// drawn on its own sheet, where the square of its plane is no drawing: the sheet shows its axes and its grid instead.
+/// The CAD aside for an add-on worked in takes its base planes with it.
+fn base_planes_stand(input: &SceneInput<'_>, items: &[SceneItem]) -> bool {
+    let open_sketch = matches!(input.editing, Editing::Sketch(_));
+    let asked = input.show.base_planes == crate::BasePlaneRule::Asked;
+    (items.is_empty() || asked) && !open_sketch && input.show.cad == crate::CadBodies::Shown
 }
 
 /// THE SCENE OF ONE COMPONENT of `scene`: the bodies of `component` and of everything inside it, as they stand in the

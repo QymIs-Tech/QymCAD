@@ -111,7 +111,7 @@ Handles, badges and guides:
 - `BadgeRow`, `BadgeGlyph`, `BadgeGlyph::as_seen`, `BadgeAnchor`, `BadgeStanding`, `ShowConstraints` (of the badges and of the dimensions alike) - one badge to lay out, what it shows (as a turned view shows it),
   where it stands, whether it is in conflict, and the switch that shows the constraints (only the conflicts and the
   constraints of the geometry worked on, `ConstraintBadges::near`, while it is off)
-- `centre_lines`, `centre_lines_of`, `CentreLine`, `CentreWay` - the centre lines of the whole circles of a sketch, or of one curve, drawn and snapped to from the one formula
+- `centre_lines`, `centre_lines_of`, `CentreLine`, `CentreWay` - the centre lines of the whole circles of a sketch, or of the curves given, drawn and snapped to from the one formula
   from one list
 
 ## Must not

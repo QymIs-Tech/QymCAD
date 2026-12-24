@@ -18,6 +18,8 @@ qymcad-doc.workspace = true
 qymcad-pick.workspace = true
 qymcad-select.workspace = true
 qymcad-math.workspace = true
+# the arc a turn runs over, drawn exact
+qymcad-curve2.workspace = true
 qymcad-phrase.workspace = true
 qymcad-notice.workspace = true
 qymcad-raster.workspace = true

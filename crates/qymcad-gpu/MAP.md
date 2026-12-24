@@ -92,6 +92,38 @@ THE EDGES OF A FRAME ON THE CARD: the scene's edges within the budget ([`edge_bu
   - `pub(crate) fn runs(&self) -> &[EdgeRun]` - The runs of the instances, one body each.
   - `pub(crate) fn worlds(&self, scene: &Scene) -> Vec<Placement>` - Where the body of each run stands in `scene`, in the order of the runs: what the card carries each run by.
 
+## `qymcad_gpu::kept`
+
+THE KEPT LISTS OF A FRAME ON THE CARD ([`Overlay::Kept`]): the lines and the glyphs of a drawing as instances of
+
+- `pub(crate) const KEPT_STRIDE: u64` - The bytes of one piece: both ends from the origin of its list, how far each end is from where it lands (x, y in points), the width in points, the colour, the length of a dash in points (0 for a solid line) and how far along its polyline the piece starts in millimetres, the radius of a ring in points (0 for none).
+- `struct KeptFrom` - What the instances of a list were made from.
+- `impl KeptFrom`
+  - `fn of(ask: &KeptAsk<'_>, held: HeldList<'_>, made: Option<&KeptFrom>) -> KeptFrom` - What the instances of `held` are made from in the frame of `ask`; a list made before, from `made`, is not walked again to learn whether the scene or the scale matters to it.
+  - `fn same(&self, other: &KeptFrom) -> bool` - Whether the instances made from these are those of `other`.
+- `struct KeptPart` - The instances of the marks of one depth of a list, in as many buffers as the card needs to hold them.
+- `struct PartRun` - One buffer of instances.
+- `impl KeptPart`
+  - `fn write(&mut self, gpu: &GpuDevice, bytes: &[u8])` - The instances `bytes` written, in as many buffers as they take.
+  - `fn drawn(&self) -> impl Iterator<Item = KeptDrawn<'_>>` - Its instances written.
+- `struct KeptRun` - The instances of one list on the card.
+- `pub(crate) struct KeptAsk` - What the lists of a frame are written from.
+- `pub(crate) struct KeptBuffers` - The kept lists of a frame on the card.
+- `struct LookBytes` - The look of a piece as the shader reads it ([`KEPT_STRIDE`]).
+- `fn piece_bytes(out: &mut Bytes, piece: &ModelPiece, origin: Point3)` - One piece written as an instance, its ends from `origin`.
+- `impl KeptRun`
+  - `fn empty() -> KeptRun` - The run of no list.
+  - `fn write(&mut self, gpu: &GpuDevice, ask: &KeptAsk<'_>, held: HeldList<'_>)` - The instances of `held`: as they are when they were made from the same, written anew otherwise.
+  - `fn make(&mut self, gpu: &GpuDevice, ask: &KeptAsk<'_>, from: &KeptFrom, over: OverDepth)` - The instances of the marks of the depth `over` of the list of `from` written anew, laid on the threads of `ask`: the rough path over a relief lays its 900 000 arcs again for every other scale of the view.
+- `const MARKS_A_RUN: usize` - How many marks of a list are laid as one piece of work for a thread.
+- `fn first_place(ask: &ModelAsk<'_>) -> Option<Point3>` - Where the first piece of the marks of `ask` starts.
+- `impl KeptBuffers`
+  - `pub(crate) fn write(&mut self, gpu: &GpuDevice, ask: &KeptAsk<'_>)` - The kept lists of a frame on the card, in their order: a list written before is found by itself, whatever its place, and one laid anew takes the buffers of a list gone.
+  - `pub(crate) fn stands(&self) -> impl Iterator<Item = Placement> + '_` - Where the origin of each list is drawn, from the centre of the view, in their order: what the card carries each by.
+  - `pub(crate) fn instances(&self, over: OverDepth) -> impl Iterator<Item = KeptDrawnOf<'_>>` - The instances of the marks of the depth `over`, each with the place of its list among them.
+- `pub(crate) struct KeptDrawnOf` - Instances of a list, and its place among the kept lists of the frame.
+- `pub(crate) struct KeptDrawn` - The instances of one list.
+
 ## `qymcad_gpu::mirror`
 
 THE SHADER'S VERTEX STEP AND ITS BACK-FACE RULE, written again on the processor in the shader's own `f32`
@@ -145,21 +177,23 @@ THE OVERLAYS A BODY MAY HIDE, ON THE CARD: the marks of the one layout of the ov
 - `const FILL_SLACK: f32` - A fill's depth is raised by this share before it is compared with the bodies' ([`qymcad_raster::DepthNumbers`]).
 - `pub(crate) struct MarkCount` - What the marks of a frame were written as.
 - `pub(crate) struct MarkAsk` - What the marks of a frame are written from.
-- `struct Grown` - One growing buffer of the card.
+- `const NEAREST: f32` - The depth number nearest to the eye: a mark over everything passes every test of depth there.
+- `pub(crate) struct Grown` - One growing buffer of the card.
 - `impl Grown`
-  - `fn write(&mut self, gpu: &GpuDevice, bytes: &[u8], least: u64, label: &'static str)` - `bytes` written at the start of the buffer, made larger first when they do not fit.
-- `pub(crate) struct MarkBuffers` - The marks of the overlays a body may hide, on the card.
-- `pub(crate) fn packed(colour: Rgb) -> u32` - The colour of a mark or an edge as the shader reads it: a byte a channel.
+  - `pub(crate) fn write(&mut self, gpu: &GpuDevice, bytes: &[u8], least: u64, label: &'static str)` - `bytes` written at the start of the buffer, made larger first when they do not fit.
+  - `pub(crate) fn buffer(&self) -> Option<&wgpu::Buffer>` - The buffer, once anything was written.
+- `pub(crate) struct MarkBuffers` - The marks of the overlays of one depth, on the card.
+- `pub(crate) fn packed(colour: Rgb, cover: f32) -> u32` - The colour of a mark or an edge as the shader reads it: a byte a channel, the last how much of a pixel it covers.
 - `fn corner(out: &mut Bytes, grid: PixelGrid, camera: &Camera, point: MarkPoint, depth: f32)` - A point of the screen in pixels of the frame, with its depth.
 - `struct DashPx` - The dashes of a piece in pixels: the length of a dash (0 for a solid line) and where the piece starts in them.
 - `impl MarkBuffers`
-  - `pub(crate) fn write(&mut self, gpu: &GpuDevice, ask: &MarkAsk<'_>) -> MarkCount` - The marks of `ask` a body may hide, written to the card for this frame.
+  - `pub(crate) fn write(&mut self, gpu: &GpuDevice, ask: &MarkAsk<'_>) -> MarkCount` - The marks of `ask`, written to the card for this frame.
   - `pub(crate) fn lines(&self) -> Option<&wgpu::Buffer>` - The instances of the lines, when there are any.
   - `pub(crate) fn fills(&self) -> Option<&wgpu::Buffer>` - The corners of the fills, when there are any.
 
 ## `qymcad_gpu::pipelines`
 
-THE PIPELINES OF THE CARD: the shader, the layouts of what it reads, and the seven ways it draws - the solid bodies,
+THE PIPELINES OF THE CARD: the shader, the layouts of what it reads, and the eight ways it draws - the solid bodies,
 
 - `pub(crate) const COLOUR_FORMAT: wgpu::TextureFormat` - The format of the picture: standard RGB bytes kept as they are, premultiplied, as the processor's raster lays them down.
 - `pub(crate) const DEPTH_FORMAT: wgpu::TextureFormat` - The format of the depth: the camera's REVERSED depth number, a float, cleared to 0 and compared greater, which keeps the same relative precision at every distance.
@@ -178,10 +212,11 @@ THE PIPELINES OF THE CARD: the shader, the layouts of what it reads, and the sev
 - `fn body_pipeline(common: &Common<'_>, layout: &wgpu::PipelineLayout, pass: BodyPass) -> wgpu::RenderPipeline` - A pipeline of bodies.
 - `fn floor_pipeline(common: &Common<'_>, layout: &wgpu::PipelineLayout) -> wgpu::RenderPipeline` - THE FLOOR: one triangle over the frame at the far end of the depth, passing only where no solid body was drawn, writing no depth, so a ghost drawn after it shows the floor behind through itself.
 - `fn edge_pipeline(common: &Common<'_>, layout: &wgpu::PipelineLayout) -> wgpu::RenderPipeline` - THE EDGES: a strip of two triangles per segment, one instance a segment, its depth written by the fragment so a line hides behind the solid bodies standing in front of it and writes no depth of its own.
-- `struct Alone` - How a pipeline over the frame's block alone draws: its entry points, its vertices and how they step.
-- `fn alone_pipeline(common: &Common<'_>, layout: &wgpu::PipelineLayout, alone: &Alone<'_>) -> wgpu::RenderPipeline` - A pipeline that reads the frame's block alone, blends premultiplied, writes no depth and passes where it stands at or in front of what was drawn.
+- `struct MarkPipe` - How a pipeline of marks draws: its entry points, its vertices and how they step, and what it is seen before.
+- `fn mark_pipeline(common: &Common<'_>, layout: &wgpu::PipelineLayout, pipe: &MarkPipe<'_>) -> wgpu::RenderPipeline` - A pipeline of marks: blends premultiplied, writes no depth and passes where its test of depth lets it.
 - `fn mark_line_pipeline(common: &Common<'_>, layout: &wgpu::PipelineLayout) -> wgpu::RenderPipeline` - THE LINES OF THE OVERLAYS A BODY MAY HIDE: a strip of two triangles per straight piece, one instance a piece, laid in pixels by the raster's layout; its depth written by the fragment so the line hides behind the solid bodies in front of it.
 - `fn mark_fill_pipeline(common: &Common<'_>, layout: &wgpu::PipelineLayout) -> wgpu::RenderPipeline` - THE FILLS OF THE OVERLAYS A BODY MAY HIDE: the triangles of the fills of faces, in pixels with their depth, both windings drawn, hidden where a body stands in front of the face.
+- `fn kept_pipeline(common: &Common<'_>, layout: &wgpu::PipelineLayout, over: OverDepth) -> wgpu::RenderPipeline` - THE KEPT LISTS: a strip of two triangles per piece, one instance a piece, laid in the world and projected by the shader, over everything drawn before or hidden behind the solid bodies in front of it.
 
 ## `qymcad_gpu::refused`
 
@@ -205,14 +240,16 @@ THE RENDERER OF THE CARD: a [`FrameInput`] drawn into an offscreen picture by th
 - `fn popped(scope: wgpu::ErrorScopeGuard) -> Option<GpuFault>` - The fault an error scope caught, if any.
 - `impl GpuRenderer`
   - `pub fn new(gpu: GpuDevice, plan: GraphicsPlan) -> Result<GpuRenderer, GpuRefused>` - A renderer drawing on `gpu` as `plan` says: its samples a pixel, baked into every pipeline.
-  - `pub fn on(self, threads: ThreadBudget) -> GpuRenderer` - The renderer making the blocks of the scene on `threads`.
+  - `pub fn on(self, threads: ThreadBudget) -> GpuRenderer` - The renderer making the blocks of the scene and the kept lists on `threads`.
   - `pub fn plan(&self) -> &GraphicsPlan` - The plan the renderer draws by.
   - `pub fn health(&self) -> Health` - Whether the device still draws.
   - `pub fn report_to(&mut self, lifecycle: &Lifecycle) -> Health` - THE LOST DEVICE TOLD TO THE JOURNAL, once: the graphics ladder of the next start reads it and steps down.
   - `pub fn take_faults(&mut self) -> Vec<GpuFault>` - The faults the device raised since the last call, the frames that failed by them refused: what a scope caught in a frame and what no scope caught, oldest first.
   - `pub fn frame_view(&self) -> Option<&wgpu::TextureView>` - The picture of the last frame on the card, one sample a pixel, for the window to show as a texture; none before the first frame.
   - `pub(crate) fn draw_work(&mut self, work: &Work<'_>) -> Result<DrawStats, PictureRefused>` - Draws a frame of `work`, or says why not.
-  - `fn encode(&self, encoder: &mut wgpu::CommandEncoder, targets: &Targets, work: &Work<'_>, stats: &mut DrawStats)` - The passes of a frame, in the raster's order: solid, floor, edges, the overlays a body may hide, the depth of the ghosts, their colour.
+  - `fn encode(&self, encoder: &mut wgpu::CommandEncoder, targets: &Targets, work: &Work<'_>, stats: &mut DrawStats)` - The passes of a frame, in the raster's order: solid, floor, edges, the overlays a body may hide, the depth of the ghosts, their colour, the kept lists over everything.
+  - `fn fills(&self, pass: &mut wgpu::RenderPass<'_>, marks: &MarkBuffers, count: MarkCount)` - The fills of `marks`, `count` of them written for this frame.
+  - `fn kept_lists(&self, pass: &mut wgpu::RenderPass<'_>, work: &Work<'_>, over: OverDepth)` - The marks of the depth `over` of the kept lists, each list where the frame draws it moved to: its place after the pieces' and the edges'.
   - `fn pieces(&self, render: &mut wgpu::RenderPass<'_>, blocks: &GpuBlocks, pass: Pass, pipeline: &wgpu::RenderPipeline) -> u32` - Draws every piece of `pass` with `pipeline`; answers the triangles drawn.
   - `fn read_colour(&self, size: PixelSize) -> Option<Picture>` - The pixels of the colour of the last frame, read off the card.
 - `fn canvas(work: &Work<'_>) -> wgpu::Color` - The colour the frame is cleared to: what lies under everything, premultiplied.
@@ -239,11 +276,11 @@ WHAT THE CARD HOLDS BETWEEN FRAMES: the buffers of the scene's blocks, the look 
 - `const FLAT: u32` - The bit of a row filled flat, not lit; the shader's `FLAT`.
 - `pub(crate) struct Chunk` - One buffer of vertices and its buffer of indices.
 - `pub(crate) struct SceneBuffers` - The buffers of the scene, laid as the blocks place their pieces.
-- `struct Filled` - How much one chunk holds.
 - `impl SceneBuffers`
-  - `pub(crate) fn upload(&mut self, gpu: &GpuDevice, blocks: &GpuBlocks) -> Uploaded` - Uploads the geometry of `blocks` when it is not what the card holds.
+  - `pub(crate) fn upload(&mut self, gpu: &GpuDevice, blocks: &GpuBlocks) -> Uploaded` - Uploads of the geometry of `blocks` what the card does not hold.
   - `fn write_piece(&self, gpu: &GpuDevice, piece: &qymcad_scene::GpuPiece)` - Writes one piece into the chunk that holds it, whole: its vertices at one offset, its indices at another, the indices local to the piece and its first vertex the base vertex of the draw.
   - `pub(crate) fn chunk(&self, chunk: u32) -> Option<&Chunk>` - The chunk `chunk`.
+- `fn chunk_of(device: &wgpu::Device, room: ChunkRoom) -> Chunk` - The buffers of a chunk of `room`.
 - `pub(crate) enum Uploaded` - Whether a frame sent the geometry to the card.
 - `fn len(n: usize) -> u64` - A count of elements as a `u64`.
 - `struct LookTexture` - The look table on the card and how many rows it has room for.

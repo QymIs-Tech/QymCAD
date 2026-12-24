@@ -6,6 +6,7 @@
 //! the outline of every face of the body the kernel's trial would land: the sides of a face's triangles that no other
 //! triangle of the same face shares, which are the face's edges.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use qymcad_mesh::Triangle3;
@@ -18,16 +19,11 @@ use crate::ToolHandles;
 /// The width of the outline of a preview body, points.
 const PREVIEW_LINE: f64 = 1.6;
 
-/// THE OVERLAYS OF THE TOOL IN HAND: the fill and outline of the previewed body, over them the picks it holds lit in
-/// `scene` ([`held_picks_overlays`]), its inputs and the ghost of the pointer, then its handles, laid as `handles`
-/// (made by [`ToolHandles::lay`] for the camera of the frame and handed to the pick too).
+/// THE OVERLAYS OF THE TOOL IN HAND: the fill and outline of the previewed body, over them the picks it holds lit,
+/// `held` ([`HeldLit::overlays`], or the list of them kept), its inputs and the ghost of the pointer, then its handles,
+/// laid as `handles` (made by [`ToolHandles::lay`] for the camera of the frame and handed to the pick too).
 #[must_use]
-pub fn tool_overlays(
-    scene: &qymcad_scene::Scene,
-    view: &ToolView<'_>,
-    handles: &Arc<ToolHandles>,
-    sag: qymcad_math::Length,
-) -> OverlayList {
+pub fn tool_overlays(view: &ToolView<'_>, handles: &Arc<ToolHandles>, held: OverlayList) -> OverlayList {
     // THE PREVIEW FIRST, THE PICKS OVER IT: the fill of the new faces lies on top of the body at the cover of a trial
     // (110 of 255), and under it the line of an edge picked, of another set or of the row under the pointer reads in
     // no colour of its own - the front edge of a block rounded in two sets, its strip over the line of its corner
@@ -41,7 +37,7 @@ pub fn tool_overlays(
         }
         Some(Preview::Refused(_) | Preview::Pending | Preview::Shown | Preview::Nothing) | None => {}
     }
-    list.items.extend(held_picks_overlays(scene, view, sag).items);
+    list.items.extend(held.items);
     list.items.extend(view.derived.inputs.items.iter().cloned());
     if let Some(ghost) = view.follow.ghost() {
         list.items.extend(ghost.items.iter().cloned());
@@ -57,6 +53,7 @@ pub fn tool_overlays(
 /// the kernel named of a blend it did not build) and the bodies they are lit on - each body an edge the tool picked
 /// among them stands on, or, where it picked none of them, each body of its picks, once. A refusal of the trial stands
 /// in the stage, the preview of a result let go.
+#[derive(Clone, Debug, PartialEq)]
 struct RefusedEdges {
     items: Vec<qymcad_doc::ItemRef>,
     names: Vec<qymcad_doc::NameId>,
@@ -85,13 +82,7 @@ fn refused_edges_of(view: &ToolView<'_>) -> RefusedEdges {
 
 /// The items `picks` stand on, each once, in the order they first come.
 fn items_once<'a>(picks: impl Iterator<Item = &'a qymcad_select::Picked>) -> Vec<qymcad_doc::ItemRef> {
-    let mut items: Vec<qymcad_doc::ItemRef> = Vec::new();
-    for picked in picks {
-        if !items.contains(&picked.item) {
-            items.push(picked.item);
-        }
-    }
-    items
+    qymcad_math::each_once(picks.map(|picked| picked.item))
 }
 
 impl RefusedEdges {
@@ -124,41 +115,61 @@ impl RefusedEdges {
 /// held: lit as both, the light of the pick covered the refusal. What the operation takes beyond the picks
 /// ([`qymcad_tool::Derived::taken`], the tangent chain of a blend) is lit in its own colour; the values of the row the
 /// pointer stands on in the box (the edge of "Radius (2)") are lit as what is under the pointer.
-#[must_use]
-pub fn held_picks_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, sag: qymcad_math::Length) -> OverlayList {
-    let refused = refused_edges_of(view);
-    let others = in_other_sets(view);
-    let held = held_lit(view, &refused, &others);
-    let mut list = crate::picked_overlays(scene, &held, sag);
-    list.items.extend(refused.lit(scene, sag));
-    // the edges of the other sets of a slot muted beside those of the set picked into now
-    for item in items_once(others.iter().filter(|p| !refused.holds(p))) {
-        let names: Vec<qymcad_doc::NameId> = others
-            .iter()
-            .filter(|p| p.item == item && !refused.holds(p))
-            .filter_map(|p| p.sub.map(|sub| sub.name()))
-            .collect();
-        list.items.extend(crate::edges_lit(scene, item, &names, OverlayRole::OtherSet, sag));
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeldLit {
+    held: Vec<qymcad_select::Picked>,
+    refused: RefusedEdges,
+    others: Vec<qymcad_select::Picked>,
+    pointed: Vec<qymcad_select::Picked>,
+    taken: Vec<qymcad_select::Picked>,
+}
+
+impl HeldLit {
+    /// What the tool of `view` holds and lights now: two that are one light the same in one scene.
+    #[must_use]
+    pub fn of(view: &ToolView<'_>) -> HeldLit {
+        let refused = refused_edges_of(view);
+        let others = in_other_sets(view);
+        let held = held_lit(view, &refused, &others);
+        HeldLit { held, refused, others, pointed: pointed_row_values(view), taken: view.derived.taken.clone() }
     }
-    // the values of the row the pointer stands on in the box, lit over the rest as what is under the pointer
-    let pointed = pointed_row_values(view);
-    for item in items_once(pointed.iter()) {
-        let names: Vec<qymcad_doc::NameId> =
-            pointed.iter().filter(|p| p.item == item).filter_map(|p| p.sub.map(|sub| sub.name())).collect();
-        list.items.extend(crate::edges_lit(scene, item, &names, OverlayRole::Highlight, sag));
+
+    /// The things held, lit in `scene`, curves laid within `sag`.
+    #[must_use]
+    pub fn overlays(&self, scene: &qymcad_scene::Scene, sag: qymcad_math::Length) -> OverlayList {
+        let HeldLit { held, refused, others, pointed, taken } = self;
+        let mut list = crate::picked_overlays(scene, held, sag);
+        list.items.extend(refused.lit(scene, sag));
+        // the edges of the other sets of a slot muted beside those of the set picked into now
+        let muted = others.iter().filter(|p| !refused.holds(p));
+        list.items.extend(edges_of(scene, muted, OverlayRole::OtherSet, sag));
+        // the values of the row the pointer stands on in the box, lit over the rest as what is under the pointer
+        list.items.extend(edges_of(scene, pointed.iter(), OverlayRole::Highlight, sag));
+        // what the blend takes beyond the picks (its tangent chain), each edge lit once, a refused one as refused
+        let taken = taken.iter().filter(|t| !refused.holds(t));
+        list.items.extend(edges_of(scene, taken, OverlayRole::Taken, sag));
+        list
     }
-    // what the blend takes beyond the picks (its tangent chain), each edge lit once, a refused one as refused
-    for item in items_once(view.derived.taken.iter().filter(|t| !refused.holds(t))) {
-        let names: Vec<qymcad_doc::NameId> = view
-            .derived
-            .taken
-            .iter()
-            .filter(|t| t.item == item && !refused.holds(t))
-            .filter_map(|t| t.sub.map(|sub| sub.name()))
-            .collect();
-        list.items.extend(crate::edges_lit(scene, item, &names, OverlayRole::Taken, sag));
+}
+
+/// The edges among `picks` lit as `role` says, item by item in the order they first come.
+fn edges_of<'p>(
+    scene: &qymcad_scene::Scene,
+    picks: impl Iterator<Item = &'p qymcad_select::Picked>,
+    role: OverlayRole,
+    sag: qymcad_math::Length,
+) -> Vec<Overlay> {
+    let mut items: Vec<qymcad_doc::ItemRef> = Vec::new();
+    let mut names: HashMap<qymcad_doc::ItemRef, Vec<qymcad_doc::NameId>> = HashMap::new();
+    for picked in picks {
+        let of_item = names.entry(picked.item).or_insert_with(|| {
+            items.push(picked.item);
+            Vec::new()
+        });
+        of_item.extend(picked.sub.map(|sub| sub.name()));
     }
-    list
+    let picked_of = |item: &qymcad_doc::ItemRef| names.get(item).map_or(&[][..], Vec::as_slice);
+    items.iter().flat_map(|item| crate::edges_lit(scene, *item, picked_of(item), role, sag)).collect()
 }
 
 /// The things of the model the row the pointer stands on in the box stands for ([`ToolView::pointed_row`]): the value
@@ -213,7 +224,7 @@ pub fn held_picks(view: &ToolView<'_>) -> Vec<qymcad_select::Picked> {
 }
 
 /// THE WHOLE BODIES AND COMPONENTS THE TOOL IN HAND HOLDS, painted hot by the scene ([`crate::painted_whole`]): the
-/// picks it lights as held ([`held_picks_overlays`]), those refused or in another set of a slot left out.
+/// picks it lights as held ([`HeldLit`]), those refused or in another set of a slot left out.
 #[must_use]
 pub fn held_painted(view: &ToolView<'_>) -> Vec<qymcad_scene::ItemLook> {
     let refused = refused_edges_of(view);

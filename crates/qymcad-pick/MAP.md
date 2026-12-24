@@ -106,10 +106,12 @@ A box drawn on the sheet and what it takes. The one job owned here: [`in_box_she
   - `fn takes_rect(self, drawn: ScreenRect) -> bool` - Whether the box takes the drawn rectangle `drawn` by its rule.
   - `pub fn rect(self) -> ScreenRect` - The rectangle the box covers.
 - `pub fn in_box_sheet(scene: &SheetScene<'_>, frame: ScreenBox, wants: &Wants) -> Vec<Hit>` - What a box on the sheet takes, for the tool's wish: the points, the curves, the texts and the closed contours, in the order the sketch lists them.
+- `enum Lies` - Where a box lies against another.
 - `struct SheetBox` - The box laid on the sheet: its area and its four edges as curves.
 - `impl SheetBox`
   - `fn of(scene: &SheetScene<'_>, rect: ScreenRect) -> SheetBox` - The box covering the screen rectangle `rect`.
   - `fn holds(&self, p: Point2) -> bool` - Whether `p` lies inside the box, edges included.
+  - `fn lies(&self, held: Box2) -> Lies` - Where the box `held` lies against this one.
   - `fn takes(&self, curve: &Curve, rule: BoxRule) -> bool` - Whether the box takes `curve` by `rule`.
 
 ## `qymcad_pick::dimension`
@@ -163,7 +165,7 @@ The centre lines of the circles of a sketch: the level and the upright line thro
 - `const CENTRE_LINE_REACH: f64` - How far a centre line runs from the centre, in radii of its circle: a quarter of the radius past the rim, as a drawing marks the centre of a hole.
 - `pub enum CentreWay` - Which of the two centre lines of a circle.
 - `pub struct CentreLine` - One centre line of a whole circle.
-- `pub fn centre_lines(sketch: &SheetSketch) -> Vec<CentreLine>` - THE CENTRE LINES of the whole circles `sketch` shows, two per circle, in the order of its curves.
+- `pub fn centre_lines<'c>(curves: impl IntoIterator<Item = &'c SheetCurve>) -> impl Iterator<Item = CentreLine>` - THE CENTRE LINES of the whole circles among `curves`, two per circle, in their order.
 - `pub fn centre_lines_of(circle: Id<EntityRec>, curve: &Curve) -> Vec<CentreLine>` - THE TWO CENTRE LINES OF ONE CURVE `curve`, the curve `circle` of its sketch: the level and the upright line through its centre when it is a whole circle, none otherwise.
 
 ## `qymcad_pick::handles`

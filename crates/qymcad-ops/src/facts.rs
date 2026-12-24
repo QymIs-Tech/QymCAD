@@ -20,6 +20,7 @@ use qymcad_math::{AxisLine, AxisSpan, Box3, Frame3, Length, Placement, Point2, P
 use qymcad_mesh::{MeshEdge, cylinders::CylinderSide};
 use qymcad_meshfit::RecogniseSettings;
 use qymcad_phrase::Phrase;
+use qymcad_threads::ThreadBudget;
 
 use crate::{ProjSource, PullMechanism};
 pub use nothing::NothingDerived;
@@ -29,6 +30,12 @@ pub trait DerivedFacts {
     /// The revision these facts were read against: its document and the evaluation of its values. `None` for facts
     /// read against no revision. A check of that very revision reads its numbers from here ([`crate::CheckCtx`]).
     fn revision(&self) -> Option<&DocState> {
+        None
+    }
+
+    /// The threads of the program a job made of these facts, or the frame that reads them, spreads its items on; `None`
+    /// for facts that carry none, whose work stays on its own thread.
+    fn threads(&self) -> Option<&ThreadBudget> {
         None
     }
 
@@ -211,8 +218,9 @@ pub trait DerivedFacts {
     fn drawn_shape(&self, side: &qymcad_doc::SideFile, fineness: Fineness) -> ShapeDrawn;
 
     /// THE BODY `body` DRAWN AS A COPY TAKEN OF IT NOW WOULD BE: its mesh, its edges and the kinds of its faces under
-    /// the names a copy carries, read off the last rebuild with no kernel and no wait. [`ShapeDrawn::Unfinished`] for a
-    /// body not built, a bare mesh, and the facts of a check.
+    /// the names a copy carries, read off the last rebuild with no kernel and no wait. A bare mesh is drawn from the
+    /// very copy, with the surfaces found in it: [`ShapeDrawn::Waiting`] while jobs write and draw it.
+    /// [`ShapeDrawn::Unfinished`] for a body not built and the facts of a check.
     fn body_drawn(&self, body: BodyRef) -> ShapeDrawn;
 
     /// THE VALUE AN ADD-ON DERIVES under `ask.key` (the path of an operation laid for the view, the run of a setup):
@@ -282,8 +290,8 @@ pub struct PlateAsk {
 pub struct ShapeCopy {
     /// What was copied.
     pub of: ShapeOf,
-    /// The bytes of its shape.
-    pub bytes: std::sync::Arc<[u8]>,
+    /// The bytes of its shape, with their digest.
+    pub file: qymcad_doc::SideFile,
 }
 
 /// What a body is as it was last built ([`DerivedFacts::body_facts`]).

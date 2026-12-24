@@ -458,8 +458,7 @@ fn single_set(values: &[SlotValue], sketch: &SketchRec, steer: Option<Point2>) -
             points.extend(made.iter().copied().filter(|point| !put_away.contains(point)));
         }
     }
-    let mut seen = BTreeSet::new();
-    points.retain(|point| seen.insert(*point));
+    let points = qymcad_math::each_once(points);
     match points[..] {
         [] => None,
         [one] => Some(CornerSet::Vertex(one)),

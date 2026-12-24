@@ -17,7 +17,7 @@
 //!   the processor's raster or the graphics card) and shown as a texture of the toolkit; what of the overlays the
 //!   picture holds and what the window paints over it is said by [`OverlaysDrawn`].
 //! - [`BakedLetters`]: the captions of a picture drawn off the window, in the person's words.
-//! - [`scene_overlays`], [`hit_overlays`], [`picked_overlays`], [`tool_overlays`], [`ToolHandles`]: THE PRODUCER of
+//! - [`SceneMarks`], [`hit_overlays`], [`picked_overlays`], [`tool_overlays`], [`ToolHandles`]: THE PRODUCER of
 //!   the overlays of the view: the datums, the base planes and the sketches shown, what the pointer is over, what is
 //!   selected, the inputs, the ghost, the preview and the handles of the tool in hand. A colour is a meaning
 //!   ([`qymcad_raster::OverlayRole`]); the handles are one value drawn and hit. The marks of a sketch are drawn over
@@ -47,19 +47,19 @@ mod tool;
 mod under;
 mod view;
 
-pub use canvas::{FrameCanvas, OverlaysDrawn, Painted, PictureCanvas};
+pub use canvas::{FrameCanvas, OverlaysDrawn, Painted, PictureCanvas, PictureTexture, ReadBack};
 pub use cube::cube_in;
 pub use event::{BoxDone, ClickAt, ClickCount, DragAt, DragPhase, MenuAt, ScreenMove, ViewportEvent};
 pub use frame::{ViewportHand, ViewportMemory, viewport_frame};
 pub use handles::{TOOL_HANDLES, ToolHandles};
 pub use letters::BakedLetters;
 pub use marks::{
-    Argue, BasePlanes, HitLight, MarksAsk, MarksView, PointsJudged, edges_lit, faces_lit, hit_overlays, middle_marks,
-    painted_whole, picked_overlays, scene_overlays, shown_selected, snap_overlays,
+    Argue, BasePlanes, HitLight, MarksAsk, MarksView, PointsJudged, SceneMarks, edges_lit, faces_lit, hit_overlays,
+    middle_marks, painted_whole, picked_overlays, shown_selected, snap_overlays,
 };
 pub use other::{OtherAsked, OtherStep};
 pub use sheet_grid::drawn_step;
 pub use sheet_pick::{BodyEdges, sheet_sketch};
-pub use tool::{held_painted, held_picks, held_picks_overlays, items_of, tool_overlays};
+pub use tool::{HeldLit, held_painted, held_picks, items_of, tool_overlays};
 pub use under::{Picker, SheetSnap, Under, face_at, point_under};
 pub use view::{Grips, MovingPicture, ViewLook, ViewportView};

@@ -4,7 +4,7 @@
 //! that sets a value a record keeps, the "ref." of a value an item keeps, the dimension that holds the size of a round
 //! curve, and the pieces of a contract every sketch tool fills alike.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -13,6 +13,7 @@ use qymcad_doc::{
     SketchItemValue, SketchPointRec, SketchRec, Store, ValueInput, ValueKey,
 };
 use qymcad_math::Point2;
+use qymcad_math::each_once;
 use qymcad_math::work::{WorkKind, did};
 use qymcad_ops::{Batch, BatchStep, OpRequest, SetValue, StepDoes, ValueOp};
 use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
@@ -187,7 +188,7 @@ pub(crate) fn curve_of(value: &SlotValue) -> Option<Id<EntityRec>> {
 /// of a shape held square.
 pub(crate) fn whole_figures(values: &[SlotValue], sketch: &SketchRec) -> Vec<Id<EntityRec>> {
     let mut out = curves(values);
-    let picked = out.clone();
+    let picked: HashSet<Id<EntityRec>> = out.iter().copied().collect();
     for figure in sketch.figures.iter().filter(|f| f.curves.iter().any(|curve| picked.contains(curve))) {
         out.extend(figure.curves.iter().filter(|curve| !picked.contains(curve)));
     }
@@ -196,13 +197,7 @@ pub(crate) fn whole_figures(values: &[SlotValue], sketch: &SketchRec) -> Vec<Id<
 
 /// The curves the values of a slot name, in the order picked, each once.
 pub(crate) fn curves(values: &[SlotValue]) -> Vec<Id<EntityRec>> {
-    let mut out = Vec::new();
-    for curve in values.iter().filter_map(curve_of) {
-        if !out.contains(&curve) {
-            out.push(curve);
-        }
-    }
-    out
+    each_once(values.iter().filter_map(curve_of))
 }
 
 /// Where the first point of the sheet a slot holds stands, in sketch units.

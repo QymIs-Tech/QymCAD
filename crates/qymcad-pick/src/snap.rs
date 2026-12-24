@@ -182,10 +182,10 @@ impl Snapped {
     /// sketch (an end, a centre, the origin) is that point; the middle of a line and a quadrant are themselves; two
     /// curves crossing are [`SketchHit::Crossing`]; a node of the grid is [`SketchHit::GridNode`]; the touch of a line
     /// being drawn, a crossing with an axis or a centre line, the middle of another curve, the grid along a line and
-    /// the nearest place of a curve are a place on that curve. An axis of the sheet, a place on a centre line and the pointer itself are a place of the sheet where the snap put it: the hit of an axis
-    /// names no place, so a point laid from it stood at the pointer, up to the 9 px reach of a snap off the axis. The
-    /// ties of a point laid there are read off the geometry by the operation, so a snap that names one curve of two
-    /// still lands where both pass.
+    /// the nearest place of a curve are a place on that curve. An axis of the sheet, a place on a centre line and the
+    /// pointer itself are a place of the sheet where the snap put it: the hit of an axis names no place, so a point
+    /// laid from it stood at the pointer, up to the 9 px reach of a snap off the axis. The ties of a point laid there
+    /// are read off the geometry by the operation, so a snap that names one curve of two still lands where both pass.
     #[must_use]
     pub fn hit(&self, scene: &SheetScene<'_>) -> Hit {
         let sketch = scene.sketch.sketch;
@@ -315,14 +315,10 @@ impl<'s, 'a> Snapper<'s, 'a> {
         let mut moving_at: Vec<Point2> =
             scene.sketch.points_about(about).filter(|p| moving.contains(&p.id)).map(|p| p.at).collect();
         moving_at.sort_by(|one, other| one.x.total_cmp(&other.x));
-        let near = scene
-            .sketch
-            .curves_about(about)
-            .filter(|c| !c.stands_on.iter().any(|id| moving.contains(id)))
-            .filter_map(|c| c.passing(about))
-            .collect();
-        let near_centre_lines = centre_lines(scene.sketch)
-            .into_iter()
+        let stands = |curve: &SheetCurve| !curve.stands_on.iter().any(|id| moving.contains(id));
+        let near = scene.sketch.curves_about(about).filter(|c| stands(c)).filter_map(|c| c.passing(about)).collect();
+        // the centre lines of a circle dragged go with it: nothing is snapped to where they stood
+        let near_centre_lines = centre_lines(scene.sketch.curves.iter().filter(|c| stands(c)))
             .filter(|line| Curve::Line(line.piece).nearest(here).point.distance(here) <= about.within.mm)
             .collect();
         Snapper {

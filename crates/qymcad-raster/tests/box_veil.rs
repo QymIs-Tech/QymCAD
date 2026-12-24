@@ -72,7 +72,8 @@ proptest! {
                 | Overlay::Region { .. }
                 | Overlay::Glyph { .. }
                 | Overlay::Text { .. }
-                | Overlay::Layout { .. }) => prop_assert!(false, "{:?} in a veil", other),
+                | Overlay::Layout { .. }
+                | Overlay::Kept(_)) => prop_assert!(false, "{:?} in a veil", other),
             }
         }
         prop_assert_eq!(triangles, 12);

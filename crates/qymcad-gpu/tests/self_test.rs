@@ -6,10 +6,11 @@ use qymcad_diag::Draws;
 use qymcad_gpu::{ChoiceAsk, choose_graphics};
 use qymcad_settings::{MachineState, Samples};
 
+mod common;
+
 #[test]
 fn the_self_test_sees_a_device_that_draws() {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+    let adapters = common::adapters();
     if adapters.is_empty() {
         eprintln!("PASSED OVER: this machine offers no graphics adapter");
         return;
@@ -28,8 +29,7 @@ fn the_self_test_sees_a_device_that_draws() {
 /// is chosen twice, the refusals count every adapter offered, and the choice after the last one is refused in words.
 #[test]
 fn a_window_that_did_not_open_on_an_adapter_leaves_it_out_until_none_is_left() {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+    let adapters = common::adapters();
     if adapters.is_empty() {
         println!("PASSED OVER: this machine offers no adapter");
         return;

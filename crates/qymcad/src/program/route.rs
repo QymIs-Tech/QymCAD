@@ -23,6 +23,7 @@ use super::{Program, World};
 use crate::ask::{Ask, ChooseFor, CommandAsk, ExportChoice, FileAsk, LookAsk, Opening, SwitchAsk, ToolAsk};
 use crate::panels::dialogs;
 use crate::said::AppSaid;
+use crate::start::DrawnBy;
 
 mod answers;
 mod choose;
@@ -94,6 +95,10 @@ impl Program {
             Ask::GraphicsBackToNormal => self.graphics_back_to_normal(),
             Ask::Expand(ask) => self.expand(ask),
             Ask::Say(notice) => self.say(notice, Source::Window),
+            Ask::CardLost(notice) => {
+                self.world.drawing.by = DrawnBy::Processor;
+                self.say(notice, Source::Window);
+            }
             Ask::Open(opening) => self.open(opening, Press::Opens),
             Ask::Toggle(opening) => self.open(opening, Press::Toggles),
             Ask::Quit => self.quit(),
@@ -102,8 +107,12 @@ impl Program {
 
     /// Undo with the tool in hand let past its box: a tool whose box takes Undo starts again first, empty, its
     /// draft not laid ([`ToolEvent::Undo`]), then the document's last step is taken back unless the box stood at a
-    /// record not made yet ([`qymcad_tool::ToolView::undo_at_box`]).
+    /// record not made yet ([`qymcad_tool::ToolView::undo_at_box`]). A request waiting for a copy is no step yet: Undo
+    /// lets it go.
     fn undo_past_box(&mut self) -> UndoOutcome {
+        if self.copying_dropped() {
+            return UndoOutcome::Nothing;
+        }
         let at_box = self.hand.tools.undo_at_box();
         if at_box != UndoAtBox::Past {
             self.tool_event(ToolEvent::Undo);
@@ -184,6 +193,7 @@ impl Program {
             return;
         }
         self.hand.document = now;
+        self.hand.copying.clear();
         crate::laid::document_replaced(&mut self.world);
         if self.hand.tools.held_tool().is_some() {
             let effects = self.hand.tools.put_down(qymcad_tool::PutDownWhy::WorkbenchLeft);

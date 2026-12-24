@@ -105,6 +105,8 @@ pub enum Ask {
     Expand(ExpandAsk),
     /// Words for the person.
     Say(Notice),
+    /// The card that drew the view is lost and the processor draws it from now on; the words of it.
+    CardLost(Notice),
     /// The answer to a file read and waiting to land: its scale, or dropped.
     Landing(PendingAnswer),
     /// A scale tried for a file waiting to land: the view shows the model at it, no step.
@@ -426,6 +428,7 @@ impl ShellAsk for Ask {
             | Ask::CrashesSeen
             | Ask::UpdatesSeen
             | Ask::GraphicsBackToNormal
+            | Ask::CardLost(_)
             | Ask::Expand(_)
             | Ask::Say(_)
             | Ask::Open(_)

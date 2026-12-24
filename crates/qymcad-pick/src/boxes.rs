@@ -9,7 +9,7 @@
 //! not taken by a box either.
 
 use qymcad_curve2::{Curve, MeetReach, Segment2};
-use qymcad_math::{Point2, Span2};
+use qymcad_math::{Box2, Point2, Span2};
 use qymcad_view::{ScreenPoint, ScreenRect};
 
 use crate::sheet::screen_rect;
@@ -108,6 +108,17 @@ pub fn in_box_sheet(scene: &SheetScene<'_>, frame: ScreenBox, wants: &Wants) -> 
     taken
 }
 
+/// Where a box lies against another.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lies {
+    /// Wholly inside it, clear of its edges.
+    Inside,
+    /// Wholly outside it.
+    Outside,
+    /// Across its edges, or up to them.
+    Across,
+}
+
 /// The box laid on the sheet: its area and its four edges as curves.
 struct SheetBox {
     area: Span2,
@@ -135,8 +146,28 @@ impl SheetBox {
         p.x >= self.area.min.x && p.x <= self.area.max.x && p.y >= self.area.min.y && p.y <= self.area.max.y
     }
 
+    /// Where the box `held` lies against this one.
+    fn lies(&self, held: Box2) -> Lies {
+        let Box2::Spanned(held) = held else { return Lies::Across };
+        let (min, max) = (self.area.min, self.area.max);
+        if held.min.x > min.x && held.max.x < max.x && held.min.y > min.y && held.max.y < max.y {
+            Lies::Inside
+        } else if held.min.x > max.x || held.max.x < min.x || held.min.y > max.y || held.max.y < min.y {
+            Lies::Outside
+        } else {
+            Lies::Across
+        }
+    }
+
     /// Whether the box takes `curve` by `rule`.
     fn takes(&self, curve: &Curve, rule: BoxRule) -> bool {
+        // a curve told by the box it cannot leave is not crossed with the edges: a box over a drawing of 3236 curves
+        // took 390 ms to let go
+        match self.lies(curve.held_in()) {
+            Lies::Inside => return true,
+            Lies::Outside => return false,
+            Lies::Across => {}
+        }
         let starts_inside = self.holds(curve.at(curve.range().from));
         let crosses = self.edges.iter().any(|edge| !curve.meet(edge, MeetReach::Touch).is_empty());
         match rule {

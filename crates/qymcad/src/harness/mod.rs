@@ -1,5 +1,6 @@
 //! THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home the check gives, the system's file
-//! chooser and messages recorded instead of shown, the 3D view drawn by the processor's raster; then real frames of
+//! chooser and messages recorded instead of shown, the 3D view drawn by the processor's raster or by the card a check
+//! brings; then real frames of
 //! the toolkit run with the raw input the check makes (pointer, keys, text), and what the person would see read back -
 //! the accessibility tree of the frame (every widget's role, words and place), what the program said on its board,
 //! and a picture of the 3D view drawn from the same scene the window draws.
@@ -16,17 +17,15 @@ mod kept;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use qymcad_diag::{BuildStamp, Lifecycle};
 use qymcad_doc::{Id, SketchRec};
-use qymcad_home::{Home, Recording};
-use qymcad_phrase::{Phrase, Said, Tone};
+use qymcad_home::Recording;
+use qymcad_phrase::{Phrase, Tone};
 use qymcad_raster::{CpuRenderer, Picture, PictureRefused, PixelSize, Rgba8};
 use qymcad_scene::{Scene, SceneCache};
 use qymcad_session::SessionView;
-use qymcad_settings::{Settings, SettingsStore};
+use qymcad_settings::Settings;
 use qymcad_tool::{GrabBy, ToolContract, ToolId, ToolSpec, ToolView, WorkbenchId};
 use qymcad_view::Camera;
-use qymcad_words::SystemLocale;
 
 /// The way of the history an item of the Edit menu takes, which a check names the item by.
 pub use crate::ask::HistoryMove;
@@ -46,9 +45,9 @@ pub fn built_in_add_ons() -> Vec<qymcad_settings::WorkbenchCode> {
         .collect()
 }
 pub use crate::panels::updates::{AnswerFrom, ThisCopy};
-use crate::program::Program;
-use crate::start::{Canvas, Drawing, FailedStart, PluginLoad, StartAsk, StartFailure};
+pub use crate::start::WindowTexture;
 use crate::window::Frontend;
+pub use crate::window::window_icon;
 pub use commands::CommandSeen;
 pub use start::{HarnessStart, MachineGraphics, StartSplash, WindowDensity};
 pub use words::{KeyRowSeen, SettingShown};
@@ -194,77 +193,6 @@ enum CloseAsked {
 }
 
 impl Harness {
-    /// START THE PROGRAM on the home of `start` and run its first frame.
-    ///
-    /// # Errors
-    /// [`StartFailure`]: why the program could not start, in words; the run ended with it.
-    pub fn start(start: HarnessStart) -> Result<Harness, StartFailure> {
-        let mut harness = Harness::start_greeted(start)?;
-        if let Some(program) = harness.frontend.program_mut() {
-            program.answer(crate::Ask::CloseStart);
-        }
-        let _closed = harness.frame(egui::RawInput::default());
-        Ok(harness)
-    }
-
-    /// START THE PROGRAM as a person starts it, the start screen standing when the settings ask for it: a check of the
-    /// start screen begins here. [`Harness::start`] lets the screen go as its Close does, so a check of anything else
-    /// starts on the document.
-    ///
-    /// # Errors
-    /// [`StartFailure`]: why the program could not start, in words; the run ended with it.
-    pub fn start_greeted(start: HarnessStart) -> Result<Harness, StartFailure> {
-        let home = Home::under(start.home);
-        let started = Lifecycle::start(&home, BuildStamp::of_this_build());
-        let opened = SettingsStore::open(home.clone());
-        let drawing = drawing_of(start.graphics, &started, &opened.store);
-        let os = Arc::new(Recording::new());
-        let os_door: Arc<dyn qymcad_home::Os> = Arc::<Recording>::clone(&os);
-        let ask = StartAsk {
-            home,
-            started,
-            opened,
-            os: os_door,
-            system: None,
-            locale: SystemLocale::stand_in(&start.locale),
-            drawing,
-            plugins: PluginLoad::Nothing,
-            copy: start.copy,
-        };
-        let program = Program::start(ask).map_err(|failed| {
-            let FailedStart { failure, lifecycle } = *failed;
-            crate::start::end_failed(lifecycle, &format!("{:?}", failure.phrase()));
-            failure
-        })?;
-        let ctx = egui::Context::default();
-        ctx.enable_accesskit();
-        // a check starts at the program, as the released Hand passed the splash over, unless it checks the splash
-        if start.splash == StartSplash::PassedOver {
-            qymcad_ui::start_splash_passed_over(&ctx);
-        }
-        let renderer = CpuRenderer::new(program.world.pool.budget());
-        let cache = SceneCache::on(program.world.pool.budget());
-        let frontend = Frontend::new(program, Canvas::Processor, &ctx);
-        let mut harness = Harness {
-            ctx,
-            frontend,
-            os,
-            renderer,
-            cache,
-            screen: start.screen,
-            time: 0.0,
-            seen: Seen::default(),
-            titles: Vec::new(),
-            copied: Vec::new(),
-            close: CloseAsked::No,
-            textures: crate::window_picture::WindowTextures::default(),
-            pixels_per_point: start.density.pixels_per_point(),
-            density: start.density,
-        };
-        let _first = harness.frame(egui::RawInput::default());
-        Ok(harness)
-    }
-
     /// RUN ONE FRAME with `input`: the window's rectangle and the clock are the harness's when the input leaves them
     /// out. What the frame showed is answered and kept.
     pub fn frame(&mut self, mut input: egui::RawInput) -> &Seen {
@@ -562,12 +490,15 @@ impl Harness {
     }
 
     /// THE MARKS THE WORKBENCHES LAY OVER THE VIEW as the window lays them now: the stocks, the zeros and the paths of
-    /// the setups, the overlays of the sketch.
+    /// the setups, the overlays of the sketch; those of a list kept from frame to frame one by one, where they stand
+    /// unmoved.
     #[must_use]
     pub fn marks_laid_over(&self) -> Vec<qymcad_raster::Overlay> {
         let Some(program) = self.frontend.program() else { return Vec::new() };
         let hover = qymcad_pick::Hover { hit: None };
-        crate::scene::laid_over_by(program, &hover).into_iter().flat_map(|layout| layout.marks()).collect()
+        let laid = crate::scene::laid_over_by(program, &hover);
+        let kept = laid.iter().flat_map(|layout| layout.kept()).flat_map(|list| list.marks().items.clone());
+        kept.chain(laid.iter().flat_map(|layout| layout.marks())).collect()
     }
 
     /// HOW MANY RECORDS THE SECTION OF `code` HOLDS, as the add-on that keeps it counts them; `None` for a document
@@ -750,27 +681,6 @@ impl Harness {
     /// END THE PROGRAM as a closed window ends it: the session waits for its jobs, the run ends.
     pub fn quit(mut self) {
         self.frontend.end();
-    }
-
-    /// A START WHOSE WINDOW WOULD NOT OPEN on the graphics it planned, as the toolkit fails on a driver that cannot
-    /// draw: the graphics planned and journalled, then the run ended as a failed start ends, with its report. The next
-    /// start reads a run that died opening its window and steps the graphics down.
-    pub fn window_would_not_open(start: HarnessStart) {
-        let home = Home::under(start.home);
-        let started = Lifecycle::start(&home, BuildStamp::of_this_build());
-        let opened = SettingsStore::open(home);
-        let _drawing = drawing_of(start.graphics, &started, &opened.store);
-        crate::start::end_failed(Some(started.lifecycle), "the window would not open on the graphics planned");
-    }
-}
-
-/// What draws a run on a machine with `graphics`, planned after the journal of the run before `started`.
-fn drawing_of(graphics: MachineGraphics, started: &qymcad_diag::Started, store: &SettingsStore) -> Drawing {
-    match graphics {
-        MachineGraphics::NotAsked => Drawing::processor(),
-        MachineGraphics::Offered(offers) => {
-            crate::start::graphics::among_offers(&started.previous.events, store, &started.lifecycle, offers)
-        }
     }
 }
 

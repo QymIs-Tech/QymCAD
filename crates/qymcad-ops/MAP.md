@@ -109,7 +109,6 @@ The mates that are not a pair of connectors (a group held where it stands, a tab
 
 - `pub(super) fn mate(view: DocView<'_>, id: Id<MateRec>) -> Result<&MateRec, Refusal>` - The mate, or the refusal that it is gone.
 - `pub(super) fn relation(view: DocView<'_>, id: Id<RelationRec>) -> Result<&RelationRec, Refusal>` - The relation, or the refusal that it is gone.
-- `fn distinct(members: &[Id<ComponentRec>]) -> Vec<Id<ComponentRec>>` - The members of a group, each once, in the order given.
 - `pub(super) fn check_mate(view: DocView<'_>, kind: &MateSpec) -> Result<(), Refusal>` - Why a mate may not be added: a group of fewer than two components or with one gone or the root; a width whose walls and tab are not three distinct connectors that exist or may be made; a tangency not between two faces of two components.
 - `pub(super) fn check_change_mate(view: DocView<'_>, change: &ChangeMate) -> Result<(), Refusal>` - Why a mate may not be changed to hold `change.kind`: it is gone, the new holding is of another kind than the mate, or it is refused as a new mate's would be ([`check_mate`]), the connectors made for the mate itself free to be taken again.
 - `pub const GROUP_FEWEST: usize` - The fewest parts a group mate holds one to another: one part has nothing to be held to.
@@ -1482,11 +1481,14 @@ The behaviour of the paste requests ([`PasteOp`]): what the clipboard holds, put
 - `pub(crate) fn apply_paste(op: &PasteOp, edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>) -> Result<Applied, Refusal>` - Writes a paste.
 - `fn components_refusal(view: DocView<'_>, paste: &PasteComponents) -> Option<Refusal>` - Why components may not be pasted: the clipboard holds none, the assembly is gone or is a part, or a cut would be pasted into what it takes out.
 - `fn paste_components(edit: &mut Edit<'_>, paste: &PasteComponents, facts: &dyn DerivedFacts) -> Result<Applied, Refusal>` - Pastes components: every copy grafted in and placed; for a cut, the originals taken out after all of them, in the same step.
+- `fn names_moved(view: DocView<'_>, moved: &IdMap) -> Vec<NameGiven>` - The names given to the values of the records `moved` took to new ids, each on the value of the copy.
 - `fn into_itself(view: DocView<'_>, paste: &PasteComponents, clip: &Graft) -> bool` - Whether the paste goes into the component `clip` copied or into one inside it.
 - `fn beside_itself(view: DocView<'_>, paste: &PasteComponents, clip: &Graft) -> Id<ComponentRec>` - THE ASSEMBLY A COPY GOES INTO: the one the paste names, unless that is the original copied or stands inside it - the copy then goes beside the original, into its parent, as a copy is pasted in pro-CAD programs.
-- `struct Pasted` - One component of a paste: its subtree, the assembly it goes into, copied or cut.
-- `fn paste_one(edit: &mut Edit<'_>, pasted: &Pasted<'_>, facts: &dyn DerivedFacts, placed: &mut Vec<Box3>) -> Result<Id<ComponentRec>, Refusal>` - Grafts one component of a paste in, placed and named, and answers the copy.
-- `fn renamed(view: DocView<'_>, pasted: &Pasted<'_>) -> Option<Name>` - The name a pasted copy takes, told from its original still in the document (a second "Part 1" would be told apart in the tree by nothing): a copy of a component with a made name gets a made name of its own, by the one numbering rule; one with a typed name the typed name numbered, "Housing (2)", as the released program named a copy; a cut keeps the name of what it moves.
+- `struct Pasted` - One component of a paste: its subtree, the assembly it goes into, copied or cut, and the document it was read from.
+- `impl Pasted<'_>`
+  - `fn original<'v>(&self, view: DocView<'v>) -> Option<&'v ComponentRec>` - The component it was read from, where `view` is of its document and still holds it.
+- `fn paste_one(edit: &mut Edit<'_>, pasted: &Pasted<'_>, facts: &dyn DerivedFacts, placed: &mut Vec<Box3>) -> Result<Grafted, Refusal>` - Grafts one component of a paste in, placed and named, and answers the copy.
+- `fn renamed(view: DocView<'_>, pasted: &Pasted<'_>) -> Option<Name>` - The name a pasted copy takes where a component of the document goes by the one it was copied with - its original, or one of its own in another document (a second "Part 1" would be told apart in the tree by nothing): a copy of a component with a made name gets a made name of its own, by the one numbering rule; one with a typed name the typed name numbered, "Housing (2)", as the released program named a copy; a cut keeps the name of what it moves.
 - `fn pasted_place(view: DocView<'_>, facts: &dyn DerivedFacts, pasted: &Pasted<'_>, placed: &mut Vec<Box3>) -> Result<Option<Placement>, Refusal>` - Where a pasted top component stands in the assembly it goes into: a copy beside its original, clear of other bodies and of the copies of the same paste placed before it (`placed`, which takes the copy's own box), a cut where its original is seen; `None` when the original is no longer in the document, and the copy keeps the place the clipboard read.
 - `fn create_of(paste: &PasteFeature) -> Option<FeatureOp>` - The create of the node a pasted spec becomes on the face, when its kind stands on a face: a hole on a face, a face pushed, a face thickened, faces removed, copied or offset.
 - `fn onto_face(spec: &FeatureKind, onto: &FaceRef) -> Option<FeatureKind>` - The spec moved onto `onto`, for the kinds that stand on faces.
@@ -1505,6 +1507,7 @@ The paste of a sketch onto a plane and of sketch geometry at a click: the one jo
 - `fn paste_copy(edit: &mut Edit<'_>, paste: &PasteGeometry) -> Result<Applied, Refusal>` - The copies of a clip laid in the sketch pasted into.
 - `impl GeomClip`
   - `pub fn of(sketch: &SketchRec, picked: &[Id<EntityRec>], base: Point2) -> Result<GeomClip, Refusal>` - The copy of the curves `picked` of `sketch`, laid relative to `base`: the curves, every point they stand on, and the constraints that tie only those (a constraint to the frame, a fixed point, a dimension to a curve left behind does not come along: pasted, it would pin the copy back onto the original).
+  - `pub fn leave_document(&mut self, evaluation: &Evaluation) -> Result<(), NoNumber>` - The copy leaves the document it was taken from, the values of which stood at `evaluation` ([`CurvesLeaving::leave`]): its numbers read no variable of another document.
 - `struct NewSketchAt` - The new sketch a paste made, and its frame.
 - `fn create_of(paste: &PasteSketch) -> SketchOp` - The create of the sketch a pasted sketch lands in, its origin where the copied sketch had it.
 - `struct FrameMove` - The frame of the copied sketch and the frame of the sketch it lands in.
@@ -2115,7 +2118,7 @@ The pass of a frame of a held gesture over the contours of a sketch: only the cu
 
 ## `qymcad_ops::sketch::contours::regions`
 
-The regions of the contours of a sketch: the boundary of a contour, the parent of a glyph, and a point inside a loop.
+The regions of the contours of a sketch: the boundary of a contour, the parent of a glyph, and a point inside a
 
 - `pub(super) fn boundary(contour: &Contour<Id<EntityRec>>) -> Vec<Id<EntityRec>>` - The curves a contour is cut from, in order along it, each once.
 - `pub(super) fn glyph_parent(index: usize, all: &[GlyphLoopAt]) -> Option<usize>` - The place of the loop of a text the loop at `index` lies directly inside, among the loops of the same text: the smallest that holds the whole of it.
@@ -2194,7 +2197,7 @@ What a move, a turn or a scale takes and how: the frame left behind, the points 
 - `struct MovedPoints` - The points a move takes and the points a tie holds where they stood, the two sets [`kept_points_going`] reads.
 - `fn kept_points_going(work: &Work<'_, '_>, points: &MovedPoints<'_>) -> BTreeSet<Id<SketchPointRec>>` - THE POINTS STANDING ON NO CURVE THAT GO WITH WHAT MOVES: the points no curve stands on (the sharps a rounding keeps of its corners), not held, every tie of which names only points that move, the moved ones or others of them, and that a tie places on a moved curve or point, or that a tie of any kind binds to another such point (the width of a rounded rectangle measured between two sharps).
 - `pub(super) fn lift(edit: &mut Edit<'_>, mut applied: Applied, lifted: &[AnyId]) -> Result<Applied, Refusal>` - Takes out the ties a move lets go of ([`ties_to_what_stays`]), by the one delete policy.
-- `pub(super) fn move_points(work: &mut Work<'_, '_>, going: &BTreeSet<Id<SketchPointRec>>, map: Map2)` - Takes the points `going` through `map`.
+- `pub(in crate::sketch) fn move_points(work: &mut Work<'_, '_>, going: &BTreeSet<Id<SketchPointRec>>, map: Map2)` - Takes the points `going` through `map`.
 - `pub(super) fn turn_sides(work: &mut Work<'_, '_>, moved: &BTreeSet<Id<SketchPointRec>>, by: Angle)` - Turns the sides of turned rectangles whose both ends were turned, and the turn a polygon holds whose every corner was turned: their held turn goes with them.
 - `pub(super) fn scale_circles(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], factor: f64)` - Scales the radii of the circles among the curves.
 - `pub(super) fn scaled_dimensions(work: &Work<'_, '_>, moved: &BTreeSet<Id<SketchPointRec>>) -> Vec<Scaled>` - The driving length dimensions whose points were all scaled, with their numbers: a scale scales them too, or the solve would pull the scaled curves back to their dimensions.
@@ -2506,10 +2509,16 @@ The driven copies of a sketch laid where their source puts them: the copies of a
 THE FRAMES OF A DRAG OF SKETCH POINTS, HELD BY THEIR GESTURE. A drag is one edit: its frames work on what the
 
 - `pub struct DragHold` - What the gesture of a drag of sketch points holds from frame to frame.
+- `enum Carrying` - Whether a drag carries what it grips by itself.
 - `pub struct FrameCtx` - What a frame reads besides the hold: the context of the run and the settle of every run, for its thread budget.
 - `impl DragHold`
   - `pub fn begin(op: &DragPoints) -> DragHold` - The hold of a drag of the points of `op`'s sketch.
   - `pub fn frame(&mut self, edit: &mut Edit<'_>, op: &DragPoints, ctx: FrameCtx<'_>) -> Result<HeldFrame<Applied>, Refusal>` - ONE FRAME of the drag `op`, written into `edit`, an edit of the revision of the frame before: what it wrote and the values of the document it leaves.
+  - `fn framed(&mut self, edit: &mut Edit<'_>, op: &DragPoints, ctx: FrameCtx<'_>) -> Result<HeldFrame<Applied>, Refusal>` - The frame `op` of the sketch the hold is of ([`DragHold::frame`]); refused, it leaves `carry` led on.
+  - `pub fn carried(&self) -> Option<CarriedSketch>` - What the drag has carried of its sketch, and how far, with nothing written yet; `None` for a drag whose frames are written.
+  - `pub fn landed(&self, edit: &mut Edit<'_>) -> Result<HeldFrame<()>, Refusal>` - THE LAST FRAME of a gesture let go: how far the drag carried what it grips written into `edit`, an edit of the revision of the frame before, with the values that revision holds - a shift moves no value.
+  - `fn land(&self, edit: &mut Edit<'_>) -> Result<(), Refusal>` - Writes how far the drag has carried what it grips, when it does ([`Carry::write`]).
+  - `fn carry(&mut self, edit: &mut Edit<'_>, op: &DragPoints) -> Result<(), Refusal>` - The carry led by the frame `op`: asked of the first frame, led on by those that grip the same points, and written where one grips others, whose frames are written from there on.
   - `pub(crate) fn found_for(&self, sketch: &SketchRec, relaid: &BTreeMap<Id<EntityRec>, Curve>) -> Option<&[Found]>` - What the whole pass of the contours finds in `sketch` (its contours set aside), where the last frame found it there: what the finish of the gesture finds the contours from.
 - `fn changed(edit: &Edit<'_>, id: Id<SketchRec>) -> bool` - Whether the sketch `id` of the edit is not what it was in the revision the edit was opened on: what the settle of a run solves ([`super::solve`]'s sketches touched), asked of the one sketch a drag writes.
 
@@ -3113,6 +3122,28 @@ Where a drawn shape stands, worked out from what the tool placed: the corners of
 - `pub(super) struct SlotAt` - A slot as it is drawn: the centres of its two end arcs and the half of its width square to the way between them.
 - `pub(super) fn slot_at(sketch: &SketchRec, by: &SlotBy, width: f64) -> Option<SlotAt>` - The slot drawn `by` at `width`; `None` when its two centres meet.
 - `pub(super) fn is_line_between(kind: &EntityKind, ends: LinePoints) -> bool` - Whether a stored curve is a line between these two points, either way round.
+
+## `qymcad_ops::sketch::shifted`
+
+A PART OF A DRAWING CARRIED BY A DRAG. The one job owned here: whether a drag moves some curves of its sketch, or
+
+- `pub struct CarriedSketch` - WHAT A DRAG CARRIES OF A SKETCH and how far from where its document still holds it: what the view draws moved.
+- `impl CarriedSketch`
+  - `pub fn takes(&self, points: &[Id<SketchPointRec>]) -> bool` - Whether what stands on `points` of the sketch is carried: a curve goes with all of its points or stays with all.
+  - `pub fn shown(&self, sketch: &SketchRec) -> SketchRec` - `sketch` with the points carried where the drag has carried them: what is laid over it stands on.
+- `pub(super) struct Carry` - A drag that carries what it grips: the points gripped, where the first of them stood, and how far they went.
+- `impl Carry`
+  - `pub(super) fn of(sketch: &SketchRec, op: &DragPoints) -> Option<Carry>` - The carry of `op` over `sketch`, when what it grips goes by itself ([`goes_by_itself`]).
+  - `pub(super) fn led(&self, op: &DragPoints) -> Option<Carry>` - The carry led to where `op` leads it; `None` when it grips other points.
+  - `pub(super) fn carried(&self) -> CarriedSketch` - What it carries and how far.
+  - `pub(super) fn write(&self, edit: &mut Edit<'_>) -> Result<(), Refusal>` - The shift written: every point carried moved by it.
+- `fn goes_by_itself(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> bool` - WHETHER THE POINTS `gripped` OF `sketch` GO BY THEMSELVES: more than one curve, each curve of the sketch gripped by all of its points or by none ([`curves_going`]), no point held still ([`super::translate::held_points`]: the frame of the sketch among them), nothing tying what goes to what stays ([`tied_to_the_rest`], [`figure_split`]) and nothing laid from it ([`laid_from`]).
+- `struct Going` - What a drag would carry of a sketch.
+- `fn curves_going(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> Option<BTreeSet<Id<EntityRec>>>` - The curves of `sketch` standing on the points `gripped`; `None` where one stands on points that stay as well.
+- `fn tied_to_the_rest(sketch: &SketchRec, gripped: &BTreeSet<Id<SketchPointRec>>) -> bool` - Whether a constraint of `sketch` ties a point `gripped` to one that stays.
+- `fn figure_split(sketch: &SketchRec, going: &Going<'_>) -> bool` - Whether a figure of `sketch` holds curves that go beside curves that stay.
+- `fn laid_from(sketch: &SketchRec, going: &Going<'_>) -> bool` - Whether a pattern or an offset of `sketch` reads anything that goes - its source, its copies, the path, the line or the centre it is laid by: its copies are laid again as that moves, which only the settle of a frame does.
+- `fn refs_of(record: &impl Record) -> RefSet` - The references `record` holds.
 
 ## `qymcad_ops::sketch::sizes`
 

@@ -4,10 +4,11 @@
 //! turns about or runs along, through the anchor it is measured in. The axis and the zero of a turn are the solver's
 //! own ([`qymcad_ops::slot_axis`]), so the range drawn is the range the solve holds.
 
+use qymcad_curve2::{Arc2, Curve, Sweep};
 use qymcad_doc::{Axis3, JointRec, JointSlot, JointValue, RelationMotion, SlotRole, ValueKey};
-use qymcad_math::{Frame3, Point3, Vec3};
+use qymcad_math::{Angle, Frame3, FrameAxes, Point2, Point3, Vec3, tol};
 use qymcad_ops::{JointEnd, slot_axis, slot_frees};
-use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke};
+use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, SmoothLine, Space, Stroke};
 use qymcad_tool::ToolRead;
 use std::sync::Arc;
 
@@ -15,8 +16,8 @@ use std::sync::Arc;
 const REACH: f64 = 30.0;
 /// The share of the reach a tick across a stop stands out on each side.
 const TICK: f64 = 0.12;
-/// The pieces an arc of a turn is drawn with: the released 24.
-const ARC_PIECES: u32 = 24;
+/// The width of the line of a range, points.
+const RANGE_LINE: f64 = 3.0;
 
 /// THE MARKS of `joint` as `read` places it: the faces its two anchors stand on, lit A in the green of what is added
 /// and B in the blue of a preview, as the released view kept both anchors lit while a joint was edited
@@ -62,9 +63,10 @@ fn range(frame: &Frame3, along: Vec3, motion: RelationMotion, bounds: &Range) ->
             };
             let least = bounds.least.unwrap_or(-180.0);
             let most = bounds.most.unwrap_or(180.0);
-            let arc =
-                (0..=ARC_PIECES).map(|k| at(least + (most - least) * f64::from(k) / f64::from(ARC_PIECES))).collect();
-            let mut marks = vec![line(arc, OverlayRole::Measure, 3.0)];
+            let mut marks: Vec<Overlay> = turn_plane(frame, along)
+                .and_then(|sheet| turn_arc(sheet, &Turned { least, most }))
+                .into_iter()
+                .collect();
             for stop in [least, most] {
                 let tip = at(stop);
                 let out = (tip.to_vec() - frame.origin.to_vec()) * TICK;
@@ -89,6 +91,35 @@ fn range(frame: &Frame3, along: Vec3, motion: RelationMotion, bounds: &Range) ->
             marks
         }
     }
+}
+
+/// The angles a turn runs between, degrees.
+struct Turned {
+    least: f64,
+    most: f64,
+}
+
+/// The plane a turn about `along` goes round in, through the anchor `frame`, its X the zero of the turn.
+fn turn_plane(frame: &Frame3, along: Vec3) -> Option<Frame3> {
+    let x_hint = perpendicular_zero(frame, along).unit()?;
+    Frame3::from_axes(frame.origin, FrameAxes { normal: along.unit()?, x_hint })
+}
+
+/// The arc of a turn on its plane, exact, so it is round at any zoom; the whole circle for a turn of 360 deg or more,
+/// `None` where the two stops are one.
+fn turn_arc(sheet: Frame3, turned: &Turned) -> Option<Overlay> {
+    let swept = turned.most - turned.least;
+    if swept.to_radians().abs() <= tol::DIRECTION {
+        return None;
+    }
+    let sweep = if swept.abs() >= 360.0 { Sweep::Whole } else { Sweep::Part(Angle::degrees(swept)) };
+    let arc = Arc2 { centre: Point2::ORIGIN, radius: REACH, start: Angle::degrees(turned.least), sweep };
+    Some(Overlay::Curves {
+        space: Space::Sheet(sheet),
+        line: Arc::new(SmoothLine::flat(&[Curve::Round(arc)])),
+        role: OverlayRole::Measure,
+        stroke: Stroke { width: RANGE_LINE, dash: Dash::Solid, depth: OverDepth::OnTop },
+    })
 }
 
 /// The direction of an axis of the connector frame.

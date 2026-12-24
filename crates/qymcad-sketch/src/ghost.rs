@@ -10,13 +10,14 @@
 
 use std::sync::Arc;
 
-use qymcad_curve2::Map2;
 use qymcad_curve2::text::TextPlace;
-use qymcad_doc::{EntityRec, EntityUse, Id, SketchRec, TextRec};
+use qymcad_curve2::{Curve, Map2};
+use qymcad_doc::{EntityUse, Id, SketchRec, TextRec};
 use qymcad_math::{Point2, Point3, Vec2};
 use qymcad_ops::{MarkKind, SheetLine, SheetMark};
 use qymcad_raster::{
-    Anchor, CrossLook, Dash, GlyphPiece, GlyphShape, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke,
+    Anchor, CrossLook, Dash, GlyphPiece, GlyphShape, OverDepth, Overlay, OverlayList, OverlayRole, SmoothLine, Space,
+    Stroke,
 };
 use qymcad_view::ScreenVec;
 
@@ -24,8 +25,8 @@ use qymcad_view::ScreenVec;
 /// drawn with, thinner than the 2 of a line of the sketch so the ghost reads as not laid yet.
 const SHAPE_WIDTH: f64 = 1.3;
 
-/// The width of the line a move or a copy is carried along, from its base point to the pointer, logical points: 0.8, the
-/// thin line the released move and copy drew under what they carried.
+/// The width of the line a move or a copy is carried along, from its base point to the pointer, logical points: 0.8,
+/// the thin line the released move and copy drew under what they carried.
 const CARRY_WIDTH: f64 = 0.8;
 
 /// The width of the line of a corner or a copy a value would cut or make, logical points: 2, the stroke the corners of
@@ -62,7 +63,8 @@ const CORNER_END_WIDTH: f64 = 1.4;
 const CLIP_HELD_WIDTH: f64 = 2.2;
 /// The stroke of the curves an insert, a move or a copy lays following the pointer, logical points.
 const LAID_WIDTH: f64 = 1.4;
-/// The cross at the pointer while a copy waits for its base point, logical points: arms of 9 at 1.6, a ring of 4 at 1.2.
+/// The cross at the pointer while a copy waits for its base point, logical points: arms of 9 at 1.6, a ring of 4 at
+/// 1.2.
 const BASE_CROSS: CrossLook = CrossLook { arm: 9.0, arm_width: 1.6, ring: 4.0, ring_width: 1.2 };
 
 /// A dot a ghost marks a point with: its meaning and its radius, logical points.
@@ -217,7 +219,9 @@ pub(crate) fn lines(sketch: Id<SketchRec>, lines: &[SheetLine], ghost: Ghost) ->
                 role,
                 stroke,
             },
-            SheetLine::Along(curves) => Overlay::Curves { sketch, curves: Arc::from(curves.as_slice()), role, stroke },
+            SheetLine::Along(curves) => {
+                Overlay::Curves { space: Space::Sketch(sketch), line: Arc::new(SmoothLine::flat(curves)), role, stroke }
+            }
         });
     }
     list
@@ -229,28 +233,24 @@ pub(crate) fn words(sketch: Id<SketchRec>, at: Point2, text: &str, ghost: Ghost)
     Overlay::words(Anchor::Sketch { sketch, at, shift: ScreenVec::ZERO }, text, ghost.look().role)
 }
 
-/// The curves `curves` of the sketch `from` shifted `by`, laid on the sheet of `on`, drawn as `ghost`: what a move, a
-/// copy or an insert would lay where the pointer stands, or what a copy holds where it stands.
-pub(crate) fn shifted<'c>(
+/// The curves `curves` shifted `by`, laid on the sheet of `on`, drawn as `ghost`: what a move, a copy or an insert
+/// would lay where the pointer stands, or what a copy holds where it stands.
+pub(crate) fn shifted(
     on: Id<SketchRec>,
-    from: &SketchRec,
-    curves: impl IntoIterator<Item = &'c EntityRec>,
+    curves: impl IntoIterator<Item = Curve>,
     by: Vec2,
     ghost: Ghost,
 ) -> OverlayList {
     let shift = Map2::shift(by);
     let mut list = OverlayList::new();
-    for entity in curves {
-        if let Some(curve) = from.curve(entity) {
-            let line = SheetLine::of_curve(curve.mapped(shift));
-            list.items.extend(lines(on, &[line], ghost).items);
-        }
+    for curve in curves {
+        list.items.extend(lines(on, &[SheetLine::of_curve(curve.mapped(shift))], ghost).items);
     }
     list
 }
 
-/// THE CROSS OF A BASE POINT TO BE CLICKED at `at` of the sheet of `sketch`, while a copy to the clipboard waits for it:
-/// two arms and a ring about their crossing, in the colour of the clipboard.
+/// THE CROSS OF A BASE POINT TO BE CLICKED at `at` of the sheet of `sketch`, while a copy to the clipboard waits for
+/// it: two arms and a ring about their crossing, in the colour of the clipboard.
 pub(crate) fn base_cross(sketch: Id<SketchRec>, at: Point2) -> Overlay {
     Overlay::Glyph {
         at: Anchor::Sketch { sketch, at, shift: ScreenVec::ZERO },
@@ -331,8 +331,8 @@ pub(crate) fn carry(sketch: Id<SketchRec>, carried: Carried, shade: Shade) -> Ov
     list
 }
 
-/// THE OUTLINES OF A TEXT written at `place` shifted `by`, laid on the sheet of `sketch`, drawn as `ghost`: as a move or
-/// a copy carries the text with its curves ([`qymcad_ops::text_lines`]).
+/// THE OUTLINES OF A TEXT written at `place` shifted `by`, laid on the sheet of `sketch`, drawn as `ghost`: as a move
+/// or a copy carries the text with its curves ([`qymcad_ops::text_lines`]).
 pub(crate) fn text(sketch: Id<SketchRec>, text: &TextRec, place: TextPlace, by: Vec2, ghost: Ghost) -> OverlayList {
     lines(sketch, &qymcad_ops::text_lines(&text.outlines, TextPlace { at: place.at + by, ..place }), ghost)
 }

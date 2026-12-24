@@ -13,7 +13,7 @@ use qymcad_scheme::{Palette, Role};
 
 use crate::GpuDevice;
 use crate::numbers::Bytes;
-use crate::overlays::packed;
+use crate::overlays::{Grown, packed};
 use crate::pipelines::EDGE_STRIDE;
 
 /// What the instances were made from.
@@ -39,8 +39,7 @@ pub(crate) struct EdgeCount {
 /// The instances of the edges on the card.
 #[derive(Debug, Default)]
 pub(crate) struct EdgeBuffer {
-    buffer: Option<wgpu::Buffer>,
-    room: u64,
+    buffer: Grown,
     made: Option<EdgesOf>,
     count: EdgeCount,
     runs: Vec<EdgeRun>,
@@ -95,7 +94,7 @@ struct Pen {
 
 /// The pen of a role of the palette at a width in points.
 fn pen(palette: &Palette, role: Role, points: f32) -> Pen {
-    Pen { points, colour: packed(palette.colour(role)) }
+    Pen { points, colour: packed(palette.colour(role), 1.0) }
 }
 
 impl EdgeBuffer {
@@ -141,23 +140,7 @@ impl EdgeBuffer {
                 }
             }
         }
-        let bytes = out.done();
-        let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-        if size > self.room || self.buffer.is_none() {
-            let room = size.max(EDGE_STRIDE);
-            self.buffer = Some(gpu.device().create_buffer(&wgpu::BufferDescriptor {
-                label: Some("qymcad-edges"),
-                size: room,
-                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }));
-            self.room = room;
-        }
-        if let Some(buffer) = &self.buffer
-            && !bytes.is_empty()
-        {
-            gpu.queue().write_buffer(buffer, 0, &bytes);
-        }
+        self.buffer.write(gpu, &out.done(), EDGE_STRIDE, "qymcad-edges");
         self.count = EdgeCount { drawn: qymcad_value::count32(draw.edges.len()), left_out: draw.left_out, segments };
         self.made = Some(of);
         self.count
@@ -165,7 +148,7 @@ impl EdgeBuffer {
 
     /// The instances, when there are any.
     pub(crate) fn instances(&self) -> Option<&wgpu::Buffer> {
-        self.buffer.as_ref().filter(|_| self.count.segments > 0)
+        self.buffer.buffer().filter(|_| self.count.segments > 0)
     }
 
     /// The runs of the instances, one body each.

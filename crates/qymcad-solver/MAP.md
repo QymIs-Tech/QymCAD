@@ -297,7 +297,7 @@ THE ASSEMBLY SOLVER: bodies placed so that their joints hold.
 How independent parts of a problem are spread over the thread budget, and the one rule that keeps the answer the
 
 - `const PARTS_FOR_A_THREAD: usize` - Fewer parts than this a thread are solved on the calling thread: a thread costs more to start than a few hundred small parts take to solve.
-- `pub(crate) fn each<W, R, F>(items: &[W], threads: &ThreadBudget, work: F) -> Vec<Option<R>> where W: Sync, R: Send, F: Fn(&W) -> R + Sync` - `work(item)` for every item, the answers in the order of `items`, spread in chunks over [`ThreadBudget::map`].
+- `pub(crate) fn each<W, R, F>(items: &[W], threads: &ThreadBudget, work: F) -> Vec<Option<R>> where W: Sync, R: Send, F: Fn(&W) -> R + Sync` - `work(item)` for every item, the answers in the order of `items`, spread in chunks over [`map_counted`].
 
 ## `qymcad_solver::sketch::answers`
 

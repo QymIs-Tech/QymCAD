@@ -16,6 +16,9 @@
 //! drag writes only the sketch dragged, and with the values unchanged no other sketch is touched. Reported behaviour: a
 //! frame of a drag of a sketch of 95 curves took 0.6 ms against 0.1 ms in the released program, which held a drag the
 //! same way.
+//!
+//! A drag of curves nothing ties to the rest ([`super::shifted`]) writes no frame at all: the hold keeps how far they
+//! went, the view draws them moved, and the finish of the gesture writes it ([`DragHold::landed`]).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -25,6 +28,7 @@ use qymcad_doc::{Edit, EntityRec, HeldFrame, Id, Refusal, SketchRec};
 use qymcad_solver::sketch::KeptLayout;
 
 use super::contours::{ContourPass, Found};
+use super::shifted::{CarriedSketch, Carry};
 use super::solve::{Pace, SettleLayouts, Settling, settle_sketch};
 use super::translate::KeptProblem;
 use crate::{Applied, ApplyCtx, DragPoints, OpsSettle, SketchOp, SolveAnswer};
@@ -45,6 +49,19 @@ pub struct DragHold {
     radii: Option<BTreeMap<Id<EntityRec>, f64>>,
     /// The last frame written, for where it led the first point to ([`super::items::DragDoors::led`]).
     led: Option<DragPoints>,
+    /// Whether what the drag grips goes by itself, and how far it has.
+    carry: Carrying,
+}
+
+/// Whether a drag carries what it grips by itself.
+#[derive(Clone, Debug)]
+enum Carrying {
+    /// No frame has asked yet.
+    Unasked,
+    /// It does not, or no more: its frames are written.
+    No,
+    /// It does: its frames write nothing, and how far they went is written at the end ([`Carry::write`]).
+    Whole(Carry),
 }
 
 /// What a frame reads besides the hold: the context of the run and the settle of every run, for its thread budget.
@@ -67,6 +84,7 @@ impl DragHold {
             problem: KeptProblem::default(),
             radii: None,
             led: None,
+            carry: Carrying::Unasked,
         }
     }
 
@@ -84,13 +102,37 @@ impl DragHold {
         ctx: FrameCtx<'_>,
     ) -> Result<HeldFrame<Applied>, Refusal> {
         if op.sketch != self.sketch {
-            *self = DragHold::begin(op);
+            // what the drag carried of the sketch it leaves is written first, and let go only once the frame stands
+            self.land(edit)?;
+            let mut next = DragHold::begin(op);
+            let framed = next.framed(edit, op, ctx)?;
+            *self = next;
+            return Ok(framed);
         }
+        let before = self.carry.clone();
+        let framed = self.framed(edit, op, ctx);
+        if framed.is_err() {
+            self.carry = before;
+        }
+        framed
+    }
+
+    /// The frame `op` of the sketch the hold is of ([`DragHold::frame`]); refused, it leaves `carry` led on.
+    fn framed(
+        &mut self,
+        edit: &mut Edit<'_>,
+        op: &DragPoints,
+        ctx: FrameCtx<'_>,
+    ) -> Result<HeldFrame<Applied>, Refusal> {
         let request = SketchOp::DragPoints(op.clone());
         if let Some(refusal) = super::check::refusal(&request, &ctx.apply.check_on(edit.view().as_view())) {
             return Err(refusal);
         }
         let values = Arc::clone(&edit.base().evaluation);
+        self.carry(edit, op)?;
+        if let Carrying::Whole(_) = self.carry {
+            return Ok(HeldFrame { applied: Applied::in_place(), values });
+        }
         let floor = self.radii.get_or_insert_with(|| {
             edit.base().view().sketch(op.sketch).map(super::items::round_radii).unwrap_or_default()
         });
@@ -129,6 +171,57 @@ impl DragHold {
 }
 
 impl DragHold {
+    /// What the drag has carried of its sketch, and how far, with nothing written yet; `None` for a drag whose frames
+    /// are written.
+    #[must_use]
+    pub fn carried(&self) -> Option<CarriedSketch> {
+        match &self.carry {
+            Carrying::Whole(carry) => Some(carry.carried()),
+            Carrying::Unasked | Carrying::No => None,
+        }
+    }
+
+    /// THE LAST FRAME of a gesture let go: how far the drag carried what it grips written into `edit`, an edit of the
+    /// revision of the frame before, with the values that revision holds - a shift moves no value.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of a sketch gone.
+    pub fn landed(&self, edit: &mut Edit<'_>) -> Result<HeldFrame<()>, Refusal> {
+        let values = Arc::clone(&edit.base().evaluation);
+        self.land(edit)?;
+        Ok(HeldFrame { applied: (), values })
+    }
+
+    /// Writes how far the drag has carried what it grips, when it does ([`Carry::write`]).
+    fn land(&self, edit: &mut Edit<'_>) -> Result<(), Refusal> {
+        match &self.carry {
+            Carrying::Whole(carry) => carry.write(edit),
+            Carrying::Unasked | Carrying::No => Ok(()),
+        }
+    }
+
+    /// The carry led by the frame `op`: asked of the first frame, led on by those that grip the same points, and
+    /// written where one grips others, whose frames are written from there on.
+    fn carry(&mut self, edit: &mut Edit<'_>, op: &DragPoints) -> Result<(), Refusal> {
+        self.carry = match &self.carry {
+            Carrying::Unasked => {
+                let whole = edit.view().sketch(op.sketch).and_then(|sketch| Carry::of(sketch, op));
+                whole.map_or(Carrying::No, Carrying::Whole)
+            }
+            Carrying::No => Carrying::No,
+            Carrying::Whole(carry) => {
+                if let Some(led) = carry.led(op) {
+                    Carrying::Whole(led)
+                } else {
+                    carry.write(edit)?;
+                    Carrying::No
+                }
+            }
+        };
+        Ok(())
+    }
+
     /// What the whole pass of the contours finds in `sketch` (its contours set aside), where the last frame found it
     /// there: what the finish of the gesture finds the contours from.
     pub(crate) fn found_for(&self, sketch: &SketchRec, relaid: &BTreeMap<Id<EntityRec>, Curve>) -> Option<&[Found]> {

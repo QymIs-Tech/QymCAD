@@ -40,7 +40,7 @@ pub struct ViewportView<'a> {
     pub wants: &'a Wants,
     /// What a bare press of the left button on the sheet takes to drag, of what the click takes.
     pub grips: Grips<'a>,
-    /// What is drawn over the scene: the producer's lists ([`crate::scene_overlays`], [`crate::picked_overlays`],
+    /// What is drawn over the scene: the producer's lists ([`crate::SceneMarks`], [`crate::picked_overlays`],
     /// [`crate::tool_overlays`]) in their order. What the pointer is over is added by the area itself.
     pub overlays: &'a OverlayList,
     /// The settings of the view: the mouse layout, where the wheel zooms, what a turn is about, the pick radii, the

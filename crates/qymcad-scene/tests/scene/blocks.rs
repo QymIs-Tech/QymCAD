@@ -3,18 +3,68 @@
 //! a sub-assembly changes the look table and builds no block again.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
+use qymcad_doc::LaidRef;
 use qymcad_math::work::{WorkKind, counted};
-use qymcad_math::{Placement, Point3, Vec3};
+use qymcad_math::{Placement, Point3, Span3, Vec3};
 use qymcad_ops::{AssemblyOp, CloneComponent, ContextPath, OpRequest};
 use qymcad_scene::{
-    BlockAsk, BlockCache, BufferLimits, ChunkPlace, GpuBlocks, GpuPoint, INDEX_BYTES, ItemLook, LookAsk, Neighbours,
-    Paint, Pass, PieceOf, SceneCache, SceneItem, ShowRules, VERTEX_BYTES, gpu_blocks,
+    BlockAsk, BlockCache, BufferLimits, ChunkPlace, GpuBlocks, GpuPoint, INDEX_BYTES, ItemLook, LaidBody, LaidLook,
+    LookAsk, Neighbours, Paint, Pass, PieceOf, SceneCache, SceneItem, ShowRules, VERTEX_BYTES, gpu_blocks,
 };
 use qymcad_settings::FaceShading;
 
 use crate::edge_budget::block_and_shaft;
 use crate::kit::{Bench, Kind, ViewAsk};
+
+#[path = "../../../qymcad-mesh/tests/common/cube.rs"]
+mod cube;
+
+/// The box of side 10 of `cells` squares along a side, laid as the item `number`.
+pub(crate) fn laid_cube(cells: u32, number: u64) -> LaidBody {
+    let key = qymcad_kernel_port::NodeKey::from_bits(7);
+    let drawn = qymcad_rebuild::drawn_mesh(cube::cube(cells), key).expect("a box drawn");
+    LaidBody {
+        item: LaidRef::new("probe", number),
+        built: drawn.built,
+        kinds: drawn.faces,
+        lines: drawn.lines,
+        vertices: Arc::default(),
+        world: Placement::IDENTITY,
+        look: LaidLook::Table,
+    }
+}
+
+/// Two bodies an add-on lays of one shape are laid as one block, as two bodies of the document are.
+#[test]
+fn two_laid_bodies_of_one_shape_are_laid_as_one_block() {
+    let mut bench = Bench::new("blocks-laid-shared");
+    let _node = bench.block(Vec3 { x: 20.0, y: 20.0, z: 10.0 });
+    let mut cache = SceneCache::default();
+    let _bare = bench.scene(&ViewAsk::default(), &mut cache);
+    let one = laid_cube(4, 1);
+    let other = LaidBody { item: LaidRef::new("probe", 2), ..one.clone() };
+    let _scene = bench.scene(&ViewAsk { laid: vec![one, other], ..ViewAsk::default() }, &mut cache);
+    assert_eq!(cache.stats().built, 1, "blocks laid: {:?}", cache.stats());
+}
+
+/// A block made ahead of the frame is the one the scene shows: the frame places no triangle, and the block is the one
+/// it would have laid.
+#[test]
+fn a_block_made_ahead_is_taken_and_the_frame_places_no_triangle() {
+    let bench = Bench::new("blocks-laid-ahead");
+    let heavy = laid_cube(92, 1);
+    assert_eq!(heavy.weight(), qymcad_scene::LaidWeight::Heavy, "GUARD: the body is heavy");
+    let ask = ViewAsk { laid: vec![heavy.clone()], ..ViewAsk::default() };
+    let laid = bench.scene(&ask, &mut SceneCache::default());
+    let mut cache = SceneCache::default();
+    cache.take(&heavy.block_ahead(None));
+    let taken = counted(|| bench.scene(&ask, &mut cache));
+    assert_eq!(taken.work.of(WorkKind::TrianglePlaced), 0, "the frame laid the block again");
+    let triangles = |scene: &qymcad_scene::Scene| scene.items()[0].own_triangles().to_vec();
+    assert_eq!(triangles(&taken.answer), triangles(&laid), "the block made ahead is another");
+}
 
 /// The ordinary limit of one buffer of a card: 256 MB.
 const CARD: BufferLimits = BufferLimits { max_buffer_bytes: 268_435_456 };
@@ -271,4 +321,71 @@ fn a_part_standing_many_times_is_laid_in_the_scene_once() {
 struct Laid {
     vertices: u64,
     places: usize,
+}
+
+/// A WHOLE BODY LAID BY A WORKBENCH KEEPS ITS SHARP EDGES IN THE LIGHT, whatever it is laid as: a block of eight
+/// vertices shared across its edges, as a file writes a mesh, laid as each kind of body is lit side by side - a vertex
+/// for each of the three sides that meet at a corner, 24 in all, each looking along an axis. Reported behaviour: a mesh
+/// from a file brought into machining was drawn with spikes of shade along every edge.
+#[test]
+fn a_laid_mesh_that_shares_its_vertices_is_lit_side_by_side() {
+    let bench = Bench::new("blocks-laid-mesh");
+    let _part = bench.part();
+    let span = Span3 { min: Point3::ORIGIN, max: Point3 { x: 20.0, y: 12.0, z: 5.0 } };
+    let mesh = qymcad_mesh::Mesh::cuboid(span).expect("a block");
+    let built = Arc::new(qymcad_mesh::Built::new(mesh, Vec::new(), Vec::new()).expect("a body of no names"));
+    let mut faults = Vec::new();
+    for look in [LaidLook::Fixture, LaidLook::Stock, LaidLook::Table] {
+        let body = LaidBody {
+            item: LaidRef::new("laid-mesh", 0),
+            built: Arc::clone(&built),
+            kinds: qymcad_kernel_port::FaceKinds::default(),
+            lines: Arc::default(),
+            vertices: Arc::default(),
+            world: Placement::IDENTITY,
+            look,
+        };
+        let ask = ViewAsk { laid: vec![body], ..ViewAsk::default() };
+        let scene = bench.scene(&ask, &mut SceneCache::default());
+        let blocks =
+            gpu_blocks(&scene, BlockAsk { limits: CARD, shading: FaceShading::Smooth }, &mut BlockCache::default());
+        let corners: HashSet<String> = blocks
+            .pieces
+            .iter()
+            .flat_map(|piece| piece.indices.iter().filter_map(|i| piece.vertices.get(usize::try_from(*i).ok()?)))
+            .map(|vertex| format!("{:?} {:?}", vertex.at, vertex.normal))
+            .collect();
+        let ways: HashSet<String> = blocks
+            .pieces
+            .iter()
+            .flat_map(|piece| piece.vertices.iter())
+            .map(|vertex| format!("{:?}", vertex.normal))
+            .collect();
+        if corners.len() != 24 || ways.len() != 6 {
+            faults.push(format!("{look:?}: {} lit corners looking {} ways", corners.len(), ways.len()));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A LAID MESH THAT CARRIES THE NORMALS OF ITS SURFACE IS LIT BY THEM, as a body the kernel meshed is: the eight
+/// vertices of a block each told to look up give eight lit corners looking one way, not the twenty-four of a mesh lit
+/// side by side.
+#[test]
+fn a_laid_mesh_that_carries_its_normals_is_lit_by_them() {
+    let bench = Bench::new("blocks-laid-normals");
+    let _part = bench.part();
+    let span = Span3 { min: Point3::ORIGIN, max: Point3 { x: 20.0, y: 12.0, z: 5.0 } };
+    let mesh = qymcad_mesh::Mesh::cuboid(span).expect("a block");
+    let up = vec![qymcad_math::pack_direction(Some(qymcad_math::Unit3::Z)); mesh.vertices().len()];
+    let mesh = mesh.with_normals(up).expect("a normal to a vertex");
+    let built = Arc::new(qymcad_mesh::Built::new(mesh, Vec::new(), Vec::new()).expect("a body of no names"));
+    let laid = LaidBody { built, ..laid_cube(1, 1) };
+    let scene = bench.scene(&ViewAsk { laid: vec![laid], ..ViewAsk::default() }, &mut SceneCache::default());
+    let ask = BlockAsk { limits: CARD, shading: FaceShading::Smooth };
+    let blocks = gpu_blocks(&scene, ask, &mut BlockCache::default());
+    let vertices: Vec<_> = blocks.pieces.iter().flat_map(|piece| piece.vertices.iter()).collect();
+    assert_eq!(vertices.len(), 8, "a vertex lit more than one way is written more than once");
+    let up = qymcad_math::pack_direction(Some(qymcad_math::Unit3::Z));
+    assert!(vertices.iter().all(|vertex| vertex.normal == up), "{vertices:?}");
 }

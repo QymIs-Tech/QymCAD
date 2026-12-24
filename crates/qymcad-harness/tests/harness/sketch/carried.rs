@@ -3,7 +3,8 @@
 //! and lands where the target is clicked; turned 90 deg about the origin it stands at (-20, 5).
 
 use qymcad_doc::{Id, SketchPointRec};
-use qymcad_harness::{Driver, Fixture};
+use qymcad_harness::{Button, DragPath, Driver, Fixture, ToolUse};
+use qymcad_math::work::{WorkKind, counted};
 use qymcad_math::{Point2, tol};
 use qymcad_raster::{Anchor, GlyphPiece, Overlay, OverlayRole};
 use qymcad_tool::{Aim, code};
@@ -102,8 +103,8 @@ fn a_point_alone_is_turned_about_the_centre() {
 
 /// THE MOVE AND THE COPY SHOW WHAT THEY CARRY FROM WHERE: the line along X taken, its base point clicked at (10, 0) and
 /// the pointer resting at (10, 20), the ghost of the move and of the copy holds a dot at the base point and a line from
-/// it to the pointer, in the colour of the highlight for the move and of the clipboard for the copy, as the released move
-/// and copy drew them. Reported behaviour: the move and the copy did not show the carry.
+/// it to the pointer, in the colour of the highlight for the move and of the clipboard for the copy, as the released
+/// move and copy drew them. Reported behaviour: the move and the copy did not show the carry.
 #[test]
 fn the_move_and_the_copy_show_what_they_carry_from_where() {
     let mut faults = Vec::new();
@@ -192,8 +193,8 @@ fn a_text_moved_follows_the_pointer_by_its_outlines() {
     assert!(laid >= 1, "the move carrying a text drew {laid} outlines of more than two points");
 }
 
-/// THE CENTRE OF A TURN IS MARKED WHILE ITS ANGLE IS TYPED, as the released turn drew a dot with a ring at its centre in
-/// the colour of an axis of a preview: the point alone selected, the turn taken with it, its centre clicked at the
+/// THE CENTRE OF A TURN IS MARKED WHILE ITS ANGLE IS TYPED, as the released turn drew a dot with a ring at its centre
+/// in the colour of an axis of a preview: the point alone selected, the turn taken with it, its centre clicked at the
 /// origin and the pointer resting at (10, 10) - the ghost holds the mark at the origin. Reported behaviour: the turn
 /// drew no ghost of its own.
 #[test]
@@ -229,4 +230,41 @@ fn the_centre_of_a_turn_is_marked_while_its_angle_is_typed() {
         marks.len() == 1 && marks.iter().all(|at| at.distance(Point2::ORIGIN) < 1e-6),
         "the marks of the centre of the turn: {marks:?}"
     );
+}
+
+/// The records of the sketch a frame of the move walks with `lines` lines selected by a box, their ends with them.
+fn walked_with(lines: u32) -> u64 {
+    let mut driver = start("move-many");
+    Fixture::LineInSketch.build(&mut driver).expect("a line along X");
+    let line = driver.tool("sketch", code!("line")).expect("the line tool");
+    // four in a row, each farther from the others than a point is caught from
+    for k in 0..lines {
+        let (x, y) = (6.0 + 20.0 * f64::from(k % 4), 8.0 + 8.0 * f64::from(k / 4));
+        let ends = [Point2 { x, y }, Point2 { x: x + 12.0, y: y + 2.0 }].map(Aim::Sheet).to_vec();
+        driver.use_tool(&ToolUse::drawn(line.clone(), ends)).expect("a line");
+    }
+    driver.clear_selection().expect("nothing selected");
+    let corner = |driver: &mut Driver, at: Point2| driver.aim(&Aim::Sheet(at)).expect("on screen");
+    // begun far from the origin and the first line, so the press catches neither
+    let from = corner(&mut driver, Point2 { x: 2.0, y: 38.0 });
+    let to = corner(&mut driver, Point2 { x: 84.0, y: 4.0 });
+    driver.drag(&DragPath { from, to, button: Button::Primary, steps: None }).expect("the box");
+    let picked = driver.harness().read(|read| read.selection().items().len()).unwrap_or_default();
+    assert!(picked >= usize::try_from(3 * lines).expect("few"), "GUARD: {picked} things of {lines} lines selected");
+    driver.run_named("sketch", code!("move")).expect("the move");
+    driver.click_aim(&Aim::Sheet(Point2 { x: 25.0, y: 10.0 })).expect("the base point");
+    let over = corner(&mut driver, Point2 { x: 30.0, y: 14.0 });
+    let work = counted(|| driver.move_to(over)).work.of(WorkKind::RecordWalked);
+    driver.quit();
+    work
+}
+
+/// A MOVE OF MANY THINGS WALKS THE SKETCH A FEW TIMES A FRAME, not once for each point held: with four times the lines
+/// selected by a box a frame walks four times the records, not sixteen. Reported behaviour: 3 236 curves selected by a
+/// box and led by the move followed the pointer two seconds behind it.
+#[test]
+fn a_frame_of_the_move_walks_as_many_records_as_its_drawing_is_large() {
+    let (few, many) = (walked_with(4), walked_with(16));
+    assert!(few > 0, "GUARD: the walks of the sketch are counted");
+    assert!(many <= few * 5, "a frame walks {few} records with 4 lines held and {many} with 16");
 }

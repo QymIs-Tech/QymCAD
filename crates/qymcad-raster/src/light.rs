@@ -200,5 +200,36 @@ pub fn role_colour(role: OverlayRole, palette: &Palette) -> Rgb {
         OverlayRole::Refusal => Role::ErrorMild,
         OverlayRole::Taken => Role::Taken,
         OverlayRole::OtherSet => Role::OtherSet,
+        OverlayRole::SheetGrid | OverlayRole::SheetGridFifth => Role::Grid,
+        OverlayRole::SheetAxisX => Role::SketchAxisX,
+        OverlayRole::SheetAxisY => Role::SketchAxisY,
     })
+}
+
+/// How much of a pixel a line of the grid of a sheet covers: 40 of 255, and every fifth 90 of 255, so the grid reads at
+/// any zoom without turning into a ripple.
+const GRID_COVER: f32 = 40.0 / 255.0;
+/// See [`GRID_COVER`].
+const GRID_FIFTH_COVER: f32 = 90.0 / 255.0;
+
+/// How a line of a meaning is inked: its colour and how much of a pixel it covers, 0..1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct LineInk {
+    /// The colour.
+    pub(crate) colour: Rgb,
+    /// How much of a pixel it covers.
+    pub(crate) cover: f32,
+}
+
+/// THE INK OF A LINE OF AN OVERLAY ROLE: opaque in the colour of the role ([`role_colour`]), a line of the grid of a
+/// sheet seen through.
+pub(crate) fn line_ink(role: OverlayRole, palette: &Palette) -> LineInk {
+    let cover = if role == OverlayRole::SheetGrid {
+        GRID_COVER
+    } else if role == OverlayRole::SheetGridFifth {
+        GRID_FIFTH_COVER
+    } else {
+        1.0
+    };
+    LineInk { colour: role_colour(role, palette), cover }
 }

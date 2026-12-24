@@ -108,7 +108,7 @@ fn paint_marks(ask: &PaintAsk<'_>, laid: &LaidOverlays) {
         if let LaidMark::Line(line) = mark
             && line.dash == MarkDash::Solid
         {
-            let this = Pen { colour: line.colour, width: line.width };
+            let this = Pen { colour: line.colour, cover: line.cover, width: line.width };
             let goes_on = pen == Some(this) && run.last().is_some_and(|last| joined(*last, line));
             if !goes_on {
                 path(ask.painter, &run, pen);
@@ -204,10 +204,11 @@ fn caption(painter: &Painter, text: &MarkText, words: &Words) {
     painter.add(TextShape::new(corner, galley, ink).with_angle(turn));
 }
 
-/// The colour and width of a run of solid pieces.
+/// The colour, the cover and the width of a run of solid pieces.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pen {
     colour: Rgb,
+    cover: f32,
     width: f64,
 }
 
@@ -223,7 +224,7 @@ fn path(painter: &Painter, run: &[Pos2], pen: Option<Pen>) {
     if run.len() < 2 {
         return;
     }
-    let stroke = EguiStroke::new(qymcad_math::single(pen.width), colour(pen.colour));
+    let stroke = EguiStroke::new(qymcad_math::single(pen.width), colour(pen.colour).gamma_multiply(pen.cover));
     painter.add(Shape::Path(PathShape {
         points: run.to_vec(),
         closed: false,
@@ -236,7 +237,7 @@ fn path(painter: &Painter, run: &[Pos2], pen: Option<Pen>) {
 /// a dash, the raster's own rule.
 fn dashed(painter: &Painter, line: &MarkLine) {
     let MarkDash::Dashed { length, start } = line.dash else { return };
-    let stroke = EguiStroke::new(qymcad_math::single(line.width), colour(line.colour));
+    let stroke = EguiStroke::new(qymcad_math::single(line.width), colour(line.colour).gamma_multiply(line.cover));
     let from = line.from.at;
     let to = line.to.at;
     let total = from.distance(to);

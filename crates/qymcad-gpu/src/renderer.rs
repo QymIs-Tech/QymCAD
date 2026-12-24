@@ -4,8 +4,8 @@
 
 use qymcad_diag::{GraphicsPlan, Lifecycle};
 use qymcad_raster::{
-    Canvas, CardTrouble, DrawResult, DrawStats, Factor, FloorDrawn, FrameInput, Grid, LayAsk, MarksAsked, PaintLit,
-    Picture, PictureRefused, PixelGrid, PixelSize, Renderer, Rgba8, lay_overlays, light_whole,
+    Canvas, CardTrouble, DrawResult, DrawStats, Factor, FloorDrawn, FrameInput, Grid, LayAsk, MarksAsked, OverDepth,
+    PaintLit, Picture, PictureRefused, PixelGrid, PixelSize, Renderer, Rgba8, lay_overlays, light_whole,
 };
 use qymcad_scene::{BlockAsk, BlockCache, BufferLimits, GpuBlocks, Pass, PieceOf, gpu_blocks};
 use qymcad_scheme::{Palette, Role};
@@ -15,6 +15,7 @@ use qymcad_view::Camera;
 
 use crate::device::fault_of;
 use crate::edges::{EdgeAsk, EdgeBuffer};
+use crate::kept::{KEPT_STRIDE, KeptAsk, KeptBuffers, KeptDrawnOf};
 use crate::numbers::{FrameAsk, frame_bytes};
 use crate::overlays::{MARK_FILL_STRIDE, MARK_LINE_STRIDE, MarkAsk, MarkBuffers, MarkCount};
 use crate::pipelines::{COLOUR_FORMAT, DEPTH_FORMAT, EDGE_STRIDE, Pipelines};
@@ -47,6 +48,9 @@ pub struct GpuRenderer {
     blocks: BlockCache,
     edges: EdgeBuffer,
     marks: MarkBuffers,
+    under: MarkBuffers,
+    kept: KeptBuffers,
+    threads: Option<ThreadBudget>,
     targets: Option<Targets>,
     drawn: Option<PixelSize>,
     faults: Vec<GpuFault>,
@@ -69,14 +73,16 @@ pub(crate) struct Work<'a> {
     pub(crate) ghost: GhostAlpha,
     /// The pixels of the frame.
     pub(crate) pixels: PixelSize,
-    /// Where the body of each run of edges stands.
-    pub(crate) edge_worlds: &'a [qymcad_math::Placement],
+    /// Where the body of each run of edges stands, then where each kept list is drawn from the centre of the view.
+    pub(crate) places: &'a [qymcad_math::Placement],
     /// How they lie over the camera's viewport.
     pub(crate) pixel_grid: PixelGrid,
     /// The straight pieces of the edges written for this frame.
     pub(crate) segments: u32,
     /// The marks of the overlays a body may hide written for this frame.
     pub(crate) marks: MarkCount,
+    /// The fills under a kept list written for this frame.
+    pub(crate) under: MarkCount,
 }
 
 /// The colour attachment of a frame: where the pass draws, and what it is resolved into.
@@ -132,6 +138,9 @@ impl GpuRenderer {
             blocks: BlockCache::default(),
             edges: EdgeBuffer::default(),
             marks: MarkBuffers::default(),
+            under: MarkBuffers::default(),
+            kept: KeptBuffers::default(),
+            threads: None,
             targets: None,
             drawn: None,
             faults: Vec::new(),
@@ -139,10 +148,10 @@ impl GpuRenderer {
         })
     }
 
-    /// The renderer making the blocks of the scene on `threads`.
+    /// The renderer making the blocks of the scene and the kept lists on `threads`.
     #[must_use]
     pub fn on(self, threads: ThreadBudget) -> GpuRenderer {
-        GpuRenderer { blocks: BlockCache::on(threads), ..self }
+        GpuRenderer { blocks: BlockCache::on(threads.clone()), threads: Some(threads), ..self }
     }
 
     /// The plan the renderer draws by.
@@ -209,7 +218,7 @@ impl GpuRenderer {
                 camera: work.camera,
                 palette: work.palette,
                 frame: &frame,
-                edge_worlds: work.edge_worlds,
+                places: work.places,
             },
         );
         if self.targets.as_ref().is_none_or(|t| t.size != work.pixels) {
@@ -224,6 +233,8 @@ impl GpuRenderer {
             self.encode(&mut encoder, targets, work, &mut stats);
         }
         self.gpu.queue().submit(Some(encoder.finish()));
+        // the loss of a device is told when the device is asked: asked here, the frame it did not draw says so itself
+        let _asked = device.poll(wgpu::PollType::Poll);
         let caught: Vec<GpuFault> = [popped(memory), popped(validation)].into_iter().flatten().collect();
         let failed = !caught.is_empty();
         self.faults.extend(caught);
@@ -240,7 +251,7 @@ impl GpuRenderer {
     }
 
     /// The passes of a frame, in the raster's order: solid, floor, edges, the overlays a body may hide, the depth of
-    /// the ghosts, their colour.
+    /// the ghosts, their colour, the kept lists over everything.
     fn encode(&self, encoder: &mut wgpu::CommandEncoder, targets: &Targets, work: &Work<'_>, stats: &mut DrawStats) {
         let attachment = match &targets.multisample {
             // The multisample picture is needed only for the resolve, so it is not kept.
@@ -284,13 +295,7 @@ impl GpuRenderer {
                 pass.draw(0..6, run.first..run.first.saturating_add(run.count));
             }
         }
-        if let Some(fills) = self.marks.fills()
-            && work.marks.corners > 0
-        {
-            pass.set_pipeline(&self.pipes.mark_fills);
-            pass.set_vertex_buffer(0, fills.slice(..u64::from(work.marks.corners) * MARK_FILL_STRIDE));
-            pass.draw(0..work.marks.corners, 0..1);
-        }
+        self.fills(&mut pass, &self.marks, work.marks);
         if let Some(lines) = self.marks.lines()
             && work.marks.lines > 0
         {
@@ -298,8 +303,39 @@ impl GpuRenderer {
             pass.set_vertex_buffer(0, lines.slice(..u64::from(work.marks.lines) * MARK_LINE_STRIDE));
             pass.draw(0..6, 0..work.marks.lines);
         }
+        self.kept_lists(&mut pass, work, OverDepth::Hidden);
         let _depth = self.pieces(&mut pass, work.blocks, Pass::Ghost, &self.pipes.ghost_depth);
         stats.ghosts = self.pieces(&mut pass, work.blocks, Pass::Ghost, &self.pipes.ghost_colour);
+        self.fills(&mut pass, &self.under, work.under);
+        self.kept_lists(&mut pass, work, OverDepth::OnTop);
+    }
+
+    /// The fills of `marks`, `count` of them written for this frame.
+    fn fills(&self, pass: &mut wgpu::RenderPass<'_>, marks: &MarkBuffers, count: MarkCount) {
+        if let Some(fills) = marks.fills()
+            && count.corners > 0
+        {
+            pass.set_pipeline(&self.pipes.mark_fills);
+            pass.set_vertex_buffer(0, fills.slice(..u64::from(count.corners) * MARK_FILL_STRIDE));
+            pass.draw(0..count.corners, 0..1);
+        }
+    }
+
+    /// The marks of the depth `over` of the kept lists, each list where the frame draws it moved to: its place after
+    /// the pieces' and the edges'.
+    fn kept_lists(&self, pass: &mut wgpu::RenderPass<'_>, work: &Work<'_>, over: OverDepth) {
+        let first = work.blocks.pieces.len().saturating_add(self.edges.runs().len());
+        let pipe = match over {
+            OverDepth::Hidden => &self.pipes.kept_hidden,
+            OverDepth::OnTop => &self.pipes.kept,
+        };
+        for KeptDrawnOf { list, drawn } in self.kept.instances(over) {
+            let Some(offset) = self.tables.piece_offset(first.saturating_add(list)) else { continue };
+            pass.set_pipeline(pipe);
+            pass.set_vertex_buffer(0, drawn.buffer.slice(..u64::from(drawn.count) * KEPT_STRIDE));
+            pass.set_bind_group(1, self.tables.piece_group(), &[offset]);
+            pass.draw(0..6, 0..drawn.count);
+        }
     }
 
     /// Draws every piece of `pass` with `pipeline`; answers the triangles drawn.
@@ -429,16 +465,31 @@ impl Renderer for GpuRenderer {
         light_whole(&mut blocks, &PaintLit { overlays: input.overlays, scene: input.scene, palette: input.palette });
         let edges =
             self.edges.write(&self.gpu, &EdgeAsk { scene: input.scene, look: input.edges, palette: input.palette });
-        let edge_worlds = self.edges.worlds(input.scene);
-        let laid = lay_overlays(&LayAsk {
+        self.kept.write(
+            &self.gpu,
+            &KeptAsk {
+                overlays: input.overlays,
+                scene: input.scene,
+                palette: input.palette,
+                camera: input.camera,
+                threads: self.threads.as_ref(),
+            },
+        );
+        let mut places = self.edges.worlds(input.scene);
+        places.extend(self.kept.stands());
+        let ask = LayAsk {
             overlays: input.overlays,
             scene: input.scene,
             camera: input.camera,
             palette: input.palette,
             px_per_point: grid.mean(),
             marks: MarksAsked::Hidden,
-        });
-        let marks = self.marks.write(&self.gpu, &MarkAsk { laid: &laid, camera: input.camera, grid });
+        };
+        let laid = lay_overlays(&ask);
+        let hidden = MarkAsk { laid: &laid, camera: input.camera, grid, over: OverDepth::Hidden };
+        let marks = self.marks.write(&self.gpu, &hidden);
+        let filled = lay_overlays(&LayAsk { marks: MarksAsked::UnderKept, ..ask });
+        let under = self.under.write(&self.gpu, &MarkAsk { laid: &filled, over: OverDepth::OnTop, ..hidden });
         let work = Work {
             blocks: &blocks,
             camera: input.camera,
@@ -450,7 +501,8 @@ impl Renderer for GpuRenderer {
             pixel_grid: grid,
             segments: edges.segments,
             marks,
-            edge_worlds: &edge_worlds,
+            under,
+            places: &places,
         };
         match self.draw_work(&work) {
             Ok(stats) => DrawResult::Drawn(DrawStats {

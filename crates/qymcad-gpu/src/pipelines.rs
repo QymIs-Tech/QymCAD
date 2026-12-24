@@ -1,12 +1,15 @@
-//! THE PIPELINES OF THE CARD: the shader, the layouts of what it reads, and the seven ways it draws - the solid bodies,
-//! the depth of the ghosts, the colour of the ghosts, the floor, the edges, and the lines and the fills of the
-//! overlays a body may hide. The one job owned here: build them once, for the samples of the plan, which every
-//! pipeline bakes in.
+//! THE PIPELINES OF THE CARD: the shader, the layouts of what it reads, and the eight ways it draws - the solid bodies,
+//! the depth of the ghosts, the colour of the ghosts, the floor, the edges, the lines and the fills of the overlays a
+//! body may hide, and the kept lists over everything. The one job owned here: build them once, for the samples of the
+//! plan, which every pipeline bakes in.
 //!
 //! The order of the passes is the processor raster's: the solid bodies (and the caps of the section) against the
 //! reversed depth, the floor where no body stands, the edges hidden behind nearer bodies, the overlays a body may hide,
-//! the ghosts as one pane.
+//! the ghosts as one pane, the kept lists with the fills under them.
 
+use qymcad_raster::OverDepth;
+
+use crate::kept::KEPT_STRIDE;
 use crate::numbers::FRAME_BYTES;
 use crate::overlays::{MARK_FILL_STRIDE, MARK_LINE_STRIDE};
 
@@ -45,6 +48,10 @@ pub(crate) struct Pipelines {
     pub(crate) mark_lines: wgpu::RenderPipeline,
     /// The fills of the overlays a body may hide.
     pub(crate) mark_fills: wgpu::RenderPipeline,
+    /// The lines and glyphs of the kept lists, over everything.
+    pub(crate) kept: wgpu::RenderPipeline,
+    /// The lines of the kept lists a body may hide.
+    pub(crate) kept_hidden: wgpu::RenderPipeline,
 }
 
 /// Whether a pass writes the depth it draws at.
@@ -161,7 +168,22 @@ impl Pipelines {
         let edges = edge_pipeline(&common, &bodies);
         let mark_lines = mark_line_pipeline(&common, &alone);
         let mark_fills = mark_fill_pipeline(&common, &alone);
-        Pipelines { frame_layout, piece_layout, solid, ghost_depth, ghost_colour, floor, edges, mark_lines, mark_fills }
+        // a kept list stands where the frame draws it moved to, read as the place of a piece
+        let kept = kept_pipeline(&common, &bodies, OverDepth::OnTop);
+        let kept_hidden = kept_pipeline(&common, &bodies, OverDepth::Hidden);
+        Pipelines {
+            frame_layout,
+            piece_layout,
+            solid,
+            ghost_depth,
+            ghost_colour,
+            floor,
+            edges,
+            mark_lines,
+            mark_fills,
+            kept,
+            kept_hidden,
+        }
     }
 }
 
@@ -324,37 +346,37 @@ fn edge_pipeline(common: &Common<'_>, layout: &wgpu::PipelineLayout) -> wgpu::Re
     })
 }
 
-/// How a pipeline over the frame's block alone draws: its entry points, its vertices and how they step.
-struct Alone<'a> {
+/// How a pipeline of marks draws: its entry points, its vertices and how they step, and what it is seen before.
+struct MarkPipe<'a> {
     label: &'static str,
     vertex: &'static str,
     fragment: &'static str,
     buffers: &'a [wgpu::VertexBufferLayout<'a>],
+    compare: wgpu::CompareFunction,
 }
 
-/// A pipeline that reads the frame's block alone, blends premultiplied, writes no depth and passes where it stands at
-/// or in front of what was drawn.
-fn alone_pipeline(common: &Common<'_>, layout: &wgpu::PipelineLayout, alone: &Alone<'_>) -> wgpu::RenderPipeline {
+/// A pipeline of marks: blends premultiplied, writes no depth and passes where its test of depth lets it.
+fn mark_pipeline(common: &Common<'_>, layout: &wgpu::PipelineLayout, pipe: &MarkPipe<'_>) -> wgpu::RenderPipeline {
     let targets = [Some(wgpu::ColorTargetState {
         format: COLOUR_FORMAT,
         blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
         write_mask: wgpu::ColorWrites::ALL,
     })];
     common.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(alone.label),
+        label: Some(pipe.label),
         layout: Some(layout),
         vertex: wgpu::VertexState {
             module: common.shader,
-            entry_point: Some(alone.vertex),
+            entry_point: Some(pipe.vertex),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: alone.buffers,
+            buffers: pipe.buffers,
         },
         primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: Some(depth(DepthWrite::Keeps, wgpu::CompareFunction::GreaterEqual)),
+        depth_stencil: Some(depth(DepthWrite::Keeps, pipe.compare)),
         multisample: multisample(common.samples),
         fragment: Some(wgpu::FragmentState {
             module: common.shader,
-            entry_point: Some(alone.fragment),
+            entry_point: Some(pipe.fragment),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             targets: &targets,
         }),
@@ -379,9 +401,14 @@ fn mark_line_pipeline(common: &Common<'_>, layout: &wgpu::PipelineLayout) -> wgp
         step_mode: wgpu::VertexStepMode::Instance,
         attributes: &attributes,
     }];
-    let alone =
-        Alone { label: "qymcad-mark-lines", vertex: "vs_mark_line", fragment: "fs_mark_line", buffers: &buffers };
-    alone_pipeline(common, layout, &alone)
+    let pipe = MarkPipe {
+        label: "qymcad-mark-lines",
+        vertex: "vs_mark_line",
+        fragment: "fs_mark_line",
+        buffers: &buffers,
+        compare: wgpu::CompareFunction::GreaterEqual,
+    };
+    mark_pipeline(common, layout, &pipe)
 }
 
 /// THE FILLS OF THE OVERLAYS A BODY MAY HIDE: the triangles of the fills of faces, in pixels with their depth, both
@@ -397,7 +424,47 @@ fn mark_fill_pipeline(common: &Common<'_>, layout: &wgpu::PipelineLayout) -> wgp
         step_mode: wgpu::VertexStepMode::Vertex,
         attributes: &attributes,
     }];
-    let alone =
-        Alone { label: "qymcad-mark-fills", vertex: "vs_mark_fill", fragment: "fs_mark_fill", buffers: &buffers };
-    alone_pipeline(common, layout, &alone)
+    let pipe = MarkPipe {
+        label: "qymcad-mark-fills",
+        vertex: "vs_mark_fill",
+        fragment: "fs_mark_fill",
+        buffers: &buffers,
+        compare: wgpu::CompareFunction::GreaterEqual,
+    };
+    mark_pipeline(common, layout, &pipe)
+}
+
+/// THE KEPT LISTS: a strip of two triangles per piece, one instance a piece, laid in the world and projected by the
+/// shader, over everything drawn before or hidden behind the solid bodies in front of it.
+fn kept_pipeline(common: &Common<'_>, layout: &wgpu::PipelineLayout, over: OverDepth) -> wgpu::RenderPipeline {
+    let attributes = [
+        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
+        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 12, shader_location: 1 },
+        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 24, shader_location: 2 },
+        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32, offset: 40, shader_location: 3 },
+        wgpu::VertexAttribute { format: wgpu::VertexFormat::Uint32, offset: 44, shader_location: 4 },
+        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 48, shader_location: 5 },
+    ];
+    let buffers = [wgpu::VertexBufferLayout {
+        array_stride: KEPT_STRIDE,
+        step_mode: wgpu::VertexStepMode::Instance,
+        attributes: &attributes,
+    }];
+    let of = MarkPipe {
+        label: "qymcad-kept-marks",
+        vertex: "vs_kept",
+        fragment: "fs_kept",
+        buffers: &buffers,
+        compare: wgpu::CompareFunction::Always,
+    };
+    let pipe = match over {
+        OverDepth::OnTop => of,
+        OverDepth::Hidden => MarkPipe {
+            label: "qymcad-kept-hidden",
+            fragment: "fs_kept_hidden",
+            compare: wgpu::CompareFunction::GreaterEqual,
+            ..of
+        },
+    };
+    mark_pipeline(common, layout, &pipe)
 }

@@ -5,6 +5,10 @@
 //! change by [`crate::selection_op`], and the session drops what a change of topology took away by
 //! [`Selection::revalidate`].
 
+use std::collections::HashSet;
+
+use qymcad_math::each_once;
+
 use crate::{Picked, PlacedPick};
 
 mod revalidate;
@@ -16,6 +20,8 @@ pub use revalidate::{DropReason, Dropped};
 pub struct Selection {
     /// The picked things, each once, in the order they were picked.
     items: Vec<Picked>,
+    /// The same things, to ask whether one is picked without walking them.
+    held: HashSet<Picked>,
     /// Where a range runs from: the thing picked last by a plain click or a toggle.
     anchor: Option<Picked>,
     /// Where on a thing selected the click that picked it stood, for the things whose place means something.
@@ -95,7 +101,7 @@ impl Selection {
     /// Whether `picked` is selected.
     #[must_use]
     pub fn contains(&self, picked: &Picked) -> bool {
-        self.items.contains(picked)
+        self.held.contains(picked)
     }
 
     /// Whether nothing is selected.
@@ -106,7 +112,7 @@ impl Selection {
 
     /// Where on the things selected the clicks that picked them stood, for those whose place means something.
     pub fn places(&self) -> impl Iterator<Item = &PlacedPick> {
-        self.places.iter().filter(|placed| self.items.contains(&placed.picked))
+        self.places.iter().filter(|placed| self.contains(&placed.picked))
     }
 
     /// Changes the selection: the one door. `order` is read only by [`SelectionOp::Range`].
@@ -116,13 +122,15 @@ impl Selection {
     pub fn apply(&mut self, change: SelectionChange, order: &dyn RowOrder) {
         let SelectionChange { op, items, places } = change;
         // a thing clicked again forgets where it was clicked before; the place of this click is kept below
-        self.places.retain(|placed| !items.contains(&placed.picked));
+        if !self.places.is_empty() {
+            let clicked: HashSet<Picked> = items.iter().copied().collect();
+            self.places.retain(|placed| !clicked.contains(&placed.picked));
+        }
         match op {
             SelectionOp::Replace => {
-                self.items = Vec::new();
                 self.places = Vec::new();
-                self.add(&items);
                 self.anchor = items.last().copied();
+                self.hold(each_once(items));
             }
             SelectionOp::Add => {
                 self.add(&items);
@@ -131,17 +139,14 @@ impl Selection {
                 }
             }
             SelectionOp::Toggle => {
-                for picked in &items {
-                    match self.items.iter().position(|held| held == picked) {
-                        Some(at) => {
-                            self.items.remove(at);
-                        }
-                        None => self.items.push(*picked),
-                    }
-                }
                 if let Some(last) = items.last() {
                     self.anchor = Some(*last);
                 }
+                let turned = each_once(items);
+                let leaving: HashSet<Picked> = turned.iter().copied().filter(|picked| self.contains(picked)).collect();
+                let stay: Vec<Picked> =
+                    self.items.iter().chain(&turned).copied().filter(|picked| !leaving.contains(picked)).collect();
+                self.hold(stay);
             }
             SelectionOp::Range => {
                 if let Some(last) = items.last() {
@@ -149,18 +154,25 @@ impl Selection {
                 }
             }
             SelectionOp::Clear => {
-                self.items = Vec::new();
+                self.hold(Vec::new());
                 self.anchor = None;
             }
         }
-        self.places.retain(|placed| self.items.contains(&placed.picked));
-        self.places.extend(places.into_iter().filter(|placed| self.items.contains(&placed.picked)));
+        let held = &self.held;
+        self.places.retain(|placed| held.contains(&placed.picked));
+        self.places.extend(places.into_iter().filter(|placed| held.contains(&placed.picked)));
+    }
+
+    /// The selection holding `items`, each once, and nothing else.
+    fn hold(&mut self, items: Vec<Picked>) {
+        self.held = items.iter().copied().collect();
+        self.items = items;
     }
 
     /// Adds every item not yet selected, in order.
     fn add(&mut self, items: &[Picked]) {
         for picked in items {
-            if !self.items.contains(picked) {
+            if self.held.insert(*picked) {
                 self.items.push(*picked);
             }
         }
@@ -175,9 +187,9 @@ impl Selection {
             (None | Some(_), None) | (None, Some(_)) => None,
         };
         if let Some(run) = run {
-            self.items = run.to_vec();
+            self.hold(each_once(run.iter().copied()));
         } else {
-            self.items = vec![last];
+            self.hold(vec![last]);
             self.anchor = Some(last);
         }
     }

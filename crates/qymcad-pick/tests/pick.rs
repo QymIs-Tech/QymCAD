@@ -8,6 +8,8 @@ macro_rules! p {
     };
 }
 
+#[path = "pick/box_takes.rs"]
+mod box_takes;
 #[path = "pick/conflict_badges.rs"]
 mod conflict_badges;
 #[path = "pick/kit.rs"]

@@ -6,7 +6,7 @@ use qymcad_curve2::{Curve, Segment2, Sweep};
 use qymcad_doc::{EntityRec, Id};
 use qymcad_math::Point2;
 
-use crate::SheetSketch;
+use crate::SheetCurve;
 
 /// How far a centre line runs from the centre, in radii of its circle: a quarter of the radius past the rim, as a
 /// drawing marks the centre of a hole.
@@ -32,11 +32,10 @@ pub struct CentreLine {
     pub piece: Segment2,
 }
 
-/// THE CENTRE LINES of the whole circles `sketch` shows, two per circle, in the order of its curves. An arc has none:
-/// its centre lines would cross nothing a person drew.
-#[must_use]
-pub fn centre_lines(sketch: &SheetSketch) -> Vec<CentreLine> {
-    sketch.curves.iter().flat_map(|item| centre_lines_of(item.id, &item.curve)).collect()
+/// THE CENTRE LINES of the whole circles among `curves`, two per circle, in their order. An arc has none: its centre
+/// lines would cross nothing a person drew.
+pub fn centre_lines<'c>(curves: impl IntoIterator<Item = &'c SheetCurve>) -> impl Iterator<Item = CentreLine> {
+    curves.into_iter().flat_map(|item| centre_lines_of(item.id, &item.curve))
 }
 
 /// THE TWO CENTRE LINES OF ONE CURVE `curve`, the curve `circle` of its sketch: the level and the upright line through

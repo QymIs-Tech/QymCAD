@@ -109,7 +109,8 @@ impl BlockSource<'_> {
 }
 
 /// The hierarchy of the triangles of `mesh` whole, in its own frame, grown on `threads` where there are any.
-pub(crate) fn tree_of(mesh: &Mesh, threads: Option<&ThreadBudget>) -> Bvh {
+#[must_use]
+pub fn tree_of(mesh: &Mesh, threads: Option<&ThreadBudget>) -> Bvh {
     let boxes: Vec<Span3> = mesh.placed_triangles().map(|triangle| box_of(&triangle)).collect();
     match threads {
         Some(threads) => Bvh::build_on(&boxes, threads),

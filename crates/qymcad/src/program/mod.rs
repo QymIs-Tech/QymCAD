@@ -133,8 +133,8 @@ pub(crate) struct World {
     /// The copies of parts the add-on laid since it was entered: one laid again after a tick hid it is no part brought
     /// in, and moves no camera.
     pub(crate) laid_seen: std::collections::BTreeSet<crate::laid::SeenCopy>,
-    /// The revision of the document as its whole plate was last looked at: a machine let go leaves it, one applied makes
-    /// another.
+    /// The revision of the document as its whole plate was last looked at: a machine let go leaves it, one applied
+    /// makes another.
     pub(crate) laid_whole_at: Option<DocRev>,
     /// The defaults and the memory of the tools.
     pub(crate) tool_settings: ToolSettings,
@@ -156,6 +156,8 @@ pub(crate) struct Hand {
     pub(crate) benches: benches::BenchesNews,
     /// The previews the session answered "not yet": asked again every frame until answered.
     pub(crate) previews: Vec<PreviewJob>,
+    /// What waits for the copies of heavy meshes to be written: asked again every frame until it is carried out.
+    pub(crate) copying: Vec<tool::CopyWaited>,
     /// The file chooser open now, and what its path is for.
     pub(crate) choosing: Option<route::Choosing>,
     /// What the program asks the shell, applied by the window after the frame.
@@ -320,6 +322,7 @@ impl Hand {
             tools,
             benches: benches::BenchesNews::Kept,
             previews: Vec::new(),
+            copying: Vec::new(),
             choosing: None,
             shell_asks: Vec::new(),
             title: None,

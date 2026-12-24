@@ -118,7 +118,7 @@ fn a_whole_circle_lays_its_centre_lines_and_the_cursor_snaps_to_them() {
         }),
         EntityUse::Geometry,
     );
-    let lines = centre_lines(&board.sketch);
+    let lines = centre_lines(&board.sketch.curves).collect::<Vec<_>>();
     let mut faults = Vec::new();
     if lines.len() != 2 || lines.iter().any(|line| line.circle != circle) {
         faults.push(format!("two centre lines of the whole circle and none of the arc: {lines:?}"));
@@ -245,4 +245,18 @@ fn a_click_at_zero_takes_the_persons_point_and_on_an_axis_the_axis() {
         faults.push(format!("the snap at zero is no point standing there: {snapped:?}"));
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A CIRCLE DRAGGED IS NOT SNAPPED TO WHERE ITS CENTRE LINES STOOD: with the pointer beside the level centre line of a
+/// circle, the cursor snaps to it while the circle stands and never while the circle is what the drag moves.
+#[test]
+fn the_centre_lines_of_a_circle_dragged_catch_nothing() {
+    let mut board = Board::new();
+    let circle = Arc2 { centre: p!(50.5, 30.5), radius: 10.0, start: Angle::ZERO, sweep: Sweep::Whole };
+    board.curve(Curve::Round(circle), EntityUse::Geometry);
+    let mut ask = snap_ask(board.pointer(p!(62.3, 30.7)), None);
+    let snapped = |ask: &qymcad_pick::SnapAsk| snap_sheet(&board.scene(), ask, &NORMAL).point;
+    assert!((snapped(&ask).y - 30.5).abs() < SAME_PLACE, "GUARD: the centre line catches while the circle stands");
+    ask.moving = board.sketch.points.iter().map(|point| point.id).collect();
+    assert!((snapped(&ask).y - 30.5).abs() > SAME_PLACE, "the centre line the circle left catches the drag");
 }

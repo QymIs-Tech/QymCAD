@@ -5,6 +5,7 @@
 
 use qymcad_doc::{EntityKind, Id, SketchPointRec};
 use qymcad_harness::{Button, DragPath, Driver, Fixture, ToolUse};
+use qymcad_math::work::{WorkKind, counted};
 use qymcad_math::{Point2, tol};
 use qymcad_tool::{Aim, code};
 
@@ -192,10 +193,9 @@ fn a_point_held_at_a_middle_is_not_dragged_alone() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// A POINT OF A PROJECTION THAT FOLLOWS ITS BODY IS NOT DELETED BY ITSELF: on the sketch seated on the top of the block,
-/// the near edge of the top projected, the end of the projection at the corner (40, 0, 10) clicked and Delete pressed
-/// leaves every point and curve of the sketch. Red before:
-/// the end went, and the projected line with it.
+/// A POINT OF A PROJECTION THAT FOLLOWS ITS BODY IS NOT DELETED BY ITSELF: on the sketch seated on the top of the
+/// block, the near edge of the top projected, the end of the projection at the corner (40, 0, 10) clicked and Delete
+/// pressed leaves every point and curve of the sketch.
 #[test]
 fn a_point_of_a_projection_is_not_deleted_by_itself() {
     let mut driver = start("projected-point-kept");
@@ -229,9 +229,9 @@ fn a_point_of_a_projection_is_not_deleted_by_itself() {
     assert_eq!(after, before, "points and curves before and after Delete");
 }
 
-/// A CHORD OF THE LEFT BUTTON WITH THE RIGHT MOVES THE SHEET AND DRAGS NOTHING: in the layout of the mouse where the two
-/// buttons together move the view (Blender), the left pressed on the end (20, 0) of the line, the right beside it and
-/// both carried 60, 40 px: the end stays at (20, 0) and the sheet moves under the hand.
+/// A CHORD OF THE LEFT BUTTON WITH THE RIGHT MOVES THE SHEET AND DRAGS NOTHING: in the layout of the mouse where the
+/// two buttons together move the view (Blender), the left pressed on the end (20, 0) of the line, the right beside it
+/// and both carried 60, 40 px: the end stays at (20, 0) and the sheet moves under the hand.
 /// Red before: the end went with the hand.
 #[test]
 fn a_chord_of_the_left_and_the_right_button_moves_the_sheet_and_drags_nothing() {
@@ -372,9 +372,9 @@ fn second_node(driver: &mut Driver) -> Option<SecondNode> {
         .flatten()
 }
 
-/// THE HANDLES OF A SPLINE SHOW WHILE A NODE OF IT IS PICKED, AND A HANDLE DRAGGED TURNS THE TANGENT OF ITS NODE: on the
-/// spline through (-20, 0), (-10, 10), (10, -10), (20, 0), the node (-10, 10) clicked with nothing in hand draws the
-/// handle of every node, a green dot at the end of the tangent the spline leaves the node by;
+/// THE HANDLES OF A SPLINE SHOW WHILE A NODE OF IT IS PICKED, AND A HANDLE DRAGGED TURNS THE TANGENT OF ITS NODE: on
+/// the spline through (-20, 0), (-10, 10), (10, -10), (20, 0), the node (-10, 10) clicked with nothing in hand draws
+/// the handle of every node, a green dot at the end of the tangent the spline leaves the node by;
 /// that end pressed and led 5 mm right and 5 mm up gives the node
 /// the tangent from it to where the end was led, arriving and leaving by it, no point of the sketch moved, and one undo
 /// gives the automatic tangent back.
@@ -426,8 +426,8 @@ fn the_handles_of_a_spline_picked_show_and_a_handle_dragged_turns_the_tangent_of
 
 /// A CURVE NOT SELECTED IS NOT DRAGGED, ITS PRESS MOVES THE SHEET; A CURVE SELECTED IS DRAGGED WITH THE SELECTION: the
 /// line from (-20, 0) to (20, 0), nothing selected, pressed at (10, 0) and led 20 mm right leaves every point where it
-/// stood and the sheet goes with the hand - the place (10, 0) stands where the pointer was let go, short by the 6 px the
-/// press took to become a drag; clicked first, the line
+/// stood and the sheet goes with the hand - the place (10, 0) stands where the pointer was let go, short by the 6 px
+/// the press took to become a drag; clicked first, the line
 /// led the same way goes 20 mm right along the X axis it is held on. Red with the press taking everything the click
 /// takes, as before: the sheet stood where it was pressed.
 #[test]
@@ -586,10 +586,10 @@ fn a_spline_being_drawn_shows_its_nodes_and_one_line_to_the_pointer() {
     assert!(seen.lines == vec![2] && seen.dots == 3, "the ghost of the spline: {seen:?}");
 }
 
-/// EVERYTHING SELECTED GOES WHOLE BY WHATEVER PLACE IT IS TAKEN: a rectangle 40 x 30 tied to nothing selected whole and led 6, 4 by a
-/// corner, by its centre and by a side goes there as it was drawn, every point by as much; with one side selected, or
-/// nothing, its corner is led and the rectangle changes its size. Reported behaviour: an imported drawing selected
-/// whole and dragged was torn at the point the press fell on, its closed contours bent.
+/// EVERYTHING SELECTED GOES WHOLE BY WHATEVER PLACE IT IS TAKEN: a rectangle 40 x 30 tied to nothing selected whole and
+/// led 6, 4 by a corner, by its centre and by a side goes there as it was drawn, every point by as much; with one side
+/// selected, or nothing, its corner is led and the rectangle changes its size. Reported behaviour: an imported drawing
+/// selected whole and dragged was torn at the point the press fell on, its closed contours bent.
 #[test]
 fn a_shape_selected_whole_is_dragged_whole_by_its_corner_its_centre_and_its_side() {
     /// What is selected before the press.
@@ -690,4 +690,92 @@ fn a_spline_selected_with_another_curve_has_no_handles_and_goes_with_it() {
     }
     assert_eq!(gone, 6, "four nodes and two ends go: {before:?} -> {after:?}");
     assert!(faults.is_empty(), "not by as much: {faults:#?}");
+}
+
+/// A DRAWING DRAGGED WHOLE IS SEEN AT THE POINTER ON EVERY FRAME AND COSTS NONE OF THEM ITS CURVES: two circles, a
+/// rectangle and a line tied to nothing outside them selected by Ctrl+A and led by a side ([`dragged_as_one`]).
+/// Reported behaviour: a drawing of 3 236 curves dragged whole took 120 ms a frame.
+#[test]
+fn a_drawing_dragged_whole_is_seen_at_the_pointer_and_costs_no_frame_its_curves() {
+    dragged_as_one(|driver| driver.key_with(egui::Key::A, egui::Modifiers::COMMAND).expect("Ctrl+A"));
+}
+
+/// A PART OF A DRAWING NOTHING TIES TO THE REST IS SEEN AT THE POINTER AS THE WHOLE IS, the rest standing: the circles
+/// and the rectangle selected by a box.
+#[test]
+fn a_part_of_a_drawing_dragged_is_seen_at_the_pointer_and_the_rest_stands() {
+    dragged_as_one(|driver| {
+        let from = driver.aim(&Aim::Sheet(Point2 { x: 30.0, y: -35.0 })).expect("on screen");
+        let to = driver.aim(&Aim::Sheet(Point2 { x: 60.0, y: 20.0 })).expect("on screen");
+        driver.drag(&DragPath { from, to, button: Button::Primary, steps: None }).expect("the box");
+    });
+}
+
+/// Two circles, a rectangle and a line drawn, those `select` selects dragged: on every frame the picture of the view
+/// with the button down is the picture of the drawing let go there, and the frames read, lay and solve no curve of it.
+fn dragged_as_one(select: impl FnOnce(&mut Driver)) {
+    let size = qymcad_raster::PixelSize { width: 480, height: 360 };
+    let mut driver = start("drag-whole-drawing");
+    Fixture::LineInSketch.build(&mut driver).expect("a sketch");
+    driver.key_with(egui::Key::A, egui::Modifiers::COMMAND).expect("Ctrl+A");
+    driver.key(egui::Key::Delete).expect("the line of the fixture deleted");
+    let line = driver.tool("sketch", code!("line")).expect("the line tool");
+    let ends = [Point2 { x: -31.0, y: 14.0 }, Point2 { x: -12.0, y: 27.0 }].map(Aim::Sheet).to_vec();
+    driver.use_tool(&ToolUse::drawn(line, ends)).expect("a slanted line");
+    crate::circle_drawn(&mut driver, Point2 { x: 45.0, y: 5.0 }, 9.0);
+    crate::circle_drawn(&mut driver, Point2 { x: 45.0, y: 5.0 }, 4.0);
+    // its sides hold constraints of their own, whose badges go with it
+    let rect = driver.tool("sketch", code!("rect")).expect("the rectangle");
+    let corners = [Point2 { x: 38.0, y: -29.0 }, Point2 { x: 53.0, y: -17.0 }].map(Aim::Sheet).to_vec();
+    driver.use_tool(&ToolUse::drawn(rect, corners)).expect("a rectangle");
+    driver.clear_selection().expect("nothing selected");
+    select(&mut driver);
+    let before = standing(&mut driver);
+    let rim = Point2 { x: 54.0, y: 5.0 };
+    let by = qymcad_math::Vec2 { x: 14.0, y: 9.0 };
+    let path = DragPath {
+        from: driver.aim(&Aim::Sheet(rim)).expect("on screen"),
+        to: driver.aim(&Aim::Sheet(rim + by)).expect("on screen"),
+        button: Button::Primary,
+        steps: Some(6),
+    };
+    let half = path.from.lerp(path.to, 0.5);
+    let mut frames = 0_u32;
+    let mut carried = None;
+    let mut dragged = None;
+    let mut work = Vec::new();
+    driver
+        .drag_seen(&path, egui::Modifiers::NONE, |driver| {
+            frames += 1;
+            if frames == 3 {
+                // a frame that leads the drawing on, not one of a hand at rest
+                let since = counted(|| driver.move_to(half)).work;
+                work.extend(
+                    [WorkKind::CurveRead, WorkKind::CurveDrawn, WorkKind::PartWorked].map(|kind| since.of(kind)),
+                );
+            }
+            carried = driver.harness().read(|read| read.carried_sketch()).flatten();
+            dragged = Some(driver.picture(size).expect("the view drawn while the drawing is carried"));
+        })
+        .expect("the drag");
+    let landed = driver.picture(size).expect("the view drawn once the drawing is let go");
+    let after = standing(&mut driver);
+    driver.quit();
+    let mut faults = Vec::new();
+    if work.iter().any(|count| *count > 0) {
+        faults.push(format!("a frame with the drawing carried read, drew and solved {work:?} of its curves"));
+    }
+    let Some(carried) = carried else { panic!("the drawing was not carried whole") };
+    let moved = before.iter().zip(&after).filter(|pair| pair.0.at.distance(pair.1.at) > 1.0).count();
+    let off = before.iter().zip(&after).filter(|pair| (pair.0.at + carried.by).distance(pair.1.at) < 1e-6).count();
+    if moved == 0 || moved != off {
+        faults.push(format!("{moved} points moved, {off} of them by {:?}", carried.by));
+    }
+    let apart = dragged
+        .map(|seen| seen.pixels().iter().zip(landed.pixels()).filter(|pair| pair.0.g.abs_diff(pair.1.g) > 48).count());
+    // the ring of the point under the pointer and the marks of what is still pressed: a few dozen pixels
+    if apart.is_none_or(|pixels| pixels > 60) {
+        faults.push(format!("the drawing carried and the drawing let go differ in {apart:?} pixels"));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

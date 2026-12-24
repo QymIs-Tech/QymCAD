@@ -13,13 +13,14 @@ use std::sync::Arc;
 use qymcad_doc::{AnyId, EntityRec, EntityUse, Id, ItemRef, SketchPointRec, SketchRec, TopoKind};
 use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Point2, Point3, tol};
+use qymcad_ops::CarriedSketch;
 use qymcad_pick::{AxisRef, Hit, HitLayout, HitShape, PlaneRef, SheetAxis, SketchHit, SnapKind, Snapped};
 use qymcad_raster::{
     Anchor, Cover, Dash, GlyphPiece, GlyphShape, OverDepth, Overlay, OverlayList, OverlayRole, RegionFill, Space,
     Stroke, VIEW_NUMBERS, VeilLook, plane_sheet,
 };
 use qymcad_scene::{
-    CurveSource, DatumShape, DrawnSquare, EdgeKey, Paint, PointStands, Scene, SceneSketch, SketchPointRole,
+    CurveSource, DatumShape, DrawnSquare, EdgeKey, Paint, PointStands, Scene, SceneCurve, SceneSketch, SketchPointRole,
 };
 use qymcad_select::{Picked, SubRef};
 use qymcad_tool::PointsShown;
@@ -109,6 +110,8 @@ pub struct MarksAsk<'a> {
     /// The sketch open in the editor: only its points are drawn. A closed sketch shows its curves and texts alone, as
     /// the released program drew it in 3D (the contours, no point and no origin).
     pub open: Option<Id<SketchRec>>,
+    /// What a drag carries of the open sketch: the curves carried are laid in a list of their own.
+    pub carried: Option<&'a CarriedSketch>,
     /// The sag the curves are drawn with: smooth at the scale of the view ([`tol::sag_on_screen`]).
     pub sag: qymcad_math::Length,
 }
@@ -146,38 +149,79 @@ pub use snap::snap_overlays;
 mod lit;
 use lit::Lit;
 
-/// THE OVERLAYS OF THE SCENE: the datums shown by their shapes, the base planes by their squares, the sketches shown
-/// by their curves (construction dashed; at rest in the colour of a sketch in the model in the 3D view and of a contour
-/// on a sheet), the outlines of their texts (solid, in the colour of an annotation on a sheet), and their points (the
-/// origin as a ring). A datum painted as selected is drawn in the colour of the selection, a sketch painted as selected
-/// in the colour of a sketch selected, its lines bolder. The marks of a sketch are drawn over the bodies, where the
-/// pick takes them. The free contours are drawn as the curves of a sketch, on the XY plane of the world.
-#[must_use]
-pub fn scene_overlays(scene: &Scene, ask: MarksAsk<'_>) -> OverlayList {
-    let mut list = OverlayList::new();
-    for datum in scene.datums() {
-        list.items.extend(datum_marks(datum.shape, datum.look.paint));
-    }
-    if ask.base_planes == BasePlanes::Shown {
-        for plane in scene.base_planes() {
-            let role = if plane.look.paint == Paint::Hot { OverlayRole::Selected } else { OverlayRole::Plane };
-            list.items.push(square(&plane.square, role, PLANE_LINE));
+/// THE MARKS OF THE SCENE IN FOUR LISTS, apart by what moves them: each is kept from frame to frame and drawn from a
+/// buffer of the card ([`qymcad_raster::KeptList`]), what a drag carries of the open sketch apart from what stands.
+#[derive(Clone, Debug)]
+pub struct SceneMarks {
+    /// The datums and the base planes.
+    pub standing: Arc<OverlayList>,
+    /// The sketches shown but the open one, and the free contours.
+    pub sketches: Arc<OverlayList>,
+    /// The open sketch, but what a drag carries of it.
+    pub open: Arc<OverlayList>,
+    /// What a drag carries of the open sketch.
+    pub carried: Arc<OverlayList>,
+}
+
+impl SceneMarks {
+    /// THE MARKS OF `scene` AS `ask` SAYS: the datums shown by their shapes, the base planes by their squares, the
+    /// sketches shown by their curves (construction dashed; at rest in the colour of a sketch in the model in the 3D
+    /// view and of a contour on a sheet), the outlines of their texts (solid, in the colour of an annotation on a
+    /// sheet), and their points (the origin as a ring). A datum painted as selected is drawn in the colour of the
+    /// selection, a sketch painted as selected in the colour of a sketch selected, its lines bolder. The marks of a
+    /// sketch are drawn over the bodies, where the pick takes them. The free contours are drawn as the curves of a
+    /// sketch, on the XY plane of the world.
+    #[must_use]
+    pub fn lay(scene: &Scene, ask: MarksAsk<'_>) -> SceneMarks {
+        let mut standing = OverlayList::new();
+        for datum in scene.datums() {
+            standing.items.extend(datum_marks(datum.shape, datum.look.paint));
+        }
+        if ask.base_planes == BasePlanes::Shown {
+            for plane in scene.base_planes() {
+                let role = if plane.look.paint == Paint::Hot { OverlayRole::Selected } else { OverlayRole::Plane };
+                standing.items.push(square(&plane.square, role, PLANE_LINE));
+            }
+        }
+        let mut sketches = OverlayList::new();
+        let mut open = OverlayList::new();
+        let mut carried = OverlayList::new();
+        for sketch in scene.sketches() {
+            let points = ask.points.filter(|points| points.sketch == sketch.sketch);
+            let mut marking =
+                Marking { view: ask.view, points, drawn: PointsDrawn::Hidden, sag: ask.sag, part: Part::Whole };
+            if ask.open == Some(sketch.sketch) {
+                marking.drawn = PointsDrawn::Drawn;
+                if let Some(points) = ask.carried {
+                    marking.part = Part::Carried(points);
+                    sketch_marks(sketch, &marking, &mut carried);
+                    marking.part = Part::Standing(points);
+                }
+                sketch_marks(sketch, &marking, &mut open);
+            } else {
+                sketch_marks(sketch, &marking, &mut sketches);
+            }
+        }
+        let rest = RestOf::view(ask.view).curves;
+        for free in scene.free_contours() {
+            let look = sketch_line(EntityUse::Geometry, free.look.paint, rest);
+            for curve in &free.curves {
+                let points = curve.polyline(ask.sag).into_iter().map(|p| Point3::at(p, 0.0)).collect();
+                sketches.items.push(Overlay::Lines {
+                    space: Space::World,
+                    points,
+                    role: look.role,
+                    stroke: look.stroke,
+                });
+            }
+        }
+        SceneMarks {
+            standing: Arc::new(standing),
+            sketches: Arc::new(sketches),
+            open: Arc::new(open),
+            carried: Arc::new(carried),
         }
     }
-    for sketch in scene.sketches() {
-        let judged = ask.points.filter(|points| points.sketch == sketch.sketch);
-        let points = if ask.open == Some(sketch.sketch) { PointsDrawn::Drawn } else { PointsDrawn::Hidden };
-        sketch_marks(sketch, &Marking { view: ask.view, points: judged, drawn: points, sag: ask.sag }, &mut list);
-    }
-    let rest = RestOf::view(ask.view).curves;
-    for free in scene.free_contours() {
-        let look = sketch_line(EntityUse::Geometry, free.look.paint, rest);
-        for curve in &free.curves {
-            let points = curve.polyline(ask.sag).into_iter().map(|p| Point3::at(p, 0.0)).collect();
-            list.items.push(Overlay::Lines { space: Space::World, points, role: look.role, stroke: look.stroke });
-        }
-    }
-    list
 }
 
 /// The marks of a datum of `shape`, as the released view drew them: a plane by its outline in the colour of a plane
@@ -375,9 +419,9 @@ const CENTRE_DASH: f64 = 7.0;
 
 /// THE DASHED CENTRE LINES of every whole circle of the open sketch, faint, where the snap takes them: a tangent or a
 /// dimension is laid to them as to the quadrants. Reported behaviour: a circle had no dashed cross-hair.
-fn centre_lines(sketch: &SceneSketch, list: &mut OverlayList) {
+fn centre_lines(sketch: &SceneSketch, curves: &[&SceneCurve], list: &mut OverlayList) {
     let stroke = Stroke { width: CENTRE_LINE, dash: Dash::Dashed { length: CENTRE_DASH }, depth: OverDepth::OnTop };
-    for curve in &sketch.curves {
+    for curve in curves {
         for line in qymcad_pick::centre_lines_of(curve.entity, &curve.curve) {
             let ends = [line.piece.from, line.piece.to];
             list.items.push(on_sheet(sketch, &ends, OverlayRole::SketchConstruction, stroke));
@@ -392,8 +436,9 @@ fn sketch_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayL
     let view = marking.view;
     let paint = sketch.look.paint;
     let at_rest = RestOf::view(view);
-    did(WorkKind::CurveDrawn, sketch.curves.len());
-    for curve in &sketch.curves {
+    let curves: Vec<&SceneCurve> = sketch.curves.iter().filter(|curve| marking.part.takes(&curve.points)).collect();
+    did(WorkKind::CurveDrawn, curves.len());
+    for curve in curves.iter().copied() {
         let mut look = sketch_line(curve.usage, paint, at_rest.curves);
         match (curve.source, curve.usage, paint, marking.points) {
             // a curve the body lays, in the colours of the scheme for a projection that follows: it is held by the body
@@ -412,21 +457,35 @@ fn sketch_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayL
         list.items.push(on_sheet(sketch, &curve.curve.polyline(marking.sag), look.role, look.stroke));
     }
     if view == MarksView::Sheet {
-        centre_lines(sketch, list);
+        centre_lines(sketch, &curves, list);
+    }
+    text_marks(sketch, marking, list);
+    if marking.drawn == PointsDrawn::Drawn {
+        point_marks(sketch, marking, list);
+        arc_middles(ArcsOf { sketch, curves: &curves }, marking, list);
+    }
+}
+
+/// The outlines of the texts of a sketch. A text stands on no point: it stays where a drag carries curves away.
+fn text_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayList) {
+    if !marking.part.takes(&[]) {
+        return;
     }
     for text in &sketch.texts {
-        let look = letter_line(text.usage, paint, at_rest.letters);
+        let look = letter_line(text.usage, sketch.look.paint, RestOf::view(marking.view).letters);
         for outline in &text.outlines {
             list.items.push(on_sheet(sketch, &outline.polyline(marking.sag), look.role, look.stroke));
         }
     }
+}
+
+/// The points of a sketch shown at rest: the drawn ones dots, its origin a ring in space.
+fn point_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayList) {
+    let view = marking.view;
+    let paint = sketch.look.paint;
     let rest = if paint == Paint::Hot { OverlayRole::SketchSelected } else { OverlayRole::SketchLine };
-    let points = match marking.drawn {
-        PointsDrawn::Drawn => sketch.points.as_slice(),
-        PointsDrawn::Hidden => &[],
-    };
-    for point in points {
-        if !at_rest_shown(point, marking.points) {
+    for point in &sketch.points {
+        if !marking.part.takes(&[point.id]) || !at_rest_shown(point, marking.points) {
             continue;
         }
         let at = sketch.lift(point.at);
@@ -444,17 +503,22 @@ fn sketch_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayL
             SketchPointRole::Origin => ring(at, rest, ORIGIN_RING),
         });
     }
-    if marking.drawn == PointsDrawn::Drawn {
-        arc_middles(sketch, marking, list);
-    }
+}
+
+/// The curves of a sketch whose arcs show their middles.
+#[derive(Clone, Copy)]
+struct ArcsOf<'a> {
+    sketch: &'a SceneSketch,
+    curves: &'a [&'a SceneCurve],
 }
 
 /// THE MIDDLE OF EVERY ARC OF THE OPEN SKETCH, a dot on the curve half way between its ends, drawn always as a centre
 /// is: an arc is led by it, its ends standing still and its curve through the pointer. In the colour of how defined the
 /// arc is. Reported behaviour: an arc had its two ends and its centre but no point on itself to drag its radius by.
-fn arc_middles(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayList) {
+fn arc_middles(arcs: ArcsOf<'_>, marking: &Marking<'_>, list: &mut OverlayList) {
+    let ArcsOf { sketch, curves } = arcs;
     let size = if marking.view == MarksView::Sheet { SHEET_POINT_DOT } else { POINT_DOT };
-    for curve in &sketch.curves {
+    for curve in curves {
         let qymcad_curve2::Curve::Round(arc) = &curve.curve else { continue };
         if curve.source != CurveSource::Own || arc.sweep == qymcad_curve2::Sweep::Whole {
             continue;
@@ -472,7 +536,7 @@ fn arc_middles(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayLi
 /// THE ROLE OF A LINE OF THE OPEN SKETCH by how defined it is, as its points are coloured: red while a constraint that
 /// argues ties a point of it, the colour of a free line while a point it runs through is free, held otherwise. A
 /// circle whose centre is held but whose radius is free reads as free.
-fn line_state(curve: &qymcad_scene::SceneCurve, judged: PointsJudged<'_>) -> OverlayRole {
+fn line_state(curve: &SceneCurve, judged: PointsJudged<'_>) -> OverlayRole {
     match defined(curve, judged) {
         Defined::Arguing => OverlayRole::SketchLineArguing,
         Defined::Free => OverlayRole::SketchLineFree,
@@ -492,7 +556,7 @@ enum Defined {
 }
 
 /// How defined `curve` is ([`Defined`]).
-fn defined(curve: &qymcad_scene::SceneCurve, judged: PointsJudged<'_>) -> Defined {
+fn defined(curve: &SceneCurve, judged: PointsJudged<'_>) -> Defined {
     if curve.points.iter().any(|point| judged.arguing.contains(point)) {
         Defined::Arguing
     } else if curve.points.iter().any(|point| judged.free.contains(point) || judged.free_radii.contains(point)) {
@@ -524,6 +588,29 @@ struct Marking<'a> {
     drawn: PointsDrawn,
     /// The sag the curves are drawn with.
     sag: qymcad_math::Length,
+    part: Part<'a>,
+}
+
+/// Which marks of a sketch are laid, by the points a drag carries.
+#[derive(Clone, Copy)]
+enum Part<'a> {
+    /// All of them.
+    Whole,
+    /// Those that stay.
+    Standing(&'a CarriedSketch),
+    /// Those carried.
+    Carried(&'a CarriedSketch),
+}
+
+impl Part<'_> {
+    /// Whether what stands on `points` is of this part ([`CarriedSketch::takes`]).
+    fn takes(self, points: &[Id<SketchPointRec>]) -> bool {
+        match self {
+            Part::Whole => true,
+            Part::Standing(carried) => !carried.takes(points),
+            Part::Carried(carried) => carried.takes(points),
+        }
+    }
 }
 
 /// Whether the points of a sketch are drawn: those of the sketch open in the editor, and no other.

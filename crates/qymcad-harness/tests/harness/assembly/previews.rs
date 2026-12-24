@@ -124,8 +124,8 @@ enum Colour {
 
 /// THE PREVIEW OF A DATUM PLANE IN A PART MOVED IN AN ASSEMBLY STANDS ON THE PART: of two blocks in an assembly, the
 /// second moved 25 along X by its card and stepped into, the datum plane tool on its base plane XY with an offset of
-/// 10 - the square of the preview stands about the part's own zero, (25, 0) and 10 up. Reported behaviour: in a part of a
-/// sub-assembly, the plane a datum tool would make was drawn below and beside the part, about the world's zero.
+/// 10 - the square of the preview stands about the part's own zero, (25, 0) and 10 up. Reported behaviour: in a part of
+/// a sub-assembly, the plane a datum tool would make was drawn below and beside the part, about the world's zero.
 #[test]
 fn the_preview_of_a_datum_plane_in_a_part_moved_in_an_assembly_stands_on_the_part() {
     use qymcad_raster::{Overlay, OverlayRole, Space};
@@ -156,7 +156,8 @@ fn the_preview_of_a_datum_plane_in_a_part_moved_in_an_assembly_stands_on_the_par
             | Overlay::Region { .. }
             | Overlay::Glyph { .. }
             | Overlay::Text { .. }
-            | Overlay::Layout { .. } => Vec::new(),
+            | Overlay::Layout { .. }
+            | Overlay::Kept(_) => Vec::new(),
         })
         .collect();
     driver.quit();

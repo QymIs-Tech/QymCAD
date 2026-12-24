@@ -125,6 +125,27 @@ fn a_whole_heavy_body_is_lit_with_no_mark_and_looks_as_a_light_one_does() {
     assert!(off < 80, "the heavy body lit by its paint stands {off} from the light one lit by marks");
 }
 
+/// ONE FACE OF A HEAVY BODY LIT READS ITS OWN TRIANGLES: a sixth of those of the box, whichever face it is.
+#[test]
+fn one_face_lit_reads_the_triangles_of_that_face_alone() {
+    let Laid { scene, faces } = laid_box(60);
+    let camera = camera(Point3 { x: 5.0, y: 5.0, z: 5.0 }, PIXELS);
+    let palette = qymcad_scheme::dark();
+    for face in faces {
+        let overlays = fill_of(vec![face]);
+        let ask = LayAsk {
+            overlays: &overlays,
+            scene: &scene,
+            camera: &camera,
+            palette: &palette,
+            px_per_point: 1.0,
+            marks: MarksAsked::All,
+        };
+        let read = counted(|| lay_overlays(&ask)).work.of(WorkKind::TriangleSought);
+        assert_eq!(read, 7200, "{face:?}: a side of 60 x 60 squares holds 7200 triangles");
+    }
+}
+
 #[test]
 fn a_painter_of_the_top_is_given_none_of_the_marks_a_body_may_hide() {
     let Laid { scene, faces } = laid_box(4);
@@ -185,6 +206,8 @@ fn every_part_of_the_marks_is_its_share_of_all_of_them() {
             MarksAsked::OnTop => caption(mark) || mark.depth() == OverDepth::OnTop,
             MarksAsked::Hidden => !caption(mark) && mark.depth() == OverDepth::Hidden,
             MarksAsked::Captions => caption(mark),
+            // no kept list here, so no fill lies under one (`kept_lists.rs`)
+            MarksAsked::UnderKept => false,
         };
         let wanted: Vec<&LaidMark> = all.iter().filter(own).collect();
         assert!(!wanted.is_empty(), "GUARD: {asked:?} has marks of its own");

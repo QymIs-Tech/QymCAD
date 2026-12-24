@@ -269,6 +269,8 @@ impl GeneralAction {
             GeneralAction::Cancel if !in_hand && crate::panels::plane_face::waiting(program).is_some() => {
                 Some(Ask::PlaneFace(crate::ask::PlaneFaceAsk::GiveUp))
             }
+            // a request of a workbench waiting for a copy is let go by Esc, as by Undo
+            GeneralAction::Cancel if !in_hand && program.copying_waits() => Some(Ask::History(HistoryMove::Undo)),
             // a new sketch with nothing drawn and nothing picked is left by Esc, and so taken back: it was opened by
             // mistake
             GeneralAction::Cancel if !in_hand && nothing_in_the_sketch(world) => Some(leave(world)),

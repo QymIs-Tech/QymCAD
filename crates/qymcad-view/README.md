@@ -24,6 +24,7 @@ unprojects, moves the camera or reads the mouse as navigation comes here.
 - `Camera`, `Orbit`, `Orbit::basis`, `Orbit::towards_eye`, `Basis`, `Projection`, `Camera::basis` - the camera of the 3D view: its angles, centre, scale, projection, viewport and the frame of the level its angles are read in, and its own three directions in the world
 - `Camera::seat_in` - the camera seated in the frame of another level: a part stepped into is seen as at its zero
 - `Camera::in_level` - the camera read in the frame of its level, the same picture: the floor of the view is drawn through it
+- `Camera::moved` - the camera moved in the world: what it sees stands as if moved the other way
 - `Camera::project`, `Projected` - THE projection: where a model point lands on screen and how deep it lies
 - `Camera::points_per_mm`, `Camera::screen_arrow`, `ArrowAt`, `ScreenArrow` - THE arrow of a constant size on the
   screen at a point of the world, foreshortened as it turns to the eye and not laid along the sight: the handles of a

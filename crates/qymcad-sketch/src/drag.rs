@@ -481,9 +481,8 @@ impl Drag {
         let Some(grip) = pressed_points(sketch, hit, state.values(&GRIP)) else {
             return HitAnswer::Refuse(common::pick_not_taken());
         };
-        let mut seen: HashSet<Id<SketchPointRec>> = HashSet::new();
-        let points: Vec<Id<SketchPointRec>> =
-            grip.points.into_iter().filter(|point| seen.insert(*point) && movable(sketch, *point)).collect();
+        let mut points = qymcad_math::each_once(grip.points);
+        points.retain(|point| movable(sketch, *point));
         let Some(from) = points.first().and_then(|first| sketch.points.get(*first)).map(|p| p.at) else {
             return HitAnswer::Refuse(said(Phrase::new(key!("sk-move-held"))));
         };

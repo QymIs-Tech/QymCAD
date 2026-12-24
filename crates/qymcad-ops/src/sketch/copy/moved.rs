@@ -91,8 +91,8 @@ fn detach(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], goes: &dyn Fn(Poi
 }
 
 /// THE POINTS A MOVE, A TURN OR A SCALE TAKES: the points the curves stand on, the held points left out (the frame, the
-/// points a person pinned, the points a projection or an offset lays - [`super::super::translate::held_points`]); the points
-/// of a curve not taken whose two ends both go; the points standing on no curve that go with them
+/// points a person pinned, the points a projection or an offset lays - [`super::super::translate::held_points`]); the
+/// points of a curve not taken whose two ends both go; the points standing on no curve that go with them
 /// ([`kept_points_going`]); and the centre of every rectangle whose four corners are among them: a rectangle moves as
 /// one shape. Left behind, its centre held the middle of the diagonal back, and a rectangle moved by 5 came out moved
 /// by 4. A pinned point stays where it was pinned and holds what it ties, as the released sketch held it (`movable_of`
@@ -147,8 +147,8 @@ struct Tie {
 /// What a tie of a point standing on no curve holds it by.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Holds {
-    /// It puts the point in a place of the others: on a curve, at a middle ([`super::super::cut::places_the_end`]), or on
-    /// another point by a coincidence.
+    /// It puts the point in a place of the others: on a curve, at a middle ([`super::super::cut::places_the_end`]), or
+    /// on another point by a coincidence.
     Place,
     /// It measures the point from the others, or turns or lines it up with them.
     Measure,
@@ -167,10 +167,10 @@ struct MovedPoints<'a> {
 /// of its corners), not held, every tie of which names only points that move, the moved ones or others of them, and
 /// that a tie places on a moved curve or point, or that a tie of any kind binds to another such point (the width of a
 /// rounded rectangle measured between two sharps). A point only measured from points of curves (a reference point
-/// measured from a corner) stays, as a curve's tie to it is let go of. Left behind, the sharps' holds on the sides moved
-/// were let go of and they stayed: a rounded rectangle moved by its sides left its four sharps where they were. A point
-/// made for a dimension ([`qymcad_doc::SketchRec::dimension_anchors`]) goes by its place alone: its dimension is its
-/// own measure, not a tie to what stays, and the solve after the move keeps it.
+/// measured from a corner) stays, as a curve's tie to it is let go of. Left behind, the sharps' holds on the sides
+/// moved were let go of and they stayed: a rounded rectangle moved by its sides left its four sharps where they were. A
+/// point made for a dimension ([`qymcad_doc::SketchRec::dimension_anchors`]) goes by its place alone: its dimension is
+/// its own measure, not a tie to what stays, and the solve after the move keeps it.
 fn kept_points_going(work: &Work<'_, '_>, points: &MovedPoints<'_>) -> BTreeSet<Id<SketchPointRec>> {
     let MovedPoints { moved, held } = *points;
     let standing: BTreeSet<Id<SketchPointRec>> = work.sketch.entities.iter().flat_map(|e| e.kind.points()).collect();
@@ -236,7 +236,7 @@ pub(super) fn lift(edit: &mut Edit<'_>, mut applied: Applied, lifted: &[AnyId]) 
 }
 
 /// Takes the points `going` through `map`.
-pub(super) fn move_points(work: &mut Work<'_, '_>, going: &BTreeSet<Id<SketchPointRec>>, map: Map2) {
+pub(in crate::sketch) fn move_points(work: &mut Work<'_, '_>, going: &BTreeSet<Id<SketchPointRec>>, map: Map2) {
     for point in going.iter().copied() {
         if let Some(at) = work.at(point) {
             work.move_point(point, map.point(at));

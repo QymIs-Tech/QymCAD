@@ -2,7 +2,8 @@
 //! ([`qymcad_raster::lay_overlays`]) that are hidden where a body stands in front ([`OverDepth::Hidden`]), written as
 //! instances of lines and vertices of triangles in pixels, with the camera's reversed depth number at each end. The
 //! one job owned here: those marks put on the card for the frame, so the card tests their depth against its own
-//! bodies; the marks drawn over everything are painted by the window over the picture.
+//! bodies; the marks drawn over everything are painted by the window over the picture, but the fills under a kept list
+//! ([`crate::kept`]), written here too.
 //!
 //! The card lays out nothing: the layout is the raster's, the very marks the processor draws.
 
@@ -39,18 +40,24 @@ pub(crate) struct MarkAsk<'a> {
     pub(crate) camera: &'a Camera,
     /// How the pixels of the frame lie over the camera's viewport.
     pub(crate) grid: PixelGrid,
+    /// Which of the marks: those a body may hide, or those over everything the card draws under a kept list
+    /// ([`qymcad_raster::MarksAsked::UnderKept`]), put before every depth.
+    pub(crate) over: OverDepth,
 }
+
+/// The depth number nearest to the eye: a mark over everything passes every test of depth there.
+const NEAREST: f32 = 1.0;
 
 /// One growing buffer of the card.
 #[derive(Debug, Default)]
-struct Grown {
+pub(crate) struct Grown {
     buffer: Option<wgpu::Buffer>,
     room: u64,
 }
 
 impl Grown {
     /// `bytes` written at the start of the buffer, made larger first when they do not fit.
-    fn write(&mut self, gpu: &GpuDevice, bytes: &[u8], least: u64, label: &'static str) {
+    pub(crate) fn write(&mut self, gpu: &GpuDevice, bytes: &[u8], least: u64, label: &'static str) {
         let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
         if size > self.room || self.buffer.is_none() {
             let room = size.max(least);
@@ -68,9 +75,14 @@ impl Grown {
             gpu.queue().write_buffer(buffer, 0, bytes);
         }
     }
+
+    /// The buffer, once anything was written.
+    pub(crate) fn buffer(&self) -> Option<&wgpu::Buffer> {
+        self.buffer.as_ref()
+    }
 }
 
-/// The marks of the overlays a body may hide, on the card.
+/// The marks of the overlays of one depth, on the card.
 #[derive(Debug, Default)]
 pub(crate) struct MarkBuffers {
     lines: Grown,
@@ -78,9 +90,13 @@ pub(crate) struct MarkBuffers {
     count: MarkCount,
 }
 
-/// The colour of a mark or an edge as the shader reads it: a byte a channel.
-pub(crate) fn packed(colour: Rgb) -> u32 {
-    u32::from(colour.r) | (u32::from(colour.g) << 8) | (u32::from(colour.b) << 16)
+/// The colour of a mark or an edge as the shader reads it: a byte a channel, the last how much of a pixel it covers.
+pub(crate) fn packed(colour: Rgb, cover: f32) -> u32 {
+    let share = f64::from(cover.clamp(0.0, 1.0)) * f64::from(u8::MAX);
+    let covered = qymcad_value::grid_cell(share.round(), qymcad_value::CellSide::UNIT)
+        .and_then(|cell| u32::try_from(cell).ok())
+        .unwrap_or_default();
+    u32::from(colour.r) | (u32::from(colour.g) << 8) | (u32::from(colour.b) << 16) | (covered << 24)
 }
 
 /// A point of the screen in pixels of the frame, with its depth.
@@ -99,20 +115,21 @@ struct DashPx {
 }
 
 impl MarkBuffers {
-    /// The marks of `ask` a body may hide, written to the card for this frame.
+    /// The marks of `ask`, written to the card for this frame.
     pub(crate) fn write(&mut self, gpu: &GpuDevice, ask: &MarkAsk<'_>) -> MarkCount {
         let grid = ask.grid;
         let scale = grid.mean();
         let mut lines = Bytes::default();
         let mut fills = Bytes::default();
         let mut count = MarkCount::default();
-        for mark in ask.laid.marks.iter().filter(|m| m.depth() == OverDepth::Hidden) {
+        let seen = |depth: f32| if ask.over == OverDepth::OnTop { NEAREST } else { depth };
+        for mark in ask.laid.marks.iter().filter(|m| m.depth() == ask.over) {
             match mark {
                 LaidMark::Line(line) => {
-                    corner(&mut lines, grid, ask.camera, line.from, line.from.depth);
-                    corner(&mut lines, grid, ask.camera, line.to, line.to.depth);
+                    corner(&mut lines, grid, ask.camera, line.from, seen(line.from.depth));
+                    corner(&mut lines, grid, ask.camera, line.to, seen(line.to.depth));
                     lines.f32(qymcad_math::single(line.width * scale));
-                    lines.u32(packed(line.colour));
+                    lines.u32(packed(line.colour, line.cover));
                     let dash = match line.dash {
                         MarkDash::Solid => DashPx { length: 0.0, start: 0.0 },
                         MarkDash::Dashed { length, start } => DashPx { length: length * scale, start: start * scale },
@@ -123,8 +140,8 @@ impl MarkBuffers {
                 }
                 LaidMark::Fill(fill) => {
                     for point in fill.corners {
-                        corner(&mut fills, grid, ask.camera, point, point.depth * (1.0 + FILL_SLACK));
-                        fills.u32(packed(fill.colour));
+                        corner(&mut fills, grid, ask.camera, point, seen(point.depth * (1.0 + FILL_SLACK)));
+                        fills.u32(packed(fill.colour, 1.0));
                         fills.f32(fill.cover);
                     }
                     count.corners = count.corners.saturating_add(3);

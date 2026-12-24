@@ -98,6 +98,8 @@ struct LaidFrom {
     numbers: qymcad_value::NumberStyle,
     /// The settings of the sketch.
     prefs: SketchPrefs,
+    /// What a drag carries of the sketch.
+    carried: Option<qymcad_ops::CarriedSketch>,
 }
 
 /// Whether the reading of a sketch was found for the layouts.
@@ -454,6 +456,7 @@ impl Workbench for SketchBench {
         let (Some(sheet), Some(sketch)) = (over.sheet, view.sketch.and_then(|id| view.doc.sketch(id))) else {
             return Vec::new();
         };
+        let carried = over.carried.filter(|carried| carried.sketch == sketch.id);
         // the standings and the rows of the badges as the one reading of the sketch keeps them, not copied each frame
         let reading = self.read(view, sketch);
         let prefs = SketchPrefs::of(view.settings, &self.id);
@@ -470,15 +473,20 @@ impl Workbench for SketchBench {
             switches: view.switches.clone(),
             numbers: view.numbers,
             prefs,
+            carried: carried.cloned(),
         };
         let kept = self.laid.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(kept) = kept.as_ref().filter(|kept| kept.from == from) {
             return kept.laid.clone();
         }
         drop(kept);
+        let moved = carried.map(|carried| carried.shown(sketch));
+        let sketch = moved.as_ref().unwrap_or(sketch);
         let unread = Standings::default();
         let standings = reading.as_deref().map_or(&unread, |r| r.standings.as_ref());
-        let rows = reading.as_deref().map_or(&[][..], |r| r.badges.as_slice());
+        // the badges stand on the points: of a sketch carried they are laid where it has been carried
+        let carried_rows = moved.as_ref().map(|moved| crate::constraint_badges::badge_rows(moved, standings));
+        let rows = carried_rows.as_deref().or(reading.as_deref().map(|r| r.badges.as_slice())).unwrap_or_default();
         let ask = BadgesAsk {
             sketch,
             standings,
@@ -515,9 +523,9 @@ impl Workbench for SketchBench {
     }
 }
 
-/// CONSTRUCTION, ONE RULE FOR THE BUTTON AND ITS KEY: curves of the sketch selected are turned into construction aids or
-/// back by the construction tool, which takes the selection; with none selected the mode of the sketch is switched, so
-/// what is drawn next is geometry or construction, as the released toggle did (`construction_toggle`).
+/// CONSTRUCTION, ONE RULE FOR THE BUTTON AND ITS KEY: curves of the sketch selected are turned into construction aids
+/// or back by the construction tool, which takes the selection; with none selected the mode of the sketch is switched,
+/// so what is drawn next is geometry or construction, as the released toggle did (`construction_toggle`).
 fn construction(view: &BenchView<'_>, origin: &qymcad_tool::Origin) -> ActOutcome {
     let curves = view.selection.items().iter().any(|picked| matches!(picked.item, ItemRef::Record(AnyId::Entity(_))));
     let tool = crate::common::tool_id(crate::names::SketchTool::Construction);

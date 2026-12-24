@@ -73,7 +73,12 @@ impl EditHooks for Clip {
             return Follow::Nothing;
         }
         let taken = held.iter().filter_map(|curve| sketch.entities.get(*curve));
-        let mut drawn = ghost::shifted(sketch.id, sketch, taken, Vec2::ZERO, ghost::Ghost::ClipHeld);
+        let mut drawn = ghost::shifted(
+            sketch.id,
+            taken.filter_map(|entity| sketch.curve(entity)),
+            Vec2::ZERO,
+            ghost::Ghost::ClipHeld,
+        );
         // the cross stands where a click would take the base point; off the sheet the curves held are drawn alone
         drawn.items.extend(sheet_point(at, sketch).map(|point| ghost::base_cross(sketch.id, point.at)));
         Follow::Ghost(drawn)

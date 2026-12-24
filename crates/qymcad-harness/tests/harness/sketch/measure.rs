@@ -79,7 +79,8 @@ fn laid(list: &qymcad_raster::OverlayList) -> Laid {
             | qymcad_raster::Overlay::Faces { .. }
             | qymcad_raster::Overlay::Triangles { .. }
             | qymcad_raster::Overlay::Region { .. }
-            | qymcad_raster::Overlay::Layout { .. } => {}
+            | qymcad_raster::Overlay::Layout { .. }
+            | qymcad_raster::Overlay::Kept(_) => {}
         }
     }
     laid

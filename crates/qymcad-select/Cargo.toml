@@ -12,11 +12,11 @@ license.workspace = true
 [dependencies]
 qymcad-doc.workspace = true
 qymcad-kernel-port.workspace = true
+qymcad-math.workspace = true
 qymcad-phrase.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
-qymcad-math.workspace = true
 qymcad-value.workspace = true
 
 [lints]

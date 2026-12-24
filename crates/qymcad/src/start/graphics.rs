@@ -18,8 +18,10 @@ use qymcad_diag::{AdapterOffer, GraphicsPlan, JournalEvent, JournalSink, Lifecyc
 use qymcad_gpu::{ChoiceAsk, GpuDevice, GpuRenderer, GraphicsChoice, WindowChoice};
 use qymcad_notice::Notice;
 use qymcad_settings::{AdapterPick, Engine, GraphicsStep, Saved, SettingsStore};
+use qymcad_viewport::PictureTexture;
 
 use crate::said::AppSaid;
+use crate::start::window_texture::WindowTexture;
 
 /// WHAT DRAWS THE 3D VIEW THIS RUN, as the program keeps it to say.
 #[derive(Clone, Debug, PartialEq)]
@@ -137,9 +139,17 @@ impl Drawing {
 /// THE RENDERER the 3D view draws with.
 pub(crate) enum Canvas {
     /// The graphics card, on the device the window shares.
-    Card(Box<GpuRenderer>),
+    Card(Box<CardCanvas>),
     /// The processor's raster.
     Processor,
+}
+
+/// THE GRAPHICS CARD drawing the 3D view, and how the window shows its pictures.
+pub(crate) struct CardCanvas {
+    /// The renderer.
+    pub(crate) renderer: GpuRenderer,
+    /// How a picture it drew becomes a texture of the window.
+    pub(crate) way: Box<dyn PictureTexture<GpuRenderer>>,
 }
 
 /// The variable of the environment naming a part of the name of the adapter to draw with, as wgpu reads it.
@@ -214,10 +224,11 @@ impl Windowing {
         }
         let Some(state) = state else { return processor(plan) };
         let device = GpuDevice::adopt(state.device.clone(), state.queue.clone());
+        let way = Box::new(WindowTexture::new(device.clone(), Arc::clone(&state.renderer)));
         match GpuRenderer::new(device, plan.clone()) {
             Ok(renderer) => {
                 let drawing = Drawing { plan: Some(plan), by: DrawnBy::Card, refused };
-                Chosen { canvas: Canvas::Card(Box::new(renderer)), drawing }
+                Chosen { canvas: Canvas::Card(Box::new(CardCanvas { renderer, way })), drawing }
             }
             Err(_) => processor(plan),
         }

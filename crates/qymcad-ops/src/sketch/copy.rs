@@ -25,9 +25,10 @@ use crate::{
 };
 
 mod moved;
+pub(super) use moved::move_points;
 use moved::{
-    Scaled, Scaling, leave_the_frame, leave_the_frame_scaled, lift, move_points, moved_points, scale_circles,
-    scaled_dimensions, turn_sides,
+    Scaled, Scaling, leave_the_frame, leave_the_frame_scaled, lift, moved_points, scale_circles, scaled_dimensions,
+    turn_sides,
 };
 
 mod pattern;

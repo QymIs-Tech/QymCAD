@@ -74,7 +74,13 @@ fn light_one(blocks: &mut GpuBlocks, lit: &PaintLit<'_>, overlay: &Overlay, dept
                 light_one(blocks, lit, &mark, depth + 1);
             }
         }
+        Overlay::Kept(kept) if depth < LAYOUT_DEPTH => {
+            for mark in &kept.marks().items {
+                light_one(blocks, lit, mark, depth + 1);
+            }
+        }
         Overlay::Faces { .. }
+        | Overlay::Kept(_)
         | Overlay::Layout { .. }
         | Overlay::Lines { .. }
         | Overlay::Curves { .. }

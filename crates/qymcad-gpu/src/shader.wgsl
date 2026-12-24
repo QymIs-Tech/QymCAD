@@ -1,7 +1,7 @@
 // THE SHADER OF THE 3D VIEW: the bodies (solid, the depth of the ghosts, the colour of the ghosts), the floor, the
-// edges and the marks of the overlays a body may hide. Every number comes from the frame's uniform block, made on the
-// processor from the camera's own numbers (`Camera::uniforms`), the palette and the view's settings, so no formula of
-// the view lives here twice.
+// edges, the marks of the overlays a body may hide and the kept lists over everything. Every number comes from the
+// frame's uniform block, made on the processor from the camera's own numbers (`Camera::uniforms`), the palette and the
+// view's settings, so no formula of the view lives here twice.
 //
 // The colour written is the share of the standard RGB byte, premultiplied by the coverage: the bytes the processor's
 // raster lays down, into a target that converts nothing.
@@ -106,8 +106,12 @@ const TINY: f32 = 1e-30;
 // in z, so that after the divide a point lands where `Camera::project` puts it with the depth `Camera::depth_ndc`
 // gives it. The processor's mirror of this function is `qymcad_gpu::shader_clip`.
 fn clip_of(p: vec3<f32>) -> vec4<f32> {
+    return clip_from_centre(p - frame.camera.centre.xyz);
+}
+
+// The vertex step of a point given from the centre of the view.
+fn clip_from_centre(rel: vec3<f32>) -> vec4<f32> {
     let cam = frame.camera;
-    let rel = p - cam.centre.xyz;
     let side = dot(rel, cam.right.xyz);
     let height = dot(rel, cam.up.xyz);
     let depth = dot(rel, cam.forward.xyz);
@@ -442,8 +446,13 @@ struct EdgeOut {
 
 // How far a point stands in front of the near plane, perspective only; positive in front.
 fn ahead(p: vec3<f32>) -> f32 {
+    return ahead_from_centre(p - frame.camera.centre.xyz);
+}
+
+// The same of a point given from the centre of the view.
+fn ahead_from_centre(rel: vec3<f32>) -> f32 {
     let cam = frame.camera;
-    return dot(p - cam.centre.xyz, cam.forward.xyz) + 1.0 / cam.lens.y - cam.depth.x;
+    return dot(rel, cam.forward.xyz) + 1.0 / cam.lens.y - cam.depth.x;
 }
 
 // A point after the vertex step as pixels of the frame, y down.
@@ -455,8 +464,13 @@ fn pixel_of(clip: vec4<f32>) -> vec2<f32> {
 // The reversed depth of a point of a line, brought a few pixels' worth towards the eye: an edge lies exactly where
 // its two faces meet, and without the lift every other pixel of it lost the depth test to them.
 fn lifted_depth(p: vec3<f32>) -> f32 {
+    return lifted_from_centre(p - frame.camera.centre.xyz);
+}
+
+// The same of a point given from the centre of the view.
+fn lifted_from_centre(rel: vec3<f32>) -> f32 {
     let cam = frame.camera;
-    let depth = dot(p - cam.centre.xyz, cam.forward.xyz);
+    let depth = dot(rel, cam.forward.xyz);
     let inv = cam.lens.y;
     var spread = 1.0;
     if (inv > 0.0) {
@@ -604,7 +618,7 @@ fn vs_mark_line(
 // The colour of a mark: its standard RGB bytes, premultiplied by the coverage.
 fn mark_colour(c: u32, cover: f32) -> vec4<f32> {
     let opaque = vec4<f32>(f32(c & 255u), f32((c >> 8u) & 255u), f32((c >> 16u) & 255u), 255.0) / 255.0;
-    return opaque * cover;
+    return opaque * cover * (f32(c >> 24u) / 255.0);
 }
 
 @fragment
@@ -652,4 +666,128 @@ fn vs_mark_fill(@location(0) at: vec3<f32>, @location(1) colour: u32, @location(
 @fragment
 fn fs_mark_fill(in: MarkFillOut) -> @location(0) vec4<f32> {
     return mark_colour(in.colour, in.cover);
+}
+
+// THE KEPT LISTS: the lines and glyphs of a drawing, laid once from the first point of their list and carried by
+// where the frame draws that point from the centre of the view (`piece`): worked out on the processor, so a drawing far
+// from the origin of the world keeps its places. Drawn over everything, or hidden where a body stands in front. A piece
+// whose ends are one is a disc of its width, or a ring.
+
+struct KeptOut {
+    @builtin(position) position: vec4<f32>,
+    // The start and the end in pixels.
+    @location(0) @interpolate(flat) ends: vec4<f32>,
+    // The width, the radius of a ring (0 for none) and the length of a dash (0 for a solid line), all in pixels.
+    @location(1) @interpolate(flat) look: vec3<f32>,
+    @location(2) @interpolate(flat) colour: u32,
+    // How far along its polyline the piece starts and ends, pixels.
+    @location(3) @interpolate(flat) along: vec2<f32>,
+    // The lifted depth at its two ends.
+    @location(4) @interpolate(flat) depth: vec2<f32>,
+};
+
+@vertex
+fn vs_kept(
+    @builtin(vertex_index) index: u32,
+    @location(0) a_own: vec3<f32>,
+    @location(1) b_own: vec3<f32>,
+    @location(2) shifts: vec4<f32>,
+    @location(3) points: f32,
+    @location(4) colour: u32,
+    @location(5) look: vec3<f32>,
+) -> KeptOut {
+    var out: KeptOut;
+    let a = turned(a_own) + piece.shift.xyz;
+    let b = turned(b_own) + piece.shift.xyz;
+    var p = a;
+    var q = b;
+    if (frame.camera.lens.y > 0.0) {
+        // The part of the piece in front of the near plane; none of it, and the strip has no area.
+        let ha = ahead_from_centre(a);
+        let hb = ahead_from_centre(b);
+        if (ha <= 0.0 && hb <= 0.0) {
+            out.position = vec4<f32>(2.0, 2.0, 0.5, 1.0);
+            return out;
+        }
+        if (ha < 0.0) {
+            p = mix(a, b, ha / (ha - hb));
+        }
+        if (hb < 0.0) {
+            q = mix(a, b, ha / (ha - hb));
+        }
+    }
+    let per_point = frame.pixels.lines.x;
+    let from_px = pixel_of(clip_from_centre(p)) + shifts.xy * per_point;
+    let to_px = pixel_of(clip_from_centre(q)) + shifts.zw * per_point;
+    let width = points * per_point;
+    let ring = look.z * per_point;
+    let grow = width * 0.5 + ring + 1.0;
+    let run = to_px - from_px;
+    var dir = vec2<f32>(1.0, 0.0);
+    if (dot(run, run) > 1e-12) {
+        dir = normalize(run);
+    }
+    let sideways = vec2<f32>(-dir.y, dir.x);
+    var corners = array<u32, 6>(0u, 1u, 2u, 2u, 1u, 3u);
+    let corner = corners[index];
+    let at_end = f32(corner & 1u);
+    let above = f32(corner >> 1u) * 2.0 - 1.0;
+    let px = mix(from_px, to_px, at_end) + dir * grow * (at_end * 2.0 - 1.0) + sideways * grow * above;
+    out.position = clip_of_pixel(px, 0.5);
+    out.ends = vec4<f32>(from_px, to_px);
+    out.look = vec3<f32>(width, ring, look.x * per_point);
+    // The way along the polyline is kept in millimetres and read at the one scale of the view: by the scale of each
+    // piece of a line seen aslant, a piece would begin elsewhere in the dash than the one before it ended.
+    let start = look.y + distance(a, p);
+    out.along = vec2<f32>(start, start + distance(p, q)) * frame.camera.lens.x * per_point;
+    out.colour = colour;
+    out.depth = vec2<f32>(lifted_from_centre(p), lifted_from_centre(q));
+    return out;
+}
+
+// How far along the piece its place nearest to the pixel is, 0..1.
+fn kept_share(in: KeptOut) -> f32 {
+    let run = in.ends.zw - in.ends.xy;
+    let length_sq = dot(run, run);
+    if (length_sq > 0.0) {
+        return clamp(dot(in.position.xy - in.ends.xy, run) / length_sq, 0.0, 1.0);
+    }
+    return 0.0;
+}
+
+// The colour of the piece at the pixel, `t` along it.
+fn kept_colour(in: KeptOut, t: f32) -> vec4<f32> {
+    let at = in.position.xy;
+    let run = in.ends.zw - in.ends.xy;
+    var off = length(at - (in.ends.xy + run * t));
+    if (in.look.y > 0.0) {
+        off = abs(off - in.look.y);
+    }
+    let cover = covers(in.look.x, off);
+    if (cover <= 0.0) {
+        discard;
+    }
+    if (in.look.z > 0.0) {
+        // A dash and a gap alternate along the polyline, the first a dash: the raster's own rule.
+        let along = mix(in.along.x, in.along.y, t) / in.look.z;
+        if (u32(floor(max(along, 0.0))) % 2u == 1u) {
+            discard;
+        }
+    }
+    return mark_colour(in.colour, cover);
+}
+
+@fragment
+fn fs_kept(in: KeptOut) -> @location(0) vec4<f32> {
+    return kept_colour(in, kept_share(in));
+}
+
+// A line a body may hide: its depth written, so it is tested against the bodies drawn before it.
+@fragment
+fn fs_kept_hidden(in: KeptOut) -> EdgeInk {
+    let t = kept_share(in);
+    var out: EdgeInk;
+    out.colour = kept_colour(in, t);
+    out.depth = clamp(mix(in.depth.x, in.depth.y, t), 0.0, 1.0);
+    return out;
 }

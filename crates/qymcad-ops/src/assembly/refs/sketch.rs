@@ -3,8 +3,8 @@
 //! copy's contours, so the bodies they build stay where they stood and nothing of the part reads the other component.
 
 use qymcad_doc::{
-    AnyId, ComponentRec, DatumRec, DocView, Edit, FrameShift, Id, Node, NodePlace, PlaneDef, ProjectionFollow,
-    ProjectionRec, Record, Refusal, SketchPlane, SketchRec, StoreEdit, Value, node_holding,
+    AnyId, ComponentRec, DatumRec, DocView, Edit, FrameShift, Id, Node, NodePlace, PlaneDef, ProjectionFollow, Record,
+    Refusal, SketchPlane, SketchRec, Value, node_holding,
 };
 use qymcad_math::{Angle, Frame3, Placement, Plane, Point3, SeatRule, Unit3};
 
@@ -67,11 +67,7 @@ pub(super) fn freeze_sketch(
     clip.frame.shift = FrameShift::Shifted(seat.project(frame.origin));
     // a projection that follows a body of another component would keep the copy reading it: released, as the person
     // releases one, its curves stay as plain geometry where they stand
-    let following: Vec<Id<ProjectionRec>> =
-        clip.projections.iter().filter(|p| p.follow == ProjectionFollow::Associative).map(|p| p.id).collect();
-    for id in following {
-        let _released = StoreEdit::over(&mut clip.projections).remove(id);
-    }
+    clip.release_projections(|projection| projection.follow == ProjectionFollow::Associative);
     let paste = PasteSketch { sketch: clip, seat: SketchSeat::Datum(datum), part: frozen.first.part };
     let pasted = crate::paste::pasted_sketch(edit, &paste, ctx)?;
     let holder = node_holding(edit.view().as_view(), AnyId::Sketch(pasted.sketch))

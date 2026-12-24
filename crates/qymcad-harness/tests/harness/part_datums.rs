@@ -97,8 +97,8 @@ pub(crate) fn datum_point_at(driver: &mut Driver, at: Point3) {
     driver.settle().expect("settled");
 }
 
-/// AN AXIS THROUGH TWO POINTS STARTS AGAIN AT A THIRD, AND TAKES A VERTEX: the third datum point clicked is the first of
-/// a new pair, as the released axis by two points gathered them (`take_axis_point`: two held, the next click clears
+/// AN AXIS THROUGH TWO POINTS STARTS AGAIN AT A THIRD, AND TAKES A VERTEX: the third datum point clicked is the first
+/// of a new pair, as the released axis by two points gathered them (`take_axis_point`: two held, the next click clears
 /// them and is point 1, saying "Point 1 is set" and then that two are); a vertex of the block clicked is the second
 /// point, and Enter lays an axis by hand from the datum point towards the vertex, as the released `apply_datum_cmd`
 /// laid an axis through a vertex (`add_axis_manual`), the axis through two datum points alone following them.
@@ -181,8 +181,8 @@ fn a_point_at_a_vertex_holds_the_vertex() {
 
 /// A HANDLE OF A DATUM DRIVES ITS OWN FIELD ALONE, as the released handles of a datum did (`handle_drag`: an arrow of
 /// a point moves its x, y or z, a ring of a plane its tilt about X, about Y or its turn): the arrow along X of a datum
-/// point dragged 30 points changes X and leaves Y and Z; each ring of a new plane on XY dragged a sixth of its round from
-/// the place of its rim farthest from the other handles changes its own field and leaves the other two.
+/// point dragged 30 points changes X and leaves Y and Z; each ring of a new plane on XY dragged a sixth of its round
+/// from the place of its rim farthest from the other handles changes its own field and leaves the other two.
 #[test]
 fn a_handle_of_a_datum_drives_its_own_field_alone() {
     use qymcad_doc::Axis3;
@@ -284,7 +284,8 @@ fn the_preview_of_a_datum_plane_off_xz_stands_where_enter_puts_it() {
             | Overlay::Region { .. }
             | Overlay::Glyph { .. }
             | Overlay::Text { .. }
-            | Overlay::Layout { .. } => Vec::new(),
+            | Overlay::Layout { .. }
+            | Overlay::Kept(_) => Vec::new(),
         })
         .collect();
     driver.quit();
