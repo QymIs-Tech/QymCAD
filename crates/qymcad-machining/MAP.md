@@ -204,12 +204,14 @@ THE MOVES OF ONE OPERATION THAT GO WRONG as its row in the plan and its path in 
 - `const CLASH_TAG: &str` - What tells the check of a path apart from another value the Machining derives under its digest.
 - `pub(crate) struct Clashes` - The moves of a path that go wrong, found and drawn.
 - `pub(crate) struct ClashRead` - What the check of a path reads beside the path: the bodies of its setup, the derived values and the rates of its machine.
-- `pub(crate) fn clashes_seen(at: &PathAt<'_>, found: &Arc<PathFound>, read: ClashRead<'_>) -> Seen<Arc<Clashes>>` - THE MOVES OF THE PATH `found` OF THE OPERATION `at` THAT GO WRONG, checked once for what they are checked against; waiting while a part or the body of a clamp is being drawn.
+- `pub(crate) fn clashes_seen(at: &PathAt<'_>, found: &Arc<PathFound>, read: ClashRead<'_>) -> Seen<Arc<Clashes>>` - THE MOVES OF THE PATH `found` OF THE OPERATION `at` THAT GO WRONG, checked once for what they are checked against; waiting while a part or the body of a clamp is being drawn, refused where one of them has no shape to check against.
 - `struct ClashMade` - The check of a path, made off the window's thread.
 - `impl Derive for ClashMade`
   - `fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
 - `fn clashes_laid(path: &qymcad_cam::PathOf, found: &[PathClash], rates: AxisFeeds) -> Vec<Overlay>` - THE MOVES OF `path` NAMED BY `found` laid in the world over it, every run of them whole: each stretch of the path against the clock at `rates` laid as the path itself is drawn ([`ways_laid`]).
-- `pub(crate) fn clashes_said(clashes: &Clashes) -> Option<Phrase>` - WHAT THE MOVES OF AN OPERATION GONE WRONG SAY on its row: the first of them, the worst told first, with how many runs of moves go wrong; `None` for none.
+- `pub(crate) fn check_said(seen: Seen<Arc<Clashes>>) -> Seen<Option<Phrase>>` - WHAT THE CHECK `seen` OF A PATH SAYS in words: the moves gone wrong, or that the path was not checked and why - a check that gave no answer is told as one, never taken for a clean path.
+- `pub(crate) fn unchecked_said(why: Phrase) -> Phrase` - That a path was not checked for clashes, and `why`.
+- `fn clashes_said(clashes: &Clashes) -> Option<Phrase>` - WHAT THE MOVES OF AN OPERATION GONE WRONG SAY on its row: the first of them, the worst told first, with how many runs of moves go wrong; `None` for none.
 
 ## `qymcad_machining::clear_fields`
 
@@ -854,7 +856,7 @@ WHAT THE CLAMP IN HAND WOULD BE STRUCK BY, before Enter: the operations of its s
 
 - `pub(crate) struct StrikesRead` - What the count reads: the section and its side files, the seat of derived values and the machine of the setup.
 - `enum Strikes` - The operations a clamp is struck by.
-- `pub(crate) fn strikes_said(hand: HandClamp, read: StrikesRead<'_>) -> Notice` - WHAT THE PLATE OF THE TOOL SAYS OF THE CLAMP IN HAND `hand`: how many operations of its setup strike it and which, a warning; that none does; or that they are being checked.
+- `pub(crate) fn strikes_said(hand: HandClamp, read: StrikesRead<'_>) -> Notice` - WHAT THE PLATE OF THE TOOL SAYS OF THE CLAMP IN HAND `hand`: how many operations of its setup strike it and which, a warning; that none does; that a path was not checked, a warning; or that they are being checked.
 - `fn strikes_of(hand: HandClamp, read: StrikesRead<'_>) -> Strikes` - The operations of the setup of `hand` whose paths strike a clamp with `hand` put; a part struck is not the clamp's.
 - `fn on_clamp(kind: ClashKind) -> bool` - Whether `kind` is a clamp struck.
 
@@ -2652,7 +2654,7 @@ WHAT THE ROW OF AN OPERATION OR OF A SETUP IN THE PLAN SAYS OF ITS WORK: whether
   - `pub(crate) fn of(view: &BenchView<'a>, own: &RowsOf<'_>, section: &'a CamSection) -> RowsRead<'a>` - The rows of `section`, the one `own` reads of the document, as `view` stands.
   - `pub(crate) fn standing(&self, about: &RowCode) -> Option<Notice>` - The words the last rebuild left standing on the row `about`.
   - `pub(crate) fn operation(&self, entry: OperationEntry<'a>, used: RowUse, machine: Option<&Flying>) -> RowSeen` - WHAT THE ROW OF `entry` SAYS, its work used as `used` and timed by the rapids of its machine `machine`: left out, its path refused, being computed, cut over curves or a part changed in the CAD since, cut in a piece nothing holds, its tool striking a clamp or a part, or ready.
-  - `pub(crate) fn clashed(&self, entry: OperationEntry<'a>, flying: &Flying) -> Seen<Option<Phrase>>` - WHAT THE MOVES OF `entry` STRIKE on the machine `flying`: the words of its clashes, `None` for none; waiting while its path, a part or the body of a clamp is being computed, so nothing is taken as clean unchecked.
+  - `pub(crate) fn clashed(&self, entry: OperationEntry<'a>, flying: &Flying) -> Seen<Option<Phrase>>` - WHAT THE MOVES OF `entry` STRIKE on the machine `flying`: the words of its clashes, `None` for none; waiting while its path, a part or the body of a clamp is being computed, and a check that failed told in words, so nothing is taken as clean unchecked.
   - `fn clashes_of(&self, at: &PathAt<'_>, found: &Arc<PathFound>, flying: &Flying) -> Seen<Option<Phrase>>` - What the moves of the path `found` of `at` strike on the machine `flying`, in words; the one reading of a clash the row and the writing of a program share.
   - `pub(crate) fn refused_said(&self, entry: OperationEntry<'_>, why: Phrase) -> Phrase` - WHY THE PATH OF `entry` IS REFUSED, `why` as the path says it: what of its picks is gone from the part brought in again where that is the cause - a chain left on an old copy is refused by its path for being there, and the person mends it by picking again what is gone.
   - `pub(crate) fn old_copy_in(&self, setup: SetupId) -> Option<Notice>` - What the first operation worked in `setup` that cuts an old copy says, named by it.

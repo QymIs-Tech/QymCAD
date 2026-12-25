@@ -22,6 +22,9 @@ use crate::setup_bodies::{
 };
 use crate::surfaces::FinestCuts;
 
+#[cfg(test)]
+mod tests;
+
 /// The width of a move gone wrong drawn, points: twice the path, so it reads over the cut it lies on.
 const CLASH_LINE: f64 = 3.0;
 /// What tells the check of a path apart from another value the Machining derives under its digest.
@@ -56,22 +59,22 @@ pub(crate) struct ClashRead<'a> {
 }
 
 /// THE MOVES OF THE PATH `found` OF THE OPERATION `at` THAT GO WRONG, checked once for what they are checked against;
-/// waiting while a part or the body of a clamp is being drawn.
+/// waiting while a part or the body of a clamp is being drawn, refused where one of them has no shape to check against.
 pub(crate) fn clashes_seen(at: &PathAt<'_>, found: &Arc<PathFound>, read: ClashRead<'_>) -> Seen<Arc<Clashes>> {
     let setup = at.asked().op.setup;
     let clamps = read.hand.map_or(ClampsOf::Kept(setup), ClampsOf::InHand);
     let Some(fixtures) = fixtures_held(read.of, read.facts, clamps) else { return Seen::Waiting };
     let on = read.of.held.setup(setup).map(|kept| kept.parts.clone()).unwrap_or_default();
     let parts = match drawn_of(read.of, read.facts, &on, &|part| read.finest.fineness(setup, part)) {
-        PartsRead::Drawn(parts) => Some(parts),
-        PartsRead::Unread => None,
+        PartsRead::Drawn(parts) => parts,
+        PartsRead::Unread => return Seen::Refused(Phrase::new(key!("cam-clash-no-shape"))),
         PartsRead::Waiting => return Seen::Waiting,
     };
     let mut hash = Fnv128::new();
     hash.bytes(CLASH_TAG.as_bytes());
     hash.bytes(&at.key().to_le_bytes());
     fixtures.key_in(&mut hash);
-    for part in parts.iter().flatten() {
+    for part in &parts {
         part.key_in(&mut hash);
     }
     read.flying.key_in(&mut hash);
@@ -88,7 +91,11 @@ pub(crate) fn clashes_seen(at: &PathAt<'_>, found: &Arc<PathFound>, read: ClashR
             rates: read.flying.rapids.rates,
         })
     };
-    seen(read.facts, &DeriveAsk { key: hash.value(), make: &make, keeps: Keeps::Document }, key!("cam-path-unfinished"))
+    seen(
+        read.facts,
+        &DeriveAsk { key: hash.value(), make: &make, keeps: Keeps::Document },
+        key!("cam-clash-unfinished"),
+    )
 }
 
 /// The check of a path, made off the window's thread.
@@ -96,18 +103,20 @@ struct ClashMade {
     found: Arc<PathFound>,
     reach: ToolReach,
     laid: SetupLaid,
-    /// Its parts; `None` for parts with no shape to read.
-    parts: Option<Vec<PartDrawn>>,
+    /// Its parts.
+    parts: Vec<PartDrawn>,
     fixtures: FixturesHeld,
     rates: AxisFeeds,
 }
 
 impl Derive for ClashMade {
     fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
-        let parts = self.parts.as_deref().map(|parts| parts_of(parts, self.laid.frame));
+        let parts = parts_of(&self.parts, self.laid.frame);
         let fixtures = self.fixtures.laid(self.laid);
-        let ask =
-            GroundsAsk { laid: self.laid, parts: parts.as_ref(), fixtures: &fixtures, widest: self.reach.widest() };
+        if fixtures.unread > 0 {
+            return Err(Phrase::new(key!("cam-clash-no-shape")));
+        }
+        let ask = GroundsAsk { laid: self.laid, parts: Some(&parts), fixtures: &fixtures, widest: self.reach.widest() };
         let grounds = ClashGrounds::of(ask).map_err(|refusal| refusal.phrase())?;
         let path = &self.found.path;
         let found = path_clashes(ClashAsk { path, reach: &self.reach, grounds: &grounds, rates: self.rates });
@@ -130,9 +139,24 @@ fn clashes_laid(path: &qymcad_cam::PathOf, found: &[PathClash], rates: AxisFeeds
         .collect()
 }
 
+/// WHAT THE CHECK `seen` OF A PATH SAYS in words: the moves gone wrong, or that the path was not checked and why - a
+/// check that gave no answer is told as one, never taken for a clean path.
+pub(crate) fn check_said(seen: Seen<Arc<Clashes>>) -> Seen<Option<Phrase>> {
+    match seen {
+        Seen::Ready(clashes) => Seen::Ready(clashes_said(&clashes)),
+        Seen::Waiting => Seen::Waiting,
+        Seen::Refused(why) => Seen::Ready(Some(unchecked_said(why))),
+    }
+}
+
+/// That a path was not checked for clashes, and `why`.
+pub(crate) fn unchecked_said(why: Phrase) -> Phrase {
+    Phrase::new(key!("cam-clash-unchecked")).with("why", Arg::Phrase(Box::new(why)))
+}
+
 /// WHAT THE MOVES OF AN OPERATION GONE WRONG SAY on its row: the first of them, the worst told first, with how many
 /// runs of moves go wrong; `None` for none.
-pub(crate) fn clashes_said(clashes: &Clashes) -> Option<Phrase> {
+fn clashes_said(clashes: &Clashes) -> Option<Phrase> {
     let first = clashes.found.first()?;
     let key = match first.kind {
         ClashKind::HolderInPart => key!("cam-clash-holder-in-part"),

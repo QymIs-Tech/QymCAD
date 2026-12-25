@@ -16,7 +16,7 @@ use qymcad_phrase::{Arg, Key, Notice, Phrase, Said, key};
 use qymcad_tool::{BenchView, ItemState, RowCode, Watched, WorkState, WorkbenchId};
 use qymcad_toolpath::AxisFeeds;
 
-use crate::clash_view::{ClashRead, clashes_said, clashes_seen};
+use crate::clash_view::{ClashRead, check_said, clashes_seen};
 use crate::derived::{Seen, seen};
 use crate::kept::OwnSection;
 use crate::kit::Flying;
@@ -140,7 +140,8 @@ impl<'a> RowsRead<'a> {
     }
 
     /// WHAT THE MOVES OF `entry` STRIKE on the machine `flying`: the words of its clashes, `None` for none;
-    /// waiting while its path, a part or the body of a clamp is being computed, so nothing is taken as clean unchecked.
+    /// waiting while its path, a part or the body of a clamp is being computed, and a check that failed told in words,
+    /// so nothing is taken as clean unchecked. A path refused strikes nothing: its row and its program say its refusal.
     pub(crate) fn clashed(&self, entry: OperationEntry<'a>, flying: &Flying) -> Seen<Option<Phrase>> {
         let Ok(at) = self.paths.at(entry) else { return Seen::Ready(None) };
         match at.seen(self.facts) {
@@ -160,11 +161,7 @@ impl<'a> RowsRead<'a> {
             flying,
             hand: None,
         };
-        match clashes_seen(at, found, read) {
-            Seen::Ready(clashes) => Seen::Ready(clashes_said(&clashes)),
-            Seen::Waiting => Seen::Waiting,
-            Seen::Refused(_) => Seen::Ready(None),
-        }
+        check_said(clashes_seen(at, found, read))
     }
 
     /// WHY THE PATH OF `entry` IS REFUSED, `why` as the path says it: what of its picks is gone from the part brought

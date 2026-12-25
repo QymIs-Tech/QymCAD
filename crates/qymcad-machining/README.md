@@ -48,8 +48,8 @@ its first number and its operations ticked, for a file its text by its numbered 
 of the section (`program_asks.rs`). The folder of programs is chosen once, beside the project file and kept relative
 to it; "Write all" writes every program not written or out of date into it by the export's job
 (`BenchAsk::WriteInto`), a file shown out of date replaced at once, others of the same names after one question. A
-program whose path strikes a clamp or a part is refused in words naming its operations, and written only by "Write with
-clashes" beside it (`program_writes.rs`). The
+program whose path strikes a clamp or a part, or could not be checked, is refused in words naming its operations, and
+written only by "Write with clashes" beside it (`program_writes.rs`). The
 files are made off the window's thread under the key of what they are made of, and each is held against the file of its
 name on the disk by a second small job (`programs.rs`, `qymcad_home::OnDisk`). The menu of a setup writes its setup
 sheet (`setup_sheet.rs`): the sheet of `qymcad_cam::CamSection::sheet` in the person's words, with two pictures of the
@@ -77,8 +77,8 @@ sketch changed in the CAD - or no longer read is told the same way on its row; "
 they stand.
 The rows of the plan say the state of what they stand for (`row_state.rs`): the path ready, being computed, refused, over
 an old copy of a part changed in the CAD, cut in a piece an earlier operation let go of (`let_go.rs`, said before Enter
-too), its tool striking a clamp or a part (`clash_view.rs`, `qymcad_cam::path_clashes`, derived once off the window's
-thread and marked on its path), or left out; a setup says the worst of its operations, with why. The menu of a
+too), its tool striking a clamp or a part, or its path not checked for that and why (`clash_view.rs`,
+`qymcad_cam::path_clashes`, derived once off the window's thread and marked on its path), or left out; a setup says the worst of its operations, with why. The menu of a
 row over an old copy writes the program by the copy as it is.
 A part brought in again carries its operations onto the new copy (`carry.rs`): what each was picked on of the earlier
 copy - a flat face, edges, the walls of holes - is looked for on the new one by the resolver of the CAD

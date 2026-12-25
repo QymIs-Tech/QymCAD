@@ -7,7 +7,7 @@ use qymcad_cam::ClashKind;
 use qymcad_ops::DerivedFacts;
 use qymcad_phrase::{Arg, Notice, Phrase, Tone, key};
 
-use crate::clash_view::{ClashRead, clashes_seen};
+use crate::clash_view::{ClashRead, clashes_seen, unchecked_said};
 use crate::derived::Seen;
 use crate::kept::OwnSection;
 use crate::kit::Flying;
@@ -34,13 +34,16 @@ enum Strikes {
     Counting,
     /// The names of the operations, as their rows name them.
     Counted(Vec<Phrase>),
+    /// None is known to strike it, and a path was not checked, for this reason.
+    Unchecked(Phrase),
 }
 
 /// WHAT THE PLATE OF THE TOOL SAYS OF THE CLAMP IN HAND `hand`: how many operations of its setup strike it and which,
-/// a warning; that none does; or that they are being checked.
+/// a warning; that none does; that a path was not checked, a warning; or that they are being checked.
 pub(crate) fn strikes_said(hand: HandClamp, read: StrikesRead<'_>) -> Notice {
     match strikes_of(hand, read) {
         Strikes::Counting => Notice { tone: Tone::Info, phrase: Phrase::new(key!("cam-fixture-strikes-counting")) },
+        Strikes::Unchecked(why) => Notice { tone: Tone::Warning, phrase: unchecked_said(why) },
         Strikes::Counted(names) if names.is_empty() => {
             Notice { tone: Tone::Info, phrase: Phrase::new(key!("cam-fixture-strikes-none")) }
         }
@@ -58,7 +61,7 @@ fn strikes_of(hand: HandClamp, read: StrikesRead<'_>) -> Strikes {
     let section = read.of.held;
     let paths = read.own.paths_of(read.of);
     let finest = FinestCuts::of(section);
-    let mut names = Vec::new();
+    let (mut names, mut unchecked) = (Vec::new(), None);
     for named in worked_named(section, hand.fixture.setup) {
         let Ok(at) = paths.at(named.entry) else { continue };
         let found = match at.seen(read.facts) {
@@ -69,11 +72,15 @@ fn strikes_of(hand: HandClamp, read: StrikesRead<'_>) -> Strikes {
         let ask = ClashRead { of: read.of, finest: &finest, facts: read.facts, flying: read.flying, hand: Some(hand) };
         match clashes_seen(&at, &found, ask) {
             Seen::Ready(clashes) if clashes.found.iter().any(|run| on_clamp(run.kind)) => names.push(named.name),
-            Seen::Ready(_) | Seen::Refused(_) => {}
+            Seen::Ready(_) => {}
+            Seen::Refused(why) => unchecked = Some(why),
             Seen::Waiting => return Strikes::Counting,
         }
     }
-    Strikes::Counted(names)
+    match unchecked {
+        Some(why) if names.is_empty() => Strikes::Unchecked(why),
+        Some(_) | None => Strikes::Counted(names),
+    }
 }
 
 /// Whether `kind` is a clamp struck.
