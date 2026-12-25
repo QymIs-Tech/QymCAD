@@ -39,7 +39,10 @@ A development build. The program works and is fit for real parts, but it is upda
 - **Documents of earlier versions open.** A file saved by 0.1.1 is brought forward to the current format
   when it is opened, and the program says so; a file saved by a newer version is refused with a message
   saying so.
-- **There is no CNC (CAM) module in this version.**
+- **The CNC (CAM) module, "Machining", is in development.** It is an add-on, off until it is ticked in
+  Settings -> Add-ons. Its programs may contain errors: check every program before it is run, in a
+  simulator and dry on the machine, with no stock. The author is not liable for a broken tool, a damaged
+  machine, a spoiled part, injuries or any other harm.
 - **The macOS build is not signed by Apple.** It is signed and whole, but with a certificate Apple did not
   issue, so on the first launch macOS says it cannot verify the app and refuses to open it. It is allowed
   once, with the "Open Anyway" button in System Settings -> Privacy & Security; the steps are in the notes
