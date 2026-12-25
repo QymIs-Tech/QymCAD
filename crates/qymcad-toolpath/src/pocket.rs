@@ -20,7 +20,7 @@ use crate::lead::{Leading, LedLoop};
 use crate::piece::{Piece, begun_mid_longest, pieces_of, reversed, turn_of};
 use crate::relief::{Spur, Walls, relieved};
 use crate::rings::{NotTurned, PocketWalls, Reach, Room, Rooms, Round, Visit};
-use crate::told_line::{ToldRefusal, ToldWall, WallLaid, told_of};
+use crate::told_line::{ToldRefusal, ToldWall, WallLaid, told_of, told_on_the_wall};
 use crate::{
     ArcTo, Compensation, Direction, EndMill, Entry, FeedRef, FeedTable, FinishStock, Heights, HelixEntry, InnerCorners,
     InputRefusal, Lead, Leads, Motion, Move, MoveKind, MoveRefusal, SpindleTurn, StepDown, Stepover, Toolpath,
@@ -160,7 +160,7 @@ impl<T: Copy> PocketJob<'_, T> {
             Told::Radius => {}
         }
         let stock = self.stock_to_leave.mm;
-        let walls = if stock.abs() <= tol::SAME_POINT.mm {
+        let walls = if told_on_the_wall(self.stock_to_leave) {
             vec![region.clone()]
         } else if stock > 0.0 {
             region.shrunk(Length::mm(stock)).map_err(PocketRefusal::Offset)?

@@ -14,7 +14,7 @@
 //! keep every piece of it and run where the centre runs - a line told below a stock under zero keeps sharp corners a
 //! controller rounds by the whole radius - else the job is refused before any file is written.
 
-use qymcad_curve2::{Arc2, Closure, Contour, Ends2, LineJoints, Offset, OffsetSide, Segment2, TaggedEdge};
+use qymcad_curve2::{Arc2, Closure, Contour, Ends2, LineJoints, Offset, OffsetSide, Segment2, TaggedEdge, Winding};
 use qymcad_math::{Length, Point2, tol};
 
 use crate::compensation::CompSide;
@@ -103,10 +103,13 @@ pub(crate) fn told_of(laid: WallLaid<'_>) -> Result<ToldPieces, ToldRefusal> {
     let end = course.last().ok_or(ToldRefusal::NotLaid)?.end();
     let off = |line: &Vec<Piece>| nearest(line, start).map_or(f64::INFINITY, |near| near.distance);
     let line = lines.iter().min_by(|one, other| off(one).total_cmp(&off(other))).ok_or(ToldRefusal::Gouges)?;
-    let foot = nearest(line, start).ok_or(ToldRefusal::NotLaid)?.place;
+    let line = without_hairs(line);
     let line = match closure {
-        Closure::Closed => begun_at(line, foot).ok_or(ToldRefusal::NotLaid)?,
-        Closure::Open => line.clone(),
+        Closure::Closed => {
+            let foot = nearest(&line, start).ok_or(ToldRefusal::NotLaid)?.place;
+            begun_at(&line, foot).ok_or(ToldRefusal::NotLaid)?
+        }
+        Closure::Open => line,
     };
     let run = controller_run(&line, Offset { distance: radius, side: air }, closure).ok_or(ToldRefusal::Gouges)?;
     if !runs_the_centre(RunAndCentre { run: &run, centre: course }) {
@@ -124,21 +127,46 @@ pub(crate) fn told_of(laid: WallLaid<'_>) -> Result<ToldPieces, ToldRefusal> {
     Ok(ToldPieces { lead_in, course: line, tabbed: None, lead_out })
 }
 
+/// Whether the line told under `stock` is the wall itself: a stock no more than [`tol::WELD`] is none, as it moves the
+/// line by less than a controller reads. The offset of a triangle of 35 mm sides inward by 4.7e-5 mm comes back as
+/// nothing at all.
+pub(crate) fn told_on_the_wall(stock: Length) -> bool {
+    stock.mm.abs() <= tol::WELD.mm
+}
+
+/// The line `line` with every piece no longer than [`tol::WELD`] left out, the pieces beside it meeting within that: a
+/// stock of a hair, or a bend of a hair, rounds a corner by an arc whose ends stand too near to give it a way. Told an
+/// arc of 6.5e-7 mm a controller lays its centre 0.04 mm aside; told the corner sharp it rounds it by the radius.
+fn without_hairs(line: &[Piece]) -> Vec<Piece> {
+    line.iter().filter(|piece| piece.length() > tol::WELD.mm).copied().collect()
+}
+
 /// THE CENTRE A CONTROLLER RUNS told the line `line`: the line offset `by` as a controller offsets it, its convex
 /// joints rounded; `None` where it loses a piece of the line - a concave arc or a nook tighter than the cutter, where a
-/// controller stops in alarm.
+/// controller stops in alarm. A convex arc no longer than [`tol::PROFILE_WELD`] ([`rounds_a_hair`]) grows and is never
+/// lost: one of 2e-4 mm comes back named as the joint of the sides it stands between.
 fn controller_run(line: &[Piece], by: Offset, closure: Closure) -> Option<Vec<Piece>> {
     let edges = line.iter().enumerate().map(|piece| TaggedEdge { curve: piece.1.curve(), tag: piece.0 }).collect();
     let contour = Contour::new(edges).ok().filter(|contour| contour.closure() == closure)?;
     let offset = contour.offset_joined(by, LineJoints::Rounded).ok()?;
     let [run] = offset.as_slice() else { return None };
-    let mut kept = vec![false; line.len()];
+    let mut kept: Vec<bool> = line.iter().map(|piece| rounds_a_hair(*piece, by.side)).collect();
     for edge in run.edges() {
         if let Some(slot) = kept.get_mut(edge.tag) {
             *slot = true;
         }
     }
     kept.into_iter().all(|one| one).then(|| pieces_of(run)).flatten()
+}
+
+/// Whether `piece` is an arc no longer than [`tol::PROFILE_WELD`] that grows offset to `side`, its centre on the other.
+fn rounds_a_hair(piece: Piece, side: OffsetSide) -> bool {
+    let Piece::Arc(arc) = piece else { return false };
+    let grows = match turn_of(arc) {
+        Winding::CounterClockwise => side == OffsetSide::Right,
+        Winding::Clockwise => side == OffsetSide::Left,
+    };
+    grows && piece.length() <= tol::PROFILE_WELD.mm
 }
 
 /// The run a controller lays from the told line, and the centre the program lays.

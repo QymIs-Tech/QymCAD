@@ -4,8 +4,9 @@
 //! told the wear alone is told its centre, on the side its cut keeps the wall, the inverse wear on the other; every
 //! span goes on and off along a straight fed move and holds no rapid; a contour compensated in the program tells
 //! nothing; tabs are crossed forward only, the line told rising and going down where the centre does and no tab told
-//! shorter than asked; and every refusal of compensation, of the profile and of the writer, is reached by its input and
-//! says its own key.
+//! shorter than asked; a corner arc of a hair - a stock of a hair, or a bend of a hair under a usual stock - is no
+//! piece the controller loses; and every refusal of compensation, of the profile and of the writer, is reached by its
+//! input and says its own key.
 
 use proptest::prelude::*;
 use qymcad_curve2::{Contour, Winding};
@@ -47,6 +48,12 @@ fn outline() -> impl Strategy<Value = Contour<usize>> {
     prop_oneof![convex, rounded]
 }
 
+/// A stock of a hair, 1e-7 to 1e-2 mm, alike at every power of ten: the arc it rounds a corner of the line told by is
+/// as short.
+fn hair() -> impl Strategy<Value = f64> {
+    (-7.0..-2.0_f64).prop_map(|power| 10.0_f64.powf(power))
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 48, ..ProptestConfig::default() })]
 
@@ -55,7 +62,7 @@ proptest! {
         chain in outline(),
         side in prop_oneof![Just(Side::Outside), Just(Side::Inside)],
         direction in prop_oneof![Just(Direction::Climb), Just(Direction::Conventional)],
-        stock in -0.3..0.8_f64,
+        stock in prop_oneof![3 => -0.3..0.8_f64, 1 => hair()],
         lead in 1.5..4.0_f64,
         shape in prop_oneof![Just(LeadShape::Straight), Just(LeadShape::Arc)],
         entry in prop_oneof![Just(Entry::Plunge), Just(Entry::Ramp(EntrySlope::DEFAULT))],
@@ -81,6 +88,71 @@ proptest! {
         spans_hold(&wear);
         told_the_centre(&wear);
         the_controller_lays_the_centre(&control);
+    }
+}
+
+/// Reported behaviour: a contour of sound corners was refused as one the controller gouges. The side of a square bent
+/// outward at its middle, from 0.02 to 1 deg, under stocks from 0.02 to 0.5 mm rounds the bend of the line told by an
+/// arc from 7e-6 to 9e-3 mm long; begun at the bend, that arc is parted in two. Begun across from the bend, the
+/// controller lays the centre over it; begun at it, a start-up onto a sharp corner ends square to the first side.
+#[test]
+fn a_bend_of_a_hair_under_any_stock_is_told_to_the_controller_wherever_the_contour_begins() {
+    for bend in [0.02_f64, 0.05, 0.1, 0.2, 0.5, 1.0] {
+        let sag = 20.0 * (0.5 * bend).to_radians().tan();
+        let corners = [
+            Point2 { x: -20.0, y: 0.0 },
+            Point2 { x: 0.0, y: -sag },
+            Point2 { x: 20.0, y: 0.0 },
+            Point2 { x: 20.0, y: 40.0 },
+            Point2 { x: -20.0, y: 40.0 },
+        ];
+        let chains = sided(&[polygon(&corners)], Side::Outside);
+        for stock in [0.0, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5] {
+            let across = Point2 { x: 0.0, y: 80.0 };
+            for start in [Point2 { x: 0.0, y: -30.0 }, across] {
+                let straight = leads(1.5, LeadShape::Straight);
+                let path = ProfileJob {
+                    compensation: Compensation::InControl,
+                    stock_to_leave: Length::mm(stock),
+                    start: Some(start),
+                    ..job(&chains, Direction::Climb, straight)
+                }
+                .toolpath();
+                let path = path.unwrap_or_else(|refusal| panic!("{bend} deg, {stock} mm, {start:?}: {refusal:?}"));
+                spans_hold(&path);
+                if start == across {
+                    the_controller_lays_the_centre(&path);
+                }
+            }
+        }
+    }
+}
+
+/// The same square bent inward, the line told below a stock under zero: the bend becomes an arc the cutter stands
+/// inside of, 1.7e-4 to 1.7e-3 mm long and tighter than the cutter, and a controller stops on it.
+#[test]
+fn a_bend_inward_told_as_an_arc_tighter_than_the_cutter_is_refused_however_short() {
+    for bend in [0.5_f64, 1.0, 2.0] {
+        let dent = 20.0 * (0.5 * bend).to_radians().tan();
+        let corners = [
+            Point2 { x: -20.0, y: 0.0 },
+            Point2 { x: 0.0, y: dent },
+            Point2 { x: 20.0, y: 0.0 },
+            Point2 { x: 20.0, y: 40.0 },
+            Point2 { x: -20.0, y: 40.0 },
+        ];
+        let chains = sided(&[polygon(&corners)], Side::Outside);
+        for stock in [-0.02, -0.05] {
+            let base = ProfileJob {
+                stock_to_leave: Length::mm(stock),
+                start: Some(Point2 { x: 0.0, y: 80.0 }),
+                ..job(&chains, Direction::Climb, leads(1.5, LeadShape::Straight))
+            };
+            assert!(base.toolpath().is_ok(), "{bend} deg, {stock} mm: the centre is laid");
+            let told = ProfileJob { compensation: Compensation::InControl, ..base }.toolpath();
+            let gouges = ProfileRefusal::CompensationGouges { chain: 0, diameter: Length::mm(6.0) };
+            assert_eq!(told, Err(gouges), "{bend} deg, {stock} mm");
+        }
     }
 }
 
@@ -204,7 +276,7 @@ proptest! {
         chain in outline(),
         side in prop_oneof![Just(Side::Outside), Just(Side::Inside)],
         direction in prop_oneof![Just(Direction::Climb), Just(Direction::Conventional)],
-        stock in prop_oneof![Just(0.0), 0.0..0.8_f64],
+        stock in prop_oneof![Just(0.0), 0.0..0.8_f64, hair()],
         lead in 1.5..4.0_f64,
         shape in prop_oneof![Just(LeadShape::Straight), Just(LeadShape::Arc)],
         count in 1_u16..=6,

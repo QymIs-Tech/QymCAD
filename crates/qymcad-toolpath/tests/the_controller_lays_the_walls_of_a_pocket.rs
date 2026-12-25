@@ -45,7 +45,7 @@ fn the_walls_of_a_pocket_and_its_island_are_told_to_the_controller_and_the_rings
         for lead in [leads(2.0, LeadShape::Straight), leads(1.5, LeadShape::Arc)] {
             for direction in [Direction::Climb, Direction::Conventional] {
                 for finish in [None, Some(layer)] {
-                    for stock in [0.0, 0.3] {
+                    for stock in [0.0, 4e-5, 0.3] {
                         let stock_to_leave = Length::mm(stock);
                         let base = PocketJob { direction, finish, stock_to_leave, ..walls_of(&region, clearing, lead) };
                         let case = format!("{clearing:?} {lead:?} {direction:?} {finish:?} stock {stock}");

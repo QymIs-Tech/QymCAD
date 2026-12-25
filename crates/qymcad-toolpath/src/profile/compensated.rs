@@ -6,7 +6,7 @@
 //! as a finishing pass alone is compensated.
 
 use qymcad_curve2::{Contour, LineJoints, Offset};
-use qymcad_math::{Length, tol};
+use qymcad_math::Length;
 
 use super::{Course, HeldWall, ProfileJob, ProfileRefusal, Side};
 use crate::compensation::{CompSide, Told};
@@ -14,7 +14,7 @@ use crate::cut::{Stand, Way};
 use crate::lead::LeadPieces;
 use crate::piece::{Piece, pieces_of, reversed};
 use crate::tabs::{Held, ToldTabs};
-use crate::told_line::{ToldPieces, ToldRefusal, ToldWall, WallLaid, told_of};
+use crate::told_line::{ToldPieces, ToldRefusal, ToldWall, WallLaid, told_of, told_on_the_wall};
 use crate::{InnerCorners, Lead};
 
 /// THE CHECKS OF A JOB TOLD TO THE CONTROLLER, before anything is laid: a side (a cutter on the chain has none), a lead
@@ -124,7 +124,7 @@ fn lines_of<T: Copy>(job: &ProfileJob<'_, T>, course: &Course) -> Result<Vec<Vec
     let laying = ProfileJob::<T>::laying(course.chain, sided)?;
     let Stand::Beside(side) = laying.stand else { return Err(ProfileRefusal::CompensationOnCentreline) };
     let stock = job.stock_to_leave.mm;
-    let base: Vec<Contour<T>> = if stock.abs() <= tol::SAME_POINT.mm {
+    let base: Vec<Contour<T>> = if told_on_the_wall(job.stock_to_leave) {
         vec![laying.base.clone()]
     } else {
         // a stock below zero stands the line past the chain, into the material
