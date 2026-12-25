@@ -2,19 +2,22 @@
 //! rebuild. A check drives the session as the window does and reads what it shows.
 
 mod a_datum_stands_on_what_is_made_after_it;
+mod a_lay_belongs_to_its_step;
+mod a_plate_with_a_touching_circle;
 mod a_plate_with_bosses_rounds_and_bevels_at_their_roots;
 mod a_projection_changes_kind_with_its_edge;
 mod a_projection_follows_its_rebuilt_body;
 mod a_refusal_after_an_edit_stands_as_the_opening_finds_it;
 mod a_saved_project_opens_as_it_ran;
 mod a_sketch_stands_on_what_is_made_after_it;
+mod a_trail_of_trims;
 mod an_extrusion_builds_from_the_contours_it_still_finds;
 mod assembly;
 mod autosave;
 #[expect(dead_code, reason = "the bench is shared whole with the probes of the rebuild, the scene and the operations")]
 #[path = "../common/bench.rs"]
 mod bench;
-mod blend_refused_once;
+mod blend_built_once;
 mod blends_at_once;
 mod body_move;
 mod booleans;

@@ -190,6 +190,11 @@ impl Scene {
         self.bench.sketch_held(self.sketch).entities.get(self.curve).map(|e| kind_of(&e.kind))
     }
 
+    /// The authored key of the document.
+    fn key(&self) -> qymcad_doc::DocKey {
+        self.bench.session.read().head().key
+    }
+
     /// Ties `kind` in the sketch of the projection.
     fn tie(&mut self, kind: ConstraintKind) {
         let request = AddConstraint { sketch: self.sketch, kind, if_held: HeldTie::Refused };
@@ -328,6 +333,7 @@ fn a_projected_curve_is_of_the_kind_its_edge_has_after_every_change() {
         let mut scene = Scene::new(&format!("projection-kinds-{:?}", row.edge), row.edge);
         faults.extend(scene.faults().into_iter().map(|fault| format!("GUARD {:?}: {fault}", row.edge)));
         for step in row.steps {
+            let before = scene.key();
             match step.change {
                 Change::Tilt(degrees) => scene.tilt(degrees),
                 Change::Bent(bend) => scene.bend(bend),
@@ -341,6 +347,16 @@ fn a_projected_curve_is_of_the_kind_its_edge_has_after_every_change() {
                 faults.push(format!("{:?} {step:?}: the projected curve is {kind:?}", row.edge));
             }
             faults.extend(scene.faults().into_iter().map(|fault| format!("{:?} {step:?}: {fault}", row.edge)));
+            // the curve laid belongs to the change it follows from: one undo takes both back, one redo brings both
+            let after = scene.key();
+            scene.bench.undo_steps(1);
+            if scene.key() != before {
+                faults.push(format!("{:?} {step:?}: undone once, the change stands", row.edge));
+            }
+            scene.bench.redo_steps(1);
+            if scene.key() != after {
+                faults.push(format!("{:?} {step:?}: redone once, the curve is not as it was laid", row.edge));
+            }
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

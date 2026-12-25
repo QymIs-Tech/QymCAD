@@ -71,7 +71,7 @@ read.
 - `AutosaveManifest::of_text`, `RecoveryOffer::file`, `RunsSeen`, `NoRunsSeen` - the work another run left in its autosave and which runs are alive
 - `SavedMark`, `Dirty`, `DocFile`, `SessionView::dirty`, `SessionView::file` - whether the document differs from the revision last written, loaded or created; its file and the build that wrote it last (`DocFile::saved_by`)
 - `SessionView::replaced` - how many times the document was replaced by another, opened or made new: a reader tells by it that the document it worked in is gone
-- `SessionView::newest_step` - the newest step the person made, those the session lays by itself passed over: a request that waited for a job tells by it that the document moved on
+- `SessionView::newest_step` - the newest step the person made; what a rebuild writes into the head (projections laid, the name of a new body) makes no step: a request that waited for a job tells by it that the document moved on
 - `SessionView::title`, `DocTitle`, `DocName` - what the window is titled by
 - `SessionView::chooser_start`, `ChooserFor`, `ChooserStart` - the folder and file name a chooser opens with; an export of one component or sketch under the name of its path the interface gives
 - `SessionView::slate`, `Slate` - whether the document is still a blank slate

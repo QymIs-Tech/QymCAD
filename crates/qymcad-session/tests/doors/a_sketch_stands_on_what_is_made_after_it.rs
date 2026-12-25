@@ -239,11 +239,11 @@ fn a_sketch_is_put_on_or_reads_what_is_made_after_it_and_the_part_builds_whole()
                     assert!(kept, "{asked:?}: the bar stands {stands:?}");
                 }
                 let moved = bench.doc(|doc| doc.timeline().order().to_vec());
-                // a projection gets the edges the rebuild finds for it as a step of its own (`LayProjections`)
-                let steps = if matches!(asked, Asked::TheTopOfThePostProjected) { 2 } else { 1 };
-                bench.undo_steps(steps);
+                // the edges the rebuild finds for a projection belong to the step that asked for them
+                // (`LayProjections`)
+                bench.undo_steps(1);
                 assert_eq!(before, bench.doc(|doc| doc.timeline().order().to_vec()), "{asked:?}: undone");
-                bench.redo_steps(steps);
+                bench.redo_steps(1);
                 assert_eq!(moved, bench.doc(|doc| doc.timeline().order().to_vec()), "{asked:?}: redone");
                 assert!(bench.faults().is_empty(), "{asked:?}: redone, the part builds whole: {:?}", bench.faults());
             }

@@ -8,8 +8,8 @@ use qymcad_diag::JournalEvent;
 use qymcad_doc::{Committed, HeldFrame, Refusal};
 use qymcad_notice::{Notice, Source};
 use qymcad_ops::{
-    ApplyCtx, AssemblyOp, CarriedSketch, DragHold, FrameCtx, OpRequest, Operation as _, SketchOp, SolveOf,
-    after_frames, run,
+    ApplyCtx, AssemblyOp, CarriedSketch, DragHold, FrameCtx, OpRequest, Operation as _, SketchOp, SolveOf, TrimHold,
+    TrimPath, after_frames, run,
 };
 use qymcad_rebuild::FrameOf;
 
@@ -26,6 +26,25 @@ enum FrameWrite {
     HeldIfByItself,
     /// Written: the last frame of a gesture let go.
     Written,
+}
+
+/// A trim led on, and what its gesture holds of the trail.
+struct Trail<'g> {
+    hold: &'g mut TrimHold,
+    trim: &'g TrimPath,
+}
+
+/// The trail `request` leads on from the frame before, where the gesture `open` holds one.
+fn led_on<'g>(open: Option<&'g mut OpenGesture>, request: &'g OpRequest, write: FrameWrite) -> Option<Trail<'g>> {
+    let OpRequest::Sketch(SketchOp::PowerTrim(trim)) = request else { return None };
+    let hold = open?.trimmed.as_mut().filter(|hold| write == FrameWrite::HeldIfByItself && hold.leads_on(trim))?;
+    Some(Trail { hold, trim })
+}
+
+/// What a gesture holds after `request` was run whole: a trail is held from its end on, any other request holds none.
+fn held_from(request: &OpRequest, write: FrameWrite) -> Option<TrimHold> {
+    let OpRequest::Sketch(SketchOp::PowerTrim(trim)) = request else { return None };
+    (write == FrameWrite::HeldIfByItself).then(|| TrimHold::after(trim.clone()))
 }
 
 impl Session {
@@ -54,6 +73,7 @@ impl Session {
                     frames,
                     hold: None,
                     transformed: None,
+                    trimmed: None,
                     solve: request.solve_of(),
                     began: Arc::clone(&self.host.derived),
                     rows: request.rows_during(),
@@ -62,8 +82,7 @@ impl Session {
             }
             GestureStep::Update(request) => self.gesture_update(&request, FrameWrite::HeldIfByItself),
             GestureStep::Finish => {
-                if let Err(refusal) = self.land_transform() {
-                    let _dropped = self.gesture(GestureStep::Cancel);
+                if let Err(refusal) = self.land_held() {
                     return OpOutcome::Refused(refusal);
                 }
                 let Some(open) = self.host.gesture.take() else { return OpOutcome::Unchanged };
@@ -114,12 +133,18 @@ impl Session {
         }
     }
 
-    /// Writes the turn or the scale the open gesture holds ([`Transformed`]), its last request run once from where the
-    /// gesture began; nothing where it holds none.
-    fn land_transform(&mut self) -> Result<(), Refusal> {
-        let Some(held) = self.host.gesture.as_mut().and_then(|open| open.transformed.take()) else { return Ok(()) };
-        match self.gesture_update(&held.request, FrameWrite::Written) {
-            OpOutcome::Refused(refusal) => Err(refusal),
+    /// Writes what the open gesture holds and has not written for good - a turn or a scale ([`Transformed`]), a trim
+    /// led along a trail ([`TrimHold`]) - its last request run once from where the gesture began; nothing where it
+    /// holds none. Refused, the gesture is cancelled: what its frames showed was never the answer of its request.
+    fn land_held(&mut self) -> Result<(), Refusal> {
+        let Some(open) = self.host.gesture.as_mut() else { return Ok(()) };
+        let trimmed = open.trimmed.take().map(|hold| OpRequest::Sketch(SketchOp::PowerTrim(hold.last().clone())));
+        let Some(request) = open.transformed.take().map(|held| held.request).or(trimmed) else { return Ok(()) };
+        match self.gesture_update(&request, FrameWrite::Written) {
+            OpOutcome::Refused(refusal) => {
+                let _dropped = self.gesture(GestureStep::Cancel);
+                Err(refusal)
+            }
             OpOutcome::Done { .. } | OpOutcome::Unchanged | OpOutcome::Busy | OpOutcome::Pending => Ok(()),
         }
     }
@@ -127,8 +152,12 @@ impl Session {
     /// Finishes a gesture whose frames followed one another, or are held and not written, before anything else moves
     /// the history: the history would commit its last frame as it stands.
     pub(super) fn finish_following(&mut self) {
-        let held = self.host.gesture.as_ref().is_some_and(|g| g.frames == Frames::Following || g.transformed.is_some());
-        if let Err(refusal) = self.land_transform() {
+        let held = self
+            .host
+            .gesture
+            .as_ref()
+            .is_some_and(|g| g.frames == Frames::Following || g.transformed.is_some() || g.trimmed.is_some());
+        if let Err(refusal) = self.land_held() {
             self.board.say(Notice::of(&refusal), Source::Document);
         }
         if held
@@ -206,9 +235,18 @@ impl Session {
             host.history.gesture_hold(id, &mut |edit| {
                 run(request, edit, &ctx).map(|applied| HeldFrame { applied, values: Arc::clone(&values) })
             })
+        } else if let Some(Trail { hold, trim }) = led_on(host.gesture.as_mut(), request, write) {
+            // A TRIM LED ON IS HELD BY ITS GESTURE: the frame cuts along the new end of its trail on the frame before,
+            // and the finish runs the whole trail once from where the gesture began (`land_held`).
+            let frame = FrameCtx { apply: &ctx, settle: &self.settle };
+            host.history.gesture_hold(id, &mut |edit| hold.frame(edit, trim, frame))
         } else {
             let settle = self.settle.reading(&facts);
-            host.history.gesture_update(id, &settle, &mut |edit| run(request, edit, &ctx))
+            let whole = host.history.gesture_update(id, &settle, &mut |edit| run(request, edit, &ctx));
+            if let Some(open) = host.gesture.as_mut().filter(|_| whole.is_ok()) {
+                open.trimmed = held_from(request, write);
+            }
+            whole
         };
         match updated {
             Ok(updated) => {

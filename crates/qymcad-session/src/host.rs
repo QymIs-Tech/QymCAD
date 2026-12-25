@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use qymcad_doc::{ConnectorAnchor, DocKey, DocRev, GestureId, History, Id, MateKind, SketchRec, StepId};
+use qymcad_doc::{ConnectorAnchor, DocKey, DocRev, DocState, GestureId, History, Id, MateKind, SketchRec, StepId};
 use qymcad_jobs::JobId;
 use qymcad_kernel_port::{BodyBlobs, DiagnosticSink, GeomQuality, KernelFactory, KernelSettings};
 use qymcad_ops::ContextPath;
@@ -98,6 +98,8 @@ pub(crate) struct OpenGesture {
     pub(crate) hold: Option<qymcad_ops::DragHold>,
     /// The turn or the scale held and not written, while what it takes goes by itself.
     pub(crate) transformed: Option<Transformed>,
+    /// What a trim led along a trail holds from frame to frame, once its first frame cut ([`qymcad_ops::TrimHold`]).
+    pub(crate) trimmed: Option<qymcad_ops::TrimHold>,
     /// What shows each frame: the assembly solved in the frame, or a run of the rebuild ([`qymcad_ops::SolveOf`]).
     pub(crate) solve: qymcad_ops::SolveOf,
     /// The derived data when it began: the facts a tool reads while its frames are solved in the frame.
@@ -260,8 +262,6 @@ pub(crate) struct DocHost {
     pub(crate) file: DocFile,
     pub(crate) autosave: Autosaver,
     pub(crate) context: ContextPath,
-    /// The steps the session made by itself: the projections laid after a rebuild ([`crate::lay`]).
-    pub(crate) own_steps: BTreeSet<StepId>,
     /// The context each step of the document stood in ([`crate::stood`]).
     pub(crate) stood: BTreeMap<StepId, crate::stood::Stood>,
     pub(crate) selection: Selection,
@@ -282,9 +282,9 @@ pub(crate) struct DocHost {
     /// An export waiting for the derived data of the head, or for shapes to come into the session.
     pub(crate) waiting_export: Option<ExportAsk>,
     /// The revision of the head whose rebuild may lay the projections of its sketches ([`crate::lay`]): a head an
-    /// edit, a gesture or the fold of a sketch made, or the head the document opened with. A step undone or redone
-    /// clears it, and so does the lay, so a lay never runs for a revision brought back or for its own step; a gesture
-    /// dropped by undo moves no step and leaves it.
+    /// edit, a gesture or the fold of a sketch made, one undo or redo brought back, or the head the document opened
+    /// with. The lay clears it, so it never runs for its own write; a gesture dropped by undo moves no step and leaves
+    /// it.
     pub(crate) lay_for: Option<DocRev>,
     /// The sketch opened whose sheet waits for its plane: a sketch just made is opened before the rebuild has placed
     /// it, and the view goes flat when the rebuild lands with the plane.
@@ -295,6 +295,9 @@ pub(crate) struct DocHost {
     /// The key of the last revision a rebuild derived to its end: an edit on top of it whose rebuild is stopped by the
     /// person, or unwinds, is taken back ([`crate::rollback`]).
     pub(crate) computed: Option<DocKey>,
+    /// The key derived to its end before `computed`: what a lay written into the step on top goes back to, where the
+    /// step was made on it.
+    pub(crate) computed_before: Option<DocKey>,
     /// What opening the file said it left out: listed among the faults while this document is open.
     pub(crate) opened: Vec<qymcad_notice::Notice>,
 }
@@ -318,6 +321,22 @@ pub(crate) fn kernel_quality(density: MeshDensity) -> GeomQuality {
 }
 
 impl DocHost {
+    /// After the head was written into without a step ([`History::fill`]) from `was`: a file that held `was` holds the
+    /// head, whose write a rebuild of that file makes again.
+    pub(crate) fn saved_follows(&mut self, was: &DocState) {
+        if self.file.saved.key() == Some(was.key) {
+            self.file.saved = SavedMark::of(self.history.head().key);
+        }
+    }
+
+    /// The head was derived to its end.
+    pub(crate) fn derived_to_the_end(&mut self) {
+        let head = self.history.head().key;
+        if self.computed != Some(head) {
+            self.computed_before = self.computed.replace(head);
+        }
+    }
+
     /// What the cache section of a save or an autosave of the head is written from.
     pub(crate) fn cache_work(&self) -> crate::filejobs::CacheWork {
         let derived = Arc::clone(&self.derived);
@@ -372,7 +391,6 @@ impl DocHost {
             file,
             autosave: Autosaver::new(env.autosave, env.now),
             context,
-            own_steps: BTreeSet::new(),
             stood: BTreeMap::new(),
             selection: Selection::default(),
             hand: Vec::new(),
@@ -387,6 +405,7 @@ impl DocHost {
             sheet_wanted: None,
             section_seat: None,
             computed,
+            computed_before: None,
             opened: Vec::new(),
         }
     }

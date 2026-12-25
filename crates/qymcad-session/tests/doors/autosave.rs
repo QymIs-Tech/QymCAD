@@ -6,9 +6,11 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use qymcad_doc::{FeatureField, FeatureValue, ValueInput, ValueKey};
 use qymcad_io::{ReadLimits, read_bundle};
+use qymcad_ops::{OpRequest, SetValue, ValueOp};
 use qymcad_phrase::{Arg, MessageKey};
-use qymcad_session::{Dialog, Dirty, FileOutcome, FileRequest, beside};
+use qymcad_session::{Dialog, Dirty, FileOutcome, FileRequest, GestureStep, OpOutcome, beside};
 use qymcad_settings::{AutosaveEvery, GeneralSettings};
 
 use qymcad_math::Vec3;
@@ -66,6 +68,24 @@ fn an_autosave_is_written_beside_the_file_once_per_revision_and_a_save_removes_i
     bench.settle();
     assert!(!auto.exists(), "after Save the autosave is still there");
     assert!(path.is_file(), "the project was not written");
+}
+
+/// AN AUTOSAVE WAITS FOR A GESTURE TO END, BUT NOT FOR EVER: work not written and the period passed under an open
+/// gesture, nothing is written beside its frames; once two periods have passed it is written though the gesture is
+/// open. Reported behaviour: beside an imported engine a sketch went slow now and then - the whole bundle, its file and
+/// its bodies, was written while the drawing was dragged.
+#[test]
+fn an_autosave_waits_for_an_open_gesture_for_one_period_more() {
+    let Saved { mut bench, path } = saved_bench("autosave-gesture");
+    bench.session.settings_changed(every(AutosaveEvery::Seconds(60)));
+    let block = bench.block(Vec3 { x: 20.0, y: 20.0, z: 5.0 });
+    let key = ValueKey::Feature(FeatureValue { node: block, field: FeatureField::Distance });
+    let dragged = OpRequest::Value(ValueOp::SetValue(SetValue { key, input: ValueInput::Literal(7.0) }));
+    assert_eq!(bench.session.gesture(GestureStep::Begin(dragged)), OpOutcome::Pending, "GUARD: the gesture is open");
+    tick_ahead(&mut bench, Duration::from_secs(90));
+    assert!(!beside(&path).exists(), "an autosave was written under the gesture after one period");
+    tick_ahead(&mut bench, Duration::from_secs(130));
+    assert!(beside(&path).exists(), "nothing was written though two periods have passed");
 }
 
 /// AN AUTOSAVE CARRIES THE CACHE OF ITS REVISION, as a save does:

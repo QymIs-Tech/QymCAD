@@ -10,14 +10,39 @@ use qymcad_doc::{
 };
 use qymcad_math::{Point2, Vec3};
 use qymcad_ops::{
-    AddConstraint, AddDimension, CircleBy, HeldSize, HeldTie, LineBy, OpDoor, OpRequest, ProjSource, ProjectInto,
-    Shape, SketchOp, SketchSeat, Spot,
+    AddConstraint, AddDimension, CircleBy, DragPoints, HeldSize, HeldTie, LineBy, OpDoor, OpRequest, ProjSource,
+    ProjectInto, Shape, SketchOp, SketchSeat, Spot,
 };
+use qymcad_session::GestureStep;
 
 use crate::bench::{Bench, Circle, curves};
 
+/// A block and a sketch its side is projected into.
+pub(crate) struct Outline {
+    pub(crate) bench: Bench,
+    pub(crate) block: qymcad_doc::Id<qymcad_doc::Node>,
+    pub(crate) sketch: qymcad_doc::Id<SketchRec>,
+}
+
+/// A block 10 x 10 x 5 about the origin, the outline of its side facing -Y projected as `usage` into a sketch on the
+/// XZ plane, following it.
+pub(crate) fn outline_projected(name: &str, usage: EntityUse) -> Outline {
+    let mut bench = Bench::new(name);
+    let block = bench.block(Vec3 { x: 10.0, y: 10.0, z: 5.0 });
+    let side = bench.face_towards(block, Vec3 { x: 0.0, y: -1.0, z: 0.0 });
+    let face = bench.face_ref(block, side);
+    let sketch = bench.sketch_on(SketchSeat::World(BasePlane::Xz));
+    let _projected = bench.run(&OpRequest::Sketch(SketchOp::Project(ProjectInto {
+        sketch,
+        source: ProjSource::FaceOutline(face),
+        follow: ProjectionFollow::Associative,
+        usage,
+    })));
+    Outline { bench, block, sketch }
+}
+
 /// The highest point of the curves the projections of `sketch` hold, along the sketch's Y: the height of the side.
-fn top_of_projection(bench: &Bench, sketch: qymcad_doc::Id<SketchRec>) -> Option<f64> {
+pub(crate) fn top_of_projection(bench: &Bench, sketch: qymcad_doc::Id<SketchRec>) -> Option<f64> {
     let held = bench.sketch_held(sketch);
     held.projections
         .iter()
@@ -31,31 +56,23 @@ fn top_of_projection(bench: &Bench, sketch: qymcad_doc::Id<SketchRec>) -> Option
 fn a_projection_follows_its_rebuilt_body_as_construction_or_as_geometry() {
     let mut faults = Vec::new();
     for usage in [EntityUse::Construction, EntityUse::Geometry] {
-        let mut bench = Bench::new(&format!("projection-follows-{usage:?}"));
-        let block = bench.block(Vec3 { x: 10.0, y: 10.0, z: 5.0 });
-        let side = bench.face_towards(block, Vec3 { x: 0.0, y: -1.0, z: 0.0 });
-        let face = bench.face_ref(block, side);
-        let sketch = bench.sketch_on(SketchSeat::World(BasePlane::Xz));
-        let _projected = bench.run(&OpRequest::Sketch(SketchOp::Project(ProjectInto {
-            sketch,
-            source: ProjSource::FaceOutline(face),
-            follow: ProjectionFollow::Associative,
-            usage,
-        })));
+        let Outline { mut bench, block, sketch } = outline_projected(&format!("projection-follows-{usage:?}"), usage);
         bench.settle();
         let before = top_of_projection(&bench, sketch);
         if before.is_none_or(|top| (top - 5.0).abs() > 1e-6) {
             faults.push(format!("{usage:?}: GUARD the projection stands 5 high: {before:?}"));
             continue;
         }
+        let low = bench.session.read().head().key;
         bench.height(block, 8.0);
         bench.settle();
-        let newest = bench.session.read().newest_step();
-        let _undone = bench.session.undo();
-        if newest.is_none() || bench.session.read().newest_step() != newest {
-            faults.push(format!("{usage:?}: the step that lays the projection anew is taken for one of the person"));
+        // the projection laid anew belongs to the step that made the block higher: undone once, both stand as before
+        bench.undo_steps(1);
+        bench.settle();
+        if bench.session.read().head().key != low {
+            faults.push(format!("{usage:?}: the height undone once, the document is not as it was before it"));
         }
-        let _redone = bench.session.redo();
+        bench.redo_steps(1);
         bench.settle();
         let after = top_of_projection(&bench, sketch);
         if after.is_none_or(|top| (top - 8.0).abs() > 1e-6) {
@@ -63,6 +80,17 @@ fn a_projection_follows_its_rebuilt_body_as_construction_or_as_geometry() {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The request setting the height of `block`.
+pub(crate) fn of_height(block: qymcad_doc::Id<qymcad_doc::Node>, height: f64) -> OpRequest {
+    OpRequest::Value(qymcad_ops::ValueOp::SetValue(qymcad_ops::SetValue {
+        key: qymcad_doc::ValueKey::Feature(qymcad_doc::FeatureValue {
+            node: block,
+            field: qymcad_doc::FeatureField::Distance,
+        }),
+        input: ValueInput::Literal(height),
+    }))
 }
 
 /// The radius of the whole circle of `sketch` centred on `centre`.
@@ -287,17 +315,8 @@ enum Side {
 fn a_line_tied_to_a_projected_outline_follows_its_rebuilt_body_over_every_tie() {
     let mut faults = Vec::new();
     for tie in [Tie::Collinear, Tie::Coincident, Tie::Equal, Tie::Midpoint] {
-        let mut bench = Bench::new(&format!("projection-tie-{tie:?}"));
-        let block = bench.block(Vec3 { x: 10.0, y: 10.0, z: 5.0 });
-        let side = bench.face_towards(block, Vec3 { x: 0.0, y: -1.0, z: 0.0 });
-        let face = bench.face_ref(block, side);
-        let sketch = bench.sketch_on(SketchSeat::World(BasePlane::Xz));
-        let _projected = bench.run(&OpRequest::Sketch(SketchOp::Project(ProjectInto {
-            sketch,
-            source: ProjSource::FaceOutline(face),
-            follow: ProjectionFollow::Associative,
-            usage: EntityUse::Construction,
-        })));
+        let Outline { mut bench, block, sketch } =
+            outline_projected(&format!("projection-tie-{tie:?}"), EntityUse::Construction);
         let held = bench.sketch_held(sketch);
         let Some(top) = projected_line(&held, Side::Top(5.0)) else {
             faults.push(format!("{tie:?}: GUARD the top is projected"));
@@ -358,25 +377,16 @@ fn a_line_tied_to_a_projected_outline_follows_its_rebuilt_body_over_every_tie() 
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// THE CHECK OF A VALUE ANSWERS WHAT ITS RUN DOES where the sketch stands behind its body: the block made 8 high and the
-/// lay of the projection undone, the projected side is stored 5 high and stands 8 high. A point stands 3 from its top
-/// corner, and its distance from the corner below is typed: past 3 + 5 and within 3 + 8 it is taken, short of 8 - 3 and
-/// within 5 - 3 it is refused, by the check as by the run.
+/// THE CHECK OF A VALUE ANSWERS WHAT ITS RUN DOES where the sketch stands behind its body: the block made 8 high and
+/// rebuilt under a drag that holds its lay back, the projected side is stored 5 high and stands 8 high. A point stands
+/// 3 from its top corner, and its distance from the corner below is typed: past 3 + 5 and within 3 + 8 it is taken,
+/// short of 8 - 3 and within 5 - 3 it is refused, by the check as by the run.
 #[test]
 fn a_value_typed_over_a_projection_behind_its_body_is_checked_as_it_is_run() {
     let mut faults = Vec::new();
     for typed in [3.0, 6.0, 10.0, 12.0] {
-        let mut bench = Bench::new(&format!("projection-behind-{typed}"));
-        let block = bench.block(Vec3 { x: 10.0, y: 10.0, z: 5.0 });
-        let side = bench.face_towards(block, Vec3 { x: 0.0, y: -1.0, z: 0.0 });
-        let face = bench.face_ref(block, side);
-        let sketch = bench.sketch_on(SketchSeat::World(BasePlane::Xz));
-        let _projected = bench.run(&OpRequest::Sketch(SketchOp::Project(ProjectInto {
-            sketch,
-            source: ProjSource::FaceOutline(face),
-            follow: ProjectionFollow::Associative,
-            usage: EntityUse::Construction,
-        })));
+        let Outline { mut bench, block, sketch } =
+            outline_projected(&format!("projection-behind-{typed}"), EntityUse::Construction);
         let held = bench.sketch_held(sketch);
         let right = projected_line(&held, Side::Right).expect("the right side is projected");
         let height = |point| held.point_at(point).map_or(0.0, |at| at.y);
@@ -404,12 +414,15 @@ fn a_value_typed_over_a_projection_behind_its_body_is_checked_as_it_is_run() {
         let _far = bench.run(&distance(low, 5.5));
         let sized = bench.sketch_held(sketch).constraints.iter().filter(|c| c.dimension.is_some()).map(|c| c.id).max();
         let constraint = sized.expect("the distance laid");
-        bench.height(block, 8.0);
+        // through the session alone: the bench would let the rebuild land
+        let _higher = bench.session.run(&of_height(block, 8.0));
+        let still = Point2 { x: 7.5, y: 5.0 * up };
+        let drag = OpRequest::Sketch(SketchOp::DragPoints(DragPoints { sketch, grip: vec![point], to: still }));
+        let _begun = bench.session.gesture(GestureStep::Begin(drag));
         bench.settle();
-        bench.undo_steps(1);
-        bench.settle();
+        let _dropped = bench.session.gesture(GestureStep::Cancel);
         if top_of_projection(&bench, sketch).is_none_or(|top| (top - 5.0).abs() > 1e-6) {
-            faults.push(format!("{typed}: GUARD the lay undone, the projection is stored 5 high"));
+            faults.push(format!("{typed}: GUARD the lay held back, the projection is stored 5 high"));
             continue;
         }
         let key = qymcad_doc::ValueKey::Dimension(qymcad_doc::DimensionValue { sketch, constraint });

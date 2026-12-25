@@ -53,7 +53,7 @@ impl Session {
             RebuildEnd::Done => {
                 // a run with nodes held for a sketch open is no run to its end: the revision is derived once closed
                 if self.host.derived.for_doc() == Some(self.host.history.head().rev) && self.host.derived.whole() {
-                    self.host.computed = Some(self.host.history.head().key);
+                    self.host.derived_to_the_end();
                 }
             }
             RebuildEnd::Panicked => {

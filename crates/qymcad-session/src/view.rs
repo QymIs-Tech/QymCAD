@@ -216,13 +216,11 @@ impl<'s> SessionView<'s> {
     }
 
     /// THE NEWEST STEP THE PERSON MADE and has not undone, in the document or in the sketch open; `None` with none kept.
-    /// A step the session makes by itself - projections laid after a rebuild - is passed over, and so is a name the
-    /// rebuild writes into the head, which makes no step: what a request that waits compares to tell whether the
-    /// person changed the document meanwhile.
+    /// What a rebuild writes into the head - projections laid, the name of a new body - makes no step: what a request
+    /// that waits compares to tell whether the person changed the document meanwhile.
     #[must_use]
     pub fn newest_step(&self) -> Option<StepId> {
-        let host = &self.session.host;
-        host.history.steps_back().map(|step| step.id).find(|step| !host.own_steps.contains(step))
+        self.session.host.history.steps_back().next().map(|step| step.id)
     }
 
     /// The names of the steps undo and redo reach.

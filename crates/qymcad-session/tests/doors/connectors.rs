@@ -3,8 +3,8 @@
 
 use qymcad_doc::{
     AnyId, AttachPoint, Axis3, ConnectorAnchor, ConnectorFacing, ConnectorField, ConnectorLife, ConnectorValue, Id,
-    JointHold, JointKind, JointScope, JointSlot, JointValue, RelationKind, RelationMotion, RelationSense, RelationSlot,
-    SecondaryAxis, SlotRole, ValueInput, ValueKey,
+    InputSlot, JointHold, JointKind, JointScope, JointSlot, JointValue, RefusalPlace, RelationKind, RelationMotion,
+    RelationSense, RelationSlot, SecondaryAxis, SlotRole, ValueInput, ValueKey,
 };
 use qymcad_math::{Placement, Point2};
 use qymcad_notice::FaultSource;
@@ -15,6 +15,7 @@ use qymcad_ops::{
 };
 use qymcad_rebuild::BodyKey;
 use qymcad_session::{ContextChange, Navigated, OpOutcome};
+use qymcad_value::Code;
 
 use crate::assembly::{Ends, at_origin, joined, made, slider_travel};
 use crate::bench::{Bench, Circle};
@@ -147,8 +148,8 @@ struct BatchValue {
 
 /// A VALUE A BATCH SETS ON A JOINT IT MADE TAKES THE SAME DOOR AS A TYPED ONE: a limit of a rigid joint's turn, a
 /// setting and no freedom, is refused as no value of the joint; the turn of a rigid joint, which it holds, is taken; a
-/// drive of a hinge typed past the upper limit typed with it is refused as above it, and one within it is taken. Red
-/// before: the limit of the rigid joint was stored, and so was the drive past the limit.
+/// drive of a hinge typed past the upper limit typed with it is refused as above it, and one within it is taken. A
+/// refusal stands at the input the value came from.
 #[test]
 fn a_value_a_batch_sets_on_a_joint_it_made_takes_the_same_door() {
     let rows = [
@@ -205,8 +206,9 @@ fn a_value_a_batch_sets_on_a_joint_it_made_takes_the_same_door() {
             scope: JointScope::Local,
             slide: Axis3::Z,
         };
+        let input = InputSlot { code: Code::fixed("typed").expect("a code") };
         let value = |role: SlotRole, at: f64| BatchStep {
-            at: None,
+            at: Some(input.clone()),
             does: StepDoes::MadeValue(MadeValue {
                 step: StepIndex { index: 0 },
                 among: MadeIndex { index: 0 },
@@ -222,7 +224,9 @@ fn a_value_a_batch_sets_on_a_joint_it_made_takes_the_same_door() {
         steps.push(value(row.role, row.at));
         let outcome = bench.session.run(&OpRequest::Batch(Batch { steps }));
         let fits = match (&outcome, row.refused) {
-            (OpOutcome::Refused(refusal), Some(why)) => format!("{:?}", refusal.cause).contains(why),
+            (OpOutcome::Refused(refusal), Some(why)) => {
+                format!("{:?}", refusal.cause).contains(why) && refusal.at == RefusalPlace::Input(input.clone())
+            }
             (OpOutcome::Done { .. }, None) => true,
             (
                 OpOutcome::Refused(_)

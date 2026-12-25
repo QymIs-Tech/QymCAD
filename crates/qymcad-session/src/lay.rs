@@ -1,23 +1,29 @@
 //! The projections laid after a rebuild: a projection made where nothing was derived, or one whose face gained edges,
 //! holds edges no curve of it holds yet ([`qymcad_rebuild::SketchDerived::to_lay`]); a projection whose body was
 //! rebuilt elsewhere has its curves follow it, and what is tied or dimensioned to them. Once the rebuild of the head
-//! lands, each sketch with such edges gets them through [`SketchOp::LayProjections`], one undo step per sketch, run
-//! through the edit door after the operation's own check (a refusal is nothing to lay). An edge that is of another kind
-//! now has its curve laid as that kind, and the ties the new curve gives no meaning are named to the person
-//! ([`TiesDropped`]).
+//! lands, each sketch with such edges gets them through [`SketchOp::LayProjections`], after the operation's own check
+//! (a refusal is nothing to lay). An edge that is of another kind now has its curve laid as that kind, and the ties the
+//! new curve gives no meaning are named to the person ([`TiesDropped`]).
 //!
-//! The lay runs once per head an edit made ([`crate::host::DocHost::lay_for`]), never for a revision undo or redo
-//! brought back: the step undone would be laid again as a new step, and the redo it left behind would be lost. Nor
-//! does it run for its own step, or while a gesture is open (a run would finish the gesture under the person's hand).
+//! The lay is no step of its own ([`qymcad_doc::History::fill`]): it belongs to the step whose rebuild found the edges,
+//! so one undo takes the edit back with what followed from it, and one redo brings both. Reported behaviour: a
+//! dimension changed and undone once, and the bodies stood at the changed value: the undo took the lay alone.
+//!
+//! The lay runs once per head ([`crate::host::DocHost::lay_for`]): one an edit made, and one undo or redo brought back -
+//! the step it is of may have been left before its rebuild landed, and one laid already has nothing to lay. It writes
+//! no step, so the steps to redo stay. Nor does it run for its own write, or while a gesture is open (a run
+//! would finish the gesture under the person's hand).
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use qymcad_doc::{AnyId, ConstraintKind, ConstraintRec, DocView, Id, SketchRec, constraint_kind_key, display_name_arg};
 use qymcad_notice::{Notice, Source};
-use qymcad_ops::{LayProjections, OpDoor, OpRequest, SketchOp};
+use qymcad_ops::{ApplyCtx, LayProjections, OpDoor, OpRequest, Operation, SketchOp, run};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
-use crate::outcome::OpOutcome;
+use crate::facts::Facts;
+use crate::probe::{Asking, Probe};
 use crate::session::Session;
 
 /// The ties and dimensions a lay of the projections of a sketch took off it: they named a curve by what it is no
@@ -87,18 +93,51 @@ impl Session {
             if self.check(&request).is_some() {
                 continue;
             }
-            let was = self.host.history.head().view().sketch(sketch).cloned();
-            // one that changed nothing made no step: the last one is the person's
-            if let OpOutcome::Done { .. } = self.run(&request) {
-                self.host.own_steps.extend(self.host.history.last_step().map(|step| step.id));
-            }
-            let dropped = was.and_then(|was| TiesDropped::since(self.host.history.head().view(), &was));
+            let was = self.host.history.head().clone();
+            self.lay_into_the_step(&request);
+            let before = was.view().sketch(sketch);
+            let dropped = before.and_then(|before| TiesDropped::since(self.host.history.head().view(), before));
             if let Some(dropped) = dropped {
                 self.board.say(Notice::of(&dropped), Source::Document);
             }
         }
-        // Each lay is a run of the edit door, which marks its own head as one a lay may run for. Cleared, so neither
-        // the rebuild of the lays' own head nor another landing for this head lays again.
+        // neither the rebuild of the head the lays made nor another landing for this head lays again
         self.host.lay_for = None;
+    }
+
+    /// Writes the lay `request` into the step on top, and lets the rebuild follow.
+    fn lay_into_the_step(&mut self, request: &OpRequest) {
+        let was = self.host.history.head().clone();
+        let host = &mut self.host;
+        let facts = Facts::new(Arc::clone(&host.derived), was.clone());
+        let probe = Probe {
+            desk: &host.trials,
+            at: host.stamp(),
+            now: self.clock,
+            asking: Asking::Only,
+            threads: &self.threads,
+            settle: &self.settle,
+        };
+        let ctx = ApplyCtx { context: &host.context, facts: &facts, probe: &probe };
+        let name = request.name(&was.view());
+        let filled =
+            host.history.fill(name, &self.settle.reading(&facts), &mut |edit| run(request, edit, &ctx).map(drop));
+        let laid = match filled {
+            Ok(Some(laid)) => laid,
+            Ok(None) => return,
+            Err(refusal) => {
+                self.board.say(Notice::of(&refusal), Source::Document);
+                return;
+            }
+        };
+        host.saved_follows(&was);
+        // a rebuild of the lay that unwinds takes the whole step back, to the revision under it where that was derived
+        if host.computed == Some(was.key) {
+            let under = host.history.last_step().map(|step| step.before.key);
+            host.computed = host.computed_before.take().filter(|before| Some(*before) == under);
+        }
+        self.watch_seats(was.view(), laid.rev);
+        self.revalidate(&was);
+        self.host.rebuilder.follow(self.host.history.shown());
     }
 }

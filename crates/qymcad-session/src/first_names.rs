@@ -12,7 +12,6 @@ use qymcad_phrase::{Phrase, key};
 use qymcad_rebuild::{first_names, made_bodies};
 
 use crate::facts::Facts;
-use crate::host::SavedMark;
 use crate::session::Session;
 
 impl Session {
@@ -39,9 +38,7 @@ impl Session {
             Ok(())
         });
         let Ok(Some(named)) = filled else { return };
-        if host.file.saved.key() == Some(head.key) {
-            host.file.saved = SavedMark::of(named.key);
-        }
+        host.saved_follows(&head);
         if host.computed == Some(head.key) {
             host.computed = Some(named.key);
         }

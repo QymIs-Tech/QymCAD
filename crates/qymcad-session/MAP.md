@@ -33,11 +33,13 @@ The autosave of the open document and the offers of recovery.
 - `pub(crate) struct Autosaver` - When the autosave of the open document is written next.
 - `pub(crate) enum AskedNow` - Whether an autosave is asked for at once ([`crate::Session::autosave_now`]).
 - `pub(crate) struct AutosaveAsk` - What the autosaver is asked about.
+- `pub(crate) enum Hand` - Whether a gesture is open on the document: a drag, a value tried while typed.
+- `const PERIODS_FOR_A_GESTURE: u32` - How many periods an autosave waits for a gesture to end: past them it is written beside the gesture, so a tool left open over the work does not leave the work unwritten.
 - `pub enum Dirty` - Whether the document differs from the revision last written, loaded or created.
 - `impl Autosaver`
   - `pub(crate) fn new(every: AutosaveEvery, now: Instant) -> Autosaver` - An autosaver with its clock started at `now`.
   - `pub(crate) fn set_every(&mut self, every: AutosaveEvery, now: Instant)` - Takes a new period from the settings; the clock starts again.
-  - `pub(crate) fn due(&self, ask: AutosaveAsk) -> Due` - Whether an autosave is due: autosave is on, its period has passed, the head is not the saved revision, and it is not the revision last autosaved.
+  - `pub(crate) fn due(&self, ask: AutosaveAsk) -> Due` - Whether an autosave is due: autosave is on, its period has passed, the head is not the saved revision, and it is not the revision last autosaved; under an open gesture [`PERIODS_FOR_A_GESTURE`] have.
   - `pub(crate) fn ask(&mut self)` - The work not written is to be autosaved as soon as it can be.
   - `pub(crate) fn answered(&mut self)` - Nothing was there to write: what was asked for is answered, and the work done later waits for the clock.
   - `pub(crate) fn asked(&self) -> AskedNow` - Whether an autosave is asked for at once.
@@ -438,6 +440,8 @@ The host of one open document: everything that belongs to it and to nothing else
 - `pub(crate) struct QueuedSave` - A save waiting for the save before it.
 - `pub(crate) fn kernel_quality(density: MeshDensity) -> GeomQuality` - The kernel's quality of the program's mesh density.
 - `impl DocHost`
+  - `pub(crate) fn saved_follows(&mut self, was: &DocState)` - After the head was written into without a step ([`History::fill`]) from `was`: a file that held `was` holds the head, whose write a rebuild of that file makes again.
+  - `pub(crate) fn derived_to_the_end(&mut self)` - The head was derived to its end.
   - `pub(crate) fn cache_work(&self) -> crate::filejobs::CacheWork` - What the cache section of a save or an autosave of the head is written from.
   - `pub(crate) fn new(made: Made, env: &HostEnv<'_>) -> DocHost` - A host for `made`: a kernel session of its own, an empty memo, nothing selected, the opening view; the scheduler follows the head at once.
   - `pub(crate) fn requality(&mut self, kernel: KernelHost)` - Takes a kernel session of another mesh density in place of the one held: the shapes of the old session are of the old tessellation, so the next rebuild starts from nothing and builds every body into the new one.
@@ -593,6 +597,7 @@ The projections laid after a rebuild: a projection made where nothing was derive
   - `fn tone(&self) -> Tone`
 - `impl Session`
   - `pub(crate) fn lay_projections(&mut self)` - Lays the projections the derived data of the head found unlaid, when the head is one a lay may run for.
+  - `fn lay_into_the_step(&mut self, request: &OpRequest)` - Writes the lay `request` into the step on top, and lets the rebuild follow.
 
 ## `qymcad_session::left_out`
 
@@ -910,10 +915,13 @@ The context a session works in: the scope of the sketch open, the face sheet of 
 THE GESTURES OF THE SESSION: drags, values tried while typed and joints being edited, one step of the history each.
 
 - `enum FrameWrite` - Whether a frame may be held where what it changes goes by itself.
+- `struct Trail` - A trim led on, and what its gesture holds of the trail.
+- `fn led_on<'g>(open: Option<&'g mut OpenGesture>, request: &'g OpRequest, write: FrameWrite) -> Option<Trail<'g>>` - The trail `request` leads on from the frame before, where the gesture `open` holds one.
+- `fn held_from(request: &OpRequest, write: FrameWrite) -> Option<TrimHold>` - What a gesture holds after `request` was run whole: a trail is held from its end on, any other request holds none.
 - `impl Session`
   - `pub fn gesture(&mut self, step: GestureStep) -> OpOutcome` - A step of a gesture: the one door of drags, values tried while typed and joints being edited.
   - `fn finished(&mut self, open: &OpenGesture) -> Committed` - Commits the gesture `open` as one step: one whose frames followed one another is first made final ([`qymcad_ops::after_frames`]).
-  - `fn land_transform(&mut self) -> Result<(), Refusal>` - Writes the turn or the scale the open gesture holds ([`Transformed`]), its last request run once from where the gesture began; nothing where it holds none.
+  - `fn land_held(&mut self) -> Result<(), Refusal>` - Writes what the open gesture holds and has not written for good - a turn or a scale ([`Transformed`]), a trim led along a trail ([`TrimHold`]) - its last request run once from where the gesture began; nothing where it holds none.
   - `pub(super) fn finish_following(&mut self)` - Finishes a gesture whose frames followed one another, or are held and not written, before anything else moves the history: the history would commit its last frame as it stands.
   - `fn gesture_update(&mut self, request: &OpRequest, write: FrameWrite) -> OpOutcome` - The whole request of the open gesture applied again to where the gesture began; a turn or a scale of what goes by itself is held instead ([`CarriedSketch::transformed`]), as `write` lets it.
   - `fn solved_in_frame(&mut self, solve: SolveOf, frame: FrameOf)` - The assembly of the revision shown solved in this frame and shown at once, for a gesture that changes only what the solve reads ([`SolveOf::Frame`]): a run of the rebuild per frame lands after the next frame has laid a newer revision, so a dragged mechanism stood still until the button was let go (`qymcad_rebuild::Rebuilder::moved`).

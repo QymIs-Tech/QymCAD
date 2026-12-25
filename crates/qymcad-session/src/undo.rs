@@ -57,12 +57,13 @@ impl Session {
     /// After undo or redo: records may have come or gone, so the selection and the context are revalidated, and the
     /// rebuild derives the revision brought back (memoised bodies are reused; the assembly is solved again).
     ///
-    /// A revision taken back or brought back is never laid ([`crate::lay`]), so the redo it leaves is kept. A gesture
-    /// dropped moves no step: the head is the one the gesture was begun on, and a lay due for it stays due.
+    /// A revision taken back or brought back may be laid too ([`crate::lay`]): the step it is of was left before its
+    /// rebuild landed. A gesture dropped moves no step: the head is the one the gesture was begun on, and a lay due
+    /// for it stays due.
     pub(crate) fn moved(&mut self, outcome: &UndoOutcome, was: &DocState) {
         match outcome {
             UndoOutcome::Undone { .. } | UndoOutcome::Redone { .. } => {
-                self.host.lay_for = None;
+                self.host.lay_for = Some(self.host.history.head().rev);
                 // every trial and every count running is of the step left, those of a request applied among them: none
                 // of them holds the kernel before the rebuild of the step shown
                 self.host.trials.applied_no_more();

@@ -84,6 +84,12 @@ struct Standing {
     by_place: Vec<qymcad_doc::Id<qymcad_doc::Node>>,
 }
 
+/// Why `node` stands red: the refusal of its own, or the input it was left without.
+fn red(bench: &Bench, node: qymcad_doc::Id<qymcad_doc::Node>) -> String {
+    let outcome = bench.derived().node(node).map(|derived| format!("{:?}", derived.outcome));
+    format!("{node:?} {}", outcome.unwrap_or_else(|| String::from("gone")))
+}
+
 /// What goes wrong when `edit` of the document opened in `bench` is made `factor` of itself and undone.
 fn edited_and_back(bench: &mut Bench, edit: &Edit, factor: f64) -> Vec<String> {
     let before = bench.shot();
@@ -101,9 +107,9 @@ fn edited_and_back(bench: &mut Bench, edit: &Edit, factor: f64) -> Vec<String> {
         }
     }
     let now = standing(bench);
-    let gone: Vec<_> = was.built.iter().filter(|id| !now.built.contains(id)).collect();
+    let gone: Vec<String> = was.built.iter().filter(|id| !now.built.contains(id)).map(|id| red(bench, *id)).collect();
     if !gone.is_empty() {
-        faults.push(format!("{says}: built before, red now: {gone:?}"));
+        faults.push(format!("{says}: built before, red now: {}", gone.join("; ")));
     }
     let placed: Vec<_> = now.by_place.iter().filter(|id| !was.by_place.contains(id)).collect();
     if !placed.is_empty() {

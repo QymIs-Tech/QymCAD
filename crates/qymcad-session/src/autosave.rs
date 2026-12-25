@@ -233,7 +233,22 @@ pub(crate) struct AutosaveAsk {
     pub(crate) head: DocKey,
     /// Whether the head is the revision last saved.
     pub(crate) dirty: Dirty,
+    /// Whether the person's hand is on the document.
+    pub(crate) hand: Hand,
 }
+
+/// Whether a gesture is open on the document: a drag, a value tried while typed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Hand {
+    /// None is.
+    Still,
+    /// One is, and its frames share the cores and the disk with an autosave.
+    Moving,
+}
+
+/// How many periods an autosave waits for a gesture to end: past them it is written beside the gesture, so a tool left
+/// open over the work does not leave the work unwritten.
+const PERIODS_FOR_A_GESTURE: u32 = 2;
 
 /// Whether the document differs from the revision last written, loaded or created.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -257,12 +272,17 @@ impl Autosaver {
     }
 
     /// Whether an autosave is due: autosave is on, its period has passed, the head is not the saved revision, and it
-    /// is not the revision last autosaved. One asked for is due without its period, and with the autosave off.
+    /// is not the revision last autosaved; under an open gesture [`PERIODS_FOR_A_GESTURE`] have. One asked for is due
+    /// without its period, and with the autosave off.
     pub(crate) fn due(&self, ask: AutosaveAsk) -> Due {
         let passed = match (self.asked, self.every) {
             (AskedNow::Asked, _) => true,
             (AskedNow::ByTheClock, AutosaveEvery::Seconds(seconds)) => {
-                ask.now.saturating_duration_since(self.last_at) >= Duration::from_secs(u64::from(seconds))
+                let periods = match ask.hand {
+                    Hand::Still => 1,
+                    Hand::Moving => PERIODS_FOR_A_GESTURE,
+                };
+                ask.now.saturating_duration_since(self.last_at) >= Duration::from_secs(u64::from(seconds)) * periods
             }
             (AskedNow::ByTheClock, AutosaveEvery::Never) => false,
         };

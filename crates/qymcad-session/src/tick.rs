@@ -17,7 +17,7 @@ use qymcad_phrase::{Arg, Phrase, Tone, key};
 use qymcad_rebuild::{Derived, RebuildLanding, Wanted};
 
 use crate::Tick;
-use crate::autosave::{AskedNow, AutosaveAsk, AutosaveManifest, Due, autosave_file, run_folder};
+use crate::autosave::{AskedNow, AutosaveAsk, AutosaveManifest, Due, Hand, autosave_file, run_folder};
 use crate::filejobs::{AutosaveWork, autosave_job};
 use crate::files::Dialog;
 use crate::kinds::count_spec;
@@ -344,7 +344,8 @@ impl Session {
             return;
         }
         let head = host.history.head().clone();
-        let ask = AutosaveAsk { now, head: head.key, dirty: host.dirty() };
+        let hand = if host.history.gesture().is_some() { Hand::Moving } else { Hand::Still };
+        let ask = AutosaveAsk { now, head: head.key, dirty: host.dirty(), hand };
         if host.autosave.due(ask) == Due::No {
             host.autosave.answered();
             return;
