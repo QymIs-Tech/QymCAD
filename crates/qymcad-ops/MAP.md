@@ -2342,6 +2342,7 @@ What a cut corner holds itself by: the sharp held on its sides, the legs of a be
 - `pub(super) fn shorten(work: &mut Work<'_, '_>, cut: Shorten) -> Result<(), Refusal>` - Lays a curve again short of its corner end: from its far end to the cut.
 - `pub(in crate::sketch) fn line_points(sketch: &SketchRec, entity: Id<EntityRec>) -> Option<LinePoints>` - The ends of a line, if the curve is one.
 - `pub(in crate::sketch) fn leg_to(sketch: &SketchRec, end: Id<SketchPointRec>) -> Option<Id<qymcad_doc::ConstraintRec>>` - The dimension of a leg of a bevel ending at `end`: the distance from the sharp to that end of the bevel line.
+- `pub(in crate::sketch) fn leg_end(held: &qymcad_doc::ConstraintRec) -> Option<Id<SketchPointRec>>` - The end of a bevel line the dimension `held` measures a leg to; `None` for a constraint that is no distance held by a number.
 
 ## `qymcad_ops::sketch::corner::stretched`
 
@@ -3252,23 +3253,49 @@ A PART OF A DRAWING CARRIED BY A DRAG, A TURN OR A SCALE. The one job owned here
 - `fn laid_from(sketch: &SketchRec, going: &Going<'_>) -> bool` - Whether a pattern or an offset of `sketch` reads anything that goes - its source, its copies, the path, the line or the centre it is laid by: its copies are laid again as that moves, which only the settle of a frame does.
 - `fn refs_of(record: &impl Record) -> RefSet` - The references `record` holds.
 
+## `qymcad_ops::sketch::sizes::cuts`
+
+THE CUTS OF THE CORNERS OF A SKETCH BY THEIR POINTS: which curves stand on each point, and which dimension or tie
+
+- `pub(in crate::sketch) struct CutsKept` - The two indexes of the cuts of a sketch, kept from settle to settle.
+- `impl CutsKept`
+  - `pub(in crate::sketch) fn caught_up(&mut self, sketch: &SketchRec) -> CutsRead<'_>` - The cuts of `sketch`, caught up from those kept ([`Caught::up_to`]).
+- `struct CurvesOn` - The curves standing on each point.
+- `impl Learns<EntityRec> for CurvesOn`
+  - `fn learn(&mut self, record: &EntityRec)`
+  - `fn forget(&mut self, record: &EntityRec)`
+- `struct CutTies` - What holds the ends of the cuts: the constraints of each, in the order of the records.
+- `impl Learns<ConstraintRec> for CutTies`
+  - `fn learn(&mut self, record: &ConstraintRec)`
+  - `fn forget(&mut self, record: &ConstraintRec)`
+- `fn angle_line(held: &ConstraintRec) -> Option<LinePoints>` - The bevel line whose angle the dimension `held` measures.
+- `struct EqualWays` - Two ways from one point held equal.
+- `fn equal_ways(kind: &ConstraintKind) -> Option<EqualWays>` - The two ways `kind` holds equal, where they start at one point.
+- `pub(in crate::sketch) struct CutsRead` - What holds the cuts of one sketch, by the points of the cuts.
+- `impl CutsRead<'_>`
+  - `pub(in crate::sketch) fn curves_on(&self, point: Id<SketchPointRec>) -> impl Iterator<Item = Id<EntityRec>> + '_` - The curves standing on `point`, in the order of the records.
+  - `pub(super) fn beside<'s>(&self, curves: &'s Store<EntityRec>, by: &ConstraintRec) -> impl Iterator<Item = &'s EntityRec>` - The curves of `curves` standing on a point the dimension `by` names, in the order of the records.
+  - `pub(super) fn held(&self, sketch: &SketchRec, ends: LinePoints) -> Option<CutHeld>` - What holds the cut of the ends `ends`; `None` for a curve that is no cut.
+  - `pub(super) fn equal_from(&self, sketch: &SketchRec, ends: LinePoints) -> Option<Id<SketchPointRec>>` - The point the two ways to `ends` are held equal from: how a bevel of equal legs is kept.
+  - `pub(super) fn sizes(&self, sketch: &SketchRec, Sizing { curve, by }: Sizing<'_>) -> bool` - Whether the dimension `by` sizes `curve` as the cut of a corner: the radius, the chord or the length of an arc, a leg or the angle of a bevel or of a rounding of two distances, the cut of a bevel of equal legs.
+- `pub(super) struct Sizing` - A dimension asked of a curve.
+- `fn cut_length(kind: &ConstraintKind, ends: LinePoints) -> bool` - Whether `kind` measures the line between `ends`.
+
 ## `qymcad_ops::sketch::sizes::room`
 
 THE ROOM A SIZE OF A CUT CORNER HAS: a rounding or a bevel whose size, changed, would touch a side past its far end
 
 - `pub(in crate::sketch) struct Turned` - A sketch before a solve and after it.
-- `pub(in crate::sketch) fn past_a_side(Turned { was, now }: Turned<'_>, moved: &[Id<ConstraintRec>]) -> Option<Id<SketchPointRec>>` - The end at which a cut one of the dimensions `moved` sizes touches a side past its far end after the solve, and did not before it; `None` where every cut stands between the sharp and the far ends.
-- `pub(in crate::sketch) fn leg_past_its_side(sketch: &SketchRec, moved: &[Id<ConstraintRec>], now: &Evaluation) -> Option<Id<SketchPointRec>>` - The end of the first side of a cut whose first leg, a value of `now` typed anew, is longer than its side from the sharp to its far end; `None` where `moved` holds anything but sizes of that cut, or a dimension of the rest measures from the end of the leg, so the side grows with it.
-- `fn cuts_sized<'s>(sketch: &'s SketchRec, moved: &[Id<ConstraintRec>]) -> Vec<&'s EntityRec>` - The curves that are cuts of corners one of the dimensions `moved` sizes, looked for among those standing on a point the dimensions name.
+- `pub(in crate::sketch) fn past_a_side(Turned { was, now }: Turned<'_>, moved: Moved<'_>) -> Option<Id<SketchPointRec>>` - The end at which a cut one of the dimensions `moved` sizes touches a side past its far end after the solve, and did not before it; `None` where every cut stands between the sharp and the far ends.
+- `pub(in crate::sketch) fn leg_past_its_side(sketch: &SketchRec, moved: Moved<'_>, now: &Evaluation) -> Option<Id<SketchPointRec>>` - The end of the first side of a cut whose first leg, a value of `now` typed anew, is longer than its side from the sharp to its far end; `None` where `moved` holds anything but sizes of that cut, or a dimension of the rest measures from the end of the leg, so the side grows with it.
+- `fn cuts_sized<'s>(sketch: &'s SketchRec, moved: Moved<'_>) -> Vec<&'s EntityRec>` - The curves that are cuts of corners one of the dimensions moved sizes, in the order of the records, looked for among those standing on a point the dimension names.
 - `struct CutAt` - A cut where it stands: its ends on the sides, and the sharp of its corner.
 - `impl CutAt`
-  - `fn of(sketch: &SketchRec, curve: &EntityRec) -> Option<CutAt>` - The cut `curve`; `None` for a curve that cuts no corner.
-  - `fn far_of(&self, sketch: &SketchRec, end: Id<SketchPointRec>) -> Option<Point2>` - Where the far end of the line touched at `end` stands, for a line on one straight with the sharp.
-  - `fn past(&self, sketch: &SketchRec) -> Option<Id<SketchPointRec>>` - The end the cut touches its side at past the far end of that side.
-- `pub(super) fn far_end(sketch: &SketchRec, cut: Id<EntityRec>, end: Id<SketchPointRec>) -> Option<Id<SketchPointRec>>` - The far end of the line, but `cut`, that ends at `end`.
-- `pub(super) fn sizes_cut(sketch: &SketchRec, curve: &EntityRec, by: &ConstraintRec) -> bool` - Whether the dimension `by` sizes `curve` as the cut of a corner: the radius, the chord or the length of an arc, a leg or the angle of a bevel or of a rounding of two distances, the cut of a bevel of equal legs.
-- `fn cut_length(kind: &ConstraintKind, ends: LinePoints) -> bool` - Whether `kind` measures the line between `ends`.
-- `fn equal_legs(sketch: &SketchRec, ends: LinePoints) -> Option<Id<SketchPointRec>>` - The point the two ways to `ends` are held equal from: how a bevel of equal legs is kept.
+  - `fn of(sketch: &SketchRec, cuts: CutsRead<'_>, curve: &EntityRec) -> Option<CutAt>` - The cut `curve`; `None` for a curve that cuts no corner.
+  - `fn far_of(&self, sketch: &SketchRec, cuts: CutsRead<'_>, end: Id<SketchPointRec>) -> Option<Point2>` - Where the far end of the line touched at `end` stands, for a line on one straight with the sharp.
+  - `fn past(&self, sketch: &SketchRec, cuts: CutsRead<'_>) -> Option<Id<SketchPointRec>>` - The end the cut touches its side at past the far end of that side.
+- `pub(super) struct CutEnd` - An end of a cut on a side.
+- `pub(super) fn far_end(sketch: &SketchRec, cuts: CutsRead<'_>, touching: CutEnd) -> Option<Id<SketchPointRec>>` - The far end of the line, but the cut, that ends where the cut touches it.
 
 ## `qymcad_ops::sketch::sizes`
 
@@ -3291,18 +3318,18 @@ The sizes of corner requests judged and changed, and the dimension each size of 
 - `pub(super) fn write_values(edit: &mut Edit<'_>, sketch: Id<SketchRec>, written: Vec<Written>) -> Result<(), Refusal>` - Writes the values of the dimensions [`lay_sizes`] found held, in the sketch `sketch` put back.
 - `fn bevel_second(sketch: &SketchRec, line: LinePoints) -> Option<Id<ConstraintRec>>` - The dimension of a bevel `line` besides its first leg: the leg to its second end, or the angle at its first end.
 - `fn bevel_angle_of(sketch: &SketchRec, line: LinePoints) -> Option<Id<ConstraintRec>>` - The angle dimension of a bevel `line`: between a line to its first end and the bevel line.
+- `fn bevel_turned(kind: &ConstraintKind) -> Option<LinePoints>` - The bevel line whose angle `kind` measures: the second of two lines, the first ending where it starts.
 - `fn side_way(sketch: &SketchRec, corner: Id<EntityRec>, sharp: Id<SketchPointRec>) -> Id<SketchPointRec>` - Where the way of the first side of the bevel `corner` to its sharp is measured from: the far end of a line of the sketch ending at the bevel's first end (the side cut back), or the sharp itself where the side is another curve.
 - `fn sharp_of(sketch: &SketchRec, first_leg: Id<ConstraintRec>) -> Option<Id<SketchPointRec>>` - The sharp of a bevel: where its first leg is measured from.
 - `fn arc_of(sketch: &SketchRec, corner: Id<EntityRec>) -> Option<ArcPoints>` - The arc of a rounding.
 - `pub(super) fn resize_fits(sketch: &SketchRec, op: &CornerSize) -> bool` - Whether the corner `op` names takes the size it asks: a rounding is an arc; a bevel is a line with a leg to its first end and a leg to its second end or an angle at its first.
 - `fn cut_ends(sketch: &SketchRec, corner: Id<EntityRec>) -> Option<LinePoints>` - The ends of the cut of a corner held by legs: the line of a bevel, or the arc of the ellipse of a rounding of two distances from its start to its end.
-- `pub(super) fn points_sized(sketch: &SketchRec, sized: &ConstraintRec) -> Vec<Id<SketchPointRec>>` - THE POINTS A DIMENSION MOVES when its value changes: those of the cut it sizes where it sizes a cut corner - the ends and the centre of a rounding by its chord, the ends of a bevel or of a rounding of two distances and the points of its ellipse, never the sharp nor the far end of a side - else every point it names.
-- `struct Sized` - A dimension and the points it names.
-- `fn cut_sized(sketch: &SketchRec, curve: &EntityRec, sized: &Sized<'_>) -> Option<Vec<Id<SketchPointRec>>>` - The points of `curve` where it is the cut of a corner `sized` is a size of.
+- `pub(super) fn points_sized(sketch: &SketchRec, cuts: CutsRead<'_>, sized: &ConstraintRec) -> Vec<Id<SketchPointRec>>` - THE POINTS A DIMENSION MOVES when its value changes: those of the cut it sizes where it sizes a cut corner - the ends and the centre of a rounding by its chord, the ends of a bevel or of a rounding of two distances and the points of its ellipse, never the sharp nor the far end of a side - else every point it names.
+- `fn cut_sized(sketch: &SketchRec, cuts: CutsRead<'_>, sizing: Sizing<'_>) -> Option<Vec<Id<SketchPointRec>>>` - The points of the curve asked of where it is the cut of a corner the dimension is a size of.
 - `struct CutHeld` - What holds the cut of a corner: its sharp, the dimension of its first leg and that of its second leg or its angle.
-- `fn cut_held(sketch: &SketchRec, ends: LinePoints) -> Option<CutHeld>` - What holds the cut of the ends `ends`; `None` for a curve that is no cut.
-- `pub(super) fn seat_two_distances(sketch: &mut SketchRec, moved: &[Id<ConstraintRec>], now: &Evaluation)` - THE ROUNDINGS OF TWO DISTANCES THE DIMENSIONS `moved` SIZE, SEATED FOR THEIR NEW NUMBERS before the solve: the touch points put at their distances from the sharp, the ellipse where the rounding of them stands.
-- `fn oval_seat(sketch: &SketchRec, oval: &EntityRec, moved: &[Id<ConstraintRec>], now: &Evaluation) -> Option<Vec<PointPlace>>` - Where the points of the rounding of two distances `oval` stand at the numbers `now`; `None` where none of `moved` sizes it.
+- `pub(super) struct Moved` - The dimensions of a sketch whose values moved, and the cuts of its corners.
+- `pub(super) fn seat_two_distances(sketch: &mut SketchRec, moved: Moved<'_>, now: &Evaluation)` - THE ROUNDINGS OF TWO DISTANCES THE DIMENSIONS `moved` SIZE, SEATED FOR THEIR NEW NUMBERS before the solve: the touch points put at their distances from the sharp, the ellipse where the rounding of them stands.
+- `fn oval_seat(sketch: &SketchRec, oval: &EntityRec, moved: Moved<'_>, now: &Evaluation) -> Option<Vec<PointPlace>>` - Where the points of the rounding of two distances `oval` stand at the numbers `now`; `None` where none of `moved` sizes it.
 - `fn cut_dimension(sketch: &SketchRec, line: LinePoints) -> Option<Id<ConstraintRec>>` - The dimension of the cut of a bevel of equal legs: the length of its line.
 - `fn resized(sketch: &SketchRec, op: &CornerSize) -> Result<Vec<SizeKept>, Refusal>` - The sizes a corner resized keeps: the dimension of a rounding by its radius, chord or arc length, whichever way it measured the rounding before; the first leg of a bevel and its second leg or its angle.
 - `pub(super) fn resize(edit: &mut Edit<'_>, op: &CornerSize) -> Result<Applied, Refusal>` - Changes the size of a corner: the dimension a rounding keeps its radius, chord or arc length by, or the legs or the leg and the angle of a bevel; a dimension that measured the size another way measures it the way asked from then on, and a rounding that kept none gets one.
@@ -3389,7 +3416,7 @@ What the solves of each sketch keep from run to run, shared by the clones of the
 
 What a settle keeps of the solves of one sketch from frame to frame: the splits of its three problems (every point
 
-- `pub(crate) struct SettleLayouts` - What a settle keeps from frame to frame: the problem given out last with its three splits, what the preparing remembers, what the base of the edit said, and the curves the contours were found from.
+- `pub(crate) struct SettleLayouts` - What a settle keeps from frame to frame: the problem given out last with its three splits, what the preparing remembers, the cuts of the corners, what the base of the edit said, and the curves the contours were found from.
 - `pub(super) enum Posed` - Which of the problems of a settle is solved.
 - `struct HeldMark` - The problem given out that a split of a problem holding points solved last, and the points it held.
 - `impl SettleLayouts`
@@ -3429,6 +3456,8 @@ THE ONE SOLVE OF A SKETCH AN EDIT CHANGED, as a settle writes it and as a check 
   - `fn fresh(&mut self) -> Id<ConstraintRec>`
 - `pub(crate) fn values_reached(ran: &crate::scratch::Scratched, probe: &dyn TrialProbe, facts: &dyn DerivedFacts) -> Result<(), Refusal>` - THE CHECK OF A CHANGE OF VALUES AGAINST THE SKETCHES THAT READ THEM: every sketch whose typed values come out otherwise in the revision the scratch made than in the one it began on (a parameter it reads set anew), solved as the settle of the run solves it ([`solved_into`]) from the memory of that settle ([`TrialProbe::settle`]) with its projections written where `facts` lay them, refuses the change where it held before and holds no more, so the check of a value answers what the first solve of its run does.
 - `pub(super) fn solved_into(sketch: &mut SketchRec, posing: Posing<'_>, layouts: &mut SettleLayouts, landing: &mut dyn Landing) -> Result<(), Refusal>` - THE SOLVE OF `sketch`, prepared here and written back into it: with the points a value typed anew does not size held where the rows hold with them, then with those held for a size, then as it stands ([`solve_settled`]); a touching the solve carried past an end of a curve is held at that end and the sketch solved again.
+- `struct PosedSizes` - A posing with the dimensions it moves; `None` where it moves none.
+- `fn solved_moved(sketch: &mut SketchRec, PosedSizes { posing, moved }: PosedSizes<'_>, layouts: &mut SettleLayouts, landing: &mut dyn Landing) -> Result<(), Refusal>` - The solve of [`solved_into`] with the sketch prepared and its moved dimensions known.
 - `fn fits(past: Option<Id<SketchPointRec>>, refuses: impl FnOnce() -> bool) -> Result<(), Refusal>` - The refusal of a cut of a corner touching a side past its far end, at the end `past` it touches it at, where `refuses` says (asked only then).
 - `struct Solved` - A solve and the problem it solved.
 - `fn reached_into(written: &mut SketchRec, solved: Solved<'_>, refuses: impl FnOnce() -> bool) -> Result<(), Refusal>` - What a solve reached written into `written`; one that did not reach refuses where `refuses` says (asked only then), and is written as far as it got otherwise.
@@ -3474,7 +3503,7 @@ The solve of a sketch: the one caller of [`qymcad_solver::sketch::solve`] and [`
 - `struct Evaluations` - The values of the revision an edit started from and of its draft.
 - `fn differs(values: Evaluations<'_>, key: &ValueKey) -> bool` - Whether the value `key` has another number now than before.
 - `fn moved_dimensions(values: Evaluations<'_>, sketch: &SketchRec, dimensions: impl Iterator<Item = Id<ConstraintRec>>) -> Vec<Id<ConstraintRec>>` - The dimensions of the sketch whose value has another number now.
-- `fn still_for_values(sketch: &SketchRec, moved: &[Id<ConstraintRec>]) -> Vec<Id<SketchPointRec>>` - THE POINTS A CHANGE OF THE DIMENSIONS `moved` LEAVES ALONE: every point of the sketch but those the dimensions size ([`super::sizes::points_sized`]), the points of the curves about a centre they size (an arc's ends and centre for its radius) and the points those stand on.
+- `fn still_for_values(sketch: &SketchRec, moved: Moved<'_>) -> Vec<Id<SketchPointRec>>` - THE POINTS A CHANGE OF THE DIMENSIONS `moved` LEAVES ALONE: every point of the sketch but those the dimensions size ([`points_sized`]), the points of the curves about a centre they size (an arc's ends and centre for its radius) and the points those stand on.
 - `fn lays_dimension(edit: &Edit<'_>, id: Id<SketchRec>) -> bool` - Whether the edit lays a driving dimension new in the sketch `id`: one the check found arguing with the others is laid all the same ([`super::check::standing`]), so the settle writes what the solve reached.
 - `const STANDS_SOLVED: f64` - How far a constraint of a sketch may stand off where it holds and the sketch still be taken as solved, mm: the rounding of a solve that settled it (its points written to 1e-12) and far under the 0.3 um a file of the report held its points off by.
 - `pub fn solved_copy(sketch: &SketchRec, read: CopyRead<'_>, threads: &ThreadBudget) -> Option<SketchRec>` - THE SKETCH AS ITS CONSTRAINTS PLACE IT, for building, the record itself untouched: `None` at once for a sketch its settle left standing solved, as it is, with what is read beside it ([`SolvedMarks`]); else a copy of `sketch` with the curves of its projections written where `read.projected` lays them and made ready as an edit makes it (the centres of rectangles in their middles, the touchings followed), solved whole on `threads` with the values of `read.evaluation`; no solve is asked of a sketch standing within [`STANDS_SOLVED`] of every constraint.

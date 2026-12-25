@@ -319,11 +319,7 @@ impl SketchRec {
     /// THE CIRCLES AND ARCS ON THE CENTRE `centre`, in the order of the records: one for a curve drawn, more for the
     /// pieces of one circle cut apart, which keep one centre.
     pub fn rounds_about(&self, centre: Id<SketchPointRec>) -> impl Iterator<Item = &EntityRec> {
-        self.entities.iter().filter(move |e| match &e.kind {
-            EntityKind::Circle { centre: about, .. } => *about == centre,
-            EntityKind::Arc(arc) => arc.centre == centre,
-            EntityKind::Line(_) | EntityKind::Ellipse { .. } | EntityKind::Spline { .. } => false,
-        })
+        self.entities.iter().filter(move |e| e.kind.round_centre() == Some(centre))
     }
 }
 

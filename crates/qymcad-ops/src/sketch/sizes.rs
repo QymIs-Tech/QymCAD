@@ -14,10 +14,13 @@
 //! rounding given by its chord after its radius keeps its chord from then on, as a bevel given by its angle after two
 //! legs keeps its angle in place of the second leg.
 
+mod cuts;
 mod room;
 
+use cuts::Sizing;
+pub(super) use cuts::{CutsKept, CutsRead};
+use room::{CutEnd, far_end};
 pub(super) use room::{Turned, leg_past_its_side, past_a_side};
-use room::{far_end, sizes_cut};
 
 use qymcad_curve2::{ArmPair, Curve, End, MeetReach, Segment2, rounding_within};
 use qymcad_doc::{
@@ -29,8 +32,8 @@ use qymcad_math::{Angle, Length, Point2};
 
 use super::check::judged;
 use super::corner::{
-    BevelBy, BevelLine, KeptBy, RoundBy, Size, Touches, arc_between, bevel_angle, kept_round, leg_to, line_points,
-    radius_on, round_measure,
+    BevelBy, BevelLine, KeptBy, RoundBy, Size, Touches, arc_between, bevel_angle, kept_round, leg_end, leg_to,
+    line_points, radius_on, round_measure,
 };
 use super::draw::default_label;
 use super::geometry::whole_line;
@@ -251,17 +254,22 @@ fn bevel_second(sketch: &SketchRec, line: LinePoints) -> Option<Id<ConstraintRec
 
 /// The angle dimension of a bevel `line`: between a line to its first end and the bevel line.
 fn bevel_angle_of(sketch: &SketchRec, line: LinePoints) -> Option<Id<ConstraintRec>> {
-    dimension_where(
-        sketch,
-        |k| matches!(k, ConstraintKind::AngleLines { first, second } if first.end == line.start && *second == line),
-    )
+    dimension_where(sketch, |kind| bevel_turned(kind) == Some(line))
+}
+
+/// The bevel line whose angle `kind` measures: the second of two lines, the first ending where it starts.
+fn bevel_turned(kind: &ConstraintKind) -> Option<LinePoints> {
+    let ConstraintKind::AngleLines { first, second } = kind else { return None };
+    (first.end == second.start).then_some(*second)
 }
 
 /// Where the way of the first side of the bevel `corner` to its sharp is measured from: the far end of a line of the
 /// sketch ending at the bevel's first end (the side cut back), or the sharp itself where the side is another curve.
 fn side_way(sketch: &SketchRec, corner: Id<EntityRec>, sharp: Id<SketchPointRec>) -> Id<SketchPointRec> {
     let first = cut_ends(sketch, corner).map(|ends| ends.start);
-    first.and_then(|end| far_end(sketch, corner, end)).unwrap_or(sharp)
+    first
+        .and_then(|end| far_end(sketch, CutsKept::default().caught_up(sketch), CutEnd { cut: corner, end }))
+        .unwrap_or(sharp)
 }
 
 /// The sharp of a bevel: where its first leg is measured from.
@@ -313,28 +321,26 @@ fn cut_ends(sketch: &SketchRec, corner: Id<EntityRec>) -> Option<LinePoints> {
 /// ends and the centre of a rounding by its chord, the ends of a bevel or of a rounding of two distances and the
 /// points of its ellipse, never the sharp nor the far end of a side - else every point it names. A chord names the
 /// ends of its arc alone: the centre held, no other chord was reached, and the solve moved the neighbours 0.8 mm.
-pub(super) fn points_sized(sketch: &SketchRec, sized: &ConstraintRec) -> Vec<Id<SketchPointRec>> {
-    let mut named = Vec::new();
-    sized.kind.each_point(&mut |point| named.push(point));
-    let cut = sketch.entities.iter().find_map(|curve| cut_sized(sketch, curve, &Sized { by: sized, named: &named }));
-    cut.unwrap_or(named)
+pub(super) fn points_sized(sketch: &SketchRec, cuts: CutsRead<'_>, sized: &ConstraintRec) -> Vec<Id<SketchPointRec>> {
+    let cut =
+        cuts.beside(&sketch.entities, sized).find_map(|curve| cut_sized(sketch, cuts, Sizing { curve, by: sized }));
+    cut.unwrap_or_else(|| {
+        let mut named = Vec::new();
+        sized.kind.each_point(&mut |point| named.push(point));
+        named
+    })
 }
 
-/// A dimension and the points it names.
-struct Sized<'k> {
-    by: &'k ConstraintRec,
-    named: &'k [Id<SketchPointRec>],
-}
-
-/// The points of `curve` where it is the cut of a corner `sized` is a size of.
-fn cut_sized(sketch: &SketchRec, curve: &EntityRec, sized: &Sized<'_>) -> Option<Vec<Id<SketchPointRec>>> {
+/// The points of the curve asked of where it is the cut of a corner the dimension is a size of.
+fn cut_sized(sketch: &SketchRec, cuts: CutsRead<'_>, sizing: Sizing<'_>) -> Option<Vec<Id<SketchPointRec>>> {
+    let Sizing { curve, by } = sizing;
     if let EntityKind::Arc(arc) = &curve.kind {
         let chord = round_measure(KeptBy::Chord, *arc);
-        return same_measure(Measures { held: &sized.by.kind, asked: &chord }).then(|| curve.kind.points());
+        return same_measure(Measures { held: &by.kind, asked: &chord }).then(|| curve.kind.points());
     }
-    let ends = cut_ends(sketch, curve.id)
-        .filter(|ends| sized.named.contains(&ends.start) || sized.named.contains(&ends.end))?;
-    sizes_cut(sketch, curve, sized.by).then(|| curve.kind.points().into_iter().chain([ends.start, ends.end]).collect())
+    let ends =
+        cut_ends(sketch, curve.id).filter(|ends| by.kind.ties_point(ends.start) || by.kind.ties_point(ends.end))?;
+    cuts.sizes(sketch, sizing).then(|| curve.kind.points().into_iter().chain([ends.start, ends.end]).collect())
 }
 
 /// What holds the cut of a corner: its sharp, the dimension of its first leg and that of its second leg or its angle.
@@ -344,28 +350,20 @@ struct CutHeld {
     second: Id<ConstraintRec>,
 }
 
-/// What holds the cut of the ends `ends`; `None` for a curve that is no cut. The sharp of a cut is the end of no curve:
-/// a line dimensioned from a corner of the drawing is no bevel. Nor is a side cut back, whose one end a leg is
-/// measured to, nor a line both ends of which are dimensioned from the frame or from points apart.
-fn cut_held(sketch: &SketchRec, ends: LinePoints) -> Option<CutHeld> {
-    let first = leg_to(sketch, ends.start)?;
-    let sharp = sharp_of(sketch, first)?;
-    let drawn = sketch.frame.holds(sharp) || sketch.entities.iter().any(|e| e.kind.stands_on(|on| on == sharp));
-    let second = match leg_to(sketch, ends.end) {
-        Some(leg) => Some(leg).filter(|leg| sharp_of(sketch, *leg) == Some(sharp)),
-        None => bevel_angle_of(sketch, ends),
-    }?;
-    (!drawn).then_some(CutHeld { sharp, first, second })
+/// The dimensions of a sketch whose values moved, and the cuts of its corners.
+#[derive(Clone, Copy)]
+pub(super) struct Moved<'m> {
+    /// The dimensions.
+    pub(super) sizes: &'m [Id<ConstraintRec>],
+    /// The cuts of the corners of the sketch.
+    pub(super) cuts: CutsRead<'m>,
 }
 
 /// THE ROUNDINGS OF TWO DISTANCES THE DIMENSIONS `moved` SIZE, SEATED FOR THEIR NEW NUMBERS before the solve: the touch
 /// points put at their distances from the sharp, the ellipse where the rounding of them stands. From where it stood
 /// the solve did not reach one that passes through a circle, whose axes have no direction (4.5 and 2 made 2.1 and 2),
 /// and the neighbours gave way by 1.2 mm.
-pub(super) fn seat_two_distances(sketch: &mut SketchRec, moved: &[Id<ConstraintRec>], now: &Evaluation) {
-    if moved.is_empty() {
-        return;
-    }
+pub(super) fn seat_two_distances(sketch: &mut SketchRec, moved: Moved<'_>, now: &Evaluation) {
     let ovals = sketch.entities.iter().filter(|e| matches!(e.kind, EntityKind::Ellipse { span: Some(_), .. }));
     let seats: Vec<PointPlace> = ovals.filter_map(|oval| oval_seat(sketch, oval, moved, now)).flatten().collect();
     let mut points = StoreEdit::over(&mut sketch.points);
@@ -378,16 +376,11 @@ pub(super) fn seat_two_distances(sketch: &mut SketchRec, moved: &[Id<ConstraintR
 
 /// Where the points of the rounding of two distances `oval` stand at the numbers `now`; `None` where none of `moved`
 /// sizes it.
-fn oval_seat(
-    sketch: &SketchRec,
-    oval: &EntityRec,
-    moved: &[Id<ConstraintRec>],
-    now: &Evaluation,
-) -> Option<Vec<PointPlace>> {
+fn oval_seat(sketch: &SketchRec, oval: &EntityRec, moved: Moved<'_>, now: &Evaluation) -> Option<Vec<PointPlace>> {
     let EntityKind::Ellipse { frame, .. } = &oval.kind else { return None };
     let ends = cut_ends(sketch, oval.id)?;
-    let held = cut_held(sketch, ends)?;
-    if !(moved.contains(&held.first) || moved.contains(&held.second)) {
+    let held = moved.cuts.held(sketch, ends)?;
+    if !(moved.sizes.contains(&held.first) || moved.sizes.contains(&held.second)) {
         return None;
     }
     let sharp = sketch.point_at(held.sharp)?;
@@ -483,7 +476,9 @@ pub(super) fn resize(edit: &mut Edit<'_>, op: &CornerSize) -> Result<Applied, Re
 /// 0.8 mm down. An arc that does not join two lines is left to the solve.
 fn seat_rounding(work: &mut Work<'_, '_>, corner: Id<EntityRec>, by: RoundBy) {
     let Some(arc) = arc_of(&work.sketch, corner) else { return };
-    let far = |end| far_end(&work.sketch, corner, end);
+    let mut kept = CutsKept::default();
+    let cuts = kept.caught_up(&work.sketch);
+    let far = |end| far_end(&work.sketch, cuts, CutEnd { cut: corner, end });
     let (Some(first_far), Some(second_far)) = (far(arc.start), far(arc.end)) else { return };
     let (Some(o1), Some(t1), Some(o2), Some(t2)) =
         (work.at(first_far), work.at(arc.start), work.at(second_far), work.at(arc.end))

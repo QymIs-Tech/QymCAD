@@ -436,6 +436,45 @@ fn a_pattern_across_a_pattern_lays_its_copies_with_one_pass() {
     assert!(grown.is_empty(), "the grid of 100 against the grid of 10: {}", grown.join("; "));
 }
 
+/// The work of scaling the whole of a sketch of `2^doublings` separate rectangles, each held by its width and height.
+fn scaled_whole(doublings: u32) -> WorkDone {
+    let mut bench = Bench::new(&format!("scale-whole-{doublings}"));
+    let sketch = bench.sketch();
+    let _drawn = bench.draw(sketch, shape(Kind::Rectangles));
+    let figure = bench.sketch_held(sketch).figures.ids().next().expect("a rectangle");
+    let _sized = bench.run(&OpRequest::Sketch(SketchOp::SetFigure(SetFigure {
+        sketch,
+        figure,
+        size: FigureSize::Rect { width: ValueInput::Literal(10.0), height: ValueInput::Literal(6.0) },
+        references: Vec::new(),
+    })));
+    for k in 0..doublings {
+        let _copied = copied(&mut bench, sketch, doubling(k, 20.0));
+    }
+    bench.settle();
+    let entities = bench.sketch_held(sketch).entities.ids().collect();
+    let scale = OpRequest::Sketch(SketchOp::Transform(TransformItems {
+        sketch,
+        entities,
+        texts: Vec::new(),
+        points: Vec::new(),
+        how: ItemTransform::Scale { about: Point2::ORIGIN, factor: ValueInput::Literal(1.5) },
+    }));
+    let sizes = |bench: &Bench| bench.sketch_held(sketch).constraints.iter().filter(|c| c.dimension.is_some()).count();
+    assert!(sizes(&bench) == 2 << doublings, "each rectangle holds its width and its height: {} sizes", sizes(&bench));
+    ran(&mut bench, &scale).expect("the whole sketch scaled")
+}
+
+/// A SKETCH SCALED WHOLE IS READ ONCE FOR ALL ITS SIZES: every size of 128 rectangles moved at once does no more than
+/// twice 8 times the work of the same among 16, as work in proportion to the shapes does. Which cut of a corner a
+/// size belongs to is looked for by its points; looked for over all the constraints for every curve beside every size
+/// it grew as the square of the drawing, and a scale of a big one took minutes.
+#[test]
+fn a_sketch_scaled_whole_is_read_once_for_all_its_sizes() {
+    let grown = Among { many: scaled_whole(7), few: scaled_whole(4) }.grown(2 * 8);
+    assert!(grown.is_empty(), "128 rectangles against 16: {}", grown.join("; "));
+}
+
 /// A drawing landed as a sketch in a bench of its own: the work of the landing, and how many points and curves of the
 /// drawing the sketch holds.
 pub(crate) struct Landed {

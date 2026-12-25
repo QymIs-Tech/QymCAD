@@ -2636,6 +2636,7 @@ Must not:
 | `qymcad_ops::sketch::seat` | A sketch as a whole: made on a plane of the world, a datum plane, a face of its own part or a face of another |  |  |
 | `qymcad_ops::sketch::shapes` | Where a drawn shape stands, worked out from what the tool placed: the corners of a rectangle, the circle through |  |  |
 | `qymcad_ops::sketch::shifted` | A PART OF A DRAWING CARRIED BY A DRAG, A TURN OR A SCALE. The one job owned here: whether a drag, the Rotate or the | `CarriedSketch` | `point`, `shown`, `takes`, `transformed`, `vector` |
+| `qymcad_ops::sketch::sizes::cuts` | THE CUTS OF THE CORNERS OF A SKETCH BY THEIR POINTS: which curves stand on each point, and which dimension or tie |  |  |
 | `qymcad_ops::sketch::sizes::room` | THE ROOM A SIZE OF A CUT CORNER HAS: a rounding or a bevel whose size, changed, would touch a side past its far end |  |  |
 | `qymcad_ops::sketch::sizes` | The sizes of corner requests judged and changed, and the dimension each size of a sketch request is kept as. |  |  |
 | `qymcad_ops::sketch::solve::back` | The answer of a solve written back into the sketch - its points, radii and the values its dimensions read - and the |  |  |

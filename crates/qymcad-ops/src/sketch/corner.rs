@@ -34,7 +34,7 @@ use crate::{Applied, CornerCrossing, CornerCut, CornerSet, CornerTool, CrossingA
 mod held;
 mod stretched;
 use held::{Leg, Sharp, Shorten, SideCut, carry_equal, hold_sharp, leg, shorten};
-pub(super) use held::{leg_to, line_points};
+pub(super) use held::{leg_end, leg_to, line_points};
 pub(super) use stretched::{Touches, arc_between};
 
 /// Two curves leaving a point along one straight within this much of a turn make no corner: what a solve leaves at a

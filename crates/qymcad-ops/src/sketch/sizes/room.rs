@@ -8,35 +8,32 @@ use std::collections::BTreeSet;
 
 use qymcad_curve2::Segment2;
 use qymcad_doc::{
-    ConstraintKind, ConstraintRec, DimensionValue, EntityKind, EntityRec, Evaluation, Id, LinePoints, SketchPointRec,
-    SketchRec, ValueKey,
+    ConstraintRec, DimensionValue, EntityKind, EntityRec, Evaluation, Id, LinePoints, SketchPointRec, SketchRec,
+    ValueKey,
 };
 use qymcad_math::{Point2, tol};
 
-use super::{
-    Measures, ROUND_WAYS, Sides, cut_ends, cut_held, line_points, round_measure, same_measure, sharp_between,
-    whole_line,
-};
+use super::{CutsKept, CutsRead, Moved, Sides, Sizing, cut_ends, line_points, sharp_between, whole_line};
 
 /// A sketch before a solve and after it.
 #[derive(Clone, Copy)]
 pub(in crate::sketch) struct Turned<'s> {
     /// Before.
     pub(in crate::sketch) was: &'s SketchRec,
-    /// After.
+    /// After: the same curves and constraints as the cuts were read of.
     pub(in crate::sketch) now: &'s SketchRec,
 }
 
 /// The end at which a cut one of the dimensions `moved` sizes touches a side past its far end after the solve, and did
 /// not before it; `None` where every cut stands between the sharp and the far ends.
-pub(in crate::sketch) fn past_a_side(
-    Turned { was, now }: Turned<'_>,
-    moved: &[Id<ConstraintRec>],
-) -> Option<Id<SketchPointRec>> {
+pub(in crate::sketch) fn past_a_side(Turned { was, now }: Turned<'_>, moved: Moved<'_>) -> Option<Id<SketchPointRec>> {
+    // the sketch before is read only where a cut stands past a side now
+    let mut stood_by = CutsKept::default();
     cuts_sized(now, moved).into_iter().find_map(|cut| {
-        let past = CutAt::of(now, cut)?.past(now)?;
-        let stood = was.entities.get(cut.id).and_then(|before| CutAt::of(was, before))?;
-        stood.past(was).is_none().then_some(past)
+        let past = CutAt::of(now, moved.cuts, cut)?.past(now, moved.cuts)?;
+        let before = was.entities.get(cut.id)?;
+        let cuts = stood_by.caught_up(was);
+        CutAt::of(was, cuts, before)?.past(was, cuts).is_none().then_some(past)
     })
 }
 
@@ -47,38 +44,33 @@ pub(in crate::sketch) fn past_a_side(
 /// whole square 4 mm instead.
 pub(in crate::sketch) fn leg_past_its_side(
     sketch: &SketchRec,
-    moved: &[Id<ConstraintRec>],
+    moved: Moved<'_>,
     now: &Evaluation,
 ) -> Option<Id<SketchPointRec>> {
     let [cut] = cuts_sized(sketch, moved)[..] else { return None };
-    let sizes = |by: &ConstraintRec| sizes_cut(sketch, cut, by);
-    let at = CutAt::of(sketch, cut)?;
-    let held = cut_held(sketch, at.ends)?;
+    let sizes = |by: &ConstraintRec| moved.cuts.sizes(sketch, Sizing { curve: cut, by });
+    let at = CutAt::of(sketch, moved.cuts, cut)?;
+    let held = moved.cuts.held(sketch, at.ends)?;
     let end = at.ends.start;
     let grows = sketch.constraints.iter().any(|c| c.dimension.is_some() && c.kind.ties_point(end) && !sizes(c));
-    if grows || !moved.contains(&held.first) || !moved.iter().filter_map(|id| sketch.constraints.get(*id)).all(sizes) {
+    let all = || moved.sizes.iter().filter_map(|id| sketch.constraints.get(*id)).all(sizes);
+    if grows || !moved.sizes.contains(&held.first) || !all() {
         return None;
     }
-    let far = at.far_of(sketch, end)?;
+    let far = at.far_of(sketch, moved.cuts, end)?;
     let key = ValueKey::Dimension(DimensionValue { sketch: sketch.id, constraint: held.first });
     (now.number(&key).ok()? > at.sharp.distance(far)).then_some(end)
 }
 
-/// The curves that are cuts of corners one of the dimensions `moved` sizes, looked for among those standing on a point
-/// the dimensions name.
-fn cuts_sized<'s>(sketch: &'s SketchRec, moved: &[Id<ConstraintRec>]) -> Vec<&'s EntityRec> {
-    let sizes: Vec<&ConstraintRec> = moved.iter().filter_map(|id| sketch.constraints.get(*id)).collect();
-    let mut named: BTreeSet<Id<SketchPointRec>> = BTreeSet::new();
-    for by in &sizes {
-        by.kind.each_point(&mut |point| {
-            named.insert(point);
-        });
+/// The curves that are cuts of corners one of the dimensions moved sizes, in the order of the records, looked for among
+/// those standing on a point the dimension names.
+fn cuts_sized<'s>(sketch: &'s SketchRec, moved: Moved<'_>) -> Vec<&'s EntityRec> {
+    let mut found = BTreeSet::new();
+    for by in moved.sizes.iter().filter_map(|id| sketch.constraints.get(*id)) {
+        let beside = moved.cuts.beside(&sketch.entities, by);
+        found.extend(beside.filter(|curve| moved.cuts.sizes(sketch, Sizing { curve, by })).map(|curve| curve.id));
     }
-    if named.is_empty() {
-        return Vec::new();
-    }
-    let near = sketch.entities.iter().filter(|curve| curve.kind.points().iter().any(|point| named.contains(point)));
-    near.filter(|curve| sizes.iter().any(|by| sizes_cut(sketch, curve, by))).collect()
+    found.into_iter().filter_map(|curve| sketch.entities.get(curve)).collect()
 }
 
 /// A cut where it stands: its ends on the sides, and the sharp of its corner.
@@ -90,12 +82,12 @@ struct CutAt {
 
 impl CutAt {
     /// The cut `curve`; `None` for a curve that cuts no corner. An arc cuts the corner of the two lines it touches.
-    fn of(sketch: &SketchRec, curve: &EntityRec) -> Option<CutAt> {
+    fn of(sketch: &SketchRec, cuts: CutsRead<'_>, curve: &EntityRec) -> Option<CutAt> {
         if let EntityKind::Arc(arc) = &curve.kind {
             let ends = LinePoints { start: arc.start, end: arc.end };
             let centre = sketch.point_at(arc.centre)?;
             let side = |end| {
-                let far = sketch.point_at(far_end(sketch, curve.id, end)?)?;
+                let far = sketch.point_at(far_end(sketch, cuts, CutEnd { cut: curve.id, end })?)?;
                 let touch = sketch.point_at(end)?;
                 let square = (touch - centre).unit()?.get().dot((far - touch).unit()?.get()).abs();
                 (square <= tol::TANGENT.to_radians()).then_some(Segment2 { from: far, to: touch })
@@ -104,34 +96,44 @@ impl CutAt {
             return Some(CutAt { cut: curve.id, ends, sharp });
         }
         let ends = cut_ends(sketch, curve.id)?;
-        let sharp = cut_held(sketch, ends).map(|held| held.sharp).or_else(|| equal_legs(sketch, ends))?;
+        let sharp = cuts.held(sketch, ends).map(|held| held.sharp).or_else(|| cuts.equal_from(sketch, ends))?;
         Some(CutAt { cut: curve.id, ends, sharp: sketch.point_at(sharp)? })
     }
 
     /// Where the far end of the line touched at `end` stands, for a line on one straight with the sharp.
-    fn far_of(&self, sketch: &SketchRec, end: Id<SketchPointRec>) -> Option<Point2> {
-        let far = sketch.point_at(far_end(sketch, self.cut, end)?)?;
+    fn far_of(&self, sketch: &SketchRec, cuts: CutsRead<'_>, end: Id<SketchPointRec>) -> Option<Point2> {
+        let far = sketch.point_at(far_end(sketch, cuts, CutEnd { cut: self.cut, end })?)?;
         let touch = sketch.point_at(end)?;
         let along = whole_line(Segment2 { from: far, to: touch })?;
         (along.nearest(self.sharp).point.distance(self.sharp) <= tol::WELD.mm).then_some(far)
     }
 
     /// The end the cut touches its side at past the far end of that side.
-    fn past(&self, sketch: &SketchRec) -> Option<Id<SketchPointRec>> {
+    fn past(&self, sketch: &SketchRec, cuts: CutsRead<'_>) -> Option<Id<SketchPointRec>> {
         [self.ends.start, self.ends.end].into_iter().find(|end| {
             let run = || {
                 let touch = sketch.point_at(*end)?;
-                Some((touch - self.sharp).dot(self.far_of(sketch, *end)? - touch))
+                Some((touch - self.sharp).dot(self.far_of(sketch, cuts, *end)? - touch))
             };
             run().is_some_and(|along| along < 0.0)
         })
     }
 }
 
-/// The far end of the line, but `cut`, that ends at `end`.
-pub(super) fn far_end(sketch: &SketchRec, cut: Id<EntityRec>, end: Id<SketchPointRec>) -> Option<Id<SketchPointRec>> {
-    sketch.entities.iter().filter(|side| side.id != cut).find_map(|side| {
-        let line = line_points(sketch, side.id)?;
+/// An end of a cut on a side.
+#[derive(Clone, Copy)]
+pub(super) struct CutEnd {
+    /// The cut.
+    pub(super) cut: Id<EntityRec>,
+    /// The end.
+    pub(super) end: Id<SketchPointRec>,
+}
+
+/// The far end of the line, but the cut, that ends where the cut touches it.
+pub(super) fn far_end(sketch: &SketchRec, cuts: CutsRead<'_>, touching: CutEnd) -> Option<Id<SketchPointRec>> {
+    let CutEnd { cut, end } = touching;
+    cuts.curves_on(end).filter(|side| *side != cut).find_map(|side| {
+        let line = line_points(sketch, side)?;
         if line.start == end {
             Some(line.end)
         } else if line.end == end {
@@ -139,35 +141,5 @@ pub(super) fn far_end(sketch: &SketchRec, cut: Id<EntityRec>, end: Id<SketchPoin
         } else {
             None
         }
-    })
-}
-
-/// Whether the dimension `by` sizes `curve` as the cut of a corner: the radius, the chord or the length of an arc, a
-/// leg or the angle of a bevel or of a rounding of two distances, the cut of a bevel of equal legs.
-pub(super) fn sizes_cut(sketch: &SketchRec, curve: &EntityRec, by: &ConstraintRec) -> bool {
-    if let EntityKind::Arc(arc) = curve.kind {
-        return ROUND_WAYS
-            .iter()
-            .any(|way| same_measure(Measures { held: &by.kind, asked: &round_measure(*way, arc) }));
-    }
-    let Some(ends) = cut_ends(sketch, curve.id) else { return false };
-    if cut_length(&by.kind, ends) {
-        return equal_legs(sketch, ends).is_some();
-    }
-    cut_held(sketch, ends).is_some_and(|held| held.first == by.id || held.second == by.id)
-}
-
-/// Whether `kind` measures the line between `ends`.
-fn cut_length(kind: &ConstraintKind, ends: LinePoints) -> bool {
-    matches!(kind, ConstraintKind::Distance { first, second, .. }
-        if (*first == ends.start && *second == ends.end) || (*first == ends.end && *second == ends.start))
-}
-
-/// The point the two ways to `ends` are held equal from: how a bevel of equal legs is kept.
-fn equal_legs(sketch: &SketchRec, ends: LinePoints) -> Option<Id<SketchPointRec>> {
-    sketch.constraints.iter().find_map(|tie| {
-        let ConstraintKind::Equal { first, second } = &tie.kind else { return None };
-        let from_one = first.start == second.start && first.end == ends.start && second.end == ends.end;
-        from_one.then_some(first.start)
     })
 }

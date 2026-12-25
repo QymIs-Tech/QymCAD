@@ -26,6 +26,7 @@ use qymcad_threads::ThreadBudget;
 
 use super::contours::{ContourPass, Refound};
 use super::preparing::KeptPreparing;
+use super::sizes::{Moved, points_sized};
 use super::translate::{RowKey, sketch_problem};
 use super::{follow, relaid};
 use crate::{DerivedFacts, ProblemOf, ReadAnswer, SolveAnswer, TrialProbe, solve_sketch_on};
@@ -469,19 +470,19 @@ fn moved_dimensions(
 }
 
 /// THE POINTS A CHANGE OF THE DIMENSIONS `moved` LEAVES ALONE: every point of the sketch but those the dimensions
-/// size ([`super::sizes::points_sized`]), the points of the curves about a centre they size (an arc's ends and centre
-/// for its radius) and the points those stand on. Empty when no dimension moved.
-fn still_for_values(sketch: &SketchRec, moved: &[Id<ConstraintRec>]) -> Vec<Id<SketchPointRec>> {
-    if moved.is_empty() {
-        return Vec::new();
-    }
+/// size ([`points_sized`]), the points of the curves about a centre they size (an arc's ends and centre
+/// for its radius) and the points those stand on.
+fn still_for_values(sketch: &SketchRec, moved: Moved<'_>) -> Vec<Id<SketchPointRec>> {
     let mut touched: BTreeSet<Id<SketchPointRec>> = BTreeSet::new();
-    for constraint in moved.iter().filter_map(|c| sketch.constraints.get(*c)) {
-        touched.extend(super::sizes::points_sized(sketch, constraint));
+    for constraint in moved.sizes.iter().filter_map(|c| sketch.constraints.get(*c)) {
+        touched.extend(points_sized(sketch, moved.cuts, constraint));
     }
     let centres: Vec<Id<SketchPointRec>> = touched.iter().copied().collect();
     for centre in centres {
-        touched.extend(sketch.rounds_about(centre).flat_map(|curve| curve.kind.points()));
+        let rounds = moved.cuts.curves_on(centre).filter_map(|curve| sketch.entities.get(curve));
+        touched.extend(
+            rounds.filter(|curve| curve.kind.round_centre() == Some(centre)).flat_map(|curve| curve.kind.points()),
+        );
     }
     for constraint in sketch.constraints.iter() {
         if let ConstraintKind::Coincident { first, second } = constraint.kind {

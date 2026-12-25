@@ -4,7 +4,7 @@
 //! point dragged frame by frame, every step undone and done again - run on a session whose settle keeps the solved
 //! parts, the problems and the regions of its sketches, and on one that settles every edit from nothing
 //! ([`qymcad_session::Session::settle_from_nothing`]): after every step the sketches of the two documents are alike in
-//! every record, every number by its value.
+//! every record, every number by its value. The corners of the rectangles cut each way and resized go the same way.
 
 use qymcad_doc::{
     ConstraintKind, DimLabel, DimMode, DistanceAxis, EntityRec, EntityUse, Id, LabelAlong, LabelStand, SketchPointRec,
@@ -12,8 +12,9 @@ use qymcad_doc::{
 };
 use qymcad_math::{Point2, Vec2};
 use qymcad_ops::{
-    AddConstraint, AddDimension, ArcBy, CircleBy, DeleteItems, DragPoints, DrawShape, HeldSize, HeldTie, ItemTransform,
-    LineBy, OpRequest, RectBy, Shape, SketchItems, SketchOp, Spot, Ties, TransformItems,
+    AddConstraint, AddDimension, ArcBy, CircleBy, CornerCut, CornerSet, CornerSize, CornerTool, DeleteItems,
+    DragPoints, DrawShape, HeldSize, HeldTie, ItemTransform, LineBy, OpRequest, RectBy, Shape, SketchItems, SketchOp,
+    Spot, Ties, TransformItems,
 };
 use qymcad_session::GestureStep;
 
@@ -321,6 +322,93 @@ fn arc_start(curve: &EntityRec) -> Option<Id<SketchPointRec>> {
         | qymcad_doc::EntityKind::Ellipse { .. }
         | qymcad_doc::EntityKind::Spline { .. } => None,
     }
+}
+
+/// A corner cut by one tool, and the sizes set on the cut after it.
+struct Cut {
+    name: &'static str,
+    laid: CornerTool,
+    then: Vec<CornerTool>,
+}
+
+/// Every way a corner is cut, each resized the way it was laid and another way of its kind.
+fn cuts() -> Vec<Cut> {
+    let of = ValueInput::Literal;
+    let legs = |first, second| CornerTool::Chamfer { first: of(first), second: of(second) };
+    let angled = |leg, angle| CornerTool::ChamferAngle { leg: of(leg), angle: of(angle) };
+    let two = |first, second| CornerTool::FilletTwo { first: of(first), second: of(second) };
+    let equal = |cut| CornerTool::ChamferEqual { cut: of(cut) };
+    let round = |radius| CornerTool::Fillet { radius: of(radius) };
+    let chord = |chord| CornerTool::FilletChord { chord: of(chord) };
+    vec![
+        Cut {
+            name: "a bevel of two legs",
+            laid: legs(1.0, 2.0),
+            then: vec![legs(1.5, 1.2), angled(1.5, 40.0), angled(2.5, 40.0), angled(2.5, 25.0)],
+        },
+        Cut { name: "a bevel by its angle", laid: angled(1.0, 45.0), then: vec![angled(1.5, 35.0), angled(1.2, 50.0)] },
+        Cut { name: "a bevel of equal legs", laid: equal(1.0), then: vec![equal(2.0), equal(1.5)] },
+        Cut { name: "a rounding", laid: round(1.0), then: vec![round(1.5), chord(1.0), chord(1.8)] },
+        Cut { name: "a rounding of two distances", laid: two(1.0, 2.0), then: vec![two(1.5, 1.2), two(2.0, 1.0)] },
+    ]
+}
+
+/// The bench whose settle keeps and the bench whose settle starts from nothing, driven together.
+struct Pair {
+    kept: Drawn,
+    afresh: Drawn,
+}
+
+impl Pair {
+    /// `act` done on both benches: what differs between the two after it.
+    fn both(&mut self, step: &str, act: impl Fn(&mut Bench)) -> Option<String> {
+        act(&mut self.kept.bench);
+        act(&mut self.afresh.bench);
+        differs(Twins { kept: &self.kept, afresh: &self.afresh }, step)
+    }
+
+    /// `request` run on both benches, undone and done again: what differs between the two after each.
+    fn run(&mut self, step: &str, request: &OpRequest) -> Vec<String> {
+        let run = self.both(step, |bench| {
+            let _made = bench.run(request);
+        });
+        let undone = self.both(&format!("{step}, undone"), |bench| bench.undo_steps(1));
+        let again = self.both(&format!("{step}, done again"), |bench| bench.redo_steps(1));
+        [run, undone, again].into_iter().flatten().collect()
+    }
+}
+
+/// THE CUTS OF THE CORNERS KEPT FROM STEP TO STEP SIZE A CORNER AS CUTS READ FROM NOTHING: a corner of a rectangle cut
+/// each way, resized twice or more, its last size deleted and the next corner cut after it, each step undone and done
+/// again, leave the sketch of the settle that keeps alike the sketch of the settle from nothing.
+#[test]
+fn a_corner_resized_through_the_cuts_kept_stands_as_through_cuts_read_from_nothing() {
+    let mut twins = Pair { kept: drawn("remembered-cuts-kept"), afresh: drawn("remembered-cuts-afresh") };
+    twins.afresh.bench.session.settle_from_nothing();
+    let sketch = twins.kept.sketch;
+    let sides: Vec<Id<EntityRec>> = twins.kept.bench.sketch_held(sketch).entities.ids().collect();
+    let mut wrong = Vec::new();
+    for (k, Cut { name, laid, then }) in cuts().into_iter().enumerate() {
+        let before = twins.kept.bench.sketch_held(sketch);
+        let corner = before.entities.get(sides[4 * k]).and_then(|side| side.kind.points().first().copied());
+        let corners = CornerSet::Vertex(corner.expect("a corner of a rectangle"));
+        let cut = OpRequest::Sketch(SketchOp::Corner(CornerCut { sketch, corners, tool: laid }));
+        wrong.extend(twins.run(name, &cut));
+        let after = twins.kept.bench.sketch_held(sketch);
+        let made = after.entities.ids().find(|curve| before.entities.get(*curve).is_none()).expect("the cut laid");
+        for (at, tool) in then.into_iter().enumerate() {
+            let sized = OpRequest::Sketch(SketchOp::SetCornerSize(CornerSize { sketch, corner: made, tool }));
+            wrong.extend(twins.run(&format!("{name}, size {at}"), &sized));
+        }
+        let held = twins.kept.bench.sketch_held(sketch);
+        let size = held.constraints.iter().filter(|c| c.dimension.is_some()).last().expect("a size of the cut").id;
+        let freed = OpRequest::Sketch(SketchOp::DeleteItems(DeleteItems {
+            sketch,
+            items: SketchItems { constraints: vec![size], ..SketchItems::default() },
+        }));
+        wrong.extend(twins.run(&format!("{name}, its last size deleted"), &freed));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]

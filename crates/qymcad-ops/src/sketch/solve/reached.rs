@@ -17,7 +17,7 @@ use crate::sketch::index::ConstraintIndex;
 use crate::sketch::rect::SizeRead;
 use crate::sketch::refusals::corner_does_not_fit;
 use crate::sketch::relaid;
-use crate::sketch::sizes::{Turned, leg_past_its_side, past_a_side, seat_two_distances};
+use crate::sketch::sizes::{Moved, Turned, leg_past_its_side, past_a_side, seat_two_distances};
 use crate::sketch::touch::held_past_ends;
 use crate::{DerivedFacts, TrialProbe};
 
@@ -103,21 +103,48 @@ pub(super) fn solved_into(
     layouts: &mut SettleLayouts,
     landing: &mut dyn Landing,
 ) -> Result<(), Refusal> {
-    let Posing { values, was, threads, pace, hold } = posing;
     // a dimension typed anew or laid: what it sizes moves, the rest is tried still first
     let index = ConstraintIndex::caught_up(layouts.preparing.index(), sketch);
-    let moved = moved_dimensions(values, sketch, index.dimensions());
+    let sizes = moved_dimensions(posing.values, sketch, index.dimensions());
     layouts.preparing.prepare(sketch);
-    if hold == HoldKept::WhereSolved {
-        fits(leg_past_its_side(sketch, &moved, values.now), || landing.refuses() && held_before(posing, layouts))?;
+    // the solve changes no curve's points and no constraint's ends, so the cuts read here stand after it; out of the
+    // layouts while they are read, and back in them whatever the solve answers
+    let mut kept = std::mem::take(&mut layouts.cuts);
+    let cuts = kept.caught_up(sketch);
+    let moved = (!sizes.is_empty()).then_some(Moved { sizes: &sizes, cuts });
+    let done = solved_moved(sketch, PosedSizes { posing, moved }, layouts, landing);
+    layouts.cuts = kept;
+    done
+}
+
+/// A posing with the dimensions it moves; `None` where it moves none.
+#[derive(Clone, Copy)]
+struct PosedSizes<'p> {
+    posing: Posing<'p>,
+    moved: Option<Moved<'p>>,
+}
+
+/// The solve of [`solved_into`] with the sketch prepared and its moved dimensions known.
+fn solved_moved(
+    sketch: &mut SketchRec,
+    PosedSizes { posing, moved }: PosedSizes<'_>,
+    layouts: &mut SettleLayouts,
+    landing: &mut dyn Landing,
+) -> Result<(), Refusal> {
+    let Posing { values, was, threads, pace, hold } = posing;
+    if let Some(moved) = moved {
+        if hold == HoldKept::WhereSolved {
+            fits(leg_past_its_side(sketch, moved, values.now), || landing.refuses() && held_before(posing, layouts))?;
+        }
+        seat_two_distances(sketch, moved, values.now);
     }
-    seat_two_distances(sketch, &moved, values.now);
     let given = layouts.problem.given(sketch, values.now);
     if given.problem.constraints.is_empty() {
         return Ok(());
     }
     let size = layouts.preparing.held_for_size(SizeRead { now: sketch, before: was, led: None });
-    let still = if hold == HoldKept::Always { Vec::new() } else { still_for_values(sketch, &moved) };
+    let sizing = moved.filter(|_| hold != HoldKept::Always);
+    let still = sizing.map_or_else(Vec::new, |moved| still_for_values(sketch, moved));
     let holds = Holds { still: &still, size: &size };
     let marked = Marked { mark: given.mark, since: given.since.as_ref() };
     let solving = Solving { threads, pace, hold, given: Some(marked) };
@@ -125,7 +152,7 @@ pub(super) fn solved_into(
     let solved = Solved { problem: &given.problem, solution: &solution };
     reached_into(sketch, solved, || landing.refuses() && held_before(posing, layouts))?;
     if hold == HoldKept::WhereSolved {
-        let past = was.and_then(|was| past_a_side(Turned { was, now: sketch }, &moved));
+        let past = was.zip(moved).and_then(|(was, moved)| past_a_side(Turned { was, now: sketch }, moved));
         fits(past, || landing.refuses() && held_before(posing, layouts))?;
     }
     // a frame of a gesture follows the touching and leaves the hold to the release

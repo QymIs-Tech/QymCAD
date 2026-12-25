@@ -1,6 +1,8 @@
 //! What a cut corner holds itself by: the sharp held on its sides, the legs of a bevel, the equal sides carried, the
 //! sides shortened to the cut, and the points of a line and a leg.
 
+use qymcad_math::work::{WorkKind, did};
+
 use super::{
     Anchors, Before, ConstraintKind, DimMode, Dimension, DistanceAxis, EntityKind, EntityRec, Id, LinePoints, Refusal,
     SketchPointRec, SketchRec, Span, Spline, StoreEdit, ValueInput, Work, default_label, ends_of, point_on, relay,
@@ -159,9 +161,13 @@ pub(in crate::sketch) fn line_points(sketch: &SketchRec, entity: Id<EntityRec>) 
 
 /// The dimension of a leg of a bevel ending at `end`: the distance from the sharp to that end of the bevel line.
 pub(in crate::sketch) fn leg_to(sketch: &SketchRec, end: Id<SketchPointRec>) -> Option<Id<qymcad_doc::ConstraintRec>> {
-    sketch
-        .constraints
-        .iter()
-        .find(|c| c.dimension.is_some() && matches!(c.kind, ConstraintKind::Distance { second: to, .. } if to == end))
-        .map(|c| c.id)
+    did(WorkKind::RecordWalked, sketch.constraints.len());
+    sketch.constraints.iter().find(|c| leg_end(c) == Some(end)).map(|c| c.id)
+}
+
+/// The end of a bevel line the dimension `held` measures a leg to; `None` for a constraint that is no distance held by
+/// a number.
+pub(in crate::sketch) fn leg_end(held: &qymcad_doc::ConstraintRec) -> Option<Id<SketchPointRec>> {
+    let ConstraintKind::Distance { second, .. } = held.kind else { return None };
+    held.dimension.is_some().then_some(second)
 }
