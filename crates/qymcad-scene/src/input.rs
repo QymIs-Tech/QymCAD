@@ -122,8 +122,6 @@ pub struct ItemLook {
 pub enum LookAsk {
     /// Painted as selected or under the pointer.
     Hot,
-    /// Drawn see-through, in the blended pass.
-    Ghost,
     /// A sketch the tool in hand works on: shown even with the outlines switched off, since what cannot be seen
     /// cannot be picked.
     InHand,
@@ -175,6 +173,8 @@ pub struct ShowRules {
     pub used_sketches: UsedSketches,
     /// Whether the bodies stand behind a sketch open.
     pub sketch_bodies: SketchBodies,
+    /// How the bodies of the document are drawn beside what the person works on.
+    pub bodies: BodiesSeen,
     /// Whether the bodies of the CAD stand at all.
     pub cad: CadBodies,
 }
@@ -188,6 +188,17 @@ pub enum SketchBodies {
     Shown,
     /// None is drawn.
     Hidden,
+}
+
+/// How the bodies of the document are drawn beside what the person works on. One switch for them all: a look asked of
+/// each made every body shown search the looks of all the others, 527 000 comparisons a scene of 726 bodies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum BodiesSeen {
+    /// Each by its own look.
+    #[default]
+    Solid,
+    /// See-through: a face is taken through them, or a sketch is open.
+    Through,
 }
 
 /// Whether a sketch an operation is made of stands in the 3D view while the person has not ticked it either way: the

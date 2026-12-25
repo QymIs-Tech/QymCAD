@@ -229,7 +229,7 @@ impl SceneBuffers {
         let mut held = HeldPieces::laid(blocks);
         let mut encoder =
             gpu.device().create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("qymcad-carry") });
-        for piece in &blocks.pieces {
+        for piece in blocks.laid() {
             if held.holds(piece) {
                 continue;
             }

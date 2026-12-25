@@ -74,7 +74,7 @@ The cache of the scene: the last scene made and the block of every item shown. O
   - `pub fn stats(&self) -> SceneStats` - What the last call of [`crate::scene_of`] did.
   - `pub(crate) fn block(&mut self, source: &BlockSource<'_>) -> Arc<BodyBlock>` - THE BLOCK of `source.item` for this body and section, in the frame of the body: the one built before when the mesh and the section, read in the frame of the body, are the same.
   - `pub(crate) fn face_colours(&mut self, source: &FacesSource<'_>) -> FaceColours` - THE COLOURS OF THE FACES of `source.item`: the table laid before while the mesh, the colours of its faces and of its triangles and the palette are the same, else laid now.
-  - `pub(crate) fn keep_only(&mut self, live: &BTreeSet<ItemRef>)` - Lets go of the blocks and the colours of items no longer shown: a body hidden holds no memory.
+  - `pub(crate) fn keep_only(&mut self, kept: &KeptItems<'_>, input: &SceneInput<'_>) -> Vec<RestingBlock>` - Lets go of the blocks and the colours of the items not `kept`: a body hidden for good holds no memory, and neither does one at rest whose body `input` holds another of by now.
 
 ## `qymcad_scene::cast`
 
@@ -200,10 +200,15 @@ The blocks the graphics card takes, as plain data: indexed vertices per item, th
 - `pub struct BlockStats` - What a call of [`gpu_blocks`] did with the blocks of the items.
 - `pub struct GeometryKey` - The identity of the geometry the pieces hold: the card uploads again exactly when it changes.
 - `pub struct GpuBlocks` - The scene as the card takes it.
+- `impl GpuBlocks`
+  - `pub fn laid(&self) -> impl Iterator<Item = &GpuPiece>` - Every piece with a place among the buffers: those drawn, then those at rest.
 - `pub struct BlockCache` - The blocks made before, by item.
 - `impl BlockCache`
   - `pub fn on(threads: ThreadBudget) -> BlockCache` - An empty cache making the entries of a scene on `threads`, side by side.
 - `struct Entry` - The parts of one item's block and what they were made from.
+- `struct EntryStands` - How an entry stands in the scene.
+- `impl Entry`
+  - `fn lay(&self, stands: &EntryStands, pieces: &mut Vec<GpuPiece>)` - Lays its parts after `pieces`, with no place yet.
 - `struct CapsEntry` - The caps made before and what they were made from.
 - `pub(crate) struct CardParts` - THE PARTS OF A BLOCK LAID AHEAD OF THE FRAME THAT DRAWS IT, every triangle in the body's own colour, in the buffers of a card of no limit under that of a part: a card of less lays its own.
 - `impl CardParts`
@@ -260,6 +265,7 @@ What a scene is made from: the revision of the document and its derived data, an
 - `pub struct HandShown` - One item the person showed or hid by its tick.
 - `pub struct ShowRules` - The switches of the view that decide what is shown.
 - `pub enum SketchBodies` - Whether the bodies stand behind a sketch open: the switch "Show bodies" of the sketch, so a body in the way of the drawing can be put aside.
+- `pub enum BodiesSeen` - How the bodies of the document are drawn beside what the person works on.
 - `pub enum UsedSketches` - Whether a sketch an operation is made of stands in the 3D view while the person has not ticked it either way: the setting "Hide the sketch after the first operation".
 - `pub enum BasePlaneRule` - When the base planes stand in the 3D view.
 - `pub enum Neighbours` - Whether the components beside the context are shown ("in context").
@@ -378,6 +384,17 @@ THE REGIONS OF THE CONTOURS OF A SKETCH SHOWN, IN TRIANGLES: a closed contour le
   - `pub fn region(&self, contour: Id<ContourRec>, sag: Length) -> Arc<[RegionPiece]>` - THE TRIANGLES OF THE REGION of `contour`, its outlines laid within `sag`, in the coordinates of the sketch; none when the contour is not shown, or when the rings of the region cross or touch (the triangulation refuses them, and a fill of crossing rings would say a region that is not there).
   - `fn region_cut(&self, contour: Id<ContourRec>, sag: Length) -> Vec<RegionPiece>` - The region of `contour` cut anew.
 
+## `qymcad_scene::resting`
+
+THE BODIES THAT REST: hidden by where the person works now, not by what the document holds. The one job owned here:
+
+- `pub(crate) enum HiddenKeeps` - What becomes of the memory of a body hidden.
+- `pub(crate) fn keeps(because: &HiddenBecause) -> HiddenKeeps` - Whether a body hidden `because` rests: hidden by where the person works, not by what the document holds.
+- `pub(crate) struct KeptItems` - The items a scene keeps the memory of.
+- `impl KeptItems<'_>`
+  - `pub(crate) fn has(&self, item: &ItemRef) -> bool` - Whether `item` is one of them.
+- `pub(crate) struct RestingBlock` - A body at rest and the block it was drawn by last.
+
 ## `qymcad_scene::scene`
 
 THE SCENE: what is shown, as one value every reader takes (the renderers, the pick, the fit of the view, the
@@ -430,8 +447,9 @@ THE SCENE: what is shown, as one value every reader takes (the renderers, the pi
   - `pub fn edge(&self, key: EdgeKey) -> Option<SceneEdge>` - The edge `key`, when shown: looked for among the edges of its own item, not of every item, as the lights of a tool ask it for every edge it holds at every frame.
 - `pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene>` - THE SCENE of `input`: the last one when every input is the same, otherwise made again, every block of an item whose body, place and section are the same taken from `cache`.
 - `pub fn blocks_ahead(input: &SceneInput<'_>, cache: &SceneCache) -> Option<BlocksAhead>` - THE BLOCKS OF THE SCENE OF `input` A JOB IS TO LAY before the bodies are shown: those of the bodies whose mesh `cache` holds no block of, where they are heavy together; `None` where the frame lays them itself.
-- `fn bodies_shown(rules: &Rules<'_>, input: &SceneInput<'_>) -> Vec<ShownItem>` - The bodies of the document the rule shows, each as it stands.
-- `fn items_shown(rules: &Rules<'_>, input: &SceneInput<'_>, cache: &mut SceneCache) -> Vec<SceneItem>` - The bodies shown and what the add-ons laid beside them, each on its block of `cache`, but those it leaves out.
+- `struct BodiesTold` - What the rule tells of the bodies of the document.
+- `fn bodies_told(rules: &Rules<'_>, input: &SceneInput<'_>) -> BodiesTold` - The bodies of the document the rule shows, and those it lets rest.
+- `fn items_shown(rules: &Rules<'_>, input: &SceneInput<'_>, mut shown: Vec<ShownItem>, cache: &mut SceneCache) -> Vec<SceneItem>` - The bodies `shown` and what the add-ons laid beside them, each on its block of `cache`, but those it leaves out.
 - `fn base_planes_stand(input: &SceneInput<'_>, items: &[SceneItem], left: LeftOut) -> bool` - Whether the base planes stand in the scene of `items`, with bodies left out of it or not.
 - `pub fn part_scene(scene: &Scene, component: Id<ComponentRec>) -> Scene` - THE SCENE OF ONE COMPONENT of `scene`: the bodies of `component` and of everything inside it, as they stand in the world and as `scene` cut them, with no sketch, datum or base plane: what the picture of a part saved into the library shows, as the released thumbnail drew the body in its own frame (made from a scene with no section).
 - `struct ShownItem` - An item shown and how it stands.

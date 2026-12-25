@@ -337,6 +337,9 @@ What the workbench worked in, or the tool in hand in its place, lays in the view
 - `enum CopiesSeen` - Whether a copy of a part was laid since the add-on was entered.
 - `impl CopiesSeen`
   - `fn of(seen: &std::collections::BTreeSet<SeenCopy>) -> CopiesSeen` - How `seen` stands.
+- `fn empty_plate(laid: &LaidNow) -> bool` - Whether the workbench lays its plate with no part to stand on it: the last one left it, not hidden by a tick.
+- `fn holds(laid: &LaidNow) -> Option<PlateHolds>` - Whether anything is there to lie on the plate of what is laid; `None` with no plate.
+- `fn no_copies(laid: &LaidNow) -> bool` - Whether no copy of a part is laid, none still being drawn.
 - `fn bare(laid: &LaidNow, seen: CopiesSeen) -> bool` - Whether what is laid shows its plate alone, with copies laid `seen` so far: the table standing before any part was on it; not when every copy is hidden by its tick, so a tick moves no camera.
 - `fn plate_span(laid: &LaidNow) -> Option<Span3>` - The box of the plate of what is laid.
 - `fn plate_whole(laid: &LaidNow) -> bool` - Whether the whole plate of what is laid is looked at: the table of the machine being chosen.
@@ -2073,6 +2076,7 @@ THE SCENE OF A FRAME, made by the scene crate's one door ([`scene_of`]) from wha
 - `fn under<R>(world: &World, hand: &HeldAsk, section: Option<qymcad_scene::SectionPlane>, read_input: impl FnOnce(&SceneInput<'_>) -> R) -> R` - `read_input` over what the scene of the view is made from, cut by `section`.
 - `pub(crate) fn used_sketches(world: &World) -> UsedSketches` - Whether a sketch an operation is made of is hidden while the person has not ticked it: as the setting "Hide the sketch after the first operation" of whichever workbench declares it stands; shown while none declares it.
 - `pub(crate) fn neighbours(world: &World) -> Neighbours` - Whether the parts beside the component worked in are shown: as ghosts while the switch "In context" of the workbench worked in is on, not at all while it is off or the workbench declares no such switch.
+- `fn bodies_seen(world: &World, hand: &HeldAsk) -> qymcad_scene::BodiesSeen` - How the bodies are drawn: see-through while a face is taken through the near ones, as the setting of the Part asks, and while a sketch is open, as the released sketch laid the bodies flat behind the drawing at a quarter of their colour.
 - `fn sketch_bodies(world: &World) -> qymcad_scene::SketchBodies` - Whether the bodies stand behind a sketch open: off only while the switch "Show bodies" of the sketch is off.
 - `fn switch_lit(world: &World, code: &str) -> Option<Lit>` - How the switch `code` of the path bar of the workbench worked in stands; `None` while it declares no such switch.
 - `pub(crate) fn marks_of<'a>(view: &View, sketch: Option<Id<SketchRec>>, open: Option<&'a OpenFreedom>) -> MarksAsk<'a>` - The marks the scene asks for in the view shown: the datums and the sketches.

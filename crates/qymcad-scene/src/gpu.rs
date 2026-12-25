@@ -226,6 +226,8 @@ pub struct GeometryKey {
 pub struct GpuBlocks {
     /// The pieces, in the order of the scene's items, the caps last.
     pub pieces: Vec<GpuPiece>,
+    /// The pieces of the bodies at rest: drawn by nothing, their places kept on the card for the step back.
+    pub resting: Vec<GpuPiece>,
     /// How long each buffer is, by [`ChunkPlace::chunk`]: the places of the pieces and the room spared after them.
     pub rooms: Vec<ChunkRoom>,
     /// The table of looks, one row per item and per colour of its faces, the caps' row last; rewritten every frame,
@@ -236,6 +238,13 @@ pub struct GpuBlocks {
     /// The identity of the geometry: the same, nothing to send; another, the pieces the card does not hold are sent
     /// ([`crate::HeldPieces`]).
     pub geometry: GeometryKey,
+}
+
+impl GpuBlocks {
+    /// Every piece with a place among the buffers: those drawn, then those at rest.
+    pub fn laid(&self) -> impl Iterator<Item = &GpuPiece> {
+        self.pieces.iter().chain(&self.resting)
+    }
 }
 
 /// The blocks made before, by item. Owned by the viewport, passed by `&mut`.
@@ -267,6 +276,33 @@ struct Entry {
     /// Shared by the items of one mesh in one look of its faces: a part standing a hundred times is laid once.
     parts: Arc<[Part]>,
     made: u64,
+}
+
+/// How an entry stands in the scene.
+struct EntryStands {
+    item: ItemRef,
+    /// The first row of the look table its vertices read.
+    first_row: u32,
+    /// How many rows from the first.
+    rows: u32,
+    world: Placement,
+}
+
+impl Entry {
+    /// Lays its parts after `pieces`, with no place yet.
+    fn lay(&self, stands: &EntryStands, pieces: &mut Vec<GpuPiece>) {
+        pieces.extend(self.parts.iter().enumerate().map(|(at, part)| GpuPiece {
+            of: PieceOf::Item(stands.item),
+            vertices: Arc::clone(&part.vertices),
+            indices: Arc::clone(&part.indices),
+            coarse: Arc::clone(&part.coarse),
+            first_row: stands.first_row,
+            rows: stands.rows,
+            place: ChunkPlace { chunk: 0, first_vertex: 0, first_index: 0 },
+            world: stands.world,
+            made: PieceMade { entry: self.made, part: qymcad_value::count32(at) },
+        }));
+    }
 }
 
 /// The caps made before and what they were made from.
@@ -336,7 +372,7 @@ pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBl
     let mut looks: Vec<LookRow> = Vec::new();
     let mut pieces: Vec<GpuPiece> = Vec::new();
     let mut digest = DefaultHasher::new();
-    let live = entries_of(scene, &mut making, cache);
+    let mut live = entries_of(scene, &mut making, cache);
     for item in scene.items() {
         let first_row = qymcad_value::count32(looks.len());
         let look = item.look();
@@ -347,18 +383,15 @@ pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBl
         let rows = item.colours().rows();
         let Some(entry) = live.get(&item.item()) else { continue };
         entry.made.hash(&mut digest);
-        for (at, part) in entry.parts.iter().enumerate() {
-            pieces.push(GpuPiece {
-                of: PieceOf::Item(item.item()),
-                vertices: Arc::clone(&part.vertices),
-                indices: Arc::clone(&part.indices),
-                coarse: Arc::clone(&part.coarse),
-                first_row,
-                rows,
-                place: ChunkPlace { chunk: 0, first_vertex: 0, first_index: 0 },
-                world: item.world(),
-                made: PieceMade { entry: entry.made, part: qymcad_value::count32(at) },
-            });
+        entry.lay(&EntryStands { item: item.item(), first_row, rows, world: item.world() }, &mut pieces);
+    }
+    let mut resting: Vec<GpuPiece> = Vec::new();
+    for rest in &scene.resting {
+        let entry = cache.entries.remove(&rest.item);
+        if let Some(entry) = entry.filter(|old| Arc::ptr_eq(&old.block, &rest.block) && old.shading == ask.shading) {
+            let stands = EntryStands { item: rest.item, first_row: 0, rows: 0, world: Placement::IDENTITY };
+            entry.lay(&stands, &mut resting);
+            live.insert(rest.item, entry);
         }
     }
     cache.entries = live;
@@ -385,13 +418,17 @@ pub fn gpu_blocks(scene: &Scene, ask: BlockAsk, cache: &mut BlockCache) -> GpuBl
     } else {
         cache.caps = None;
     }
+    // a piece at rest keeps its place as one drawn does: the pieces are placed together
+    let drawn = pieces.len();
+    pieces.append(&mut resting);
     cache.places.place(&mut pieces, room);
+    let resting = pieces.split_off(drawn);
     let rooms = cache.places.rooms();
     rooms.hash(&mut digest);
     for piece in &pieces {
         piece.place.hash(&mut digest);
     }
-    GpuBlocks { pieces, rooms, looks, stats: making.stats, geometry: GeometryKey { digest: digest.finish() } }
+    GpuBlocks { pieces, resting, rooms, looks, stats: making.stats, geometry: GeometryKey { digest: digest.finish() } }
 }
 
 /// What making the blocks of one call carries along.

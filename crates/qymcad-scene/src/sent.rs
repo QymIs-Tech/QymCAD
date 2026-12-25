@@ -50,8 +50,7 @@ impl HeldPieces {
 
     /// Forgets the pieces `blocks` do not lay where they are held: another piece is written over their places.
     pub fn keep(&mut self, blocks: &GpuBlocks) {
-        let laid: HashMap<PieceMade, ChunkPlace> =
-            blocks.pieces.iter().map(|piece| (piece.made, piece.place)).collect();
+        let laid: HashMap<PieceMade, ChunkPlace> = blocks.laid().map(|piece| (piece.made, piece.place)).collect();
         self.places.retain(|made, place| laid.get(made) == Some(&*place));
     }
 

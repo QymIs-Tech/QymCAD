@@ -24,12 +24,13 @@ use crate::datum::{DATUM_PLANE_HALF, DatumShape, DrawnSquare, SceneBasePlane, pl
 use crate::free::{SceneFreeContour, free_contours_of};
 use crate::laid::Pickable;
 use crate::look::{BodyOf, FaceColours, FileColours, asked, clash_tint, covers_body, lifted, look_of};
+use crate::resting::{HiddenKeeps, KeptItems, RestingBlock, keeps};
 use crate::shown::{DrawnMesh, Rules};
 use crate::sketch::{SceneSketch, SketchPointRole, sketches_of};
 use crate::vertex::SceneVertex;
 use crate::{
-    Answer, BlocksAhead, EdgeKey, Editing, LeftOut, Look, Paint, Pass, SceneCache, SceneEdge, SceneInput, SceneKey,
-    SceneStats, SectionPlane, Shown, Standing,
+    Answer, BlocksAhead, BodiesSeen, EdgeKey, Editing, LeftOut, Look, Paint, Pass, SceneCache, SceneEdge, SceneInput,
+    SceneKey, SceneStats, SectionPlane, Shown, Standing,
 };
 
 /// What is shown. The bodies are held by [`Arc`]: a clone copies no mesh.
@@ -51,6 +52,8 @@ pub struct Scene {
     pub(crate) sheet: Option<Frame3>,
     /// The bodies drawn in place of the outputs of a feature reopened.
     pub(crate) drawn_for: Vec<DrawnFor>,
+    /// The bodies hidden by where the person works, kept to come back as they were.
+    pub(crate) resting: Vec<RestingBlock>,
 }
 
 /// A body hidden while the feature that makes it is reopened, and the body drawn in its place.
@@ -387,7 +390,8 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
     }
     cache.stats = SceneStats { answer: Answer::Made, built: 0, reused: 0 };
     let rules = Rules::of(input);
-    let mut items = items_shown(&rules, input, cache);
+    let told = bodies_told(&rules, input);
+    let mut items = items_shown(&rules, input, told.shown, cache);
     let plate = input.plate.and_then(|plate| crate::laid::plate_body(plate, &mut cache.plate));
     let plate = plate.and_then(|plate| crate::laid::laid_item(&rules, &plate, cache)).map(|made| {
         let item = made.item();
@@ -396,7 +400,7 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
     });
     let plate = plate.filter(|_| input.plate.is_some_and(|plate| plate.framed == crate::PlateFramed::Alone));
     let live: BTreeSet<ItemRef> = items.iter().map(SceneItem::item).collect();
-    cache.keep_only(&live);
+    let resting = cache.keep_only(&KeptItems { shown: &live, resting: &told.resting }, input);
     let boxes: Vec<Span3> = items.iter().filter_map(SceneItem::bounds).collect();
     let tree = Bvh::build(&boxes);
     let whole: Vec<Span3> = items.iter().filter_map(SceneItem::full_bounds).collect();
@@ -424,6 +428,7 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
         tree,
         sheet,
         drawn_for: rules.drawn_for(),
+        resting,
     });
     cache.last = Some(Arc::clone(&scene));
     scene
@@ -449,7 +454,7 @@ pub fn blocks_ahead(input: &SceneInput<'_>, cache: &SceneCache) -> Option<Blocks
         return None;
     }
     let rules = Rules::of(input);
-    let shown = bodies_shown(&rules, input).into_iter();
+    let shown = bodies_told(&rules, input).shown.into_iter();
     let bodies = shown.filter_map(|ShownItem { item, .. }| {
         let drawn = rules.drawn_mesh(item)?;
         Some(ShownBody { source: block_source(&rules, item, &drawn), body: drawn.derived })
@@ -457,21 +462,38 @@ pub fn blocks_ahead(input: &SceneInput<'_>, cache: &SceneCache) -> Option<Blocks
     cache.ahead_of(bodies.collect())
 }
 
-/// The bodies of the document the rule shows, each as it stands.
-fn bodies_shown(rules: &Rules<'_>, input: &SceneInput<'_>) -> Vec<ShownItem> {
-    let candidates = input.derived.bodies().keys().map(|key| ItemRef::Body(BodyRef::from(*key)));
-    candidates
-        .filter_map(|item| match rules.item(item) {
-            Shown::Yes(standing) => Some(ShownItem { item, standing }),
-            Shown::No(_) => None,
-        })
-        .collect()
+/// What the rule tells of the bodies of the document.
+struct BodiesTold {
+    /// Those shown, each as it stands.
+    shown: Vec<ShownItem>,
+    /// Those at rest ([`crate::resting`]).
+    resting: BTreeSet<ItemRef>,
 }
 
-/// The bodies shown and what the add-ons laid beside them, each on its block of `cache`, but those it leaves out.
-fn items_shown(rules: &Rules<'_>, input: &SceneInput<'_>, cache: &mut SceneCache) -> Vec<SceneItem> {
+/// The bodies of the document the rule shows, and those it lets rest.
+fn bodies_told(rules: &Rules<'_>, input: &SceneInput<'_>) -> BodiesTold {
+    let mut told = BodiesTold { shown: Vec::new(), resting: BTreeSet::new() };
+    for item in input.derived.bodies().keys().map(|key| ItemRef::Body(BodyRef::from(*key))) {
+        match rules.item(item) {
+            Shown::Yes(standing) => told.shown.push(ShownItem { item, standing }),
+            Shown::No(because) => {
+                if keeps(&because) == HiddenKeeps::Rests {
+                    told.resting.insert(item);
+                }
+            }
+        }
+    }
+    told
+}
+
+/// The bodies `shown` and what the add-ons laid beside them, each on its block of `cache`, but those it leaves out.
+fn items_shown(
+    rules: &Rules<'_>,
+    input: &SceneInput<'_>,
+    mut shown: Vec<ShownItem>,
+    cache: &mut SceneCache,
+) -> Vec<SceneItem> {
     let mut items: Vec<SceneItem> = Vec::new();
-    let mut shown = bodies_shown(rules, input);
     shown.retain(|one| !cache.waits(one.item));
     let bodies = shown.iter().filter_map(|one| Some(block_source(rules, one.item, &rules.drawn_mesh(one.item)?)));
     // what an add-on lays is laid side by side with them: the hierarchy of a heavy copy is grown on every thread
@@ -523,6 +545,7 @@ pub fn part_scene(scene: &Scene, component: Id<ComponentRec>) -> Scene {
         tree,
         sheet: None,
         drawn_for: Vec::new(),
+        resting: Vec::new(),
     }
 }
 
@@ -558,7 +581,10 @@ fn scene_item(rules: &Rules<'_>, item: ItemRef, standing: Standing, cache: &mut 
     let colours = rules.view.colours();
     let tint = colours.of_part(owner, rules.view.components());
     let body = Some(BodyRef::from(drawn.body));
-    let wanted = asked(input.tool_looks, &|asked| covers_body(asked, BodyOf { item, body, above: &above }));
+    let mut wanted = asked(input.tool_looks, &|asked| covers_body(asked, BodyOf { item, body, above: &above }));
+    if input.show.bodies == BodiesSeen::Through {
+        wanted.pass = Pass::Ghost;
+    }
     let clash = clash_tint(standing, &wanted, input.palette);
     let look = look_of(clash.unwrap_or_else(|| lifted(tint, input.palette)), standing, &wanted);
     let given = FileColours { faces: &drawn.derived.face_colours, triangles: colours.triangles.get(&owner) };

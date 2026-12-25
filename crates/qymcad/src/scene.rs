@@ -345,12 +345,6 @@ fn under<R>(
             .iter()
             .map(|sketch| ItemLook { item: ItemRef::Record(AnyId::Sketch(*sketch)), ask: LookAsk::InHand }),
     );
-    // the bodies see-through while a face is taken through the near ones, as the setting of the Part asks, and while
-    // a sketch is open, as the released sketch laid the bodies flat behind the drawing at a quarter of their colour
-    if hand.faces == qymcad_pick::space::FacesSeen::Through || world.sketch().is_some() {
-        let bodies = world.session.read().derived().bodies().keys().map(|key| qymcad_doc::BodyRef::from(*key));
-        all.extend(bodies.map(|body| ItemLook { item: ItemRef::Body(body), ask: LookAsk::Ghost }));
-    }
     all.extend(hand.whole.iter().copied());
     let looks = all.as_slice();
     let carried: Vec<qymcad_scene::Carried> = hand.carried.iter().chain(&world.laid.carried).copied().collect();
@@ -374,6 +368,7 @@ fn under<R>(
             base_planes: hand.planes,
             used_sketches: used_sketches(world),
             sketch_bodies: sketch_bodies(world),
+            bodies: bodies_seen(world, hand),
             sketches: outlines.sketches,
             datums: outlines.datums,
             cad: outlines.cad,
@@ -403,6 +398,17 @@ pub(crate) fn neighbours(world: &World) -> Neighbours {
     match switch_lit(world, IN_CONTEXT_SWITCH) {
         Some(Lit::On) => Neighbours::Ghosted,
         Some(Lit::Off) | None => Neighbours::Hidden,
+    }
+}
+
+/// How the bodies are drawn: see-through while a face is taken through the near ones, as the setting of the Part asks,
+/// and while a sketch is open, as the released sketch laid the bodies flat behind the drawing at a quarter of their
+/// colour.
+fn bodies_seen(world: &World, hand: &HeldAsk) -> qymcad_scene::BodiesSeen {
+    if hand.faces == qymcad_pick::space::FacesSeen::Through || world.sketch().is_some() {
+        qymcad_scene::BodiesSeen::Through
+    } else {
+        qymcad_scene::BodiesSeen::Solid
     }
 }
 

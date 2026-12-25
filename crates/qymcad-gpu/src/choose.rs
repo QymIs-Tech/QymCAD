@@ -502,6 +502,7 @@ fn square_blocks() -> GpuBlocks {
     let grey = Rgb { r: SQUARE_GREY, g: SQUARE_GREY, b: SQUARE_GREY };
     GpuBlocks {
         pieces: vec![piece],
+        resting: Vec::new(),
         rooms: vec![ChunkRoom { vertices: 4, indices: 12 }],
         looks: vec![LookRow { tint: grey, paint: Paint::Plain, pass: Pass::Solid, fill: Fill::Flat }],
         stats: BlockStats::default(),

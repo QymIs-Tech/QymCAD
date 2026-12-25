@@ -182,7 +182,7 @@ pub(crate) fn lifted(colour: Rgb, palette: &Palette) -> Rgb {
 pub(crate) struct Asked {
     /// Painted as selected.
     pub(crate) paint: Paint,
-    /// Asked to be drawn as a ghost.
+    /// The pass the bodies are drawn in ([`crate::BodiesSeen`]).
     pub(crate) pass: Pass,
     /// Its own colour, or the colour of a clash.
     pub(crate) tint: Tint,
@@ -203,7 +203,6 @@ pub(crate) fn asked(looks: &[ItemLook], covers: &dyn Fn(ItemRef) -> bool) -> Ask
     for look in looks.iter().filter(|l| covers(l.item)) {
         match look.ask {
             LookAsk::Hot => out.paint = Paint::Hot,
-            LookAsk::Ghost => out.pass = Pass::Ghost,
             LookAsk::Clash => out.tint = Tint::Clash,
             LookAsk::InHand | LookAsk::Beside => {}
         }

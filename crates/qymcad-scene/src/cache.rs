@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
-use qymcad_doc::{DocKey, DocRev, ItemRef, NameId, TriangleColours};
+use qymcad_doc::{BodyRef, DocKey, DocRev, ItemRef, NameId, TriangleColours};
 use qymcad_kernel_port::{BodyVertex, EdgeLine};
 use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Placement, Rgb};
@@ -20,6 +20,7 @@ use qymcad_threads::{ThreadBudget, map_on};
 use crate::block::{BlockSource, BodyBlock, ShapeKey, build_block, tree_of};
 use crate::gpu::{CardLook, CardParts};
 use crate::look::{FaceColours, FileColours, face_colours};
+use crate::resting::{KeptItems, RestingBlock};
 use crate::{LaidBody, Scene, SceneInput, SectionPlane};
 
 /// What a scene is made from, as four numbers: the revision of the document, the revision of the derived data, a
@@ -579,11 +580,27 @@ impl SceneCache {
         colours
     }
 
-    /// Lets go of the blocks and the colours of items no longer shown: a body hidden holds no memory.
-    pub(crate) fn keep_only(&mut self, live: &BTreeSet<ItemRef>) {
-        self.blocks.retain(|item, _| live.contains(item));
+    /// Lets go of the blocks and the colours of the items not `kept`: a body hidden for good holds no memory, and
+    /// neither does one at rest whose body `input` holds another of by now. Answers those at rest that are kept.
+    pub(crate) fn keep_only(&mut self, kept: &KeptItems<'_>, input: &SceneInput<'_>) -> Vec<RestingBlock> {
+        let bodies = input.derived.bodies();
+        let mut resting = Vec::new();
+        for (key, body) in bodies {
+            let item = ItemRef::Body(BodyRef::from(*key));
+            if !kept.resting.contains(&item) {
+                continue;
+            }
+            match self.blocks.get(&item).filter(|cached| Arc::ptr_eq(&cached.shape, &body.built)) {
+                Some(cached) => resting.push(RestingBlock { item, block: Arc::clone(&cached.block) }),
+                None => {
+                    self.blocks.remove(&item);
+                }
+            }
+        }
+        self.blocks.retain(|item, _| kept.has(item));
         // held by this list alone, no block stands on it any more
         self.trees.retain(|_, kept| Arc::strong_count(&kept.tree) > 1);
-        self.faces.retain(|item, _| live.contains(item));
+        self.faces.retain(|item, _| kept.has(item));
+        resting
     }
 }

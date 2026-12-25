@@ -48,6 +48,7 @@ mod laid;
 mod look;
 mod places;
 mod region;
+mod resting;
 mod scene;
 mod section;
 mod sent;
@@ -69,8 +70,9 @@ pub use gpu::{
     GpuVertex, INDEX_BYTES, PieceMade, PieceOf, VERTEX_BYTES, gpu_blocks,
 };
 pub use input::{
-    BasePlaneRule, CadBodies, Carried, DocCurves, Editing, HandShown, HelperOutlines, ItemLook, LookAsk, Neighbours,
-    NoCurves, Outlines, SceneInput, SectionPlane, ShowRules, SketchBodies, SketchCurves, UsedSketches, clash_looks,
+    BasePlaneRule, BodiesSeen, CadBodies, Carried, DocCurves, Editing, HandShown, HelperOutlines, ItemLook, LookAsk,
+    Neighbours, NoCurves, Outlines, SceneInput, SectionPlane, ShowRules, SketchBodies, SketchCurves, UsedSketches,
+    clash_looks,
 };
 pub use laid::{LaidBody, LaidLook, LaidPlate, Pickable, PlateFramed};
 pub use look::{FaceColours, Fill, Look, LookRow, Paint, Pass};

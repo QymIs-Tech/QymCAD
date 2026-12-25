@@ -5,18 +5,18 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use qymcad_doc::LaidRef;
+use qymcad_doc::{LaidRef, Visibility};
 use qymcad_math::work::{WorkKind, counted};
 use qymcad_math::{Placement, Point3, Span3, Vec3};
 use qymcad_ops::{AssemblyOp, CloneComponent, ContextPath, OpRequest};
 use qymcad_scene::{
-    BlockAsk, BlockCache, BufferLimits, ChunkPlace, GpuBlocks, GpuPoint, INDEX_BYTES, ItemLook, LaidBody, LaidLook,
-    LookAsk, Neighbours, Paint, Pass, PieceOf, SceneCache, SceneItem, ShowRules, VERTEX_BYTES, gpu_blocks,
+    BlockAsk, BlockCache, BodiesSeen, BufferLimits, ChunkPlace, GpuBlocks, GpuPoint, INDEX_BYTES, ItemLook, LaidBody,
+    LaidLook, LookAsk, Neighbours, Paint, Pass, PieceOf, SceneCache, SceneItem, ShowRules, VERTEX_BYTES, gpu_blocks,
 };
 use qymcad_settings::FaceShading;
 
 use crate::edge_budget::block_and_shaft;
-use crate::kit::{Bench, Kind, ViewAsk};
+use crate::kit::{Bench, Kind, ViewAsk, held_whole};
 
 #[path = "../../../qymcad-mesh/tests/common/cube.rs"]
 mod cube;
@@ -227,6 +227,78 @@ fn entering_a_part_changes_only_the_look_table() {
     }
     if !after.looks.iter().any(|l| l.pass == Pass::Ghost) {
         failures.push("the neighbouring part did not turn into a ghost".to_owned());
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// THE BODIES SEEN THROUGH ARE ONE SWITCH, NOT A LOOK EACH: with [`BodiesSeen::Through`] every body of the document is
+/// in the blended pass, with it off in the solid one, and the geometry on the card is the same.
+#[test]
+fn bodies_seen_through_are_all_ghosts_on_the_same_geometry() {
+    let mut bench = Bench::new("blocks-through");
+    block_and_shaft(&mut bench);
+    let (mut scenes, mut cards) = (SceneCache::default(), BlockCache::default());
+    let ask = BlockAsk { limits: CARD, shading: FaceShading::Smooth };
+    let mut frame = |bodies| {
+        let view = ViewAsk { show: ShowRules { bodies, ..ShowRules::default() }, ..ViewAsk::default() };
+        gpu_blocks(&bench.scene(&view, &mut scenes), ask, &mut cards)
+    };
+    let solid = frame(BodiesSeen::Solid);
+    let through = frame(BodiesSeen::Through);
+    let passes = |blocks: &GpuBlocks| {
+        let rows = blocks.pieces.iter().filter_map(|piece| blocks.looks.get(usize::try_from(piece.first_row).ok()?));
+        rows.map(|look| look.pass).collect::<Vec<_>>()
+    };
+    assert!(!solid.pieces.is_empty() && passes(&solid).iter().all(|pass| *pass == Pass::Solid), "{:?}", passes(&solid));
+    assert!(passes(&through).iter().all(|pass| *pass == Pass::Ghost), "{:?}", passes(&through));
+    assert_eq!(solid.geometry, through.geometry, "the geometry on the card");
+}
+
+/// THE STEP BACK OUT OF A PART SENDS THE CARD NOTHING: a part of two bodies beside an empty one, the empty one entered
+/// with its neighbours hidden, a block made in it, and the step back to the root - the first frame of the root finds
+/// every piece of the first part held where it lies, built by no one; the bodies let go by a tick are let go. Reported
+/// behaviour: a part made beside an engine of 248 bodies and left, the engine came back body by body.
+#[test]
+fn a_step_back_out_of_a_part_sends_nothing_of_what_stood_beside_it() {
+    let mut bench = Bench::new("blocks-step-back");
+    let root = bench.root();
+    let engine = bench.component(Kind::Part, root, Placement::IDENTITY);
+    bench.enter_through(&[engine]);
+    block_and_shaft(&mut bench);
+    let beside = bench.component(Kind::Part, root, Placement::shift(Vec3 { x: 40.0, y: 0.0, z: 0.0 }));
+    let at_root = ViewAsk { context: Some(ContextPath::root()), ..ViewAsk::default() };
+    let inside = ViewAsk { context: Some(ContextPath::through(vec![beside])), ..ViewAsk::default() };
+    let (mut scenes, mut cards) = (SceneCache::default(), BlockCache::default());
+    let ask = BlockAsk { limits: CARD, shading: FaceShading::Smooth };
+    let mut frame = |bench: &Bench, view: &ViewAsk| {
+        let scene = bench.scene(view, &mut scenes);
+        gpu_blocks(&scene, ask, &mut cards)
+    };
+    let mut failures = Vec::new();
+    let first = frame(&bench, &at_root);
+    let mut held = held_whole(&first);
+    let entered = frame(&bench, &inside);
+    held.keep(&entered);
+    if !entered.pieces.is_empty() || entered.resting.len() != first.pieces.len() {
+        failures.push(format!("inside: {} pieces drawn, {} at rest", entered.pieces.len(), entered.resting.len()));
+    }
+    bench.enter_through(&[beside]);
+    let _made = bench.block(Vec3 { x: 20.0, y: 20.0, z: 10.0 });
+    let added = frame(&bench, &inside);
+    held.keep(&added);
+    added.pieces.iter().for_each(|piece| held.took(piece));
+    let back = frame(&bench, &at_root);
+    if back.pieces.len() <= first.pieces.len() {
+        failures.push(format!("GUARD: back at the root {} pieces are drawn", back.pieces.len()));
+    }
+    let missing = back.pieces.iter().filter(|piece| !held.holds(piece)).count();
+    if missing != 0 || back.stats.rebuilt != 0 {
+        failures.push(format!("back at the root {missing} pieces are not on the card, {:?}", back.stats));
+    }
+    bench.tick(engine, Visibility::Hidden);
+    let hidden = frame(&bench, &at_root);
+    if !hidden.resting.is_empty() {
+        failures.push(format!("a part ticked off keeps {} pieces on the card", hidden.resting.len()));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
