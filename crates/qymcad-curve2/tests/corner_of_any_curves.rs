@@ -11,8 +11,8 @@ use core::f64::consts::{FRAC_PI_2, PI, SQRT_2, TAU};
 
 use qymcad_curve2::At;
 use qymcad_curve2::{
-    Arc2, ArmPair, ChamferLegs, Closure, Contour, Curve, EllipseArc2, End, Ends2, Segment2, Sweep, TaggedEdge, Winding,
-    chamfer, rounding,
+    Arc2, ArmPair, ChamferLegs, Closure, Contour, Curve, EllipseArc2, End, Ends2, RoundingMeasure, Segment2, Sweep,
+    TaggedEdge, Winding, chamfer, radius_measuring, rounding,
 };
 use qymcad_math::{Angle, Length, Point2, Vec2};
 
@@ -307,4 +307,37 @@ fn a_square_rounded_at_every_corner_by_half_its_side_is_a_circle() {
     let corner = SquareCorner::new(Square { along: 4.0, up: 4.0 });
     let turn = corner.arms().turn().expect("a turn");
     assert!((turn.to_radians() - FRAC_PI_2).abs() < 1e-9, "a square corner turns {turn:?}");
+}
+
+/// A FILLET GIVEN BACK BY ITS CHORD AND BY ITS ARC: of every pair of curves and radius that takes a fillet, the radius
+/// that gives the chord, or the length of the arc, that fillet measures is its own. Reported behaviour: a line square to
+/// an arc of R20 given a chord of 5 got one of 4.609.
+#[test]
+fn the_radius_that_gives_the_chord_or_the_arc_of_a_fillet_is_its_own() {
+    let mut faults = Vec::new();
+    let mut taken = 0;
+    for first in KINDS {
+        for second in KINDS {
+            let (one, other) = (arriving(first), leaving(second));
+            let arms = ArmPair {
+                first: &one,
+                first_end: end_at_vertex(&one),
+                second: &other,
+                second_end: end_at_vertex(&other),
+            };
+            for radius in [0.2, 1.0, 2.0] {
+                let Some(fillet) = rounding(arms, Length::mm(radius)) else { continue };
+                taken += 1;
+                for measure in [RoundingMeasure::Chord, RoundingMeasure::Arc] {
+                    let size = fillet.measured(measure);
+                    let back = radius_measuring(arms, measure, size);
+                    if back.is_none_or(|back| (back.mm - radius).abs() > 1e-6) {
+                        faults.push(format!("{first} and {second}, R{radius}, {measure:?} {size:?}: {back:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(taken >= 40, "GUARD: {taken} fillets of 48 taken");
+    assert!(faults.is_empty(), "{faults:#?}");
 }

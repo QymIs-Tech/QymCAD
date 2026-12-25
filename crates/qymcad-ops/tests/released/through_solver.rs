@@ -12,7 +12,7 @@ use qymcad_math::{Point2, Vec2};
 use qymcad_ops::{HeldTie, ItemTransform, LineBy, Shape, Spot};
 
 use crate::bench::{Bench, curves};
-use crate::kit::{Leg, SAME, ends, lines, transformed};
+use crate::kit::{Leg, SAME, constraint_made, ends, lines, transformed};
 use crate::ties::constrain;
 
 /// Where a point of the sketch stands now.
@@ -112,10 +112,7 @@ fn a_length_changed_moves_the_middle_of_a_line_and_what_is_tied_there() {
         40.0,
         HeldSize::Refused,
     ));
-    let length = made
-        .iter()
-        .find_map(|id| if let qymcad_doc::AnyId::Constraint(c) = id { Some(*c) } else { None })
-        .expect("the length");
+    let length = constraint_made(&made);
     let _longer =
         bench.set(ValueKey::Dimension(DimensionValue { sketch, constraint: length }), ValueInput::Literal(60.0));
     bench.settle();

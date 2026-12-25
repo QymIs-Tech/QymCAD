@@ -327,13 +327,27 @@ fn circle() -> Result<Row, KitFault> {
         skips: box_hidden(),
         // a circle drawn about the centre of the circle of `line-through-circle` owns a centre of its own, held on that
         // point: one circle and one point more
-        fixtures: vec![FixtureCase {
-            fixture: fixture(LINE_THROUGH_CIRCLE)?,
-            picks: vec![Aim::Sheet(Point2 { x: 0.0, y: 0.0 }), Aim::Sheet(Point2 { x: 0.0, y: 5.0 })],
-            outcome: ModeOutcome::Builds(across(Counted { points: 1, circles: 1, ..Counted::default() })),
-            mode: None,
-            setup: qymcad_tool::FixtureSetup::default(),
-        }],
+        fixtures: vec![
+            FixtureCase {
+                fixture: fixture(LINE_THROUGH_CIRCLE)?,
+                picks: vec![Aim::Sheet(Point2 { x: 0.0, y: 0.0 }), Aim::Sheet(Point2 { x: 0.0, y: 5.0 })],
+                outcome: ModeOutcome::Builds(across(Counted { points: 1, circles: 1, ..Counted::default() })),
+                mode: None,
+                setup: qymcad_tool::FixtureSetup::default(),
+            },
+            // touching the line and the circle there, its place not clicked yet: Enter asks for the place, and the radius
+            // is typed
+            FixtureCase {
+                fixture: fixture(LINE_THROUGH_CIRCLE)?,
+                picks: vec![Aim::OnCurve(Point2 { x: 15.0, y: 0.0 }), Aim::OnCurve(Point2 { x: 0.0, y: 10.0 })],
+                outcome: ModeOutcome::Refuses(RefusalKind::Said(MessageKey::Builtin(key!("sk-tangent-place")))),
+                mode: Some(mode(ModeCodes { group: "mode", choice: "touching" })?),
+                setup: qymcad_tool::FixtureSetup {
+                    sweeps: vec![named("touching-radius", FieldKey::new)?],
+                    ..qymcad_tool::FixtureSetup::default()
+                },
+            },
+        ],
         sequences: Vec::new(),
     })
 }

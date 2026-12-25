@@ -199,7 +199,7 @@ fn left_over(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId> {
 
 /// THE MIDDLE OF A LINE A DELETED MIDPOINT HELD goes with it where nothing else stands on it or names it: no debris is
 /// left behind.
-fn lone_middles(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId> {
+pub(super) fn lone_middles(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId> {
     let going = |c: Id<qymcad_doc::ConstraintRec>| doomed.contains(&AnyId::Constraint(c));
     sketch
         .constraints
@@ -214,15 +214,20 @@ fn lone_middles(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId> {
 }
 
 /// THE POINTS A DELETED DIMENSION STOOD ON BY ITSELF ([`SketchRec::dimension_anchors`]) go with it, their ties with
-/// them, where no dimension left stands on them: what the dimension made for itself is not left behind.
-fn anchors_let_go(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId> {
+/// them, where no dimension left stands on them and no curve left is drawn on them: what the dimension made for itself
+/// is not left behind.
+pub(super) fn anchors_let_go(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId> {
     let going = |c: Id<qymcad_doc::ConstraintRec>| doomed.contains(&AnyId::Constraint(c));
     let anchors = sketch.dimension_anchors();
+    let drawn_on = |point| {
+        let staying = sketch.entities.iter().filter(|e| !doomed.contains(&AnyId::Entity(e.id)));
+        staying.into_iter().any(|e| e.kind.stands_on(|on| on == point))
+    };
     let mut out = Vec::new();
     for point in anchors.points {
         let measured_still =
             sketch.constraints.iter().any(|c| c.dimension.is_some() && !going(c.id) && c.kind.ties_point(point));
-        if measured_still {
+        if measured_still || drawn_on(point) {
             continue;
         }
         out.push(AnyId::SketchPoint(point));

@@ -23,7 +23,7 @@ use qymcad_ops::{
 };
 
 use crate::bench::{Bench, at};
-use crate::kit::{Leg, SAME, corner_cut, ends, freedom, kinds, lines, lit, point_at, rect};
+use crate::kit::{Leg, SAME, constraint_made, corner_cut, ends, freedom, kinds, lines, lit, point_at, rect};
 use crate::ties::{constrain, dimension};
 
 /// A bench and a sketch drawn in it.
@@ -202,10 +202,7 @@ fn sized_rectangle(name: &str) -> Sized {
     let made = bench.run(&dimension(sketch, width, 40.0, HeldSize::Refused));
     let height = ConstraintKind::Distance { first: c.second, second: c.third, axis: DistanceAxis::Aligned };
     bench.run(&dimension(sketch, height, 30.0, HeldSize::Refused));
-    let width = made
-        .iter()
-        .find_map(|id| if let qymcad_doc::AnyId::Constraint(k) = id { Some(*k) } else { None })
-        .expect("the width");
+    let width = constraint_made(&made);
     Sized { drawn: Drawn { bench, sketch }, width }
 }
 

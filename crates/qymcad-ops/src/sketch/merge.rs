@@ -20,8 +20,8 @@ use std::collections::BTreeSet;
 
 use qymcad_curve2::weld::Grid;
 use qymcad_doc::{
-    AnyId, ConstraintKind, EntityRec, Evaluation, Id, IdMap, IdMove, LinePoints, Record, SketchPointRec, SketchRec,
-    StoreEdit,
+    AnyId, ConstraintKind, CurveRef, EllipseFrame, EntityKind, EntityRec, Evaluation, Id, IdMap, IdMove, LinePoints,
+    Record, SketchPointRec, SketchRec, StoreEdit,
 };
 use qymcad_math::{Length, tol};
 
@@ -144,7 +144,13 @@ fn merge_in(sketch: &mut SketchRec, merge: Merge) -> Vec<AnyId> {
     let mut map = IdMap::default();
     map.insert(IdMove { from: merge.gone, to: merge.keep });
     sketch.remap(&map);
-    sketch.constraints.iter().filter(|c| degenerate(&c.kind)).map(|c| AnyId::Constraint(c.id)).collect()
+    tied_to_themselves(sketch)
+}
+
+/// Every constraint of `sketch` that ties a point to itself or to a curve it is a point of ([`degenerate`]): what a
+/// merge or a curve laid again by other points leaves holding nothing.
+pub(super) fn tied_to_themselves(sketch: &SketchRec) -> Vec<AnyId> {
+    sketch.constraints.iter().filter(|c| degenerate(sketch, &c.kind)).map(|c| AnyId::Constraint(c.id)).collect()
 }
 
 /// What a weld of close points did.
@@ -342,8 +348,10 @@ fn take(sketch: &mut SketchRec, meet: Meet, takes: Takes<'_>, welded: &mut Welde
 }
 
 /// Whether a constraint ties a point to itself: a pair of one point, a line from a point to itself, a point held on
-/// a line it ends.
-fn degenerate(kind: &ConstraintKind) -> bool {
+/// a line it ends, on a circle or an ellipse an arc of which ends there, on a spline it is a node of. The curve holds
+/// its own points: a corner of two curves trimmed at one crossing kept both ties of its ends to them, and both were
+/// redundant.
+fn degenerate(sketch: &SketchRec, kind: &ConstraintKind) -> bool {
     let line = |l: &LinePoints| l.start == l.end;
     let mut lines = false;
     each_line_mut(&mut kind.clone(), &mut |l| lines |= line(l));
@@ -359,6 +367,11 @@ fn degenerate(kind: &ConstraintKind) -> bool {
             ConstraintKind::Equal { first, second } => line(first) || line(second),
             ConstraintKind::Midpoint { point, of } => line(of) || *point == of.start || *point == of.end,
             ConstraintKind::PointOnLine { point, line: on } => *point == on.start || *point == on.end,
+            ConstraintKind::PointOnCircle { point, centre } => {
+                on_its_own_curve(sketch, *point, &CurveRef::Round { centre: *centre })
+            }
+            ConstraintKind::PointOnEllipse { point, ellipse } => ends_one_of_oval(sketch, *point, ellipse),
+            ConstraintKind::PointOnCurve { point, curve } => on_its_own_curve(sketch, *point, curve),
             ConstraintKind::Fixed { .. }
             | ConstraintKind::FixedRadius { .. }
             | ConstraintKind::Orientation { .. }
@@ -369,9 +382,6 @@ fn degenerate(kind: &ConstraintKind) -> bool {
             | ConstraintKind::MidpointOnArc { .. }
             | ConstraintKind::Tangent { .. }
             | ConstraintKind::Symmetric { .. }
-            | ConstraintKind::PointOnCircle { .. }
-            | ConstraintKind::PointOnEllipse { .. }
-            | ConstraintKind::PointOnCurve { .. }
             | ConstraintKind::TangentCurves { .. }
             | ConstraintKind::AngleLines { .. }
             | ConstraintKind::Diameter { .. }
@@ -380,4 +390,29 @@ fn degenerate(kind: &ConstraintKind) -> bool {
             | ConstraintKind::CurveDistance { .. }
             | ConstraintKind::ArcLength { .. } => false,
         }
+}
+
+/// Whether `point` is an end or a node of a curve lying on `curve`.
+fn on_its_own_curve(sketch: &SketchRec, point: Id<SketchPointRec>, curve: &CurveRef) -> bool {
+    match curve {
+        CurveRef::Point { point: other } => point == *other,
+        CurveRef::Line(line) => point == line.start || point == line.end,
+        CurveRef::Round { centre } => {
+            ends_one(sketch, point, |kind| matches!(kind, EntityKind::Arc(arc) if arc.centre == *centre))
+        }
+        CurveRef::Arc(arc) => point == arc.start || point == arc.end,
+        CurveRef::Oval { ellipse, .. } => ends_one_of_oval(sketch, point, ellipse),
+        CurveRef::Spline { curve } => sketch.entities.get(*curve).is_some_and(|e| e.kind.points().contains(&point)),
+    }
+}
+
+/// Whether `point` is an end of an arc of the ellipse `oval`.
+fn ends_one_of_oval(sketch: &SketchRec, point: Id<SketchPointRec>, oval: &EllipseFrame) -> bool {
+    ends_one(sketch, point, |kind| matches!(kind, EntityKind::Ellipse { frame, .. } if frame == oval))
+}
+
+/// Whether `point` is an end of a curve `of_kind` takes.
+fn ends_one(sketch: &SketchRec, point: Id<SketchPointRec>, of_kind: impl Fn(&EntityKind) -> bool) -> bool {
+    let ends = |entity: &EntityRec| super::geometry::ends_of(&entity.kind).is_some_and(|ends| ends.has(point));
+    sketch.entities.iter().any(|entity| of_kind(&entity.kind) && ends(entity))
 }

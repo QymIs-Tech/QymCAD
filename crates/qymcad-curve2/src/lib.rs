@@ -40,7 +40,10 @@ pub use bspline::{
 pub use bulge::Bulge;
 pub use circle::{Circle2, ThreePoints, circle_round, circle_through};
 pub use contour::{Closure, Contour, ContourRefusal, Station, TaggedEdge, Winding};
-pub use corner::{ArmPair, ChamferCut, ChamferLegs, Half, Rounding, chamfer, rounding, rounding_within};
+pub use corner::{
+    ArmPair, ChamferCut, ChamferLegs, Half, Rounding, RoundingMeasure, chamfer, radius_measuring, rounding,
+    rounding_within,
+};
 pub use map::{Frames, Map2};
 pub use meet::{ListedMeeting, MeetReach, Meeting, Nearby, crossings_near};
 pub use nearest::At;

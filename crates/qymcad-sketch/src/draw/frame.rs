@@ -606,8 +606,13 @@ impl<R: ShapeRule> Tool for Drawer<R> {
     }
 
     fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
-        if let Err(wanted) = usual::inputs(self.rule.spec(), state) {
-            return Draft::Waiting(wanted);
+        match usual::inputs(self.rule.spec(), state) {
+            // a number emptied is asked for before the clicks still to come: the last of them lays the shape at once
+            Err(slot @ Wanted::Slot(_)) => {
+                return Draft::Waiting(usual::unread(self.rule.spec(), state, read).unwrap_or(slot));
+            }
+            Err(field @ Wanted::Field(_)) => return Draft::Waiting(field),
+            Ok(_) => {}
         }
         let Ok(sketch) = open_sketch(read) else { return waiting_on_first(self.rule.spec()) };
         match state.editing.record() {

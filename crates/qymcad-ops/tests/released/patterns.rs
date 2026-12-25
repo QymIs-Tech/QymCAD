@@ -12,7 +12,7 @@ use qymcad_ops::{
 };
 
 use crate::bench::{Bench, curves, points};
-use crate::kit::{Leg, SAME, lines, lit, row_by_step, transformed};
+use crate::kit::{Leg, SAME, constraint_made, lines, lit, row_by_step, transformed};
 
 /// A circle of R1 about the origin in a fresh sketch: the bench, the sketch and the circle.
 struct Source {
@@ -264,10 +264,7 @@ fn a_copy_of_a_slot_sized_on_its_second_end_follows_its_source() {
         2.0,
         HeldSize::Refused,
     ));
-    let constraint = sized
-        .iter()
-        .find_map(|id| if let qymcad_doc::AnyId::Constraint(c) = id { Some(*c) } else { None })
-        .expect("the radius");
+    let constraint = constraint_made(&sized);
     bench.run(&OpRequest::Sketch(SketchOp::Pattern(SketchPattern {
         sketch,
         pattern: None,
@@ -507,10 +504,7 @@ fn a_size_typed_for_a_copy_sizes_its_source_and_every_copy() {
         2.0,
         HeldSize::Refused,
     ));
-    let source_size = sized
-        .iter()
-        .find_map(|id| if let qymcad_doc::AnyId::Constraint(c) = id { Some(*c) } else { None })
-        .expect("the radius of the source");
+    let source_size = constraint_made(&sized);
     bench.run(&OpRequest::Sketch(SketchOp::Pattern(SketchPattern {
         sketch,
         pattern: None,

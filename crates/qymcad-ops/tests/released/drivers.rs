@@ -5,7 +5,7 @@
 //! dimension has its value and is read by another formula.
 
 use qymcad_doc::{
-    AnyId, ConstraintKind, DimensionValue, DistanceAxis, FeatureField, FeatureValue, Id, LinePoints, SketchItem,
+    ConstraintKind, DimensionValue, DistanceAxis, FeatureField, FeatureValue, Id, LinePoints, SketchItem,
     SketchItemValue, SketchRec, ValueInput, ValueKey, evaluate,
 };
 use qymcad_math::{Point2, Vec3};
@@ -14,7 +14,7 @@ use qymcad_session::OpOutcome;
 use qymcad_value::Ident;
 
 use crate::bench::Bench;
-use crate::kit::{Leg, ends, formula, kinds, lines};
+use crate::kit::{Leg, constraint_made, ends, formula, kinds, lines};
 use crate::ties::dimension;
 
 /// How near a solved length must come to its value, mm.
@@ -35,8 +35,7 @@ fn measured(bench: &mut Bench, length: f64) -> Measured {
     let line = ends(&bench.sketch_held(sketch), drawn[0]);
     let across = ConstraintKind::Distance { first: line.start, second: line.end, axis: DistanceAxis::Aligned };
     let made = bench.run(&dimension(sketch, across, length, HeldSize::Refused));
-    let constraint =
-        made.iter().find_map(|id| if let AnyId::Constraint(c) = id { Some(*c) } else { None }).expect("the dimension");
+    let constraint = constraint_made(&made);
     Measured { sketch, line, key: DimensionValue { sketch, constraint } }
 }
 

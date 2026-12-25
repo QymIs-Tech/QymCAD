@@ -7,16 +7,11 @@
 
 use qymcad_doc::{Combine, ContourRec, EntityRec, Extent, Id, LaidCurves, NameId, Node, SketchRec, Value};
 use qymcad_math::{Point2, Point3, Vec2};
-use qymcad_ops::{EllipseArcBy, EllipseBy, ItemTransform, LineBy, RectBy, Shape, Spot};
+use qymcad_ops::{EllipseArcBy, EllipseBy, ItemTransform, RectBy, Shape, Spot};
 use qymcad_rebuild::BodyKey;
 
 use crate::bench::{Bench, curves};
-use crate::kit::{Leg, made_node, prism, transformed};
-
-/// A line from `leg.from` to `leg.to`.
-fn line(leg: Leg) -> Shape {
-    Shape::Line(LineBy { from: Spot::At(leg.from), to: Spot::At(leg.to) })
-}
+use crate::kit::{Leg, line, made_node, prism, transformed};
 
 /// The closed contour of `sketch` holding `inside`.
 fn region_at(bench: &Bench, sketch: Id<SketchRec>, inside: Point2) -> Id<ContourRec> {

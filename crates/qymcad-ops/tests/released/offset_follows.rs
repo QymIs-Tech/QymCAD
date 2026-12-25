@@ -20,7 +20,7 @@ use qymcad_ops::{
 };
 
 use crate::bench::{Bench, curves};
-use crate::kit::{Leg, SAME, corner_cut, freedom, kinds, lines, lit, offset_left, point_at, rect};
+use crate::kit::{Leg, SAME, constraint_made, corner_cut, freedom, kinds, lines, lit, offset_left, point_at, rect};
 use crate::ties::dimension;
 
 /// The request offsetting `entities` of `sketch` by `distance` to `side`.
@@ -51,10 +51,7 @@ fn sized(name: &str) -> Sized {
     let laid = bench.run(&dimension(sketch, across, 30.0, HeldSize::Refused));
     let up = ConstraintKind::Distance { first: c.second, second: c.third, axis: DistanceAxis::Aligned };
     bench.run(&dimension(sketch, up, 20.0, HeldSize::Refused));
-    let constraint = laid
-        .iter()
-        .find_map(|id| if let qymcad_doc::AnyId::Constraint(k) = id { Some(*k) } else { None })
-        .expect("the width");
+    let constraint = constraint_made(&laid);
     Sized { bench, sketch, sides, width: ValueKey::Dimension(DimensionValue { sketch, constraint }) }
 }
 

@@ -14,23 +14,27 @@ use std::collections::BTreeSet;
 
 use qymcad_curve2::{Curve, End, MeetReach, Segment2, Span};
 use qymcad_doc::{
-    AnyId, ConstraintKind, Edit, EntityKind, EntityRec, Id, LinePoints, Refusal, SketchPointRec, SketchRec, StoreEdit,
+    AnyId, ConstraintKind, Edit, EntityKind, EntityRec, FigureShape, Id, LinePoints, Refusal, SketchPointRec,
+    SketchRec, StoreEdit,
 };
 use qymcad_math::{Point2, tol};
 
 use super::draw::point_on;
 use super::geometry::ends_of;
+use super::items::{anchors_let_go, lone_middles};
 use super::lay::{Anchors, lay_beside, relay, relay_piece};
-use super::merge::{Meet, merge, merge_of, weld_close};
+use super::merge::{Meet, merge, merge_of, tied_to_themselves, weld_close};
+use super::shapes::is_line_between;
 use super::work::Work;
 use crate::remove::{deletion, remove_all};
 
 mod held;
 
-use crate::{Applied, BreakAt, Cascade, CrossingAt, ExtendCurve, ExtendEnds, ExtendTill, TrimAt, TrimPath};
+use crate::{Applied, BreakAt, Cascade, CrossingAt, ExtendCurve, ExtendEnds, ExtendTill, TrialProbe, TrimAt, TrimPath};
 use held::end_joined;
 
 mod extend;
+mod stands;
 pub(super) use extend::{ExtendPlaces, extend, extend_places, extensions, power_trim};
 pub use extend::{step_cuts, trail_crosses};
 pub(super) use held::{EndPlace, places_the_end};
@@ -119,14 +123,23 @@ pub(super) fn trim_plan(sketch: &SketchRec, entity: Id<EntityRec>, near: Point2)
     })
 }
 
-/// Trims a curve at a place.
-pub(super) fn trim(edit: &mut Edit<'_>, op: TrimAt) -> Result<Applied, Refusal> {
+/// Trims a curve at a place, the ties it lays judged by `probe` ([`stands::keep_what_holds`]).
+pub(super) fn trim(edit: &mut Edit<'_>, op: TrimAt, probe: &dyn TrialProbe) -> Result<Applied, Refusal> {
+    let mut applied = trim_one(edit, op)?;
+    stands::keep_what_holds(edit, op.sketch, &mut applied, probe)?;
+    Ok(applied)
+}
+
+/// Trims a curve at a place, every new end held on the curve that cut it.
+fn trim_one(edit: &mut Edit<'_>, op: TrimAt) -> Result<Applied, Refusal> {
     let mut work = Work::open(edit, op.sketch)?;
     let plan = trim_plan(&work.sketch, op.entity, op.near).ok_or_else(super::refusals::no_size)?;
     let entity = work.sketch.entities.get(op.entity).cloned().ok_or_else(|| Refusal::gone(AnyId::Entity(op.entity)))?;
     let curve = work.sketch.curve(&entity).ok_or_else(super::refusals::no_size)?;
     let ends = ends_of(&entity.kind);
     let range = curve.range();
+    let was = work.sketch.clone();
+    let mut pieces = vec![op.entity];
     let mut gone = broken_figures(&work.sketch, &[op.entity]);
     match plan {
         TrimPlan::Whole => gone.push(AnyId::Entity(op.entity)),
@@ -178,9 +191,11 @@ pub(super) fn trim(edit: &mut Edit<'_>, op: TrimAt) -> Result<Applied, Refusal> 
                     &entity,
                 )?;
                 one_straight(&mut work, Pieces { kept: op.entity, rest })?;
+                pieces.push(rest);
             }
         }
     }
+    gone.extend(stands::settle_on_pieces(&mut work, stands::Cut { was: &was, pieces: &pieces }));
     let applied = work.close()?;
     finish(edit, applied, &Leftovers { sketch: op.sketch, gone: &gone, keep: &[] })
 }
@@ -282,11 +297,15 @@ pub(super) struct Leftovers<'g> {
 
 /// Makes one point of the points of curves the cut left standing in one place ([`weld_close`]), then removes what the
 /// cut let go of from the sketch put back by `applied`, and the points no curve stands on any more that stood on a
-/// curve before or were made by the edit: a lone point the person placed stays.
+/// curve before or were made by the edit: a lone point the person placed stays, one made for a dimension goes with it.
 pub(super) fn finish(edit: &mut Edit<'_>, mut applied: Applied, left: &Leftovers<'_>) -> Result<Applied, Refusal> {
     let Leftovers { sketch, gone, keep } = *left;
+    // a tie that tied a point to itself before the cut is not of the cut and stays
+    let held = edit.base().view().sketch(sketch).map(tied_to_themselves).unwrap_or_default();
     let mut work = Work::open(edit, sketch)?;
     let welded = weld_close(&mut work, keep);
+    // a tie moved with an end to the end of the piece it names holds that piece on itself
+    let empty: Vec<AnyId> = tied_to_themselves(&work.sketch).into_iter().filter(|tie| !held.contains(tie)).collect();
     work.close()?;
     for point in welded.gone.iter().map(|p| AnyId::SketchPoint(*p)) {
         if applied.made.contains(&point) {
@@ -296,58 +315,118 @@ pub(super) fn finish(edit: &mut Edit<'_>, mut applied: Applied, left: &Leftovers
         }
     }
     let mut roots: Vec<AnyId> = gone.to_vec();
-    roots.extend(welded.dropped);
-    let going: BTreeSet<Id<EntityRec>> =
-        gone.iter().filter_map(|g| if let AnyId::Entity(e) = g { Some(*e) } else { None }).collect();
-    let base = edit.base().view();
-    let was = base.sketch(sketch);
-    let view = edit.view();
-    if let Some(s) = view.sketch(sketch) {
-        let used: BTreeSet<Id<SketchPointRec>> =
-            s.entities.iter().filter(|e| !going.contains(&e.id)).flat_map(|e| e.kind.points()).collect();
-        let stood: BTreeSet<Id<SketchPointRec>> =
-            was.map(|w| w.entities.iter().flat_map(|e| e.kind.points()).collect()).unwrap_or_default();
-        let new = |p: &Id<SketchPointRec>| was.is_none_or(|w| !w.points.contains(*p));
-        roots.extend(
-            s.points
-                .ids()
-                .filter(|p| {
-                    !used.contains(p) && !s.frame.holds(*p) && !keep.contains(p) && (stood.contains(p) || new(p))
-                })
-                .map(AnyId::SketchPoint),
-        );
+    roots.extend(empty);
+    roots.extend(left_alone(edit, left));
+    let mut doomed = deletion(edit.view().as_view(), &roots, Cascade::Alone);
+    let with_them = |s: &SketchRec| [middles_let_go(edit, s, &doomed), anchors_let_go(s, &doomed)].concat();
+    let let_go = edit.view().sketch(sketch).map(with_them).unwrap_or_default();
+    if !let_go.is_empty() {
+        roots.extend(let_go);
+        doomed = deletion(edit.view().as_view(), &roots, Cascade::Alone);
     }
-    let doomed = deletion(edit.view().as_view(), &roots, Cascade::Alone);
     remove_all(edit, &doomed)?;
     applied.removed.extend(doomed);
     Ok(applied)
 }
 
+/// The points no curve stands on once those of `left` are gone, that stood on a curve before the edit or were made by
+/// it, but those kept.
+fn left_alone(edit: &Edit<'_>, left: &Leftovers<'_>) -> Vec<AnyId> {
+    let base = edit.base().view();
+    let was = base.sketch(left.sketch);
+    let view = edit.view();
+    let Some(now) = view.sketch(left.sketch) else { return Vec::new() };
+    let going: BTreeSet<Id<EntityRec>> =
+        left.gone.iter().filter_map(|g| if let AnyId::Entity(e) = g { Some(*e) } else { None }).collect();
+    let used: BTreeSet<Id<SketchPointRec>> =
+        now.entities.iter().filter(|e| !going.contains(&e.id)).flat_map(|e| e.kind.points()).collect();
+    let placed = placed_alone(was);
+    let alone = now.points.ids().filter(|p| !used.contains(p) && !now.frame.holds(*p) && !left.keep.contains(p));
+    alone.filter(|p| !placed.contains(p)).map(AnyId::SketchPoint).collect()
+}
+
+/// The points no curve stood on before the edit: those the person placed, and the centres of rectangles.
+fn placed_alone(was: Option<&SketchRec>) -> BTreeSet<Id<SketchPointRec>> {
+    let Some(was) = was else { return BTreeSet::new() };
+    let mut placed: BTreeSet<Id<SketchPointRec>> = was.points.ids().collect();
+    for point in was.entities.iter().flat_map(|e| e.kind.points()) {
+        placed.remove(&point);
+    }
+    placed
+}
+
+/// The middles the cut leaves holding nothing ([`lone_middles`]), but a point the person placed there and
+/// the centre of a rectangle that stays one: the centre of a rectangle whose corner was trimmed away goes with the
+/// corner.
+fn middles_let_go(edit: &Edit<'_>, sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId> {
+    let base = edit.base().view();
+    let was = base.sketch(sketch.id);
+    let mut stay = rectangle_centres(sketch, doomed);
+    stay.extend(was.map(at_middles_of_lines).unwrap_or_default().intersection(&placed_alone(was)));
+    lone_middles(sketch, doomed)
+        .into_iter()
+        .filter(|middle| !matches!(middle, AnyId::SketchPoint(point) if stay.contains(point)))
+        .collect()
+}
+
+/// The points of `sketch` held at the middle of a line drawn in it. The centre of a rectangle is held at the middle of
+/// its diagonal, and none is drawn there unless the rectangle was asked with its diagonals.
+fn at_middles_of_lines(sketch: &SketchRec) -> BTreeSet<Id<SketchPointRec>> {
+    let drawn = |line: LinePoints| sketch.entities.iter().any(|e| is_line_between(&e.kind, line));
+    let held = |kind: &ConstraintKind| {
+        if let ConstraintKind::Midpoint { point, of } = kind { drawn(*of).then_some(*point) } else { None }
+    };
+    let centres = rectangle_centres(sketch, &BTreeSet::new());
+    sketch.constraints.iter().filter_map(|c| held(&c.kind)).filter(|point| !centres.contains(point)).collect()
+}
+
+/// The centres of the rectangles of `sketch` that are not among the `doomed`.
+fn rectangle_centres(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> BTreeSet<Id<SketchPointRec>> {
+    sketch
+        .figures
+        .iter()
+        .filter(|figure| !doomed.contains(&AnyId::Figure(figure.id)))
+        .filter_map(|figure| match &figure.shape {
+            FigureShape::Rectangle(frame) => Some(frame.centre),
+            FigureShape::Polygon(_) | FigureShape::Slot => None,
+        })
+        .collect()
+}
+
 /// Breaks a curve in two at a point; a closed curve is broken there and half way round.
 pub(super) fn break_at(edit: &mut Edit<'_>, op: BreakAt) -> Result<Applied, Refusal> {
     let mut work = Work::open(edit, op.sketch)?;
-    split(&mut work, op.entity, op.at)?;
+    let split = split(&mut work, op.entity, op.at)?;
     let applied = work.close()?;
-    finish(edit, applied, &Leftovers { sketch: op.sketch, gone: &[], keep: &[] })
+    finish(edit, applied, &Leftovers { sketch: op.sketch, gone: &split.untrue, keep: &[] })
 }
 
-/// Splits a curve at the place nearest `at`; answers the point the two pieces share. The halves of a line keep what
+/// A curve split in two.
+pub(super) struct Split {
+    /// The point the two pieces share.
+    pub(super) point: Id<SketchPointRec>,
+    /// The ties true of neither piece, to be let go.
+    pub(super) untrue: Vec<AnyId>,
+}
+
+/// Splits a curve at the place nearest `at`. The halves of a line keep what
 /// held it level or upright: left on the line's far ends only, the point between was free to leave the line - two
 /// constraints and seven freedoms where there are three and six.
-pub(super) fn split(work: &mut Work<'_, '_>, entity: Id<EntityRec>, at: Point2) -> Result<Id<SketchPointRec>, Refusal> {
+pub(super) fn split(work: &mut Work<'_, '_>, entity: Id<EntityRec>, at: Point2) -> Result<Split, Refusal> {
+    let was = work.sketch.clone();
     let record = work.sketch.entities.get(entity).cloned().ok_or_else(|| Refusal::gone(AnyId::Entity(entity)))?;
     let curve = work.sketch.curve(&record).ok_or_else(super::refusals::no_size)?;
     let t = curve.nearest(at).t;
     let range = curve.range();
     let point = work.point(curve.at(t))?;
-    if let Some(ends) = ends_of(&record.kind) {
+    let rest = if let Some(ends) = ends_of(&record.kind) {
         relay_piece(
             work,
             entity,
             &curve.piece(Span { from: range.from, to: t }),
             Anchors { start: Some(ends.start), end: Some(point) },
         )?;
-        lay_beside(
+        let rest = lay_beside(
             work,
             &curve.piece(Span { from: t, to: range.to }),
             Anchors { start: Some(point), end: Some(ends.end) },
@@ -356,6 +435,7 @@ pub(super) fn split(work: &mut Work<'_, '_>, entity: Id<EntityRec>, at: Point2) 
         if matches!(record.kind, EntityKind::Line(_)) {
             level_halves(work, Halves { start: ends.start, middle: point, end: ends.end })?;
         }
+        rest
     } else {
         let half = half_way(&curve, t);
         let other = work.point(curve.at(half))?;
@@ -370,9 +450,10 @@ pub(super) fn split(work: &mut Work<'_, '_>, entity: Id<EntityRec>, at: Point2) 
             &curve.piece(Span { from: half, to: t }),
             Anchors { start: Some(other), end: Some(point) },
             &record,
-        )?;
-    }
-    Ok(point)
+        )?
+    };
+    let untrue = stands::settle_on_pieces(work, stands::Cut { was: &was, pieces: &[entity, rest] });
+    Ok(Split { point, untrue })
 }
 
 /// The place half way round a closed curve from the place `t`: where a closed curve broken at `t` is broken too, so it
@@ -490,7 +571,7 @@ pub(super) fn cut_at_crossing(edit: &mut Edit<'_>, op: CrossingAt) -> Result<App
 fn broken_figures(sketch: &SketchRec, cut: &[Id<EntityRec>]) -> Vec<AnyId> {
     let mut out = Vec::new();
     for figure in sketch.figures.iter() {
-        let plain = matches!(figure.shape, qymcad_doc::FigureShape::Polygon(_) | qymcad_doc::FigureShape::Slot);
+        let plain = matches!(figure.shape, FigureShape::Polygon(_) | FigureShape::Slot);
         if plain && figure.curves.iter().any(|c| cut.contains(c)) {
             out.push(AnyId::Figure(figure.id));
             out.extend(figure.own.iter().map(|c| AnyId::Constraint(*c)));
@@ -507,7 +588,7 @@ pub(super) struct Through {
     pub(super) first: Vec<Id<EntityRec>>,
     /// The pieces of the second curve that end at the point.
     pub(super) second: Vec<Id<EntityRec>>,
-    /// The constraints the meeting of the two ends left tying a point to itself.
+    /// The constraints the meeting of the two ends left tying a point to itself, and those true of no piece.
     pub(super) dropped: Vec<AnyId>,
 }
 
@@ -517,11 +598,11 @@ pub(super) struct Through {
 pub(super) fn cut_through(work: &mut Work<'_, '_>, op: CrossingAt, at: Point2) -> Result<Through, Refusal> {
     let first = cut_one(work, op.first, at)?;
     let second = cut_one(work, op.second, at)?;
-    let mut dropped = Vec::new();
+    let mut dropped: Vec<AnyId> = first.untrue.into_iter().chain(second.untrue).collect();
     let point = if first.point == second.point {
         first.point
     } else if let Some(made_one) = merge_of(&work.sketch, Meet { first: first.point, second: second.point }) {
-        dropped = merge(work, made_one);
+        dropped.extend(merge(work, made_one));
         made_one.keep
     } else {
         work.constraint(ConstraintKind::Coincident { first: first.point, second: second.point })?;
@@ -536,6 +617,8 @@ struct OneCut {
     point: Id<SketchPointRec>,
     /// The pieces ending there.
     pieces: Vec<Id<EntityRec>>,
+    /// The ties true of neither piece.
+    untrue: Vec<AnyId>,
 }
 
 /// Cuts one curve at `at`, or takes its end standing there.
@@ -547,11 +630,11 @@ fn cut_one(work: &mut Work<'_, '_>, entity: Id<EntityRec>, at: Point2) -> Result
         .and_then(|e| ends_of(&e.kind))
         .and_then(|ends| work.standing_at([ends.start, ends.end], at));
     if let Some(point) = end {
-        return Ok(OneCut { point, pieces: vec![entity] });
+        return Ok(OneCut { point, pieces: vec![entity], untrue: Vec::new() });
     }
     let before: BTreeSet<Id<EntityRec>> = work.sketch.entities.ids().collect();
-    let point = split(work, entity, at)?;
+    let Split { point, untrue } = split(work, entity, at)?;
     let mut pieces = vec![entity];
     pieces.extend(work.sketch.entities.ids().filter(|e| !before.contains(e)));
-    Ok(OneCut { point, pieces })
+    Ok(OneCut { point, pieces, untrue })
 }

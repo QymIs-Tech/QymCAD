@@ -3,9 +3,9 @@
 
 use super::fillet::Fillet;
 use super::{
-    ARC, AnyId, BY_RADIUS, CHORD, CORNERS, CornerSize, Draft, EntityKind, EntityRec, FILLET_BY, FieldEntry,
-    FieldOrigin, Id, ItemRef, Picked, Product, RADIUS, Refusal, ReopenTarget, SketchOp, SketchRec, SlotFill, SlotValue,
-    ToolRead, ToolSpec, ToolState, ValueInput, sketch_draft, usual,
+    ARC, AnyId, BY_ARC, BY_CHORD, BY_RADIUS, CHORD, CORNERS, CornerSize, Draft, EntityKind, EntityRec, FILLET_BY,
+    FieldEntry, FieldKey, FieldOrigin, Id, ItemRef, Picked, Product, RADIUS, Refusal, ReopenTarget, SketchOp,
+    SketchRec, SlotFill, SlotValue, ToolRead, ToolSpec, ToolState, ValueInput, sketch_draft, usual,
 };
 use super::{BY_TWO, FIRST, SECOND};
 
@@ -32,8 +32,8 @@ pub(super) fn resized(state: &ToolState, at: CornerAt) -> Draft {
     }
 }
 
-/// THE ARC OF A ROUNDED CORNER REOPENED: the box of its size at the arc, its radius read from the dimension it keeps
-/// (or as it stands), the way of the rounding by the radius.
+/// THE ARC OF A ROUNDED CORNER REOPENED: the box of its size at the arc, in the way the size is kept - a radius, a
+/// chord, the length of the arc, two distances - and holding it; the radius it stands at when it keeps no size.
 pub(super) fn reopened(spec: &ToolSpec, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
     let Some(record) = target.record() else { return Err(target.gone()) };
     let gone = || Refusal::gone(record);
@@ -54,12 +54,20 @@ pub(super) fn reopened(spec: &ToolSpec, target: &ReopenTarget, read: &ToolRead<'
     let at = |point| sketch.point_at(point);
     let radius =
         at(round.centre).zip(at(round.start)).map(|(centre, start)| centre.distance(start)).ok_or_else(gone)?;
-    // a rounding that keeps no dimension of its radius shows the radius it stands at
-    state
-        .fields
-        .entry(RADIUS)
-        .or_insert_with(|| FieldEntry::of_input(&ValueInput::Literal(radius), FieldOrigin::Reopened));
-    state.modes.insert(FILLET_BY, BY_RADIUS);
+    // a rounding opens in the way its size is kept; one that keeps none shows the radius it stands at
+    let kept = |field: FieldKey| state.entry(&field).is_some_and(|entry| entry.origin == FieldOrigin::Reopened);
+    let by = if kept(CHORD) {
+        BY_CHORD
+    } else if kept(ARC) {
+        BY_ARC
+    } else {
+        BY_RADIUS
+    };
+    if by == BY_RADIUS && !kept(RADIUS) {
+        let stands = FieldEntry::of_input(&ValueInput::Literal(radius), FieldOrigin::Reopened);
+        state.fields.insert(RADIUS, stands);
+    }
+    state.modes.insert(FILLET_BY, by);
     state.slots.insert(CORNERS, SlotFill::of(vec![SlotValue::Item(Picked::whole(ItemRef::Record(record)))]));
     // the box of a rounding reopened stands open: a click on it acts as it lands, as a second click of a set does
     state.facts.insert(super::CLICKED);

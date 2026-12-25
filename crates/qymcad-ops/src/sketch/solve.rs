@@ -47,8 +47,8 @@ pub(crate) use reached::values_reached;
 use reached::{Landing, Posing, solved_into};
 
 pub(super) use judge::{
-    Ground, Independence, Judged, Judging, Pin, candidate_holds, candidate_misfit, independence, pin_holding,
-    reference_rows, refused, standing_of,
+    Independence, Judged, Judging, Pin, Rowed, candidate_holds, candidate_misfit, independence, judge_in_order,
+    pin_holding, reference_rows, refused, standing_of,
 };
 pub use judge::{RepeatedPins, repeated_pins};
 
@@ -468,18 +468,16 @@ fn moved_dimensions(
         .collect()
 }
 
-/// THE POINTS A CHANGE OF THE DIMENSIONS `moved` LEAVES ALONE: every point of the sketch but those the dimensions tie,
-/// the points of the curves about a centre they size (an arc's ends and centre for its radius) and the points those
-/// stand on. Empty when no dimension moved.
+/// THE POINTS A CHANGE OF THE DIMENSIONS `moved` LEAVES ALONE: every point of the sketch but those the dimensions
+/// size ([`super::sizes::points_sized`]), the points of the curves about a centre they size (an arc's ends and centre
+/// for its radius) and the points those stand on. Empty when no dimension moved.
 fn still_for_values(sketch: &SketchRec, moved: &[Id<ConstraintRec>]) -> Vec<Id<SketchPointRec>> {
     if moved.is_empty() {
         return Vec::new();
     }
     let mut touched: BTreeSet<Id<SketchPointRec>> = BTreeSet::new();
     for constraint in moved.iter().filter_map(|c| sketch.constraints.get(*c)) {
-        constraint.kind.each_point(&mut |point| {
-            touched.insert(point);
-        });
+        touched.extend(super::sizes::points_sized(sketch, constraint));
     }
     let centres: Vec<Id<SketchPointRec>> = touched.iter().copied().collect();
     for centre in centres {

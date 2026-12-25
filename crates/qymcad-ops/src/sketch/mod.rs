@@ -82,7 +82,7 @@ pub(crate) use contours::{ContourPass, empty_waiting};
 pub use corner::curves_ending_at;
 pub(crate) use counts::materialise_counts;
 pub use cut::{step_cuts, trail_crosses};
-pub use frames::{DragHold, FrameCtx};
+pub use frames::{DragHold, FrameCtx, TrimHold};
 pub use geometry::{EndIds, LineFrom, ends_of, farther_end};
 pub use ghost::{
     MarkKind, SheetLine, SheetMark, break_marks, corner_lines, extend_lines, extend_marks, offset_lines, offset_side,
@@ -426,11 +426,11 @@ pub(crate) fn apply_sketch(op: &SketchOp, edit: &mut Edit<'_>, ctx: &ApplyCtx<'_
         SketchOp::MoveLabel(label) => constrain::move_label(edit, *label),
         SketchOp::SetConstruction(change) => constrain::set_use(edit, change),
         SketchOp::DeleteItems(delete) => delete_items(edit, delete),
-        SketchOp::Trim(trim) => cut::trim(edit, *trim),
+        SketchOp::Trim(trim) => cut::trim(edit, *trim, ctx.probe),
         SketchOp::Extend(extend) => cut::extend(edit, *extend),
         SketchOp::Break(at) => cut::break_at(edit, *at),
         SketchOp::CutAtCrossing(at) => cut::cut_at_crossing(edit, *at),
-        SketchOp::PowerTrim(path) => cut::power_trim(edit, path),
+        SketchOp::PowerTrim(path) => cut::power_trim(edit, path, ctx.probe),
         SketchOp::Corner(cut) => {
             let size = sizes::corner_size(work::numbers(edit).as_ref(), &cut.tool)?;
             corner::corner(edit, cut, size)

@@ -144,7 +144,8 @@ pub(crate) fn pressed_kept() -> Vec<CurveCase> {
         .into_iter()
         .map(|kind| {
             let sketch = sketch_of(kind);
-            CurveCase { curve: kind, picks: vec![Aim::OnCurve(sketch.near)], outcome: Makes::Kept.outcome(sketch) }
+            let led = Aim::Sheet(Point2 { x: sketch.near.x + 5.0, y: sketch.near.y + 5.0 });
+            CurveCase { curve: kind, picks: vec![Aim::OnCurve(sketch.near), led], outcome: Makes::Kept.outcome(sketch) }
         })
         .collect()
 }
@@ -223,13 +224,13 @@ fn case_of(tool: SketchTool, contract: &ToolContract, sketch: CurveSketch) -> Cu
         | SketchTool::Ellipse
         | SketchTool::Spline
         | SketchTool::Text
-        | SketchTool::Construction => return drawn(contract, sketch),
+        | SketchTool::Construction => return drawn(contract, sketch, ends_taken(tool, sketch.kind)),
         SketchTool::Delete | SketchTool::Trim => row(vec![on], Makes::Gone),
         SketchTool::Mirror => row(vec![on, Aim::Sheet(Y_AXIS_BELOW)], mirrored(sketch.kind)),
         SketchTool::PatternLinear => row(vec![on], Makes::Tripled),
         SketchTool::PatternCircular => row(vec![on, clear], Makes::Tripled),
         // the curve copied along itself: the path is the curve clicked again
-        SketchTool::PatternPath => row(vec![on.clone(), on], Makes::Tripled),
+        SketchTool::PatternPath => row(vec![on.clone(), on], along_itself(sketch.kind)),
         SketchTool::Offset => row(vec![on, clear], offset(sketch.kind)),
         SketchTool::Copy => row(vec![on, clear, Aim::Sheet(CLEAR_TARGET)], Makes::Doubled),
         SketchTool::Move => row(vec![on, clear, Aim::Sheet(CLEAR_TARGET)], Makes::Kept),
@@ -249,12 +250,13 @@ fn case_of(tool: SketchTool, contract: &ToolContract, sketch: CurveSketch) -> Cu
     CurveCase { curve: sketch.kind, picks: made.picks, outcome: made.makes.outcome(sketch) }
 }
 
-/// What a tool that changes a straight curve and refuses the others makes.
+/// What an extension towards a place clear of everything makes: a line goes to it; a curve goes to the next curve on
+/// its way, and there is none.
 fn kept_on_line(kind: CurveKind) -> Makes {
     match kind {
         CurveKind::Line => Makes::Kept,
         CurveKind::Arc | CurveKind::Circle | CurveKind::Ellipse | CurveKind::Spline => {
-            Makes::Refused(RefusalKind::Structure)
+            said(key!("sketch-extend-meets-nothing"))
         }
     }
 }
@@ -282,6 +284,17 @@ fn mirrored(kind: CurveKind) -> Makes {
         CurveKind::Arc => Makes::Exactly(Counted { points: 4, arcs: 2, ..one }),
         CurveKind::Circle => Makes::Exactly(Counted { points: 1, circles: 2, ..one }),
         CurveKind::Ellipse => Makes::Exactly(Counted { points: 4, ellipses: 2, ..one }),
+    }
+}
+
+/// What a pattern of three along the curve itself makes: every curve three times, turned as the path turns; a round
+/// one turns about its own centre, which every copy shares.
+fn along_itself(kind: CurveKind) -> Makes {
+    let one = Counted::default();
+    match kind {
+        CurveKind::Line | CurveKind::Ellipse | CurveKind::Spline => Makes::Tripled,
+        CurveKind::Arc => Makes::Exactly(Counted { points: 7, arcs: 3, ..one }),
+        CurveKind::Circle => Makes::Exactly(Counted { points: 1, circles: 3, ..one }),
     }
 }
 
@@ -317,9 +330,16 @@ fn angled(kind: CurveKind) -> Makes {
     }
 }
 
+/// How many ends of the curve the clicks after the first land on: the arc about the middle of the line from (0, 0) to
+/// (20, 2) starts 10 beside it, 1 from the end of the line, and takes that end.
+fn ends_taken(tool: SketchTool, kind: CurveKind) -> u32 {
+    u32::from(tool == SketchTool::Arc && kind == CurveKind::Line)
+}
+
 /// A DRAWING STARTED ON THE CURVE: the tool's ordinary clicks moved so their first lands on the curve, the others kept
-/// where they stand from it; it lays on the curve's sketch what it lays on the rectangle's.
-fn drawn(contract: &ToolContract, sketch: CurveSketch) -> CurveCase {
+/// where they stand from it; it lays on the curve's sketch what it lays on the rectangle's, but for the `ends_taken` of
+/// the curve its clicks land on, which the drawing stands on and lays no points of its own for.
+fn drawn(contract: &ToolContract, sketch: CurveSketch, ends_taken: u32) -> CurveCase {
     let first = contract.picks.first().and_then(|aim| match aim {
         Aim::Sheet(at) => Some(*at),
         Aim::Face(_)
@@ -362,7 +382,7 @@ fn drawn(contract: &ToolContract, sketch: CurveSketch) -> CurveCase {
     };
     let held = sketch.held;
     let laid = Counted {
-        points: held.points + added.points,
+        points: (held.points + added.points).saturating_sub(ends_taken),
         lines: held.lines + added.lines,
         arcs: held.arcs + added.arcs,
         circles: held.circles + added.circles,

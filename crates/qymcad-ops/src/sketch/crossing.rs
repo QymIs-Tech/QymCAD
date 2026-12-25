@@ -11,7 +11,7 @@
 use core::f64::consts::TAU;
 
 use qymcad_curve2::Curve;
-use qymcad_doc::{EntityRec, Id, Refusal, SketchPointRec, SketchRec};
+use qymcad_doc::{AnyId, EntityRec, Id, Refusal, SketchPointRec, SketchRec};
 use qymcad_math::{Vec2, tol};
 
 use super::corner::Corner;
@@ -141,9 +141,10 @@ fn leaving_way(sketch: &SketchRec, entity: Id<EntityRec>, point: Id<SketchPointR
 }
 
 /// Cuts the pieces of the other quarters of the crossing `beyond` was cut at back to their next crossing, and answers
-/// the curves that go: every piece still ending at the crossing point once the corner is cut, but a piece whose far end joins only a side
-/// of the corner.
-pub(super) fn drop_beyond(work: &mut Work<'_, '_>, beyond: Corner) -> Result<Vec<Id<EntityRec>>, Refusal> {
+/// what goes: the ties true of no piece, and every piece still ending at the crossing point once the corner is cut, but
+/// a piece whose far end joins only a side of the corner.
+pub(super) fn drop_beyond(work: &mut Work<'_, '_>, beyond: Corner) -> Result<Vec<AnyId>, Refusal> {
+    let mut gone = Vec::new();
     for half in still_there(work, beyond) {
         let record = work.sketch.entities.get(half);
         let (Some(curve), Some(ends)) =
@@ -162,10 +163,11 @@ pub(super) fn drop_beyond(work: &mut Work<'_, '_>, beyond: Corner) -> Result<Vec
             inside.iter().max_by(|a, b| a.t.total_cmp(&b.t))
         };
         if let Some(cut) = next {
-            split(work, half, cut.at)?;
+            gone.extend(split(work, half, cut.at)?.untrue);
         }
     }
-    Ok(still_there(work, beyond))
+    gone.extend(still_there(work, beyond).into_iter().map(AnyId::Entity));
+    Ok(gone)
 }
 
 /// The pieces ending at the crossing point that are no side of the corner and do not only join a side.

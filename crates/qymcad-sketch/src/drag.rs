@@ -37,11 +37,10 @@ use qymcad_phrase::{MessageKey, Phrase, key};
 use qymcad_pick::{Hit, SketchHit, SketchKind};
 use qymcad_select::Picked;
 use qymcad_tool::{
-    After, AfterApply, Aim, Back, BodyGrab, BoxLayout, BoxPlace, CurveCase, CurveKind, Derived, Draft, Ends, Flow,
-    Follow, Gesture, GrabBy, GrabHands, HitAnswer, IconId, IconRef, Made, Memo, ModeOutcome, Moved, Need, OpKind, Pick,
-    PressAnswer, PressKey, PreviewKind, Product, ProductKind, RefusalKind, Remember, ReopenTarget, Reset, Shown,
-    SlotFill, SlotKey, SlotSpec, SlotValue, Takes, TakesBefore, Tool, ToolContract, ToolHead, ToolId, ToolRead,
-    ToolRun, ToolSpec, ToolStart, ToolState, Wanted, code,
+    After, AfterApply, Aim, Back, BodyGrab, BoxLayout, BoxPlace, Derived, Draft, Ends, Flow, Follow, Gesture, GrabBy,
+    GrabHands, HitAnswer, IconId, IconRef, Made, Memo, Moved, Need, OpKind, Pick, PressAnswer, PressKey, PreviewKind,
+    Product, ProductKind, Remember, ReopenTarget, Reset, Shown, SlotFill, SlotKey, SlotSpec, SlotValue, Takes,
+    TakesBefore, Tool, ToolContract, ToolHead, ToolId, ToolRead, ToolRun, ToolSpec, ToolStart, ToolState, Wanted, code,
 };
 
 use crate::commands::head;
@@ -613,8 +612,7 @@ impl Tool for Drag {
 }
 
 /// The contract of the drag: the top right corner of the rectangle dragged; the rectangle holds the same points and
-/// sides, one step; a curve of every kind pressed on keeps the sketch counted as it was, a circle by its rim taken
-/// not at all.
+/// sides, one step; a curve of every kind selected and led by itself keeps the sketch counted as it was.
 fn contract(spec: &ToolSpec) -> Result<ToolContract, KitFault> {
     Ok(ToolContract {
         taken: qymcad_tool::TakenBy::Grab(GrabBy::Drag),
@@ -639,13 +637,7 @@ fn contract(spec: &ToolSpec) -> Result<ToolContract, KitFault> {
         upstream: None,
         dependency: None,
         contexts: Vec::new(),
-        curves: crate::curves::pressed_kept()
-            .into_iter()
-            .map(|case| match case.curve {
-                CurveKind::Circle => CurveCase { outcome: ModeOutcome::Refuses(RefusalKind::pick_not_taken()), ..case },
-                CurveKind::Line | CurveKind::Arc | CurveKind::Ellipse | CurveKind::Spline => case,
-            })
-            .collect(),
+        curves: crate::curves::pressed_kept(),
         budget: BUDGET,
         skips: Vec::new(),
     })

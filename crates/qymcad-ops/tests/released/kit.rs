@@ -6,8 +6,8 @@ use qymcad_doc::{
 };
 use qymcad_math::{Best, Point2, Vec2, Vec3};
 use qymcad_ops::{
-    CornerCut, CornerSet, CornerTool, FreedomAnswer, ItemTransform, LineBy, OpRequest, Shape, SketchFreedom, SketchOp,
-    Spot, TransformItems, sketch_freedom,
+    CircleBy, CornerCut, CornerSet, CornerTool, FreedomAnswer, ItemTransform, LineBy, OpRequest, Shape, SketchFreedom,
+    SketchOp, Spot, TransformItems, TrimAt, sketch_freedom,
 };
 use qymcad_rebuild::{BodyKey, Sheetness};
 use qymcad_session::OpOutcome;
@@ -29,6 +29,16 @@ pub(crate) struct Leg {
 }
 
 pub(crate) use crate::bench::point_at;
+
+/// The line `leg`, its ends points of its own.
+pub(crate) fn line(leg: Leg) -> Shape {
+    Shape::Line(LineBy { from: Spot::At(leg.from), to: Spot::At(leg.to) })
+}
+
+/// The circle about `centre` of `radius`.
+pub(crate) fn circle(centre: Point2, radius: f64) -> Shape {
+    Shape::Circle(CircleBy::Centre { centre: Spot::At(centre), rim: Point2 { x: centre.x + radius, y: centre.y } })
+}
 
 /// Draws every leg as a line of `sketch`, an end standing where an end drawn before stands taking that point, as the
 /// released drawing welded the ends that met into one; answers the lines in the order drawn.
@@ -327,4 +337,26 @@ pub(crate) fn points_of(line: &qymcad_ops::SheetLine) -> Vec<Point2> {
             curves.iter().flat_map(|curve| curve.polyline(qymcad_math::tol::SAG_MAX)).collect()
         }
     }
+}
+
+/// The request trimming `entity` of `sketch` at the click `near`.
+pub(crate) fn trim(sketch: Id<SketchRec>, entity: Id<EntityRec>, near: Point2) -> OpRequest {
+    OpRequest::Sketch(SketchOp::Trim(TrimAt { sketch, entity, near }))
+}
+
+/// What is wrong with the ghost of a rounding of 5 and 3 at the corner (20, 0): the quarter of an ellipse of semi-axes
+/// 5 and 3 about (15, 3), never a bevel. `None` for any other tool.
+pub(crate) fn off_the_oval(tool: &CornerTool, ghost: Option<&qymcad_ops::SheetLine>) -> Option<String> {
+    if !matches!(tool, CornerTool::FilletTwo { .. }) {
+        return None;
+    }
+    let points = ghost.map(points_of).unwrap_or_default();
+    let level = |p: &Point2| ((p.x - 15.0) / 5.0).hypot((p.y - 3.0) / 3.0) - 1.0;
+    let off = points.iter().map(|p| level(p).abs()).fold(0.0, f64::max);
+    (points.len() < 3 || off > 1e-3).then(|| format!("{} points up to {off:.4} off the ellipse", points.len()))
+}
+
+/// The constraint among the records `made`.
+pub(crate) fn constraint_made(made: &[AnyId]) -> Id<qymcad_doc::ConstraintRec> {
+    made.iter().find_map(|id| if let AnyId::Constraint(c) = id { Some(*c) } else { None }).expect("a constraint")
 }

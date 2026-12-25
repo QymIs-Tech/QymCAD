@@ -9,11 +9,10 @@
 use std::collections::BTreeMap;
 
 use qymcad_doc::{
-    AnyId, ComponentRec, FeatureField, FeatureValue, Id, InputSlot, Node, Refusal, RefusalPlace, Value, ValueKey,
-    ValueRefusal,
+    AnyId, ComponentRec, FeatureField, FeatureValue, Id, Node, Refusal, RefusalPlace, Value, ValueKey, ValueRefusal,
 };
 use qymcad_phrase::{Key, Phrase};
-use qymcad_value::{Code, Limits, NumberKind, Quantity, Range, ValueSpec, ZeroRule};
+use qymcad_value::{Limits, NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 
 use crate::operation::said;
 use crate::{FieldDecl, field_spec};
@@ -216,7 +215,7 @@ pub(crate) fn place(at: At, field: FeatureField, label: Key) -> RefusalPlace {
 /// The field of the tool a number of a record not made yet was typed in, named by its caption: what a refusal of that
 /// number lands on, for a node and a datum alike.
 pub(crate) fn input_place(label: Key) -> RefusalPlace {
-    Code::fixed(label.as_str()).map_or(RefusalPlace::Whole, |code| RefusalPlace::Input(InputSlot { code }))
+    crate::operation::input_at(label.as_str())
 }
 
 /// Where a refusal of a kind as a whole is placed.

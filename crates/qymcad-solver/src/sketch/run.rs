@@ -43,6 +43,12 @@ const STEP_SHARE: f64 = 1e-14;
 /// any fixed threshold, the polish never ran, and a dimension landed 2e-4 off.
 const NEAR_SHARE: f64 = 1e-4;
 
+/// Below this share of the farthest any unknown went from the start a run counts as having found a solution too: the
+/// pull towards the start leaves a residual that grows with the way gone, 4e-6 of it on a rectangle of 40 x 30 made
+/// 10 000 wide. By the span before the edit alone the polish never ran: a side made 3 000 came out 2 999.9933, one made
+/// 10 000 was refused, and a lone segment made 10 000 turned over to the other side.
+const NEAR_BY_WAY: f64 = 1e-5;
+
 /// Below this residual nothing is left to try: no side of an axis dimension is flipped.
 const SOLVED: f64 = 1e-4;
 
@@ -520,21 +526,20 @@ impl Stages<'_> {
             return settled;
         }
         let steps = self.budget.steps;
-        let near = NEAR_SHARE * self.scale.span;
         let mut best = self.run(start, Pull::SETTLE, steps);
         if best.cut {
             return best;
         }
-        if self.ctx.drag.is_none() && best.residual >= near && self.holds_something() {
+        if self.ctx.drag.is_none() && !self.found(start, &best) && self.holds_something() {
             let trial = self.run(&best.x, Pull::RELEASED, steps);
             if trial.cut {
                 return Ran { cut: true, ..best };
             }
-            if trial.residual < near {
+            if self.found(start, &trial) {
                 best = trial;
             }
         }
-        if best.residual < near {
+        if self.found(start, &best) {
             // The polish is taken whatever it reaches: it starts on a solution and every step it takes lowers the
             // cost, so it never ends farther from one; the residual kept is the lower of the two.
             let polish = self.run(&best.x, Pull::POLISH, POLISH_STEPS);
@@ -563,6 +568,12 @@ impl Stages<'_> {
             }
         }
         best
+    }
+
+    /// Whether `ran`, set out from `start`, found a solution, but for what the pull towards the start keeps it off by.
+    fn found(&self, start: &[f64], ran: &Ran) -> bool {
+        let way = start.iter().zip(&ran.x).map(|(from, to)| (to - from).abs()).fold(0.0, f64::max);
+        ran.residual < (NEAR_SHARE * self.scale.span).max(NEAR_BY_WAY * way)
     }
 
     /// A PART THAT HOLDS ALREADY, as every stage would leave it: where its rows square to less than the settle stops at

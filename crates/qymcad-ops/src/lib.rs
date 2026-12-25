@@ -105,7 +105,7 @@ pub use sketch::{
     AsReference, CarriedSketch, ConstraintStanding, ConstraintStandings, CopyRead, CornerLimit, CornerPair,
     CornerPairs, DragHold, EndIds, FrameCtx, FreedomAnswer, LineFrom, MarkKind, RepeatedPins, SheetLine, SheetMark,
     SketchApart, SketchFreedom, SketchStandings, SolvedMarks, StandingOf, Tangency, TieKind, TieMark, TouchPair,
-    after_frames, as_reference, break_marks, carried_with, carries, corner_limit, corner_lines, corner_pairs,
+    TrimHold, after_frames, as_reference, break_marks, carried_with, carries, corner_limit, corner_lines, corner_pairs,
     curve_distance_places, curves_ending_at, curves_following, deleted_said, dimension_laid_as, dimension_measure,
     dimension_misfit, dimension_standing, draw_ties, ends_of, extend_lines, extend_marks, farther_end, follows_body,
     held_points, least_distance, offset_lines, offset_side, reference_point, repeated_pins, shape_lines, shape_refusal,

@@ -31,10 +31,16 @@ enum Kind {
 
 const KINDS: [Kind; 4] = [Kind::Line, Kind::Arc, Kind::OpenSpline, Kind::ArcOfEllipse];
 
+/// The chord and the length of the arc asked, mm: every pair takes it. Against the bends of the spline the chord of a
+/// rounding goes from 1.55 to 8.5 at once as its radius grows past 7.1, and a chord of 2 is none it can have.
+const MEASURED: f64 = 0.5;
+
 /// A cut of the corner.
 #[derive(Clone, Copy, Debug)]
 enum Cut {
     Fillet,
+    FilletChord,
+    FilletArc,
     Chamfer,
     ChamferTwo,
 }
@@ -116,6 +122,8 @@ fn tool(cut: Cut) -> CornerTool {
     let lit = ValueInput::Literal;
     match cut {
         Cut::Fillet => CornerTool::Fillet { radius: lit(2.0) },
+        Cut::FilletChord => CornerTool::FilletChord { chord: lit(MEASURED) },
+        Cut::FilletArc => CornerTool::FilletArc { length: lit(MEASURED) },
         Cut::Chamfer => CornerTool::Chamfer { first: lit(2.0), second: lit(2.0) },
         Cut::ChamferTwo => CornerTool::Chamfer { first: lit(2.0), second: lit(3.0) },
     }
@@ -135,7 +143,7 @@ fn wrong(sketch: &SketchRec, before: &[Id<EntityRec>], sides: &[Curve], cut: Cut
         return Some("no curve of the cut".to_owned());
     };
     let right_kind = match cut {
-        Cut::Fillet => matches!(made.kind, EntityKind::Arc { .. }),
+        Cut::Fillet | Cut::FilletChord | Cut::FilletArc => matches!(made.kind, EntityKind::Arc { .. }),
         Cut::Chamfer | Cut::ChamferTwo => matches!(made.kind, EntityKind::Line(_)),
     };
     if !right_kind {
@@ -144,6 +152,14 @@ fn wrong(sketch: &SketchRec, before: &[Id<EntityRec>], sides: &[Curve], cut: Cut
     let Some(ends) = sketch.curve(made).and_then(|c| c.ends()) else {
         return Some("the cut has no ends".to_owned());
     };
+    let measure = match cut {
+        Cut::FilletChord => Some(ends.start.distance(ends.end)),
+        Cut::FilletArc => sketch.curve(made).map(|arc| arc.length()),
+        Cut::Fillet | Cut::Chamfer | Cut::ChamferTwo => None,
+    };
+    if let Some(got) = measure.filter(|got| (got - MEASURED).abs() > 1e-6) {
+        return Some(format!("the size asked is {MEASURED}, the rounding measures {got:.6}"));
+    }
     for q in [ends.start, ends.end] {
         if off(sides, q) > ON {
             return Some(format!("an end of the cut stands {:.2e} off the curves", off(sides, q)));
@@ -177,7 +193,7 @@ fn every_pair_of_kinds_at_a_point_is_rounded_and_chamfered_with_its_sides_cut_ba
     let mut failures = Vec::new();
     for first in KINDS {
         for second in KINDS {
-            for cut in [Cut::Fillet, Cut::Chamfer, Cut::ChamferTwo] {
+            for cut in [Cut::Fillet, Cut::FilletChord, Cut::FilletArc, Cut::Chamfer, Cut::ChamferTwo] {
                 let mut bench = Bench::new(&format!("ported-corner-{first:?}-{second:?}-{cut:?}"));
                 let sketch = bench.sketch();
                 let a = curves(&bench.draw(sketch, arriving(first)))[0];
@@ -202,7 +218,7 @@ fn every_pair_of_kinds_at_a_point_is_rounded_and_chamfered_with_its_sides_cut_ba
             }
         }
     }
-    assert!(failures.is_empty(), "{} of 48:\n{}", failures.len(), failures.join("\n"));
+    assert!(failures.is_empty(), "{} of 80:\n{}", failures.len(), failures.join("\n"));
 }
 
 /// Where the first side of a corner of `kind` starts, away from the corner.

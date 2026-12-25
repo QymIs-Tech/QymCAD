@@ -14,11 +14,10 @@ use qymcad_doc::{
     SketchPointRec, SplineNode, StoreEdit, TextRec, Turning, Value, evaluate,
 };
 use qymcad_math::{Angle, Length, Point2, tol};
-use qymcad_solver::sketch::SolverConstraint;
 
 use super::counts::{PolygonSides, lay_polygon};
 use super::shapes::{PolygonRing, SlotAt, arc_at, ellipse_arc_at, ellipse_at, polygon_ring, rect_corners, slot_at};
-use super::solve::{Ground, Independence};
+use super::solve::{Independence, Rowed, judge_in_order};
 use super::ties::{Axis, along_axis, lined_up, on_curves};
 use super::translate::solver_row;
 use super::work::Work;
@@ -392,14 +391,6 @@ pub(super) fn tangency(work: &Work<'_, '_>, pair: Touching) -> Option<Constraint
     super::touch::tangency(sketch, &pair).map(|found| found.touching)
 }
 
-/// A tie suggested and its row as the solver reads it.
-struct RowedTie {
-    /// The tie.
-    tie: ConstraintKind,
-    /// The row.
-    row: SolverConstraint,
-}
-
 /// Adds the ties one by one, each only where it holds something the sketch does not hold already and argues with
 /// nothing, judged by `solver` on the geometry as drawn; answers the ties kept, in order.
 pub(super) fn keep_independent(
@@ -408,22 +399,23 @@ pub(super) fn keep_independent(
     ties: Vec<ConstraintKind>,
     solver: super::solve::Solver<'_>,
 ) -> Result<Vec<ConstraintKind>, Refusal> {
-    let rowed: Vec<RowedTie> = ties
+    let rowed: Vec<Rowed<ConstraintKind>> = ties
         .into_iter()
-        .filter_map(|tie| solver_row(&work.sketch, &tie, None).map(|row| RowedTie { tie, row }))
+        .filter_map(|tie| solver_row(&work.sketch, &tie, None).map(|row| Rowed { of: tie, row }))
         .collect();
     let mut kept = Vec::new();
     if rowed.is_empty() {
         return Ok(kept);
     }
-    let rows: Vec<SolverConstraint> = rowed.iter().map(|rowed| rowed.row.clone()).collect();
-    let mut ground = Ground::of(super::solve::problem_by(&work.sketch, evaluation, solver), &rows);
-    for RowedTie { tie, row } in rowed {
-        if ground.judge(row.clone(), solver) == Independence::Holds {
-            ground.take(work.constraint(tie.clone())?, row);
-            kept.push(tie);
+    let problem = super::solve::problem_by(&work.sketch, evaluation, solver);
+    judge_in_order(problem, rowed, solver, &mut |tie, found| {
+        if found != Independence::Holds {
+            return Ok(None);
         }
-    }
+        let taken = work.constraint(tie.clone())?;
+        kept.push(tie);
+        Ok(Some(taken))
+    })?;
     Ok(kept)
 }
 

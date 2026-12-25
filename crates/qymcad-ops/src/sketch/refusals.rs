@@ -3,18 +3,12 @@
 //! wherever it is found.
 
 use qymcad_curve2::OffsetRefusal;
-use qymcad_doc::{AnyId, EntityRec, Id, InputSlot, PatternRec, Refusal, RefusalPlace, SketchPointRec, SketchRec};
+use qymcad_doc::{AnyId, EntityRec, Id, PatternRec, Refusal, RefusalPlace, SketchPointRec, SketchRec};
 use qymcad_phrase::{Arg, Phrase, Said, key};
-use qymcad_value::Code;
 
+pub(super) use crate::operation::input_at as input;
 use crate::operation::said;
 use crate::{ArcBy, CircleBy, MirrorAbout};
-
-/// The place of an input of the request. Every code this family names is a literal of the code grammar, so the
-/// request as a whole is never the answer for a code written here.
-pub(super) fn input(code: &'static str) -> RefusalPlace {
-    Code::fixed(code).map_or(RefusalPlace::Whole, |code| RefusalPlace::Input(InputSlot { code }))
-}
 
 /// A shape of no size: its points fall together, or lie on one line where a circle is asked.
 pub(super) fn no_size() -> Refusal {

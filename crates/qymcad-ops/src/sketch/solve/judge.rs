@@ -6,6 +6,7 @@ use super::{
     BTreeMap, BTreeSet, ConstraintKey, ConstraintKind, ConstraintRec, Diagnosis, Evaluation, Id, KeyedConstraint,
     RowKey, SketchPointRec, SketchProblem, SketchRec, SketchRefusal, SketchSolution, TrialProbe, residuals, tol,
 };
+use qymcad_doc::Refusal;
 use qymcad_math::work::{WorkKind, did};
 use qymcad_solver::sketch::{Role, SolverConstraint, parts_with};
 
@@ -190,14 +191,14 @@ pub(in crate::sketch) fn candidate_holds(
 /// whole for each tie a drawing suggests took 30 ms of every move of the pointer over a drawing of 3 236 curves. Rows
 /// that argue are cut by the largest residual of the parts, where the whole sketch cuts them by the largest of all: a
 /// part unsolved elsewhere does not blur the verdict here.
-pub(in crate::sketch) struct Ground {
+struct Ground {
     /// The parts, without the rows judged.
     before: SketchProblem,
 }
 
 impl Ground {
     /// The parts of `problem` the rows `rows` touch.
-    pub(in crate::sketch) fn of(mut problem: SketchProblem, rows: &[SolverConstraint]) -> Ground {
+    fn of(mut problem: SketchProblem, rows: &[SolverConstraint]) -> Ground {
         let candidates: Vec<KeyedConstraint> =
             (0_u64..).zip(rows).map(|(raw, row)| driving(RowKey::Candidate.key(raw), row.clone())).collect();
         let keys: BTreeSet<ConstraintKey> = candidates.iter().map(|row| row.key).collect();
@@ -208,7 +209,7 @@ impl Ground {
     }
 
     /// Whether `row` adds a hold: the parts solved with it put in, keyed [`RowKey::Candidate`].
-    pub(in crate::sketch) fn judge(&self, row: SolverConstraint, solver: super::Solver<'_>) -> Independence {
+    fn judge(&self, row: SolverConstraint, solver: super::Solver<'_>) -> Independence {
         did(WorkKind::RecordWalked, self.before.points.len() + self.before.constraints.len());
         let mut problem = self.before.clone();
         let key = RowKey::Candidate.key(0);
@@ -224,11 +225,41 @@ impl Ground {
 
     /// `row` taken into the sketch as its constraint `id`: the rows judged after it are judged with it, laid after
     /// the constraints of the person and before the rows of the curves, as the whole problem lays it.
-    pub(in crate::sketch) fn take(&mut self, id: Id<ConstraintRec>, row: SolverConstraint) {
+    fn take(&mut self, id: Id<ConstraintRec>, row: SolverConstraint) {
         let rows = &mut self.before.constraints;
         let of_curves = rows.iter().position(|k| matches!(owner_of(k.key), Owner::Row { .. })).unwrap_or(rows.len());
         rows.insert(of_curves, driving(ConstraintKey { raw: id.raw() }, row));
     }
+}
+
+/// A row not yet in a sketch and what it is the row of.
+pub(in crate::sketch) struct Rowed<T> {
+    /// What it is the row of.
+    pub(in crate::sketch) of: T,
+    /// The row.
+    pub(in crate::sketch) row: SolverConstraint,
+}
+
+/// ROWS JUDGED ONE AFTER ANOTHER against `problem` and the rows taken before them, on the geometry as it stands: `land`
+/// is told what each came to and answers the constraint it stands as from now on, `None` for a row left out.
+///
+/// # Errors
+///
+/// The refusal of `land`: the rows after it are not judged.
+pub(in crate::sketch) fn judge_in_order<T>(
+    problem: SketchProblem,
+    rowed: Vec<Rowed<T>>,
+    solver: super::Solver<'_>,
+    land: &mut dyn FnMut(T, Independence) -> Result<Option<Id<ConstraintRec>>, Refusal>,
+) -> Result<(), Refusal> {
+    let rows: Vec<SolverConstraint> = rowed.iter().map(|rowed| rowed.row.clone()).collect();
+    let mut ground = Ground::of(problem, &rows);
+    for Rowed { of, row } in rowed {
+        if let Some(taken) = land(of, ground.judge(row.clone(), solver))? {
+            ground.take(taken, row);
+        }
+    }
+    Ok(())
 }
 
 /// `row` as a driving row under `key`.

@@ -9,14 +9,18 @@
 //! both sides at the ends of its arc and by its centre on the line through the first touch point along the second
 //! side - a conic touching two lines at two points is one of a pencil, and the centre on that line is this one.
 
+use std::f64::consts::FRAC_PI_2;
+
+use qymcad_curve2::{Conjugate, EllipseArc2, Sweep};
 use qymcad_doc::{
     ConstraintKind, EllipseFrame, EllipseSpan, EllipseValues, EntityKind, EntityRec, EntityUse, Id, LinePoints,
     Refusal, SketchPointRec, Turning,
 };
-use qymcad_math::Point2;
+use qymcad_math::{Angle, Point2};
 
 use super::super::draw::{Touching, tangency};
 use super::super::work::Work;
+use super::Cut;
 
 /// A corner cut back for a rounding of two distances: its sharp point, the two touch points, the sides left (by their
 /// curves) and the use the arc takes.
@@ -28,42 +32,46 @@ pub(in crate::sketch) struct Stretch<'s> {
     pub(in crate::sketch) usage: EntityUse,
 }
 
-/// The touch points of the arc and the point between them bowed towards the corner.
-struct Through {
-    from: Point2,
-    middle: Point2,
-    to: Point2,
+/// A corner cut for a rounding of two distances: its sharp and the two touch points.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::sketch) struct Touches {
+    /// The sharp corner.
+    pub(in crate::sketch) sharp: Point2,
+    /// The touch point on the first side.
+    pub(in crate::sketch) first: Point2,
+    /// The touch point on the second side.
+    pub(in crate::sketch) second: Point2,
 }
 
-/// The way the arc runs by the eccentric angle from the first touch point to the second through the point bowed
-/// towards the corner.
-fn turning(oval: &qymcad_curve2::EllipseArc2, through: &Through) -> Turning {
-    let angle = |p: Point2| oval.eccentric_of(p).to_radians();
-    let from = angle(through.from);
-    let ahead = |at: f64| (at - from).rem_euclid(std::f64::consts::TAU);
-    if ahead(angle(through.middle)) < ahead(angle(through.to)) { Turning::CounterClockwise } else { Turning::Clockwise }
+/// THE ARC OF THE ROUNDING, from the first touch point to the second: what the write lays and the ghost shows. The
+/// two touch points as seen from its centre are conjugate semi-diameters of the ellipse, a quarter turn of its angle
+/// apart. `None` where the two sides lie along one line.
+pub(in crate::sketch) fn arc_between(at: &Touches) -> Option<EllipseArc2> {
+    let centre = at.first + (at.second - at.sharp);
+    let pair = Conjugate { centre, along: at.first - centre, across: at.second - centre };
+    EllipseArc2::of_conjugate(pair, Angle::ZERO, Sweep::Part(Angle::radians(FRAC_PI_2)))
+}
+
+impl Cut {
+    /// The arc of a rounding of two distances laid at this cut ([`arc_between`]).
+    pub(in crate::sketch) fn stretched(&self) -> Option<EllipseArc2> {
+        arc_between(&Touches { sharp: self.sharp, first: self.first_at, second: self.second_at })
+    }
 }
 
 /// Lays the arc of the rounding of two distances between the touch points of `stretch`, touching the sides left, its
 /// centre held on the line through the first touch point along the second side.
 pub(in crate::sketch) fn lay(work: &mut Work<'_, '_>, stretch: &Stretch<'_>) -> Result<(), Refusal> {
     let at = |point: Id<SketchPointRec>| work.at(point).ok_or_else(super::super::refusals::not_a_corner);
-    let sharp = at(stretch.sharp)?;
-    let first = at(stretch.first_at)?;
-    let second = at(stretch.second_at)?;
-    let centre = first + (second - sharp);
-    // the two touch points as seen from the centre are conjugate semi-diameters of the ellipse touching both sides
-    let pair = qymcad_curve2::Conjugate { centre, along: first - centre, across: second - centre };
-    let oval = qymcad_curve2::EllipseArc2::of_conjugate(pair, qymcad_math::Angle::ZERO, qymcad_curve2::Sweep::Whole)
-        .ok_or_else(super::super::refusals::not_a_corner)?;
-    let bowed = centre + ((first - centre) + (second - centre)) * std::f64::consts::FRAC_1_SQRT_2;
+    let touches = Touches { sharp: at(stretch.sharp)?, first: at(stretch.first_at)?, second: at(stretch.second_at)? };
+    let oval = arc_between(&touches).ok_or_else(super::super::refusals::not_a_corner)?;
     let frame = EllipseFrame {
-        centre: work.point(centre)?,
-        major: work.point(centre + oval.major)?,
-        minor: work.point(centre + oval.minor)?,
+        centre: work.point(oval.centre)?,
+        major: work.point(oval.centre + oval.major)?,
+        minor: work.point(oval.centre + oval.minor)?,
     };
-    let way = turning(&oval, &Through { from: first, middle: bowed, to: second });
-    let span = EllipseSpan { from: stretch.first_at, to: stretch.second_at, turning: way };
+    // the quarter from the first touch point to the second runs by the growing eccentric angle
+    let span = EllipseSpan { from: stretch.first_at, to: stretch.second_at, turning: Turning::CounterClockwise };
     let values = Box::new(EllipseValues { width: None, height: None, turn: None });
     let arc = work.entity(EntityKind::Ellipse { frame, span: Some(span), values }, stretch.usage)?;
     for side in stretch.sides {

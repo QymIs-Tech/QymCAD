@@ -195,7 +195,10 @@ fn laid_ends(cut: Cut<'_>) -> Option<Ends> {
             match &e.kind {
                 EntityKind::Line(l) => Some(Ends { first: place(l.start)?, second: place(l.end)? }),
                 EntityKind::Arc(a) => Some(Ends { first: place(a.start)?, second: place(a.end)? }),
-                EntityKind::Circle { .. } | EntityKind::Ellipse { .. } | EntityKind::Spline { .. } => None,
+                EntityKind::Ellipse { span: Some(span), .. } => {
+                    Some(Ends { first: place(span.from)?, second: place(span.to)? })
+                }
+                EntityKind::Circle { .. } | EntityKind::Ellipse { span: None, .. } | EntityKind::Spline { .. } => None,
             }
         })
         .min_by(|a, b| a.first.distance(a.second).total_cmp(&b.first.distance(b.second)))
@@ -208,6 +211,11 @@ fn the_corner_is_shown_where_the_cut_lays_it_and_a_size_it_cannot_take_shows_not
     let rows = [
         Shown { name: "a bevel of legs 5", tool: legs(5.0), ends: Some(five) },
         Shown { name: "a rounding of 5", tool: CornerTool::Fillet { radius: lit(5.0) }, ends: Some(five) },
+        Shown {
+            name: "a rounding of two distances 5 and 3",
+            tool: CornerTool::FilletTwo { first: lit(5.0), second: lit(3.0) },
+            ends: Some(Ends { first: Point2 { x: 15.0, y: 0.0 }, second: Point2 { x: 20.0, y: 3.0 } }),
+        },
         Shown { name: "a bevel of legs 25", tool: legs(25.0), ends: None },
         Shown { name: "a rounding of 25", tool: CornerTool::Fillet { radius: lit(25.0) }, ends: None },
         Shown { name: "a bevel of legs 0", tool: legs(0.0), ends: None },
@@ -259,6 +267,7 @@ fn the_corner_is_shown_where_the_cut_lays_it_and_a_size_it_cannot_take_shows_not
                 ));
             }
         }
+        faults.extend(crate::kit::off_the_oval(&corner.tool, shown.first()));
         // the cut lays what was shown: its new curve ends where the ghost ends
         bench.run(&OpRequest::Sketch(SketchOp::Corner(corner)));
         let laid = laid_ends(Cut { before: &before, after: &bench.sketch_held(sketch) });

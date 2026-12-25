@@ -18,7 +18,7 @@ use qymcad_ops::{
 use qymcad_value::Ident;
 
 use crate::bench::{Bench, Circle, curves, points};
-use crate::kit::{Leg, SAME, ends, formula, lines, lit, offset_left, rect, row_by_step, transformed};
+use crate::kit::{Leg, SAME, constraint_made, ends, formula, lines, lit, offset_left, rect, row_by_step, transformed};
 use crate::ties::{constrain, dimension};
 
 /// The points a scale of these checks is about: off every shape, and the ones a shape stands on.
@@ -40,7 +40,7 @@ struct Case {
 fn sized(bench: &mut Bench, sketch: Id<SketchRec>, kind: ConstraintKind) -> Id<ConstraintRec> {
     let value = dimension_measure(&bench.sketch_held(sketch), &[], &kind).expect("a measure");
     let made = bench.run(&dimension(sketch, kind, value, HeldSize::Refused));
-    made.iter().find_map(|id| if let AnyId::Constraint(c) = id { Some(*c) } else { None }).expect("a dimension")
+    constraint_made(&made)
 }
 
 /// The distance of the two points of `ends` straight.

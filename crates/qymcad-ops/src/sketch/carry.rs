@@ -24,11 +24,11 @@ use super::work::Work;
 
 /// A line named by its ends before and after it was laid again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct LineMove {
+pub(super) struct LineMove {
     /// The ends before.
-    from: LinePoints,
+    pub(super) from: LinePoints,
     /// The ends after.
-    to: LinePoints,
+    pub(super) to: LinePoints,
 }
 
 impl LineMove {
@@ -42,6 +42,24 @@ impl LineMove {
         } else {
             None
         }
+    }
+
+    /// Names the line by its new ends wherever `kind` names it as a direction or a straight, a level and an upright
+    /// among them; whether it named it.
+    pub(super) fn rename(self, kind: &mut ConstraintKind) -> bool {
+        if let ConstraintKind::Horizontal { first, second } | ConstraintKind::Vertical { first, second } = kind {
+            let Some(to) = self.of(LinePoints { start: *first, end: *second }) else { return false };
+            (*first, *second) = (to.start, to.end);
+            return true;
+        }
+        let mut named = false;
+        each_line_mut(kind, &mut |line| {
+            if let Some(to) = self.of(*line) {
+                *line = to;
+                named = true;
+            }
+        });
+        named
     }
 }
 
@@ -94,17 +112,7 @@ fn carry_line(work: &mut Work<'_, '_>, change: LineMove) {
         let Some(mut kind) = work.sketch.constraints.get(id).map(|c| c.kind.clone()) else {
             continue;
         };
-        let carried = if let ConstraintKind::Horizontal { first, second } | ConstraintKind::Vertical { first, second } =
-            &mut kind
-        {
-            match change.of(LinePoints { start: *first, end: *second }) {
-                Some(to) => {
-                    (*first, *second) = (to.start, to.end);
-                    true
-                }
-                None => false,
-            }
-        } else if let ConstraintKind::Equal { first, second } = &mut kind {
+        let carried = if let ConstraintKind::Equal { first, second } = &mut kind {
             let a = change.of(*first).unwrap_or(*first);
             let b = change.of(*second).unwrap_or(*second);
             let still = match (length(work, a), length(work, b)) {
@@ -117,14 +125,7 @@ fn carry_line(work: &mut Work<'_, '_>, change: LineMove) {
             }
             moved && still
         } else {
-            let mut moved = false;
-            each_line_mut(&mut kind, &mut |line| {
-                if let Some(to) = change.of(*line) {
-                    *line = to;
-                    moved = true;
-                }
-            });
-            moved
+            change.rename(&mut kind)
         };
         if carried && let Some(c) = StoreEdit::over(&mut work.sketch.constraints).get_mut(id) {
             c.kind = kind;

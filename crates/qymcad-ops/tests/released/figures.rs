@@ -8,8 +8,8 @@
 use std::collections::BTreeSet;
 
 use qymcad_doc::{
-    AnyId, ConstraintKind, ConstraintRec, DimensionValue, EntityKind, EntityUse, FigureShape, Id, LinePoints,
-    RectFrame, SketchPointRec, SketchRec, ValueInput, ValueKey,
+    ConstraintKind, ConstraintRec, DimensionValue, EntityKind, EntityUse, FigureShape, Id, LinePoints, RectFrame,
+    SketchPointRec, SketchRec, ValueInput, ValueKey,
 };
 use qymcad_math::{Point2, Vec2};
 use qymcad_ops::{
@@ -18,7 +18,7 @@ use qymcad_ops::{
 };
 
 use crate::bench::{Bench, at};
-use crate::kit::{Leg, SAME, freedom, kinds, lines, rect};
+use crate::kit::{Leg, SAME, constraint_made, freedom, kinds, lines, rect};
 use crate::ties::{constrain, dimension};
 
 /// A way the rectangle 40 x 30 is drawn and the turn of its first side, deg.
@@ -405,11 +405,6 @@ enum Figure {
     Polygon,
     /// A slot of 20 between its centres and 4 wide, a side held level by a person.
     Slot,
-}
-
-/// The constraint among the records `made`.
-fn constraint_made(made: &[AnyId]) -> Id<ConstraintRec> {
-    made.iter().find_map(|id| if let AnyId::Constraint(c) = id { Some(*c) } else { None }).expect("a constraint")
 }
 
 /// A figure drawn and the constraints a person laid on it afterwards.

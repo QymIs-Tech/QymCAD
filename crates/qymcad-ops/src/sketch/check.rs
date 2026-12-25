@@ -587,7 +587,7 @@ fn layout(
         }
         PatternLayout::Circular { count: n, total_angle, .. } => {
             let spec = sketch_item_spec(SketchItemKind::Pattern(qymcad_doc::PatternField::TotalAngle));
-            judged(view.values, total_angle, spec, "angle")?;
+            judged(view.values, total_angle, spec, "total-angle")?;
             instances_of(view, n, "count")?
         }
     };

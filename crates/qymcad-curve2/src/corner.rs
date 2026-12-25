@@ -263,6 +263,92 @@ pub fn rounding_within(arms: ArmPair<'_>, radius: Length, share: f64) -> Option<
     best
 }
 
+/// What the size of a fillet may be given by besides its radius.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoundingMeasure {
+    /// The straight distance between the places it touches its two curves.
+    Chord,
+    /// The length of its arc.
+    Arc,
+}
+
+impl Rounding {
+    /// The size of this fillet by `measure`.
+    #[must_use]
+    pub fn measured(&self, measure: RoundingMeasure) -> Length {
+        let (first, second) = (self.first.point - self.centre, self.second.point - self.centre);
+        Length::mm(match measure {
+            RoundingMeasure::Chord => self.first.point.distance(self.second.point),
+            RoundingMeasure::Arc => first.length() * first.angle_to(second).to_radians(),
+        })
+    }
+}
+
+/// The most fillets tried for the radius of a measure at a corner with a curved side. A line square to an arc and two
+/// arcs settle in 4 to 7; the rest bounds a corner whose fillet stops fitting on the way.
+const MEASURE_STEPS: u32 = 40;
+
+/// A fillet tried: its radius and its size by the measure asked, mm.
+#[derive(Clone, Copy)]
+struct Tried {
+    radius: f64,
+    got: f64,
+}
+
+/// The radius looked for by the fillets tried. The size grows with the radius: the radius asked stands over `low` and
+/// under `high`, a radius that does not fit among those too large.
+struct Narrowing {
+    asked: f64,
+    low: f64,
+    high: f64,
+    last: Option<Tried>,
+}
+
+impl Narrowing {
+    /// The radius to try after `radius`, whose fillet came to `now`; `None` past every finite radius.
+    fn after(&mut self, radius: f64, now: Option<Tried>) -> Option<f64> {
+        let guess = now.map(|now| match self.last {
+            Some(was) => now.radius + (self.asked - now.got) * (now.radius - was.radius) / (now.got - was.got),
+            None => now.radius * self.asked / now.got,
+        });
+        if now.is_some_and(|now| now.got < self.asked) {
+            self.low = radius;
+        } else {
+            self.high = radius;
+        }
+        self.last = now.or(self.last);
+        let next = guess.filter(|next| *next > self.low && *next < self.high);
+        Some(next.unwrap_or(f64::midpoint(self.low, self.high))).filter(|next| next.is_finite())
+    }
+}
+
+/// THE RADIUS OF THE FILLET WHOSE `measure` IS `asked`. Between two lines it follows from the turn of the corner. A
+/// curved side has another tangent where the fillet touches it than at the corner - a line square to an arc of R20
+/// given a chord of 5 by that turn got one of 4.609 - so there the radius is narrowed on the fillet itself. `None`
+/// where the corner does not turn or, beside a curved side, no fillet of that size fits; between two lines the radius
+/// is not tried on them.
+#[must_use]
+pub fn radius_measuring(arms: ArmPair<'_>, measure: RoundingMeasure, asked: Length) -> Option<Length> {
+    let turn = arms.turn()?.to_radians();
+    let by_turn = match measure {
+        RoundingMeasure::Chord => asked.mm / (2.0 * (turn / 2.0).sin()),
+        RoundingMeasure::Arc => asked.mm / turn,
+    };
+    let mut radius = Some(by_turn).filter(|radius| radius.is_finite())?;
+    if matches!((arms.first, arms.second), (Curve::Line(_), Curve::Line(_))) {
+        return Some(Length::mm(radius));
+    }
+    let mut narrowing = Narrowing { asked: asked.mm, low: 0.0, high: f64::INFINITY, last: None };
+    for _ in 0..MEASURE_STEPS {
+        let now = rounding(arms, Length::mm(radius)).map(|found| Tried { radius, got: found.measured(measure).mm });
+        if now.is_some_and(|now| (now.got - asked.mm).abs() <= tol::VALUE * asked.mm.max(1.0)) {
+            return Some(Length::mm(radius));
+        }
+        radius = narrowing.after(radius, now)?;
+    }
+    None
+}
+
 /// How far along a curve from its end `end` the place `t` stands, as a share of its parameter range.
 fn along_share(curve: &Curve, end: End, t: f64) -> f64 {
     let range = curve.range();

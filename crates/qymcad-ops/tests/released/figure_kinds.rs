@@ -14,7 +14,7 @@ use qymcad_ops::{
 };
 
 use crate::bench::{Bench, at, curves};
-use crate::kit::{Leg, SAME, ends, freedom, kinds, lines, rect};
+use crate::kit::{Leg, SAME, constraint_made, ends, freedom, kinds, lines, rect};
 use crate::ties::{constrain, dimension};
 
 /// A hexagon in a circle of R10 about the origin.
@@ -257,10 +257,7 @@ fn an_angle_on_a_side_turns_the_width_and_height_of_the_rectangle_along_its_side
         20.0,
         HeldSize::Refused,
     ));
-    let angle = made
-        .iter()
-        .find_map(|id| if let AnyId::Constraint(made) = id { Some(*made) } else { None })
-        .expect("the angle");
+    let angle = constraint_made(&made);
     let _set = bench.set(ValueKey::Dimension(DimensionValue { sketch, constraint: angle }), ValueInput::Literal(35.0));
     bench.settle();
     let first_at = at(&bench, sketch, corners.first);

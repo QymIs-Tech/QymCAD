@@ -430,7 +430,7 @@ fn cases(spec: &ToolSpec, outcome: &Outcome) -> Vec<FieldCase> {
             FieldDefault::Number(number) | FieldDefault::Kept { first: number } => {
                 Some(FieldCase { field: f.key.clone(), typical: number, outcome: outcome.clone() })
             }
-            FieldDefault::Setting(_) | FieldDefault::Derived => None,
+            FieldDefault::Setting(_) | FieldDefault::Derived | FieldDefault::Offered => None,
         })
         .collect()
 }

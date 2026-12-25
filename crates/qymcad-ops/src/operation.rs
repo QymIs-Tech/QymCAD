@@ -11,10 +11,12 @@
 use std::borrow::Cow;
 
 use qymcad_doc::{
-    AnyId, ComponentRec, DocState, DocView, Edit, Evaluation, Id, OpName, Refusal, RefusalPlace, ValueKey, evaluate,
+    AnyId, ComponentRec, DocState, DocView, Edit, Evaluation, Id, InputSlot, OpName, Refusal, RefusalPlace, ValueKey,
+    evaluate,
 };
 use qymcad_kernel_port::Intent;
 use qymcad_phrase::Phrase;
+use qymcad_value::Code;
 
 use crate::{DerivedFacts, TrialProbe};
 
@@ -246,6 +248,12 @@ pub(crate) fn contour_refusal(
         qymcad_doc::ContourUse::Lost { why } => Some(said(qymcad_phrase::Said::phrase(&why), RefusalPlace::Record(at))),
         qymcad_doc::ContourUse::Gone => Some(Refusal::gone(at)),
     }
+}
+
+/// The place of an input of a request, named by its code. Every code named so is a literal of the code grammar, so the
+/// request as a whole is never the answer for a code written here.
+pub(crate) fn input_at(code: &'static str) -> RefusalPlace {
+    Code::fixed(code).map_or(RefusalPlace::Whole, |code| RefusalPlace::Input(InputSlot { code }))
 }
 
 /// A refusal of the inputs of an operation, put as a phrase by this crate, placed at `at`.

@@ -17,7 +17,7 @@ Plane geometry of sketches, profiles and drawings: one exact curve type and one 
 - `Curve::meet`, `Curve::meet_itself`, `crossings_near`, `Nearby` (the crossings of a list of curves about a place, each curve laid once), `MeetReach`, `Meeting`, `ListedMeeting` - the one intersection engine; regions, trim, corners, offsets and snapping all use it
 - `Curve::way_on`, `Curve::stretched`, `End` - the way a curve goes on past an end, and the curve stretched to meet another
 - `Curve::halves_at`, `Curve::halves_leaving`, `Half` - the pieces of a curve leaving a crossing, as a cut there leaves them
-- `rounding`, `rounding_within`, `Rounding`, `ArmPair` - the fillet of a radius in the corner two curves make
+- `rounding`, `rounding_within`, `radius_measuring`, `Rounding`, `Rounding::measured`, `RoundingMeasure`, `ArmPair` - the fillet of a radius in the corner two curves make, its chord and the length of its arc, and the radius that gives either
 - `chamfer`, `ChamferLegs`, `ChamferCut` - where a chamfer cuts the two arms of a corner
 - `Curve::centres_touching` - the centres of the circles of a radius touching two curves
 - `Curve::offset`, `Contour::offset`, `Contour::offset_joined`, `Offset`, `OffsetSide`, `LineJoints` - the one offset of a curve or a chain; an inward offset past the radius is a refusal

@@ -18,8 +18,8 @@ use qymcad_ops::{
 
 use crate::bench::{Bench, curves};
 use crate::kit::{
-    Came, Leg, closed_areas, ends, freedom, kinds, lines, made_node, make, offset_left, part_exact_volume, part_holds,
-    point_at, prism,
+    Came, Leg, closed_areas, constraint_made, ends, freedom, kinds, lines, made_node, make, offset_left,
+    part_exact_volume, part_holds, point_at, prism,
 };
 use crate::ties::dimension;
 
@@ -190,10 +190,7 @@ fn an_offset_circle_is_concentric_has_the_freedom_of_its_source_and_follows_its_
         20.0,
         HeldSize::Refused,
     ));
-    let diameter = made
-        .iter()
-        .find_map(|id| if let qymcad_doc::AnyId::Constraint(c) = id { Some(*c) } else { None })
-        .expect("the diameter");
+    let diameter = constraint_made(&made);
     // the copy laid outside the source: the side whose copy passes nearer a place outside it
     let mut op = offset_left(sketch, vec![circle], 3.0);
     let outside = Point2 { x: 5.0, y: 30.0 };

@@ -10,6 +10,7 @@
 //! of curves (the two pieces a chord cuts off a circle) go to the contours whose marks ([`RegionMark`]) stand nearest
 //! them, and every contour of a region is written with the mark of the region as found.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -18,7 +19,7 @@ use qymcad_curve2::weld::chains;
 use qymcad_curve2::{Closure, Contour, Curve, TaggedEdge};
 use qymcad_doc::{
     AnyId, ArrangedCurves, ContourClosure, ContourRec, DependencyIndex, Edit, EntityRec, Evaluation, GlyphOf, Id,
-    LaidCurves, Refusal, RegionMark, SketchRec, Store, StoreEdit,
+    LaidCurves, Refusal, RegionMark, RegionsByCurves, SketchRec, Store, StoreEdit,
 };
 use qymcad_math::{Best, Box2, Point2, Span2, tol};
 use qymcad_threads::ThreadBudget;
@@ -152,15 +153,17 @@ fn whole(
     let mut written = sketch.clone();
     let kept: BTreeSet<Id<ContourRec>> = ids.iter().copied().collect();
     let left: Vec<Id<ContourRec>> = sketch.contours.ids().filter(|c| !kept.contains(c)).collect();
+    let past_touching = read_past_touching(edit, sketch, refound, Matched { ids: &ids, found });
     {
         let mut contours = StoreEdit::over(&mut written.contours);
         for (index, contour) in found.iter().enumerate() {
             let Some(id) = ids.get(index).copied() else {
                 continue;
             };
+            let kept = past_touching.get(&id).cloned();
             let record = ContourRec {
                 id,
-                boundary: contour.boundary.clone(),
+                boundary: kept.unwrap_or_else(|| contour.boundary.clone()),
                 parent: contour.parent.and_then(|p| ids.get(p).copied()),
                 closure: contour.closure,
                 glyph: contour.glyph,
@@ -171,6 +174,48 @@ fn whole(
         }
     }
     settle_left(edit, written, &left)
+}
+
+/// The contours found and the id each takes, place by place.
+#[derive(Clone, Copy)]
+struct Matched<'m> {
+    ids: &'m [Id<ContourRec>],
+    found: &'m [Found],
+}
+
+/// THE BOUNDARIES READ PAST CURVES THAT TOUCH THEM, KEPT, by contour: a contour that named its region without the
+/// closed curves touching the loop at one point ([`RegionsByCurves::of_contour`]), before the edit as after it, goes on
+/// naming it so. Written with those curves, it stood for the region with the touching disc taken out. Reported
+/// behaviour: any dimension of the sketch of a case changed, a plate with a circle tangent to its edge from inside lost
+/// the disc, and the hole cut through it there removed nothing.
+fn read_past_touching(
+    edit: &Edit<'_>,
+    sketch: &SketchRec,
+    refound: &Refound<'_>,
+    matched: Matched<'_>,
+) -> BTreeMap<Id<ContourRec>, Vec<Id<EntityRec>>> {
+    let base = edit.base().view();
+    let Some(was) = base.sketch(sketch.id) else { return BTreeMap::new() };
+    let round = |curve: &Id<EntityRec>| {
+        sketch.entities.get(*curve).and_then(|curve| sketch.curve(curve)).is_some_and(|curve| curve.is_closed())
+    };
+    let past = |id: &Id<ContourRec>, found: &Found| {
+        let old = was.contours.get(*id).filter(|old| !old.boundary.is_empty())?;
+        let (held, now) = (curve_set(&old.boundary), curve_set(&found.boundary));
+        (now.is_superset(&held) && now.len() > held.len() && now.difference(&held).all(round)).then_some(old)
+    };
+    let asked: Vec<&ContourRec> =
+        matched.ids.iter().zip(matched.found).filter_map(|(id, found)| past(id, found)).collect();
+    if asked.is_empty() {
+        return BTreeMap::new();
+    }
+    let before = was.arranged(LaidCurves::Over(refound.relaid), Pieces::Joined);
+    let after = sketch.arranged(LaidCurves::Over(refound.relaid), Pieces::Joined);
+    let (before, after) = (RegionsByCurves::of(&before.regions.list), RegionsByCurves::of(&after.regions.list));
+    let past_both = |old: &&ContourRec| {
+        [&before, &after].iter().all(|regions| matches!(regions.of_contour(old), Some(Cow::Owned(_))))
+    };
+    asked.into_iter().filter(past_both).map(|old| (old.id, old.boundary.clone())).collect()
 }
 
 /// `record` WRITTEN AMONG `contours` where `was`, the contours before the pass, holds another under its id or none: a

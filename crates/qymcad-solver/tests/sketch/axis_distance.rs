@@ -76,6 +76,24 @@ fn axis_cases() -> Vec<AxisCase> {
             reads: Reads::Apart(0.05),
             within: 1e-4,
         },
+        AxisCase {
+            name: "a segment of 40 made 3 000 long",
+            start: Point2 { x: 0.0, y: 0.0 },
+            end: Point2 { x: 40.0, y: 0.0 },
+            along: DistanceAxis::AlongX,
+            value: 3_000.0,
+            reads: Reads::Signed(3_000.0),
+            within: 1e-6,
+        },
+        AxisCase {
+            name: "a segment of 40 made 10 000 long, the longest a sketch takes",
+            start: Point2 { x: 0.0, y: 0.0 },
+            end: Point2 { x: 40.0, y: 0.0 },
+            along: DistanceAxis::AlongX,
+            value: 10_000.0,
+            reads: Reads::Signed(10_000.0),
+            within: 1e-6,
+        },
     ]
 }
 

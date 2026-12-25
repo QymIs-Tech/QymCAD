@@ -839,6 +839,15 @@ The cut of a corner two curves of any kind make: where a fillet of a radius touc
 - `pub fn rounding(arms: ArmPair<'_>, radius: Length) -> Option<Rounding>` - The fillet of `radius` in the corner the two arms make: of the centres at the radius from both curves, the one touching both curves off the corner and nearest it.
 - `const FIT_HALVINGS: u32` - The halvings of the radius that find the largest fillet touching within a share of each curve: sixty bring it to the rounding of `f64`.
 - `pub fn rounding_within(arms: ArmPair<'_>, radius: Length, share: f64) -> Option<Rounding>` - The fillet of `radius` in the corner the two arms make with its places held within `share` of each curve from the corner (by the parameter, the length along a line): where that radius would touch farther along or not fit, the largest radius that touches within the share.
+- `pub enum RoundingMeasure` - What the size of a fillet may be given by besides its radius.
+- `impl Rounding`
+  - `pub fn measured(&self, measure: RoundingMeasure) -> Length` - The size of this fillet by `measure`.
+- `const MEASURE_STEPS: u32` - The most fillets tried for the radius of a measure at a corner with a curved side.
+- `struct Tried` - A fillet tried: its radius and its size by the measure asked, mm.
+- `struct Narrowing` - The radius looked for by the fillets tried.
+- `impl Narrowing`
+  - `fn after(&mut self, radius: f64, now: Option<Tried>) -> Option<f64>` - The radius to try after `radius`, whose fillet came to `now`; `None` past every finite radius.
+- `pub fn radius_measuring(arms: ArmPair<'_>, measure: RoundingMeasure, asked: Length) -> Option<Length>` - THE RADIUS OF THE FILLET WHOSE `measure` IS `asked`.
 - `fn along_share(curve: &Curve, end: End, t: f64) -> f64` - How far along a curve from its end `end` the place `t` stands, as a share of its parameter range.
 - `struct Sides` - The signed distances to the left of each curve a fillet centre stands at.
 - `fn settle_centre(arms: ArmPair<'_>, sides: Sides, start: Point2) -> Option<Rounding>` - The centre at the signed distances `sides` to the left of both curves, by Newton steps on the two places it touches, from the feet of `start`.

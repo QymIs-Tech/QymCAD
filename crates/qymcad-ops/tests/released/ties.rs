@@ -19,7 +19,7 @@ use qymcad_ops::{
 use qymcad_session::OpOutcome;
 
 use crate::bench::{Bench, curves, points};
-use crate::kit::{Leg, ends, freedom, lines};
+use crate::kit::{Leg, constraint_made, ends, freedom, lines};
 
 /// The request of a dimension of `kind` and `value`, driving, doing `if_held` when the sketch holds what it measures.
 pub(crate) fn dimension(sketch: Id<SketchRec>, kind: ConstraintKind, value: f64, if_held: HeldSize) -> OpRequest {
@@ -406,10 +406,7 @@ fn the_gap_between_two_round_edges_is_measured_across_and_drives_them_apart() {
         second: EdgeEnd { centre: centres[1], side: EdgeSide::Near },
     };
     let made = bench.run(&dimension(sketch, gap, 40.0, HeldSize::Refused));
-    let constraint = made
-        .iter()
-        .find_map(|id| if let qymcad_doc::AnyId::Constraint(c) = id { Some(*c) } else { None })
-        .expect("the gap");
+    let constraint = constraint_made(&made);
     bench.run(&OpRequest::Value(ValueOp::SetValue(SetValue {
         key: ValueKey::Dimension(DimensionValue { sketch, constraint }),
         input: ValueInput::Literal(50.0),
@@ -438,10 +435,7 @@ fn the_length_of_an_arc_is_measured_along_it_and_drives_it() {
     let quarter = 5.0 * std::f64::consts::PI;
     let length = ConstraintKind::ArcLength { arc: ends_of_arc };
     let made = bench.run(&dimension(sketch, length, quarter, HeldSize::Refused));
-    let constraint = made
-        .iter()
-        .find_map(|id| if let qymcad_doc::AnyId::Constraint(c) = id { Some(*c) } else { None })
-        .expect("the arc length");
+    let constraint = constraint_made(&made);
     bench.run(&OpRequest::Value(ValueOp::SetValue(SetValue {
         key: ValueKey::Dimension(DimensionValue { sketch, constraint }),
         input: ValueInput::Literal(20.0),

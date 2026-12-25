@@ -18,8 +18,9 @@ use qymcad_value::{CountRange, Limits, count_of};
 use super::tree::{CopyAt, copy_name, movable, part_copied};
 use super::{at_record, whole};
 use crate::naming::auto_name;
+use crate::operation::input_at;
 use crate::remove::{deletion, remove_all};
-use crate::{Applied, Cascade, CheckCtx, CompPatternSpec, DerivedFacts, comp_pattern_spec};
+use crate::{Applied, Cascade, CheckCtx, CompPatternSpec, DerivedFacts, comp_pattern_code, comp_pattern_spec};
 
 /// The pattern of components, or the refusal that it is gone.
 pub(super) fn pattern(view: DocView<'_>, id: Id<CompPatternRec>) -> Result<&CompPatternRec, Refusal> {
@@ -82,7 +83,7 @@ pub(super) fn check(ctx: &CheckCtx<'_>, spec: &CompPatternSpec) -> Result<(), Re
     for LayoutValue { field, value } in layout_values(&spec.layout) {
         let at = match spec.pattern {
             Some(pattern) => RefusalPlace::Value(ValueKey::CompPattern(CompPatternValue { pattern, field })),
-            None => RefusalPlace::Whole,
+            None => input_at(comp_pattern_code(field)),
         };
         let number = value
             .input()

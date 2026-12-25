@@ -10,7 +10,7 @@ use super::super::refusals::{self as r, input};
 use super::super::solve::{Independence, Pin, candidate_holds, pin_holding};
 use super::super::translate::solver_row;
 use super::{Checked, held_alone, judged, sketch};
-use crate::{AddConstraint, AddDimension, DimStanding, HeldSize, HeldTie, TrialProbe, dimension_spec};
+use crate::{AddConstraint, AddDimension, DIMENSION_CODE, DimStanding, HeldSize, HeldTie, TrialProbe, dimension_spec};
 
 /// The points a constraint names are in the sketch, and it does not tie a point to itself.
 pub(super) fn points_there(s: &SketchRec, kind: &ConstraintKind) -> Result<(), Refusal> {
@@ -124,14 +124,15 @@ fn dimension_found(view: Checked<'_>, add: &AddDimension, probe: &dyn TrialProbe
     };
     points_there(s, &add.kind)?;
     // a number outside its limits is said in the words of the dimension's kind
-    let value =
-        judged(view.values, &add.value, dimension_spec(measured), "value").map_err(|refusal| match refusal.cause {
+    let value = judged(view.values, &add.value, dimension_spec(measured), DIMENSION_CODE).map_err(|refusal| {
+        match refusal.cause {
             RefusalCode::Value(why) => (why.of_dimension(measured)).placed(refusal.at),
             cause @ (RefusalCode::Structure(_)
             | RefusalCode::Kernel(_)
             | RefusalCode::Broken { .. }
             | RefusalCode::Said(_)) => Refusal { cause, at: refusal.at },
-        })?;
+        }
+    })?;
     if let Some(name) = &add.name {
         check_free_name(&view.view, name).map_err(|refusal| Refusal { cause: refusal.cause, at: input("name") })?;
     }
@@ -179,7 +180,7 @@ pub(in crate::sketch) fn misfit(view: Checked<'_>, add: &AddDimension, probe: &d
     let s = sketch(view, add.sketch).ok()?;
     let measured = add.kind.dimension_kind()?;
     points_there(s, &add.kind).ok()?;
-    let value = judged(view.values, &add.value, dimension_spec(measured), "value").ok()?;
+    let value = judged(view.values, &add.value, dimension_spec(measured), DIMENSION_CODE).ok()?;
     let mut given = s.clone();
     let _taken = super::super::rect::give_turn(&mut given, &add.kind);
     let row = solver_row(&given, &add.kind, Some(value))?;

@@ -86,9 +86,9 @@ const BY_ARC: ChoiceKey = ChoiceKey::of(code!("arc-length"));
 const BY_TWO: ChoiceKey = ChoiceKey::of(code!("two-distances"));
 /// Both legs of a symmetric bevel.
 const SIZE: FieldKey = FieldKey::of(code!("size"));
-/// The leg of a bevel along the first curve.
+/// The leg of a bevel along the first curve; a refusal finds it by its code, [`qymcad_ops::FIRST_LEG_CODE`].
 const FIRST: FieldKey = FieldKey::of(code!("first"));
-/// The leg of a bevel along the second curve.
+/// The leg of a bevel along the second curve, of [`qymcad_ops::SECOND_LEG_CODE`].
 const SECOND: FieldKey = FieldKey::of(code!("second"));
 /// The leg of a bevel given by a leg and an angle.
 const LEG: FieldKey = FieldKey::of(code!("leg"));

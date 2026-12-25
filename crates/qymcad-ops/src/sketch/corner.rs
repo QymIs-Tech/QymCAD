@@ -14,7 +14,9 @@
 
 use std::collections::BTreeSet;
 
-use qymcad_curve2::{ArmPair, ChamferLegs, Curve, End, MeetReach, Span, chamfer, rounding};
+use qymcad_curve2::{
+    ArmPair, ChamferLegs, Curve, End, MeetReach, RoundingMeasure, Span, chamfer, radius_measuring, rounding,
+};
 use qymcad_doc::{
     AnyId, ConstraintKind, DimLabel, DimMode, Dimension, DistanceAxis, Edit, EntityKind, EntityRec, EntityUse, Id,
     LabelAlong, LabelStand, LinePoints, Refusal, RoundSize, SketchPointRec, SketchRec, StoreEdit, Turning, ValueInput,
@@ -33,6 +35,7 @@ mod held;
 mod stretched;
 use held::{Leg, Sharp, Shorten, SideCut, carry_equal, hold_sharp, leg, shorten};
 pub(super) use held::{leg_to, line_points};
+pub(super) use stretched::{Touches, arc_between};
 
 /// Two curves leaving a point along one straight within this much of a turn make no corner: what a solve leaves at a
 /// tangency is within 1e-6 of a turn, and a rounding of a straight run has nowhere to stand.
@@ -244,6 +247,8 @@ fn arms(sketch: &SketchRec, corner: Corner) -> Option<Arms> {
 /// Where a corner is cut: the place on each curve.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Cut {
+    /// The corner cut.
+    sharp: Point2,
     /// The place on the first curve.
     first: f64,
     /// The point there.
@@ -302,11 +307,14 @@ pub(super) enum BevelBy {
 
 /// The radius a rounding of `by` takes on the corner of `pair`; `None` where the corner does not turn.
 pub(super) fn radius_on(pair: ArmPair<'_>, by: RoundBy) -> Option<f64> {
-    let turn = || pair.turn().map(Angle::to_radians).filter(|t| *t > SMOOTH_JOIN);
+    let measuring = |measure, asked| {
+        pair.turn().filter(|t| t.to_radians() > SMOOTH_JOIN)?;
+        radius_measuring(pair, measure, Length::mm(asked)).map(|radius| radius.mm)
+    };
     let radius = match by {
         RoundBy::Radius(radius) => radius,
-        RoundBy::Chord(chord) => chord / (2.0 * (turn()? / 2.0).sin()),
-        RoundBy::Arc(length) => length / turn()?,
+        RoundBy::Chord(chord) => measuring(RoundingMeasure::Chord, chord)?,
+        RoundBy::Arc(length) => measuring(RoundingMeasure::Arc, length)?,
     };
     (radius.is_finite() && radius > tol::SAME_POINT.mm).then_some(radius)
 }
@@ -337,6 +345,7 @@ fn cut_of_pair(pair: ArmPair<'_>, size: Size) -> Option<Cut> {
         Size::Round(by) => {
             let r = rounding(pair, Length::mm(radius_on(pair, by)?))?;
             Some(Cut {
+                sharp: pair.corner(),
                 first: r.first.t,
                 first_at: r.first.point,
                 second: r.second.t,
@@ -354,6 +363,7 @@ fn cut_of_pair(pair: ArmPair<'_>, size: Size) -> Option<Cut> {
             };
             let c = chamfer(pair, legs)?;
             Some(Cut {
+                sharp: pair.corner(),
                 first: c.first.t,
                 first_at: c.first.point,
                 second: c.second.t,
@@ -410,7 +420,7 @@ pub(super) fn corner(edit: &mut Edit<'_>, op: &CornerCut, size: Size) -> Result<
             .ok_or_else(|| super::refusals::corner_does_not_fit(Some(fresh.point)))?;
         gone.extend(cut_corner(&mut work, fresh, cut, &op.tool)?.into_iter().map(AnyId::Entity));
         if let Asked::Crossing(named) = asked {
-            gone.extend(drop_beyond(&mut work, fresh)?.into_iter().map(AnyId::Entity));
+            gone.extend(drop_beyond(&mut work, fresh)?);
             // every piece the step made - the cut at the crossing, the halves beyond it split at their next crossing
             // - is a piece of the named curve whose run its middle lies on, as that curve stood before the step: the
             // arc of a rounding and the line of a bevel are pieces of neither

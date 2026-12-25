@@ -22,6 +22,7 @@ use super::joints::{anchor, joint, pick_owner, picked};
 use super::tree::{component, movable};
 use super::{at_record, whole};
 use crate::naming::auto_name;
+use crate::operation::input_at;
 use crate::remove::{deletion, remove_all};
 use crate::{
     Applied, ApplyCtx, Cascade, ChangeMate, ChangeRelation, CheckCtx, ConnectorPick, MateSpec, NewRelation, WidthPicks,
@@ -278,10 +279,10 @@ fn phase_of(ctx: &ApplyCtx<'_>, ties: Ties, turning: Turning) -> f64 {
 }
 
 /// Why a relation may not be added: it may not tie what it is asked to ([`check_ties`]), or the ratio does not
-/// evaluate within its spec.
+/// evaluate within its spec: refused at its own input.
 pub(super) fn check_relation(ctx: &CheckCtx<'_>, relation: &NewRelation) -> Result<(), Refusal> {
     check_ties(ctx.view, Ties { kind: relation.kind, first: relation.first, second: relation.second })?;
-    judge_ratio(&ctx.evaluation(), relation.kind, &relation.ratio, RefusalPlace::Whole)
+    judge_ratio(&ctx.evaluation(), relation.kind, &relation.ratio, input_at("ratio"))
 }
 
 /// Why a slot may not be tied: its joint is gone, the joint is rigid (its slots are settings, not freedoms), or the

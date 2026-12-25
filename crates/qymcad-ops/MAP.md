@@ -125,7 +125,7 @@ The mates that are not a pair of connectors (a group held where it stands, a tab
 - `pub(super) fn change_relation(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, change: ChangeRelation) -> Result<Applied, Refusal>` - Changes a relation: its kind, its freedoms and its sense written, its phase captured again from the readings of its freedoms with its ratio as it stands, so the bodies stay where they stand.
 - `struct Turning` - The ratio of a relation and which way the second freedom runs.
 - `fn phase_of(ctx: &ApplyCtx<'_>, ties: Ties, turning: Turning) -> f64` - The phase a relation holds the bodies where they stand by: `phase = second - k x first` from the readings the last solve left, `k` the ratio in the units of the readings (radians and mm): a travel per revolution is per 2 pi of the turn; a reversed sense runs the second the other way.
-- `pub(super) fn check_relation(ctx: &CheckCtx<'_>, relation: &NewRelation) -> Result<(), Refusal>` - Why a relation may not be added: it may not tie what it is asked to ([`check_ties`]), or the ratio does not evaluate within its spec.
+- `pub(super) fn check_relation(ctx: &CheckCtx<'_>, relation: &NewRelation) -> Result<(), Refusal>` - Why a relation may not be added: it may not tie what it is asked to ([`check_ties`]), or the ratio does not evaluate within its spec: refused at its own input.
 - `fn slot_moves(view: DocView<'_>, slot: RelationSlot, wanted: RelationMotion) -> Result<(), Refusal>` - Why a slot may not be tied: its joint is gone, the joint is rigid (its slots are settings, not freedoms), or the slot is no freedom of the kind moving as asked (the turn of a slider is none).
 - `fn ratio(input: &ValueInput, evaluation: &Evaluation) -> Result<f64, Refusal>` - The number of a ratio over the numbers of `evaluation` ([`ValueInput::number`]).
 - `pub(super) fn add_relation(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, relation: &NewRelation) -> Result<Applied, Refusal>` - Adds a relation with its phase captured from the readings of its slots ([`phase_of`]), so the relation holds the bodies where they stand.
@@ -500,7 +500,8 @@ The behaviour of a batch ([`Batch`]): several requests written in order inside o
 - `fn on_made_body(edit: &mut Edit<'_>, each: &[Applied], on: &OnMadeBody, ctx: &ApplyCtx<'_>) -> Result<Applied, Refusal>` - Lays a node on a body an earlier step made: the body of the node that step made put in place of the one named, then the node run by its own check and write.
 - `fn reads_steps(does: &StepDoes) -> Vec<usize>` - The earlier steps a step reads records of.
 - `fn shape_refusal(batch: &Batch) -> Option<Refusal>` - Why a batch is refused by its shape alone: it holds no step, or a step sets a number of what a step at or after it makes (a step reads only what the steps before it wrote).
-- `fn placed(refusal: Refusal, step: &BatchStep) -> Refusal` - A refusal of a step placed for the tool: a refusal of the step as a whole goes to the input the step was made for; one its own check placed more precisely keeps its place.
+- `fn placed(refusal: Refusal, step: &BatchStep) -> Refusal` - A refusal of a step placed for the tool: a refusal of the step as a whole, or of the very number the step sets, goes to the input the step was made for; one its own check placed more precisely keeps its place.
+- `fn sets(step: &BatchStep, key: &ValueKey) -> bool` - Whether `step` sets the number `key`: a number of a record made by a step before it, whichever key it got, or a number the document holds.
 - `fn step_effect(step: &BatchStep) -> OpEffect` - The effect of one step: a number set is a change of values.
 - `fn step_cost(step: &BatchStep) -> Cost` - The cost of one step: a number set rebuilds what reads it.
 - `fn step_intent(step: &BatchStep) -> OpIntent` - The intent of one step: a number of a record made has no key before the record exists, so it is records only.
@@ -1201,6 +1202,10 @@ Where every range of a typed value is declared, and the routing of each [`ValueK
 - `pub fn slot_index(slot: JointSlot) -> SlotIndex` - THE SOLVER'S SLOT of a slot of the document: the one map between the two, read by the joint's specs here and by the rebuild that hands the joints to the solver.
 - `pub fn joint_slot(slot: SlotIndex) -> JointSlot` - The slot of the document of a solver's slot: [`slot_index`] read back, what a reading of the solve is filed under.
 - `pub fn datum_label(field: DatumNumber) -> Key` - The caption of a number of a datum: what a refusal of that number of a datum not made yet names as its input, so the tool finds the field it was typed in.
+- `pub const DIMENSION_CODE: &str` - The code a refusal of the number of a dimension names as its input, whichever field of the tool it was typed in.
+- `pub const FIRST_LEG_CODE: &str` - The code a refusal of the first leg of a corner cut by two legs names as its input.
+- `pub const SECOND_LEG_CODE: &str` - The code a refusal of the second leg of a corner cut by two legs names as its input.
+- `pub fn comp_pattern_code(field: CompPatternField) -> &'static str` - The code of a number of a pattern of components: what a refusal of that number of a pattern not made yet names as its input, so the tool finds the field it was typed in.
 - `const JOINT_REACH: Bounds` - How far a drive or limit of a joint and an offset of a connector reach either way, as the released fields took them (-100000..100000).
 - `pub fn joint_spec(kind: JointKind, slot: JointSlot) -> ValueSpec` - The spec of a drive or limit of a slot of a joint of this kind: a turn for a slot that turns, a travel for one that travels ([`slot_motion`]); a plain number for a slot the kind does not move; each within [`JOINT_REACH`].
 - `pub fn solver_kind(kind: JointKind, slide: Axis3) -> SolverJoint` - THE SOLVER'S KIND of a joint kind of the document, a slider sliding along `slide`: the one map between the two, read by the joint's specs here ([`solver_kind_any`] for what no axis changes) and by the rebuild that hands the joints to the solver.
@@ -1479,6 +1484,7 @@ The operation contract: what every family of requests answers before and while i
   - `pub fn absorb(&mut self, later: Applied)` - What a later step of the same apply did, added to this one: its records made after these, its removed after these.
 - `pub(crate) fn refused_first(op: &dyn Operation, edit: &Edit<'_>, ctx: &ApplyCtx<'_>) -> Result<(), Refusal>` - Asks the check of `op` against the draft of `edit`: the first step of every apply.
 - `pub(crate) fn contour_refusal(view: DocView<'_>, contour: Id<qymcad_doc::ContourRec>, asked: qymcad_doc::ContourAsked) -> Option<Refusal>` - THE REFUSAL OF A CONTOUR an operation takes as `asked` ([`qymcad_doc::DocView::contour_use`]): placed at the contour and said by why it is lost, or refused as gone; `None` while it is usable.
+- `pub(crate) fn input_at(code: &'static str) -> RefusalPlace` - The place of an input of a request, named by its code.
 - `pub(crate) fn said(phrase: Phrase, at: RefusalPlace) -> Refusal` - A refusal of the inputs of an operation, put as a phrase by this crate, placed at `at`.
 
 ## `qymcad_ops::paste`
@@ -1989,9 +1995,10 @@ The ties a drawing would lay, before the click: what a drawing tool shows as bad
 
 What holds a curve goes with the curve when it is laid again: a trim, a break, an extension or a corner lays a
 
-- `struct LineMove` - A line named by its ends before and after it was laid again.
+- `pub(super) struct LineMove` - A line named by its ends before and after it was laid again.
 - `impl LineMove`
   - `fn of(self, line: LinePoints) -> Option<LinePoints>` - The line `line` names after the move: the new ends where it named the old ones, either way round.
+  - `pub(super) fn rename(self, kind: &mut ConstraintKind) -> bool` - Names the line by its new ends wherever `kind` names it as a direction or a straight, a level and an upright among them; whether it named it.
 - `pub(super) struct Relaid` - A stored curve before and after it was laid again.
 - `pub(super) fn carry(work: &mut Work<'_, '_>, relaid: Relaid<'_>)` - Carries every tie that names the curve as it was by its points onto the curve as it is laid now.
 - `fn carry_line(work: &mut Work<'_, '_>, change: LineMove)` - Carries the ties of a line onto its new ends.
@@ -2172,6 +2179,8 @@ The contours of a sketch kept with stable ids. After every run that changed the 
 - `pub(super) fn refresh(edit: &mut Edit<'_>, refound: &Refound<'_>, kept: &mut KeptCurves) -> Result<(), Refusal>` - Finds the contours of a sketch again when its curves, points or texts changed since the revision the edit started from, or when it has projected curves the rebuild laid again (they may stand elsewhere than its points say), keeps the id of every contour whose region is still there, and removes the others by the one delete policy (a node that read a removed contour stays, red with the cause).
 - `fn drawn_otherwise(edit: &Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>) -> bool` - Whether the contours of `sketch` are drawn of anything but what they were before the edit: its curves, its points and its texts, the size of the letters, the curves of its projections.
 - `fn whole(edit: &mut Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>, known: Option<&[Found]>, standing: Option<&ContourIndex>) -> Result<(), Refusal>` - The whole pass: every contour found again and matched, the contours of regions gone removed.
+- `struct Matched` - The contours found and the id each takes, place by place.
+- `fn read_past_touching(edit: &Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>, matched: Matched<'_>) -> BTreeMap<Id<ContourRec>, Vec<Id<EntityRec>>>` - THE BOUNDARIES READ PAST CURVES THAT TOUCH THEM, KEPT, by contour: a contour that named its region without the closed curves touching the loop at one point ([`RegionsByCurves::of_contour`]), before the edit as after it, goes on naming it so.
 - `fn write_found(contours: &mut StoreEdit<'_, ContourRec>, was: &Store<ContourRec>, record: ContourRec) -> Result<(), Refusal>` - `record` WRITTEN AMONG `contours` where `was`, the contours before the pass, holds another under its id or none: a contour written as it stood names it in the log of the store, and what reads the log reads every contour of the sketch for one line moved.
 - `fn settle_left(edit: &mut Edit<'_>, mut written: SketchRec, left: &[Id<ContourRec>]) -> Result<(), Refusal>` - THE SKETCH `written` PUT IN ITS SLOT with the contours `left` without a region settled ([`left_behind`]): those a node reads emptied to wait, the rest removed by the delete policy.
 - `struct Leftover` - The contours a pass left without a region, by what becomes of them.
@@ -2339,8 +2348,10 @@ What a cut corner holds itself by: the sharp held on its sides, the legs of a be
 THE ROUNDING OF TWO DISTANCES: a corner of two lines rounded by the arc of an ellipse that touches the first line
 
 - `pub(in crate::sketch) struct Stretch` - A corner cut back for a rounding of two distances: its sharp point, the two touch points, the sides left (by their curves) and the use the arc takes.
-- `struct Through` - The touch points of the arc and the point between them bowed towards the corner.
-- `fn turning(oval: &qymcad_curve2::EllipseArc2, through: &Through) -> Turning` - The way the arc runs by the eccentric angle from the first touch point to the second through the point bowed towards the corner.
+- `pub(in crate::sketch) struct Touches` - A corner cut for a rounding of two distances: its sharp and the two touch points.
+- `pub(in crate::sketch) fn arc_between(at: &Touches) -> Option<EllipseArc2>` - THE ARC OF THE ROUNDING, from the first touch point to the second: what the write lays and the ghost shows.
+- `impl Cut`
+  - `pub(in crate::sketch) fn stretched(&self) -> Option<EllipseArc2>` - The arc of a rounding of two distances laid at this cut ([`arc_between`]).
 - `pub(in crate::sketch) fn lay(work: &mut Work<'_, '_>, stretch: &Stretch<'_>) -> Result<(), Refusal>` - Lays the arc of the rounding of two distances between the touch points of `stretch`, touching the sides left, its centre held on the line through the first touch point along the second side.
 
 ## `qymcad_ops::sketch::corner`
@@ -2433,7 +2444,7 @@ A corner at the crossing of two curves: two curves that go through each other ma
 - `pub(super) fn arms_at(sketch: &SketchRec, op: CrossingAt) -> Option<CrossingArms>` - The sides of the corner asked at the crossing of `op.first` and `op.second` nearest `op.near`.
 - `pub(super) fn corner_of(work: &Work<'_, '_>, through: &Through, op: CrossingAt) -> Option<Corner>` - The corner of the quarter `op.near` stands in, among the pieces two curves were cut into at their crossing.
 - `fn leaving_way(sketch: &SketchRec, entity: Id<EntityRec>, point: Id<SketchPointRec>) -> Option<Vec2>` - The way a curve ending at `point` leaves it; `None` where it does not end there.
-- `pub(super) fn drop_beyond(work: &mut Work<'_, '_>, beyond: Corner) -> Result<Vec<Id<EntityRec>>, Refusal>` - Cuts the pieces of the other quarters of the crossing `beyond` was cut at back to their next crossing, and answers the curves that go: every piece still ending at the crossing point once the corner is cut, but a piece whose far end joins only a side of the corner.
+- `pub(super) fn drop_beyond(work: &mut Work<'_, '_>, beyond: Corner) -> Result<Vec<AnyId>, Refusal>` - Cuts the pieces of the other quarters of the crossing `beyond` was cut at back to their next crossing, and answers what goes: the ties true of no piece, and every piece still ending at the crossing point once the corner is cut, but a piece whose far end joins only a side of the corner.
 - `fn still_there(work: &Work<'_, '_>, beyond: Corner) -> Vec<Id<EntityRec>>` - The pieces ending at the crossing point that are no side of the corner and do not only join a side.
 - `struct Joining` - A far end of a piece and the sides of the corner it may join.
 - `fn joins_a_side_alone(sketch: &SketchRec, joining: Joining) -> bool` - Whether the far end of a piece is the end of exactly one other curve, and that curve is a side of the corner.
@@ -2455,7 +2466,7 @@ The extension of a curve to what it meets: where an end reaches, the sides asked
 - `pub(in crate::sketch) fn landing(reach: &Extension) -> Option<Point2>` - Where the end an extension moves lands: the end of the stretched curve on the side it was stretched at.
 - `pub(in crate::sketch) fn extend_places(sketch: &SketchRec, op: ExtendCurve) -> ExtendPlaces` - The places of the sheet an extension of `op` moves: each end it pulls where it stands now, and where each end that goes lands, as [`extend`] lays them.
 - `pub(in crate::sketch) struct ExtendPlaces` - The places an extension moves ([`extend_places`]).
-- `pub(in crate::sketch) fn power_trim(edit: &mut Edit<'_>, op: &TrimPath) -> Result<Applied, Refusal>` - Trims every curve a dragged path crosses, at the crossing, one after another along the path.
+- `pub(in crate::sketch) fn power_trim(edit: &mut Edit<'_>, op: &TrimPath, probe: &dyn TrialProbe) -> Result<Applied, Refusal>` - Trims every curve a dragged path crosses, at the crossing, one after another along the path.
 - `pub fn trail_crosses(sketch: &SketchRec, path: &[Point2]) -> bool` - Whether a trail of the sheet crosses a curve of `sketch` anywhere along it: what a fence needs to cut anything, and what the check of a [`TrimPath`] asks.
 - `pub fn step_cuts(sketch: &SketchRec, step: Segment2) -> usize` - How many curves of `sketch` the step of a trail crosses, from its `from` to its `to`: the pieces a fence cuts at that step of its drag, each curve once, as the released fence counted the spans it newly crossed in a frame (`power_trim_sweep`: `done.len()`), told as "Segments trimmed: n".
 - `pub(in crate::sketch) fn first_hit(sketch: &SketchRec, segment: &Curve) -> Option<Crossing>` - The first curve a segment crosses, by the place along the segment.
@@ -2469,6 +2480,19 @@ Whether an end of a curve may move: what holds it in place, and what only puts i
 - `pub(in crate::sketch) struct EndPlace` - The end of a curve an extension moves, and the points that end a curve of the sketch.
 - `pub(in crate::sketch) fn places_the_end(kind: &ConstraintKind, place: EndPlace<'_>) -> bool` - Whether a constraint only puts the end where it stands, so an extension lets it go ([`lift_place`]): a coincidence with a point that ends no curve, the end held on a line, a circle, an ellipse or a curve, or at a middle.
 
+## `qymcad_ops::sketch::cut::stands`
+
+WHAT A CUT LEAVES TRUE. A piece lies where the curve ran, so a cut moves nothing; the solve after it moves whatever a
+
+- `pub(super) struct Cut` - A curve cut: the sketch before the cut, and the pieces it left, the one that keeps the curve's id first.
+- `struct Given` - A constraint and what it says from now on.
+- `pub(super) fn settle_on_pieces(work: &mut Work<'_, '_>, cut: Cut<'_>) -> Vec<AnyId>` - Gives every constraint `cut` made untrue to the piece it is true of; answers those true of none, for the delete policy once the sketch is put back.
+- `fn untrue(now: &SketchRec, tie: &ConstraintRec, was: &SketchRec) -> bool` - Whether `tie` held in `was` and does not hold where `now` stands: a tie by how far it stands off, a dimension by what it measures.
+- `fn kinds_on_pieces(sketch: &SketchRec, cut: Cut<'_>, kind: &ConstraintKind) -> Vec<ConstraintKind>` - What `kind` says of each piece of the curve it named before the cut: of each piece of the spline cut, and of each line lying on a line it names by ends no line runs between any more.
+- `fn lines_named(kind: &ConstraintKind) -> Vec<LinePoints>` - The lines `kind` names as a direction or a straight.
+- `fn piece_of(sketch: &SketchRec, LineMove { from: whole, to: line }: LineMove) -> Option<LinePoints>` - The line `to` run the way the line `from` runs, where it is a shorter piece of it; `None` for a line off it.
+- `pub(super) fn keep_what_holds(edit: &mut Edit<'_>, sketch: Id<SketchRec>, applied: &mut Applied, probe: &dyn TrialProbe) -> Result<(), Refusal>` - LETS GO OF THE TIES THE CUTS LAID that hold nothing the sketch does not hold without them, judged by `probe` where the drawing stands, the first laid kept before the later ones.
+
 ## `qymcad_ops::sketch::cut`
 
 Curves cut where other curves cross them: trimmed back to the nearest crossings around a point, extended to the
@@ -2478,16 +2502,23 @@ Curves cut where other curves cross them: trimmed back to the nearest crossings 
 - `fn inner(curve: &Curve, all: Vec<Crossing>) -> Vec<Crossing>` - The crossings inside an open curve: those at its ends cut nothing.
 - `pub(super) enum TrimPlan` - What a trim of a curve at a place comes to.
 - `pub(super) fn trim_plan(sketch: &SketchRec, entity: Id<EntityRec>, near: Point2) -> Option<TrimPlan>` - What a trim of the curve `entity` near `near` takes away.
-- `pub(super) fn trim(edit: &mut Edit<'_>, op: TrimAt) -> Result<Applied, Refusal>` - Trims a curve at a place.
+- `pub(super) fn trim(edit: &mut Edit<'_>, op: TrimAt, probe: &dyn TrialProbe) -> Result<Applied, Refusal>` - Trims a curve at a place, the ties it lays judged by `probe` ([`stands::keep_what_holds`]).
+- `fn trim_one(edit: &mut Edit<'_>, op: TrimAt) -> Result<Applied, Refusal>` - Trims a curve at a place, every new end held on the curve that cut it.
 - `struct Pieces` - The two pieces a trim leaves of a curve.
 - `fn one_straight(work: &mut Work<'_, '_>, pieces: Pieces) -> Result<(), Refusal>` - Holds the two pieces a trim leaves of a line on one straight: the inner cut points held on the line through the outermost points, which the solver cannot collapse (the residual is divided by the length).
 - `fn cut_point(work: &mut Work<'_, '_>, cut: Crossing) -> Result<Id<SketchPointRec>, Refusal>` - A new point at a crossing, held on the curve that made it.
 - `struct PointMove` - A point put in place of another.
 - `fn lift(work: &mut Work<'_, '_>, change: PointMove)` - Moves the ties that are not dimensions from a point cut away to the new end that takes its place, but those that only put the old end where it stood ([`places_the_end`]: a hold on a curve, at a middle, a coincidence with a point that ends no curve): the new end is held on the curve that cut it, and the old end's hold on another curve, carried over, contradicted it.
 - `pub(super) struct Leftovers` - What a cut leaves to remove once the sketch is put back.
-- `pub(super) fn finish(edit: &mut Edit<'_>, mut applied: Applied, left: &Leftovers<'_>) -> Result<Applied, Refusal>` - Makes one point of the points of curves the cut left standing in one place ([`weld_close`]), then removes what the cut let go of from the sketch put back by `applied`, and the points no curve stands on any more that stood on a curve before or were made by the edit: a lone point the person placed stays.
+- `pub(super) fn finish(edit: &mut Edit<'_>, mut applied: Applied, left: &Leftovers<'_>) -> Result<Applied, Refusal>` - Makes one point of the points of curves the cut left standing in one place ([`weld_close`]), then removes what the cut let go of from the sketch put back by `applied`, and the points no curve stands on any more that stood on a curve before or were made by the edit: a lone point the person placed stays, one made for a dimension goes with it.
+- `fn left_alone(edit: &Edit<'_>, left: &Leftovers<'_>) -> Vec<AnyId>` - The points no curve stands on once those of `left` are gone, that stood on a curve before the edit or were made by it, but those kept.
+- `fn placed_alone(was: Option<&SketchRec>) -> BTreeSet<Id<SketchPointRec>>` - The points no curve stood on before the edit: those the person placed, and the centres of rectangles.
+- `fn middles_let_go(edit: &Edit<'_>, sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId>` - The middles the cut leaves holding nothing ([`lone_middles`]), but a point the person placed there and the centre of a rectangle that stays one: the centre of a rectangle whose corner was trimmed away goes with the corner.
+- `fn at_middles_of_lines(sketch: &SketchRec) -> BTreeSet<Id<SketchPointRec>>` - The points of `sketch` held at the middle of a line drawn in it.
+- `fn rectangle_centres(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> BTreeSet<Id<SketchPointRec>>` - The centres of the rectangles of `sketch` that are not among the `doomed`.
 - `pub(super) fn break_at(edit: &mut Edit<'_>, op: BreakAt) -> Result<Applied, Refusal>` - Breaks a curve in two at a point; a closed curve is broken there and half way round.
-- `pub(super) fn split(work: &mut Work<'_, '_>, entity: Id<EntityRec>, at: Point2) -> Result<Id<SketchPointRec>, Refusal>` - Splits a curve at the place nearest `at`; answers the point the two pieces share.
+- `pub(super) struct Split` - A curve split in two.
+- `pub(super) fn split(work: &mut Work<'_, '_>, entity: Id<EntityRec>, at: Point2) -> Result<Split, Refusal>` - Splits a curve at the place nearest `at`.
 - `pub(super) fn half_way(curve: &Curve, t: f64) -> f64` - The place half way round a closed curve from the place `t`: where a closed curve broken at `t` is broken too, so it falls into two pieces with ends.
 - `pub(super) fn break_places(sketch: &SketchRec, op: &BreakAt) -> Vec<Point2>` - The places of the sheet a break of `op` cuts its curve at: the place of the curve nearest the point asked, and on a closed curve the place half way round from it, as [`split`] cuts it.
 - `struct Halves` - The three points of a line broken in two: its ends and the point between the halves.
@@ -2528,7 +2559,6 @@ Drawing: every shape of [`Shape`] laid into a sketch as points, curves and the c
 - `pub(super) fn point_on(kind: &EntityKind, entity: Id<EntityRec>, point: Id<SketchPointRec>) -> ConstraintKind` - The constraint that holds `point` on the stored curve `kind`.
 - `pub(super) struct Touching` - A round curve and the curve it is to touch.
 - `pub(super) fn tangency(work: &Work<'_, '_>, pair: Touching) -> Option<ConstraintKind>` - The constraint that makes `pair.round` (a circle or an arc) touch `pair.other`: the touching of the one rule of two curves touching ([`super::touch::tangency`]), with no end held, since the round curve was laid where it touches.
-- `struct RowedTie` - A tie suggested and its row as the solver reads it.
 - `pub(super) fn keep_independent(work: &mut Work<'_, '_>, evaluation: &Evaluation, ties: Vec<ConstraintKind>, solver: super::solve::Solver<'_>) -> Result<Vec<ConstraintKind>, Refusal>` - Adds the ties one by one, each only where it holds something the sketch does not hold already and argues with nothing, judged by `solver` on the geometry as drawn; answers the ties kept, in order.
 - `fn rect(work: &mut Work<'_, '_>, by: RectBy, use_: EntityUse) -> Result<(), Refusal>` - A rectangle: four corners, four sides and the centre, held square by its own constraints, at its turn.
 - `pub(super) fn rect_own(corners: RectCorners, centre: Id<SketchPointRec>, turn: Angle) -> [ConstraintKind; 5]` - The constraints a rectangle holds itself by while it holds its own turn: each side at its turn (the first and the third at the turn of the first side, run the same way; the second and the fourth a quarter turn on), and its centre on the middle of the diagonal from the first corner to the third.
@@ -2555,6 +2585,17 @@ The driven copies of a sketch laid where their source puts them: the copies of a
 - `struct RowOf` - A direction of a pattern with its fields.
 - `pub(super) fn instance_maps(sketch: &SketchRec, pattern: &PatternRec, evaluation: &Evaluation) -> Option<Vec<Map2>>` - The rigid map of every instance of a pattern, the source (the identity) first; `None` when a value of its layout has no number, or a row runs along a line that is gone.
 - `pub(crate) fn led_size(sketch: &SketchRec, constraint: Id<ConstraintRec>) -> Option<Id<ConstraintRec>>` - THE SIZE OF THE SOURCE A SIZE OF A COPY OF A PATTERN WAS CARRIED FROM: the dimension of the source of the same kind standing on the points the copy's points are the images of, so a value typed for the copy is the value of the source and every copy takes it, as a pattern of pro CAD sizes its instances by their source.
+
+## `qymcad_ops::sketch::frames::trail`
+
+THE FRAMES OF A TRIM LED ALONG A TRAIL, HELD BY THEIR GESTURE. A frame gives the whole trail led so far; the hold
+
+- `pub struct TrimHold` - What the gesture of a trim led along a trail holds from frame to frame.
+- `impl TrimHold`
+  - `pub fn after(cut: TrimPath) -> TrimHold` - The hold of a gesture whose frame before cut along the whole of `cut`.
+  - `pub fn last(&self) -> &TrimPath` - The request of the last frame: what the finish of the gesture runs from where the gesture began.
+  - `pub fn leads_on(&self, op: &TrimPath) -> bool` - Whether `op` leads the trail of the frame before on: the same sketch, the trail longer or the same.
+  - `pub fn frame(&mut self, edit: &mut Edit<'_>, op: &TrimPath, ctx: FrameCtx<'_>) -> Result<HeldFrame<Applied>, Refusal>` - ONE FRAME of the trim `op`, which leads the trail of the frame before on ([`TrimHold::leads_on`]), written into `edit`, an edit of the revision of the frame before.
 
 ## `qymcad_ops::sketch::frames`
 
@@ -2681,8 +2722,8 @@ Items of a sketch deleted, texts and notes rewritten, the size of a rectangle or
 - `fn kept_sides(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<KeptSides>` - The sides of every rectangle the delete breaks but does not take whole.
 - `fn side_ties(work: &Work<'_, '_>, kept: &KeptSides) -> Vec<ConstraintKind>` - THE TIES THE LINES OF A BROKEN RECTANGLE KEEP, as a person's lines would be held: a side standing level is held Horizontal, one standing upright Vertical, two sides meeting square on a rectangle turned off the axes Perpendicular, and the two sides left across from each other where one side went Equal.
 - `fn left_over(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId>` - What goes with a delete besides what the policy takes: orphaned points, the own constraints of broken figures, and the constraints on deleted lines.
-- `fn lone_middles(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId>` - THE MIDDLE OF A LINE A DELETED MIDPOINT HELD goes with it where nothing else stands on it or names it: no debris is left behind.
-- `fn anchors_let_go(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId>` - THE POINTS A DELETED DIMENSION STOOD ON BY ITSELF ([`SketchRec::dimension_anchors`]) go with it, their ties with them, where no dimension left stands on them: what the dimension made for itself is not left behind.
+- `pub(super) fn lone_middles(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId>` - THE MIDDLE OF A LINE A DELETED MIDPOINT HELD goes with it where nothing else stands on it or names it: no debris is left behind.
+- `pub(super) fn anchors_let_go(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId>` - THE POINTS A DELETED DIMENSION STOOD ON BY ITSELF ([`SketchRec::dimension_anchors`]) go with it, their ties with them, where no dimension left stands on them and no curve left is drawn on them: what the dimension made for itself is not left behind.
 - `fn line_refs(kind: &ConstraintKind) -> Vec<LinePoints>` - The lines a constraint names by their ends.
 - `pub(super) fn set_text(edit: &mut Edit<'_>, op: &SetText) -> Result<Applied, Refusal>` - Rewrites a text with the outlines the tool traced for it.
 - `pub(super) fn set_note(edit: &mut Edit<'_>, op: &SetNote) -> Result<Applied, Refusal>` - Rewrites a note.
@@ -2791,6 +2832,7 @@ Two points of a sketch made one: what a coincidence of two ends of curves asked 
 - `pub(super) fn meeting_place(sketch: &SketchRec, merge: Merge) -> Option<qymcad_math::Point2>` - Where two points made one by a coincidence stand: where a solve of the coincidence brings them, half way between them, or where a pinned one of them stands.
 - `pub(super) fn merge(work: &mut Work<'_, '_>, merge: Merge) -> Vec<AnyId>` - Makes the two points one: the point that goes leaves the sketch and every reference to it names the one that stays.
 - `fn merge_in(sketch: &mut SketchRec, merge: Merge) -> Vec<AnyId>` - [`merge`] on a sketch record.
+- `pub(super) fn tied_to_themselves(sketch: &SketchRec) -> Vec<AnyId>` - Every constraint of `sketch` that ties a point to itself or to a curve it is a point of ([`degenerate`]): what a merge or a curve laid again by other points leaves holding nothing.
 - `pub(super) struct Welded` - What a weld of close points did.
 - `pub(super) fn weld_close(work: &mut Work<'_, '_>, apart: &[Id<SketchPointRec>]) -> Welded` - Makes one point of every two points of curves standing within [`tol::WELD`] of each other, by [`merge_of`] and [`merge`]: the pairs it keeps two stay two.
 - `pub(super) fn weld_within(work: &mut Work<'_, '_>, within: Length, evaluation: &Evaluation, probe: &dyn TrialProbe) -> Welded` - A STITCH: the points of curves standing within `within` of each other made one, the ends of curves by the origin made one with it: what a stitch of a sketch asks with the reach the person's pointer has on the sheet.
@@ -2804,7 +2846,10 @@ Two points of a sketch made one: what a coincidence of two ends of curves asked 
 - `fn weld_pass(sketch: &mut SketchRec, apart: &[Id<SketchPointRec>], reach: Reach<'_>) -> Welded` - One pass of a weld over the points of curves: first the points of curves with each other, then, when the origin is joined, the ends of curves left within reach of it with the origin.
 - `fn to_the_origin(sketch: &mut SketchRec, kept: &[Id<SketchPointRec>], reach: Reach<'_>, welded: &mut Welded)` - The ends of curves among `kept` within reach of the origin made one with it, each by `reach.takes`: an end not held (pinned, laid by a projection or an offset) and not on the origin already.
 - `fn take(sketch: &mut SketchRec, meet: Meet, takes: Takes<'_>, welded: &mut Welded) -> Option<Id<SketchPointRec>>` - The two points of `meet` made one where [`merge_of`] lets them be one and `takes` takes the pair: the point kept, the point gone and the constraints left tying a point to itself written into `welded`.
-- `fn degenerate(kind: &ConstraintKind) -> bool` - Whether a constraint ties a point to itself: a pair of one point, a line from a point to itself, a point held on a line it ends.
+- `fn degenerate(sketch: &SketchRec, kind: &ConstraintKind) -> bool` - Whether a constraint ties a point to itself: a pair of one point, a line from a point to itself, a point held on a line it ends, on a circle or an ellipse an arc of which ends there, on a spline it is a node of.
+- `fn on_its_own_curve(sketch: &SketchRec, point: Id<SketchPointRec>, curve: &CurveRef) -> bool` - Whether `point` is an end or a node of a curve lying on `curve`.
+- `fn ends_one_of_oval(sketch: &SketchRec, point: Id<SketchPointRec>, oval: &EllipseFrame) -> bool` - Whether `point` is an end of an arc of the ellipse `oval`.
+- `fn ends_one(sketch: &SketchRec, point: Id<SketchPointRec>, of_kind: impl Fn(&EntityKind) -> bool) -> bool` - Whether `point` is an end of a curve `of_kind` takes.
 
 ## `qymcad_ops::sketch`
 
@@ -3041,7 +3086,6 @@ The turn of a rectangle. A rectangle holds its own turn ([`super::draw::rect_own
 
 The refusals of the sketch family, one function each: a catalogue key, its arguments and the place it is about.
 
-- `pub(super) fn input(code: &'static str) -> RefusalPlace` - The place of an input of the request.
 - `pub(super) fn no_size() -> Refusal` - A shape of no size: its points fall together, or lie on one line where a circle is asked.
 - `pub(super) fn circle_no_size(by: &CircleBy) -> Refusal` - A circle the clicks give no size, in the released words of its way of drawing (`sketch_tool_click`): three points on one line give no circle through them; any other way is a shape of no size.
 - `pub(super) fn arc_no_size(by: &ArcBy) -> Refusal` - An arc the clicks give no size, in the released words of its way of drawing (`sketch_tool_click`): three points on one line give no arc through them, an end on the tangent line no arc going on smoothly; an arc about a centre is a shape of no size.
@@ -3208,6 +3252,24 @@ A PART OF A DRAWING CARRIED BY A DRAG, A TURN OR A SCALE. The one job owned here
 - `fn laid_from(sketch: &SketchRec, going: &Going<'_>) -> bool` - Whether a pattern or an offset of `sketch` reads anything that goes - its source, its copies, the path, the line or the centre it is laid by: its copies are laid again as that moves, which only the settle of a frame does.
 - `fn refs_of(record: &impl Record) -> RefSet` - The references `record` holds.
 
+## `qymcad_ops::sketch::sizes::room`
+
+THE ROOM A SIZE OF A CUT CORNER HAS: a rounding or a bevel whose size, changed, would touch a side past its far end
+
+- `pub(in crate::sketch) struct Turned` - A sketch before a solve and after it.
+- `pub(in crate::sketch) fn past_a_side(Turned { was, now }: Turned<'_>, moved: &[Id<ConstraintRec>]) -> Option<Id<SketchPointRec>>` - The end at which a cut one of the dimensions `moved` sizes touches a side past its far end after the solve, and did not before it; `None` where every cut stands between the sharp and the far ends.
+- `pub(in crate::sketch) fn leg_past_its_side(sketch: &SketchRec, moved: &[Id<ConstraintRec>], now: &Evaluation) -> Option<Id<SketchPointRec>>` - The end of the first side of a cut whose first leg, a value of `now` typed anew, is longer than its side from the sharp to its far end; `None` where `moved` holds anything but sizes of that cut, or a dimension of the rest measures from the end of the leg, so the side grows with it.
+- `fn cuts_sized<'s>(sketch: &'s SketchRec, moved: &[Id<ConstraintRec>]) -> Vec<&'s EntityRec>` - The curves that are cuts of corners one of the dimensions `moved` sizes, looked for among those standing on a point the dimensions name.
+- `struct CutAt` - A cut where it stands: its ends on the sides, and the sharp of its corner.
+- `impl CutAt`
+  - `fn of(sketch: &SketchRec, curve: &EntityRec) -> Option<CutAt>` - The cut `curve`; `None` for a curve that cuts no corner.
+  - `fn far_of(&self, sketch: &SketchRec, end: Id<SketchPointRec>) -> Option<Point2>` - Where the far end of the line touched at `end` stands, for a line on one straight with the sharp.
+  - `fn past(&self, sketch: &SketchRec) -> Option<Id<SketchPointRec>>` - The end the cut touches its side at past the far end of that side.
+- `pub(super) fn far_end(sketch: &SketchRec, cut: Id<EntityRec>, end: Id<SketchPointRec>) -> Option<Id<SketchPointRec>>` - The far end of the line, but `cut`, that ends at `end`.
+- `pub(super) fn sizes_cut(sketch: &SketchRec, curve: &EntityRec, by: &ConstraintRec) -> bool` - Whether the dimension `by` sizes `curve` as the cut of a corner: the radius, the chord or the length of an arc, a leg or the angle of a bevel or of a rounding of two distances, the cut of a bevel of equal legs.
+- `fn cut_length(kind: &ConstraintKind, ends: LinePoints) -> bool` - Whether `kind` measures the line between `ends`.
+- `fn equal_legs(sketch: &SketchRec, ends: LinePoints) -> Option<Id<SketchPointRec>>` - The point the two ways to `ends` are held equal from: how a bevel of equal legs is kept.
+
 ## `qymcad_ops::sketch::sizes`
 
 The sizes of corner requests judged and changed, and the dimension each size of a sketch request is kept as.
@@ -3229,11 +3291,18 @@ The sizes of corner requests judged and changed, and the dimension each size of 
 - `pub(super) fn write_values(edit: &mut Edit<'_>, sketch: Id<SketchRec>, written: Vec<Written>) -> Result<(), Refusal>` - Writes the values of the dimensions [`lay_sizes`] found held, in the sketch `sketch` put back.
 - `fn bevel_second(sketch: &SketchRec, line: LinePoints) -> Option<Id<ConstraintRec>>` - The dimension of a bevel `line` besides its first leg: the leg to its second end, or the angle at its first end.
 - `fn bevel_angle_of(sketch: &SketchRec, line: LinePoints) -> Option<Id<ConstraintRec>>` - The angle dimension of a bevel `line`: between a line to its first end and the bevel line.
-- `fn side_way(sketch: &SketchRec, line: LinePoints, sharp: Id<SketchPointRec>) -> Id<SketchPointRec>` - Where the way of the first side of a bevel to its sharp is measured from: the far end of a line of the sketch ending at the bevel's first end (the side cut back), or the sharp itself where the side is another curve.
+- `fn side_way(sketch: &SketchRec, corner: Id<EntityRec>, sharp: Id<SketchPointRec>) -> Id<SketchPointRec>` - Where the way of the first side of the bevel `corner` to its sharp is measured from: the far end of a line of the sketch ending at the bevel's first end (the side cut back), or the sharp itself where the side is another curve.
 - `fn sharp_of(sketch: &SketchRec, first_leg: Id<ConstraintRec>) -> Option<Id<SketchPointRec>>` - The sharp of a bevel: where its first leg is measured from.
 - `fn arc_of(sketch: &SketchRec, corner: Id<EntityRec>) -> Option<ArcPoints>` - The arc of a rounding.
 - `pub(super) fn resize_fits(sketch: &SketchRec, op: &CornerSize) -> bool` - Whether the corner `op` names takes the size it asks: a rounding is an arc; a bevel is a line with a leg to its first end and a leg to its second end or an angle at its first.
 - `fn cut_ends(sketch: &SketchRec, corner: Id<EntityRec>) -> Option<LinePoints>` - The ends of the cut of a corner held by legs: the line of a bevel, or the arc of the ellipse of a rounding of two distances from its start to its end.
+- `pub(super) fn points_sized(sketch: &SketchRec, sized: &ConstraintRec) -> Vec<Id<SketchPointRec>>` - THE POINTS A DIMENSION MOVES when its value changes: those of the cut it sizes where it sizes a cut corner - the ends and the centre of a rounding by its chord, the ends of a bevel or of a rounding of two distances and the points of its ellipse, never the sharp nor the far end of a side - else every point it names.
+- `struct Sized` - A dimension and the points it names.
+- `fn cut_sized(sketch: &SketchRec, curve: &EntityRec, sized: &Sized<'_>) -> Option<Vec<Id<SketchPointRec>>>` - The points of `curve` where it is the cut of a corner `sized` is a size of.
+- `struct CutHeld` - What holds the cut of a corner: its sharp, the dimension of its first leg and that of its second leg or its angle.
+- `fn cut_held(sketch: &SketchRec, ends: LinePoints) -> Option<CutHeld>` - What holds the cut of the ends `ends`; `None` for a curve that is no cut.
+- `pub(super) fn seat_two_distances(sketch: &mut SketchRec, moved: &[Id<ConstraintRec>], now: &Evaluation)` - THE ROUNDINGS OF TWO DISTANCES THE DIMENSIONS `moved` SIZE, SEATED FOR THEIR NEW NUMBERS before the solve: the touch points put at their distances from the sharp, the ellipse where the rounding of them stands.
+- `fn oval_seat(sketch: &SketchRec, oval: &EntityRec, moved: &[Id<ConstraintRec>], now: &Evaluation) -> Option<Vec<PointPlace>>` - Where the points of the rounding of two distances `oval` stand at the numbers `now`; `None` where none of `moved` sizes it.
 - `fn cut_dimension(sketch: &SketchRec, line: LinePoints) -> Option<Id<ConstraintRec>>` - The dimension of the cut of a bevel of equal legs: the length of its line.
 - `fn resized(sketch: &SketchRec, op: &CornerSize) -> Result<Vec<SizeKept>, Refusal>` - The sizes a corner resized keeps: the dimension of a rounding by its radius, chord or arc length, whichever way it measured the rounding before; the first leg of a bevel and its second leg or its angle.
 - `pub(super) fn resize(edit: &mut Edit<'_>, op: &CornerSize) -> Result<Applied, Refusal>` - Changes the size of a corner: the dimension a rounding keeps its radius, chord or arc length by, or the legs or the leg and the angle of a bevel; a dimension that measured the size another way measures it the way asked from then on, and a rounding that kept none gets one.
@@ -3242,6 +3311,8 @@ The sizes of corner requests judged and changed, and the dimension each size of 
 - `struct Seat` - Where a rounding of the size `by` stands on the sharp corner of two lines.
 - `const SEAT_SHARE: f64` - The share of each line a re-seated rounding touches within, as released: a size too large for the lines is held to the largest that touches within 98 % of the shorter one.
 - `const SEAT_LEAST_ANGLE: f64` - The least opening and the least turn of a corner a rounding is re-seated on, radians: a corner nearly straight or nearly folded back onto itself is left to the solve, as released.
+- `struct Sides` - The two straight sides of a corner, each from its far end.
+- `fn sharp_between(sides: &Sides) -> Option<Point2>` - The sharp of a corner: where its two sides, run on, meet; `None` where they are parallel or of no length.
 - `fn rounding_seat(lines: RoundingLines, by: RoundBy) -> Option<Seat>` - The seat of a rounding of the size `by` on the lines `lines`: the corner of the two lines run on to where they cross, rounded by [`rounding_within`] the share of each line [`SEAT_SHARE`].
 - `fn round_key(sketch: &SketchRec, entity: Id<EntityRec>, by: KeptBy) -> Option<Id<ConstraintRec>>` - The dimension a rounding `entity` keeps its size by in the way `by`.
 - `pub(crate) fn size_keys(size: SketchSize, record: AnyId, view: DocView<'_>) -> Vec<ValueKey>` - Every dimension a size of a sketch request laid on `record`, the record the request made: the one [`size_key`] finds, or both legs of a bevel for a size of equal legs ([`SketchSize::ChamferEqualLegs`]).
@@ -3278,11 +3349,13 @@ The judge of a constraint against the sketch it is put in: solved with it, the r
   - `pub fn excess(&self) -> u32` - The rows of excess the pins past the first make: two each, one by each coordinate of the point.
 - `pub fn repeated_pins(sketch: &SketchRec) -> RepeatedPins` - THE PINS OF THE POINTS OF `sketch` PINNED MORE THAN ONCE, as the released checks counted them.
 - `pub(in crate::sketch) fn candidate_holds(sketch: &SketchRec, evaluation: &Evaluation, row: SolverConstraint, solver: super::Solver<'_>) -> Independence` - Whether a constraint not yet in the sketch adds a hold to it, judged on the parts of the sketch it touches ([`Ground`]).
-- `pub(in crate::sketch) struct Ground` - WHAT ROWS NOT YET IN A SKETCH ARE JUDGED AGAINST: the parts of the sketch any of them touches, taken out once ([`parts_with`]).
+- `struct Ground` - WHAT ROWS NOT YET IN A SKETCH ARE JUDGED AGAINST: the parts of the sketch any of them touches, taken out once ([`parts_with`]).
 - `impl Ground`
-  - `pub(in crate::sketch) fn of(mut problem: SketchProblem, rows: &[SolverConstraint]) -> Ground` - The parts of `problem` the rows `rows` touch.
-  - `pub(in crate::sketch) fn judge(&self, row: SolverConstraint, solver: super::Solver<'_>) -> Independence` - Whether `row` adds a hold: the parts solved with it put in, keyed [`RowKey::Candidate`].
-  - `pub(in crate::sketch) fn take(&mut self, id: Id<ConstraintRec>, row: SolverConstraint)` - `row` taken into the sketch as its constraint `id`: the rows judged after it are judged with it, laid after the constraints of the person and before the rows of the curves, as the whole problem lays it.
+  - `fn of(mut problem: SketchProblem, rows: &[SolverConstraint]) -> Ground` - The parts of `problem` the rows `rows` touch.
+  - `fn judge(&self, row: SolverConstraint, solver: super::Solver<'_>) -> Independence` - Whether `row` adds a hold: the parts solved with it put in, keyed [`RowKey::Candidate`].
+  - `fn take(&mut self, id: Id<ConstraintRec>, row: SolverConstraint)` - `row` taken into the sketch as its constraint `id`: the rows judged after it are judged with it, laid after the constraints of the person and before the rows of the curves, as the whole problem lays it.
+- `pub(in crate::sketch) struct Rowed` - A row not yet in a sketch and what it is the row of.
+- `pub(in crate::sketch) fn judge_in_order<T>(problem: SketchProblem, rowed: Vec<Rowed<T>>, solver: super::Solver<'_>, land: &mut dyn FnMut(T, Independence) -> Result<Option<Id<ConstraintRec>>, Refusal>) -> Result<(), Refusal>` - ROWS JUDGED ONE AFTER ANOTHER against `problem` and the rows taken before them, on the geometry as it stands: `land` is told what each came to and answers the constraint it stands as from now on, `None` for a row left out.
 - `fn driving(key: ConstraintKey, row: SolverConstraint) -> KeyedConstraint` - `row` as a driving row under `key`.
 - `struct Dropped` - A sketch solved with a constraint put in, and the sketch without it.
 - `fn drops_another(dropped: &Dropped<'_>, solver: super::Solver<'_>) -> bool` - Whether the new constraint leaves off a row the sketch held without it: the solve takes the new row and lets an old one go.
@@ -3356,6 +3429,7 @@ THE ONE SOLVE OF A SKETCH AN EDIT CHANGED, as a settle writes it and as a check 
   - `fn fresh(&mut self) -> Id<ConstraintRec>`
 - `pub(crate) fn values_reached(ran: &crate::scratch::Scratched, probe: &dyn TrialProbe, facts: &dyn DerivedFacts) -> Result<(), Refusal>` - THE CHECK OF A CHANGE OF VALUES AGAINST THE SKETCHES THAT READ THEM: every sketch whose typed values come out otherwise in the revision the scratch made than in the one it began on (a parameter it reads set anew), solved as the settle of the run solves it ([`solved_into`]) from the memory of that settle ([`TrialProbe::settle`]) with its projections written where `facts` lay them, refuses the change where it held before and holds no more, so the check of a value answers what the first solve of its run does.
 - `pub(super) fn solved_into(sketch: &mut SketchRec, posing: Posing<'_>, layouts: &mut SettleLayouts, landing: &mut dyn Landing) -> Result<(), Refusal>` - THE SOLVE OF `sketch`, prepared here and written back into it: with the points a value typed anew does not size held where the rows hold with them, then with those held for a size, then as it stands ([`solve_settled`]); a touching the solve carried past an end of a curve is held at that end and the sketch solved again.
+- `fn fits(past: Option<Id<SketchPointRec>>, refuses: impl FnOnce() -> bool) -> Result<(), Refusal>` - The refusal of a cut of a corner touching a side past its far end, at the end `past` it touches it at, where `refuses` says (asked only then).
 - `struct Solved` - A solve and the problem it solved.
 - `fn reached_into(written: &mut SketchRec, solved: Solved<'_>, refuses: impl FnOnce() -> bool) -> Result<(), Refusal>` - What a solve reached written into `written`; one that did not reach refuses where `refuses` says (asked only then), and is written as far as it got otherwise.
 - `pub(super) struct BaseSaid` - What the solve of the revision an edit started from said, with what it was read from.
@@ -3400,7 +3474,7 @@ The solve of a sketch: the one caller of [`qymcad_solver::sketch::solve`] and [`
 - `struct Evaluations` - The values of the revision an edit started from and of its draft.
 - `fn differs(values: Evaluations<'_>, key: &ValueKey) -> bool` - Whether the value `key` has another number now than before.
 - `fn moved_dimensions(values: Evaluations<'_>, sketch: &SketchRec, dimensions: impl Iterator<Item = Id<ConstraintRec>>) -> Vec<Id<ConstraintRec>>` - The dimensions of the sketch whose value has another number now.
-- `fn still_for_values(sketch: &SketchRec, moved: &[Id<ConstraintRec>]) -> Vec<Id<SketchPointRec>>` - THE POINTS A CHANGE OF THE DIMENSIONS `moved` LEAVES ALONE: every point of the sketch but those the dimensions tie, the points of the curves about a centre they size (an arc's ends and centre for its radius) and the points those stand on.
+- `fn still_for_values(sketch: &SketchRec, moved: &[Id<ConstraintRec>]) -> Vec<Id<SketchPointRec>>` - THE POINTS A CHANGE OF THE DIMENSIONS `moved` LEAVES ALONE: every point of the sketch but those the dimensions size ([`super::sizes::points_sized`]), the points of the curves about a centre they size (an arc's ends and centre for its radius) and the points those stand on.
 - `fn lays_dimension(edit: &Edit<'_>, id: Id<SketchRec>) -> bool` - Whether the edit lays a driving dimension new in the sketch `id`: one the check found arguing with the others is laid all the same ([`super::check::standing`]), so the settle writes what the solve reached.
 - `const STANDS_SOLVED: f64` - How far a constraint of a sketch may stand off where it holds and the sketch still be taken as solved, mm: the rounding of a solve that settled it (its points written to 1e-12) and far under the 0.3 um a file of the report held its points off by.
 - `pub fn solved_copy(sketch: &SketchRec, read: CopyRead<'_>, threads: &ThreadBudget) -> Option<SketchRec>` - THE SKETCH AS ITS CONSTRAINTS PLACE IT, for building, the record itself untouched: `None` at once for a sketch its settle left standing solved, as it is, with what is read beside it ([`SolvedMarks`]); else a copy of `sketch` with the curves of its projections written where `read.projected` lays them and made ready as an edit makes it (the centres of rectangles in their middles, the touchings followed), solved whole on `threads` with the values of `read.evaluation`; no solve is asked of a sketch standing within [`STANDS_SOLVED`] of every constraint.
@@ -3606,6 +3680,8 @@ THE TRANSLATOR of a sketch into the sketch solver's problem ([`sketch_problem`])
 - `const SMALLEST_RADIUS: f64` - The radius an arc's unknown never goes under, mm.
 - `fn radius_var(sketch: &SketchRec, entity: &EntityRec) -> Option<RadiusVar>` - The radius unknown of a circle or an arc as the sketch stands: a circle's own; an arc's the distance from its centre to its start by `hypot`, as the drag reads it, and never under a thousandth of a millimetre.
 - `pub fn dimension_measure(sketch: &SketchRec, made: &[SketchPointRec], kind: &ConstraintKind) -> Option<f64>` - THE NUMBER A DIMENSION OF `kind` MEASURES in `sketch` as its points stand, `made` (points a step will make) read as points of it: what its row of the solver reads ([`qymcad_solver::sketch::measure`]), in the units the dimension holds (`dimension_value`).
+- `pub(super) fn tie_off(sketch: &SketchRec, kind: &ConstraintKind) -> Option<f64>` - HOW FAR A TIE of `kind` that measures nothing stands off holding, with the points of `sketch` where they stand, mm; `None` for a kind with no row (a pin, a dimension with no number).
+- `fn problem_about(sketch: &SketchRec, made: &[SketchPointRec], kind: &ConstraintKind) -> SketchProblem` - The points and the radii a constraint of `kind` names, where they stand, with no row: those of `made` where the sketch does not hold them.
 - `pub(super) fn dimension_value(kind: &ConstraintKind, read: ReadValue) -> f64` - THE VALUE A DIMENSION OF `kind` HOLDS for what its row reads: a length in millimetres - a diameter twice the radius its row reads, a distance from a line its length (the side stays in the sign the translation reads) - or an angle in degrees.
 - `pub(super) struct Arm` - An end of an arc and its centre.
 - `pub(super) fn on_the_arc(sketch: &SketchRec, arm: Arm) -> SolverConstraint` - THE ROW THAT HOLDS AN END OF AN ARC ON ITS CIRCLE. Where a line touches the arc ([`ConstraintKind::Tangent`]) and ends at that end - the end of a fillet - the end is held by the radius to it standing square to the line: on the circle, the row of that end measures the radius along the normal of the line, as the row of the touching does, and the rank took one of the two for redundant - every rounded corner showed one redundant constraint and one freedom too many.

@@ -3,7 +3,7 @@
 //! here: what the check of a value says is what the first solve of its run does, from one memory
 //! ([`SettleLayouts`]), so the run after the check is answered from what the check solved.
 
-use qymcad_doc::{ConstraintRec, Id, IdAlloc, Refusal, SketchRec};
+use qymcad_doc::{ConstraintRec, Id, IdAlloc, Refusal, SketchPointRec, SketchRec};
 use qymcad_solver::sketch::{SketchProblem, SketchResult, SketchSolution};
 use qymcad_threads::ThreadBudget;
 
@@ -15,7 +15,9 @@ use super::{
 };
 use crate::sketch::index::ConstraintIndex;
 use crate::sketch::rect::SizeRead;
+use crate::sketch::refusals::corner_does_not_fit;
 use crate::sketch::relaid;
+use crate::sketch::sizes::{Turned, leg_past_its_side, past_a_side, seat_two_distances};
 use crate::sketch::touch::held_past_ends;
 use crate::{DerivedFacts, TrialProbe};
 
@@ -93,7 +95,8 @@ pub(crate) fn values_reached(
 /// THE SOLVE OF `sketch`, prepared here and written back into it: with the points a value typed anew does not size held
 /// where the rows hold with them, then with those held for a size, then as it stands ([`solve_settled`]); a touching
 /// the solve carried past an end of a curve is held at that end and the sketch solved again. A solve that does not
-/// reach refuses where `landing` says so and the sketch held before the edit; else the best reached is written.
+/// reach, or a size that carries a cut of a corner past its side, refuses where `landing` says so and the sketch held
+/// before the edit; else the best reached is written.
 pub(super) fn solved_into(
     sketch: &mut SketchRec,
     posing: Posing<'_>,
@@ -105,6 +108,10 @@ pub(super) fn solved_into(
     let index = ConstraintIndex::caught_up(layouts.preparing.index(), sketch);
     let moved = moved_dimensions(values, sketch, index.dimensions());
     layouts.preparing.prepare(sketch);
+    if hold == HoldKept::WhereSolved {
+        fits(leg_past_its_side(sketch, &moved, values.now), || landing.refuses() && held_before(posing, layouts))?;
+    }
+    seat_two_distances(sketch, &moved, values.now);
     let given = layouts.problem.given(sketch, values.now);
     if given.problem.constraints.is_empty() {
         return Ok(());
@@ -117,6 +124,10 @@ pub(super) fn solved_into(
     let solution = solve_settled(&given.problem, holds, solving, layouts);
     let solved = Solved { problem: &given.problem, solution: &solution };
     reached_into(sketch, solved, || landing.refuses() && held_before(posing, layouts))?;
+    if hold == HoldKept::WhereSolved {
+        let past = was.and_then(|was| past_a_side(Turned { was, now: sketch }, &moved));
+        fits(past, || landing.refuses() && held_before(posing, layouts))?;
+    }
     // a frame of a gesture follows the touching and leaves the hold to the release
     if hold == HoldKept::Always || !held_past_ends(sketch, layouts.preparing.index(), &mut || landing.fresh())? {
         return Ok(());
@@ -128,6 +139,15 @@ pub(super) fn solved_into(
     // the second solve is read as the first: one that does not reach refuses the run alike
     let solved = Solved { problem: &again.problem, solution: &solution };
     reached_into(sketch, solved, || landing.refuses() && held_before(posing, layouts))
+}
+
+/// The refusal of a cut of a corner touching a side past its far end, at the end `past` it touches it at, where
+/// `refuses` says (asked only then).
+fn fits(past: Option<Id<SketchPointRec>>, refuses: impl FnOnce() -> bool) -> Result<(), Refusal> {
+    match past {
+        Some(end) if refuses() => Err(corner_does_not_fit(Some(end))),
+        Some(_) | None => Ok(()),
+    }
 }
 
 /// A solve and the problem it solved.

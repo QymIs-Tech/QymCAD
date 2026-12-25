@@ -4,7 +4,8 @@
 use super::{
     Anchors, Applied, BTreeSet, ConstraintKind, Crossing, Curve, Edit, End, EndPlace, EntityKind, EntityRec,
     ExtendCurve, ExtendEnds, ExtendTill, Id, Leftovers, MeetReach, Point2, Refusal, Segment2, SketchPointRec,
-    SketchRec, StoreEdit, TrimAt, TrimPath, Work, end_joined, ends_of, finish, places_the_end, relay, tol, trim,
+    SketchRec, StoreEdit, TrialProbe, TrimAt, TrimPath, Work, end_joined, ends_of, finish, places_the_end, relay,
+    stands::keep_what_holds, tol, trim_one,
 };
 
 /// The extension of a curve from its end nearest a point to the next curve its way on meets: the end, the curve
@@ -212,7 +213,11 @@ pub(in crate::sketch) struct ExtendPlaces {
 }
 
 /// Trims every curve a dragged path crosses, at the crossing, one after another along the path.
-pub(in crate::sketch) fn power_trim(edit: &mut Edit<'_>, op: &TrimPath) -> Result<Applied, Refusal> {
+pub(in crate::sketch) fn power_trim(
+    edit: &mut Edit<'_>,
+    op: &TrimPath,
+    probe: &dyn TrialProbe,
+) -> Result<Applied, Refusal> {
     let mut account = Applied::in_place();
     let limit = edit.view().sketch(op.sketch).map_or(0, |s| s.entities.len()).saturating_mul(4).max(1);
     let mut done = 0;
@@ -222,11 +227,12 @@ pub(in crate::sketch) fn power_trim(edit: &mut Edit<'_>, op: &TrimPath) -> Resul
             let Some(hit) = edit.view().sketch(op.sketch).and_then(|s| first_hit(s, &segment)) else {
                 break;
             };
-            let applied = trim(edit, TrimAt { sketch: op.sketch, entity: hit.by, near: hit.at })?;
+            let applied = trim_one(edit, TrimAt { sketch: op.sketch, entity: hit.by, near: hit.at })?;
             account.absorb(applied);
             done += 1;
         }
     }
+    keep_what_holds(edit, op.sketch, &mut account, probe)?;
     Ok(account)
 }
 

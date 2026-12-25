@@ -697,6 +697,7 @@ THE SOLVE DOOR: a sketch split into parts, each solved alone in stages, the answ
 - `const SETTLED: f64` - The length of the residual vector at or under which a run stops, and at or under which a part is taken as settled before its first step: one rule for both (the released loop read the sum of squares under 1e-24, the same length).
 - `const STEP_SHARE: f64` - A step shorter than this share of the length of the point (all its coordinates, the fixed ones too, at least 1) ends the run, taken or refused: the damping only grows from a refused one and every next step is shorter still.
 - `const NEAR_SHARE: f64` - Below this share of the span of the sketch a run counts as having found a solution: the polish runs only then, and the holds are let go only when that finds one.
+- `const NEAR_BY_WAY: f64` - Below this share of the farthest any unknown went from the start a run counts as having found a solution too: the pull towards the start leaves a residual that grows with the way gone, 4e-6 of it on a rectangle of 40 x 30 made 10 000 wide.
 - `const SOLVED: f64` - Below this residual nothing is left to try: no side of an axis dimension is flipped.
 - `const POLISH_STEPS: u32` - The steps of a polish.
 - `const LEAST_RADIUS: f64` - The least radius a run leaves a circle at: a radius driven to nought or below by a contradiction is lifted back to a thousandth of a millimetre, below anything drawable, so the circle stays a circle and the next solve can grow it.
@@ -741,6 +742,7 @@ THE SOLVE DOOR: a sketch split into parts, each solved alone in stages, the answ
 - `impl Stages<'_>`
   - `fn run(&self, from: &[f64], pull: Pull, steps: u32) -> Ran`
   - `fn all(&self, start: &[f64]) -> Ran` - Settle; retry without the holds where they fought a dimension; polish a solution; flip the side of violated axis dimensions.
+  - `fn found(&self, start: &[f64], ran: &Ran) -> bool` - Whether `ran`, set out from `start`, found a solution, but for what the pull towards the start keeps it off by.
   - `fn settled(&self, start: &[f64]) -> Option<Ran>` - A PART THAT HOLDS ALREADY, as every stage would leave it: where its rows square to less than the settle stops at and no radius is to be lifted, the settle stops before its first step and so does the polish after it, and the part comes out as it stands with the residual read there.
   - `fn holds_something(&self) -> bool` - Whether a run holds anything softly that may fight a dimension: arms of angle dimensions, or circle sizes.
   - `fn flips(&self, x: &[f64]) -> Vec<Flip>` - The axis dimensions the geometry at `x` misses, as flips of their free point to the other side of the other: the residual `\|delta\| - d` has a barrier at zero a local method never crosses.

@@ -20,6 +20,10 @@
 //! A drag of curves nothing ties to the rest ([`super::shifted`]) writes no frame at all: the hold keeps how far they
 //! went, the view draws them moved, and the finish of the gesture writes it ([`DragHold::landed`]).
 
+mod trail;
+
+pub use trail::TrimHold;
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

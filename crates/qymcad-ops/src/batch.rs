@@ -9,8 +9,8 @@
 //! the same writes on the edit itself.
 
 use qymcad_doc::{
-    AnyId, BodyChange, BodyRef, DocView, Edit, OpName, Refusal, RefusalPlace, ValueRefusal, first_node, repoint_kind,
-    set_value,
+    AnyId, BodyChange, BodyRef, DocView, Edit, OpName, Refusal, RefusalPlace, ValueKey, ValueRefusal, first_node,
+    repoint_kind, set_value,
 };
 use qymcad_phrase::{Arg, Phrase, key};
 
@@ -18,7 +18,7 @@ use crate::operation::{refused_first, said};
 use crate::scratch::on_scratch;
 use crate::{
     Applied, ApplyCtx, AssemblyOp, Batch, BatchStep, CheckCtx, Cost, FeatureOp, MadeTie, MadeValue, OnMade, OnMadeBody,
-    OpEffect, OpIntent, OpRequest, Operation, SketchOp, Specs, StepDoes, run, value_key_of,
+    OpEffect, OpIntent, OpRequest, Operation, SketchOp, Specs, StepDoes, ValueOp, run, value_key_of,
 };
 
 impl Operation for Batch {
@@ -322,12 +322,27 @@ fn shape_refusal(batch: &Batch) -> Option<Refusal> {
     })
 }
 
-/// A refusal of a step placed for the tool: a refusal of the step as a whole goes to the input the step was made for;
-/// one its own check placed more precisely keeps its place.
+/// A refusal of a step placed for the tool: a refusal of the step as a whole, or of the very number the step sets, goes
+/// to the input the step was made for; one its own check placed more precisely keeps its place. The number of a record
+/// the batch makes is no number of the document yet, so its key names no field of the tool. Reported behaviour: a wrong
+/// offset of a new joint was said and marked no field.
 fn placed(refusal: Refusal, step: &BatchStep) -> Refusal {
-    match (&refusal.at, &step.at) {
-        (RefusalPlace::Whole, Some(slot)) => Refusal { cause: refusal.cause, at: RefusalPlace::Input(slot.clone()) },
-        (RefusalPlace::Whole | RefusalPlace::Value(_) | RefusalPlace::Input(_) | RefusalPlace::Record(_), _) => refusal,
+    let Some(slot) = &step.at else { return refusal };
+    let of_the_step = match &refusal.at {
+        RefusalPlace::Whole => true,
+        RefusalPlace::Value(key) => sets(step, key),
+        RefusalPlace::Input(_) | RefusalPlace::Record(_) => false,
+    };
+    if of_the_step { Refusal { cause: refusal.cause, at: RefusalPlace::Input(slot.clone()) } } else { refusal }
+}
+
+/// Whether `step` sets the number `key`: a number of a record made by a step before it, whichever key it got, or a
+/// number the document holds.
+fn sets(step: &BatchStep, key: &ValueKey) -> bool {
+    match &step.does {
+        StepDoes::MadeValue(_) => true,
+        StepDoes::Request(OpRequest::Value(ValueOp::SetValue(set))) => set.key == *key,
+        StepDoes::Request(_) | StepDoes::OnMade(_) | StepDoes::OnMadeBody(_) => false,
     }
 }
 

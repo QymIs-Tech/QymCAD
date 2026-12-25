@@ -12,9 +12,9 @@
 //! instances, as a document holds it (a count typed into a field of a tool stops at [`Limits::MAX_PATTERN_ALONG`]).
 
 use qymcad_doc::{
-    Axis3, CompPatternField, ConnectorField, DatumNumber, DatumValue, DimensionKind, DocView, FeatureCode,
-    FeatureField, FeatureKind, JointKind, JointSlot, PatternField, RatioMeaning, RelationKind, RelationMotion,
-    SketchItemKind, SlotRole, SpecSource, ValueKey,
+    ArrayDirection, Axis3, CompPatternField, ConnectorField, DatumNumber, DatumValue, DimensionKind, DocView,
+    FeatureCode, FeatureField, FeatureKind, JointKind, JointSlot, PatternField, RatioMeaning, RelationKind,
+    RelationMotion, SketchItemKind, SlotRole, SpecSource, ValueKey,
 };
 use qymcad_phrase::{Key, key};
 use qymcad_solver::assembly::{AxisIndex, JointKind as SolverJoint, SlotFrame, SlotIndex, SlotMotion};
@@ -362,6 +362,30 @@ pub fn datum_label(field: DatumNumber) -> Key {
         DatumNumber::Direction(Axis3::X) => key!("part-dir-x"),
         DatumNumber::Direction(Axis3::Y) => key!("part-dir-y"),
         DatumNumber::Direction(Axis3::Z) => key!("part-dir-z"),
+    }
+}
+
+/// The code a refusal of the number of a dimension names as its input, whichever field of the tool it was typed in.
+pub const DIMENSION_CODE: &str = "value";
+
+/// The code a refusal of the first leg of a corner cut by two legs names as its input.
+pub const FIRST_LEG_CODE: &str = "first";
+
+/// The code a refusal of the second leg of a corner cut by two legs names as its input.
+pub const SECOND_LEG_CODE: &str = "second";
+
+/// The code of a number of a pattern of components: what a refusal of that number of a pattern not made yet names as
+/// its input, so the tool finds the field it was typed in.
+#[must_use]
+pub fn comp_pattern_code(field: CompPatternField) -> &'static str {
+    match field {
+        CompPatternField::Count(ArrayDirection::First) => "count-first",
+        CompPatternField::Count(ArrayDirection::Second) => "count-second",
+        CompPatternField::Count(ArrayDirection::Third) => "count-third",
+        CompPatternField::Step(ArrayDirection::First) => "step-first",
+        CompPatternField::Step(ArrayDirection::Second) => "step-second",
+        CompPatternField::Step(ArrayDirection::Third) => "step-third",
+        CompPatternField::Angle => "angle",
     }
 }
 

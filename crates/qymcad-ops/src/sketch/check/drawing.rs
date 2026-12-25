@@ -121,7 +121,7 @@ fn circle_check(view: Checked<'_>, s: &SketchRec, by: &CircleBy) -> Result<(), R
             return Err(r::touching_two());
         }
         curves.iter().try_for_each(|c| there(s.entities.get(*c), AnyId::Entity(*c)))?;
-        judged(view.values, radius, sketch_size_spec(SketchSize::TouchingRadius), "radius")?;
+        judged(view.values, radius, sketch_size_spec(SketchSize::TouchingRadius), "touching-radius")?;
     }
     circle_at(view.values, s, by).map(|_| ()).ok_or_else(|| r::circle_no_size(by))
 }

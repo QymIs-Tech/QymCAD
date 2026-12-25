@@ -519,6 +519,22 @@ fn radius_var(sketch: &SketchRec, entity: &EntityRec) -> Option<RadiusVar> {
 /// number.
 #[must_use]
 pub fn dimension_measure(sketch: &SketchRec, made: &[SketchPointRec], kind: &ConstraintKind) -> Option<f64> {
+    let problem = problem_about(sketch, made, kind);
+    let row = solver_row(sketch, kind, Some(0.0))?;
+    Some(dimension_value(kind, qymcad_solver::sketch::measure(&problem, &row)?))
+}
+
+/// HOW FAR A TIE of `kind` that measures nothing stands off holding, with the points of `sketch` where they stand, mm;
+/// `None` for a kind with no row (a pin, a dimension with no number).
+pub(super) fn tie_off(sketch: &SketchRec, kind: &ConstraintKind) -> Option<f64> {
+    let mut problem = problem_about(sketch, &[], kind);
+    problem.constraints.push(intrinsic(RowKey::Candidate.key(0), solver_row(sketch, kind, None)?));
+    qymcad_solver::sketch::residuals_standing(&problem).first().map(|row| row.residual)
+}
+
+/// The points and the radii a constraint of `kind` names, where they stand, with no row: those of `made` where the
+/// sketch does not hold them.
+fn problem_about(sketch: &SketchRec, made: &[SketchPointRec], kind: &ConstraintKind) -> SketchProblem {
     let mut named: BTreeSet<Id<SketchPointRec>> = BTreeSet::new();
     each_point_held(sketch, kind, &mut |p| {
         named.insert(p);
@@ -527,9 +543,7 @@ pub fn dimension_measure(sketch: &SketchRec, made: &[SketchPointRec], kind: &Con
     let points = named.iter().filter_map(|id| Some(PointVar { key: pk(*id), at: at(*id)?, fixed: Fixedness::Free }));
     let about = |e: &&EntityRec| e.kind.round_centre().is_some_and(|centre| named.contains(&centre));
     let radii = sketch.entities.iter().filter(about).filter_map(|e| radius_var(sketch, e)).collect();
-    let problem = SketchProblem { points: points.collect(), radii, constraints: Vec::new() };
-    let row = solver_row(sketch, kind, Some(0.0))?;
-    Some(dimension_value(kind, qymcad_solver::sketch::measure(&problem, &row)?))
+    SketchProblem { points: points.collect(), radii, constraints: Vec::new() }
 }
 
 /// THE VALUE A DIMENSION OF `kind` HOLDS for what its row reads: a length in millimetres - a diameter twice the

@@ -3,36 +3,22 @@
 //! at its top keeps its radius dimension, which still drives it, and the ends of the arc left stay on the uprights as
 //! the radius grows; an arc trimmed at a line across it is shorter; a line and a circle trimmed either way make a
 //! notch; a construction line bounds a trim; the pieces of a line cut by a circle stay on its straight; a click of
-//! Trim on every case of the matrix leaves nothing under it.
+//! Trim on every case of the matrix leaves nothing under it; a point placed at the middle of a line and a reference
+//! dimension of it outlive its trim.
 
 use qymcad_doc::{
-    ConstraintKind, CurveRef, DimensionValue, EntityKind, EntityRec, EntityUse, Id, RoundSize, SketchPointRec,
-    SketchRec, SplineEnds, Turning, ValueInput, ValueKey,
+    ConstraintKind, CurveRef, DimensionValue, DistanceAxis, EntityKind, EntityRec, EntityUse, Id, PointMade, RoundSize,
+    SketchPointRec, SketchRec, SplineEnds, Turning, ValueInput, ValueKey,
 };
 use qymcad_math::Point2;
 use qymcad_ops::{
-    ArcBy, CircleBy, DragPoints, HeldSize, HeldTie, LineBy, OpRequest, RectBy, Shape, SketchOp, SplineBy, Spot, TrimAt,
+    ArcBy, DragPoints, HeldSize, HeldTie, OpRequest, RectBy, Reference, ReferencePoint, Shape, SketchOp, SplineBy, Spot,
 };
 use qymcad_session::OpOutcome;
 
-use crate::bench::{Bench, at, curves};
-use crate::kit::{Leg, SAME, ends, kinds, point_at};
+use crate::bench::{Bench, at, curves, points};
+use crate::kit::{Leg, SAME, circle, constraint_made, ends, kinds, line, point_at, trim};
 use crate::ties::{constrain, dimension};
-
-/// The request trimming `entity` of `sketch` at the click `near`.
-fn trim(sketch: Id<SketchRec>, entity: Id<EntityRec>, near: Point2) -> OpRequest {
-    OpRequest::Sketch(SketchOp::Trim(TrimAt { sketch, entity, near }))
-}
-
-/// A line along `leg`, its ends points of its own.
-fn line(leg: Leg) -> Shape {
-    Shape::Line(LineBy { from: Spot::At(leg.from), to: Spot::At(leg.to) })
-}
-
-/// A circle about `centre` of `radius`.
-fn circle(centre: Point2, radius: f64) -> Shape {
-    Shape::Circle(CircleBy::Centre { centre: Spot::At(centre), rim: Point2 { x: centre.x + radius, y: centre.y } })
-}
 
 /// How far `point` of `sketch` stands from the nearest curve of the kind `spline` picks.
 fn off_the_spline(sketch: &SketchRec, point: Id<SketchPointRec>) -> f64 {
@@ -120,10 +106,7 @@ fn pie(name: &str, pinned: Pinned) -> Pie {
         10.0,
         HeldSize::Refused,
     ));
-    let constraint = made
-        .iter()
-        .find_map(|id| if let qymcad_doc::AnyId::Constraint(c) = id { Some(*c) } else { None })
-        .expect("the radius");
+    let constraint = constraint_made(&made);
     for x in [-4.0, 4.0] {
         bench.draw(sketch, line(Leg { from: Point2 { x, y: -20.0 }, to: Point2 { x, y: 20.0 } }));
     }
@@ -462,4 +445,113 @@ fn every_click_of_trim_takes_away_what_is_under_it() {
         }
     }
     assert!(faults.is_empty(), "a click of Trim left what it was on:\n{}", faults.join("\n"));
+}
+
+#[test]
+fn a_point_placed_at_the_middle_of_a_line_outlives_its_trim() {
+    let mut bench = Bench::new("trims-placed-middle");
+    let sketch = bench.sketch();
+    let run = Leg { from: Point2 { x: -10.0, y: 0.0 }, to: Point2 { x: 10.0, y: 0.0 } };
+    let straight = curves(&bench.draw(sketch, line(run)))[0];
+    bench.draw(sketch, line(Leg { from: Point2 { x: 5.0, y: -5.0 }, to: Point2 { x: 5.0, y: 5.0 } }));
+    let point = points(&bench.draw(sketch, Shape::Point(Spot::At(Point2 { x: 0.0, y: 3.0 }))))[0];
+    let of = match bench.sketch_held(sketch).entities.get(straight).map(|e| e.kind.clone()) {
+        Some(EntityKind::Line(of)) => of,
+        other => panic!("a line: {other:?}"),
+    };
+    bench.run(&constrain(sketch, ConstraintKind::Midpoint { point, of }, HeldTie::Refused));
+    let was = at(&bench, sketch, point);
+    bench.run(&trim(sketch, straight, Point2 { x: 8.0, y: 0.0 }));
+    let stands = bench.sketch_held(sketch).point_at(point);
+    assert!(
+        stands.is_some_and(|now| now.distance(was) < SAME),
+        "the point placed at the middle stood at {was:?} and stands at {stands:?} after the trim"
+    );
+}
+
+/// THE POINT A DIMENSION STOOD ON BY ITSELF GOES WITH IT: the middle of a line, made for its distance to the line's end,
+/// is no debris once a trim takes that end and the dimension with it.
+#[test]
+fn a_point_made_for_a_dimension_goes_with_it_when_a_trim_takes_it() {
+    let mut bench = Bench::new("trims-anchor");
+    let sketch = bench.sketch();
+    let run = Leg { from: Point2 { x: -10.0, y: 0.0 }, to: Point2 { x: 10.0, y: 0.0 } };
+    let straight = curves(&bench.draw(sketch, line(run)))[0];
+    bench.draw(sketch, line(Leg { from: Point2 { x: 5.0, y: -5.0 }, to: Point2 { x: 5.0, y: 5.0 } }));
+    let middle = ReferencePoint { sketch, at: Reference::Middle(straight), made: PointMade::ForDimension };
+    let anchor = points(&bench.run(&OpRequest::Sketch(SketchOp::ReferencePoint(middle))))[0];
+    let second = ends(&bench.sketch_held(sketch), straight).end;
+    let half = ConstraintKind::Distance { first: anchor, second, axis: DistanceAxis::Aligned };
+    bench.run(&dimension(sketch, half, 10.0, HeldSize::Refused));
+    bench.run(&trim(sketch, straight, Point2 { x: 8.0, y: 0.0 }));
+    let held = bench.sketch_held(sketch);
+    let dimensions = held.constraints.iter().filter(|c| c.dimension.is_some()).count();
+    assert_eq!(dimensions, 0, "GUARD: the dimension to the end trimmed away stands");
+    assert_eq!(held.point_at(anchor), None, "the point made for the dimension stands without it");
+}
+
+/// What of the spline is trimmed away beside its measured end.
+#[derive(Clone, Copy, Debug)]
+enum Cut {
+    /// The measured end itself.
+    End,
+    /// The middle, so the measured end is left to the second piece.
+    Middle,
+}
+
+/// A REFERENCE DIMENSION HOLDS NOTHING, so a trim that changes what it measures leaves it: a point beside the end of a
+/// spline, its distance to the spline laid twice - the second a reference. The end trimmed away, the driving one,
+/// untrue of what is left, goes and the reference stays; the middle trimmed away, both go to the piece they are true
+/// of.
+#[test]
+fn a_reference_dimension_to_a_curve_outlives_the_trim_that_changes_its_measure() {
+    let mut faults = Vec::new();
+    for cut in [Cut::End, Cut::Middle] {
+        let mut bench = Bench::new(&format!("trims-reference-{cut:?}"));
+        let sketch = bench.sketch();
+        let nodes = [
+            Point2 { x: 0.0, y: 0.0 },
+            Point2 { x: 10.0, y: 6.0 },
+            Point2 { x: 20.0, y: 0.0 },
+            Point2 { x: 30.0, y: 6.0 },
+        ];
+        let by = SplineBy { nodes: nodes.map(Spot::At).to_vec(), ends: SplineEnds::Open };
+        let spline = curves(&bench.draw(sketch, Shape::Spline(by)))[0];
+        let uprights: &[f64] = match cut {
+            Cut::End => &[25.0],
+            Cut::Middle => &[12.0, 18.0],
+        };
+        for x in uprights.iter().copied() {
+            bench.draw(sketch, line(Leg { from: Point2 { x, y: -10.0 }, to: Point2 { x, y: 20.0 } }));
+        }
+        let point = points(&bench.draw(sketch, Shape::Point(Spot::At(Point2 { x: 32.0, y: 12.0 }))))[0];
+        let to = CurveRef::Spline { curve: spline };
+        let apart = ConstraintKind::CurveDistance { from: CurveRef::Point { point }, to };
+        let driving = constraint_made(&bench.run(&dimension(sketch, apart.clone(), 6.0, HeldSize::Refused)));
+        let reference = constraint_made(&bench.run(&dimension(sketch, apart, 6.0, HeldSize::Reference)));
+        let held = bench.sketch_held(sketch);
+        let curve = held.entities.get(spline).and_then(|e| held.curve(e)).expect("the spline");
+        let near = match cut {
+            Cut::End => curve.ends().expect("an open spline").end,
+            Cut::Middle => curve.nearest(Point2 { x: 15.0, y: 3.0 }).point,
+        };
+        bench.run(&trim(sketch, spline, near));
+        let held = bench.sketch_held(sketch);
+        let on = |tie| {
+            let kind = held.constraints.get(tie).map(|c| c.kind.clone());
+            let Some(ConstraintKind::CurveDistance { to: CurveRef::Spline { curve }, .. }) = kind else { return None };
+            Some(curve == spline)
+        };
+        let wanted = match cut {
+            Cut::End => [None, Some(true)],
+            Cut::Middle => [Some(false), Some(false)],
+        };
+        let found = [on(driving), on(reference)];
+        if found != wanted {
+            faults.push(format!(
+                "{cut:?}: whether the driving one and the reference stand on the first piece: {found:?}, not {wanted:?}"
+            ));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

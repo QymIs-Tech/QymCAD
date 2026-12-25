@@ -287,14 +287,16 @@ THE SKETCH TOOLS ON A SKETCH OF ONE CURVE OF EACH KIND: what every tool whose sl
 - `const TABLE: [SketchTool; 34]` - The sketch tools whose slots take the curves of a sketch.
 - `struct Row` - The clicks of a row of the table and what they make.
 - `fn case_of(tool: SketchTool, contract: &ToolContract, sketch: CurveSketch) -> CurveCase` - The case of one tool on the sketch of one curve.
-- `fn kept_on_line(kind: CurveKind) -> Makes` - What a tool that changes a straight curve and refuses the others makes.
+- `fn kept_on_line(kind: CurveKind) -> Makes` - What an extension towards a place clear of everything makes: a line goes to it; a curve goes to the next curve on its way, and there is none.
 - `fn round_kept(kind: CurveKind) -> Makes` - What a tool that sizes a round curve and refuses the others in words makes: an ellipse sized by its major half axis, a curve of no radius refused with the ask to click nearer a circle.
 - `fn said(key: qymcad_phrase::Key) -> Makes` - A refusal in the words of `key`.
 - `fn mirrored(kind: CurveKind) -> Makes` - What a mirror about the Y axis makes: every curve twice, a point on the axis its own image - the centres at the origin, the end (0, 20) of the arc, the end (0, 10) of the minor radius of the ellipse - shared, not laid again.
+- `fn along_itself(kind: CurveKind) -> Makes` - What a pattern of three along the curve itself makes: every curve three times, turned as the path turns; a round one turns about its own centre, which every copy shares.
 - `fn offset(kind: CurveKind) -> Makes` - What an offset makes: a line, an arc and a circle laid again beside themselves; an ellipse and a spline, whose true offsets are neither, beside a B-spline fitted within `tol::OFFSET` - 15 nodes beside the ellipse, 17 beside the spline, counts the fit gives and a change of the tolerance moves.
 - `fn cornered(kind: CurveKind) -> Makes` - What a corner of one curve makes: no corner, refused in words - a curve with ends at the end clicked, a closed one with the ask for a corner, having none.
 - `fn angled(kind: CurveKind) -> Makes` - What an angle between two lines makes of one curve: a line taken and the second asked for; a curve that is not straight not taken.
-- `fn drawn(contract: &ToolContract, sketch: CurveSketch) -> CurveCase` - A DRAWING STARTED ON THE CURVE: the tool's ordinary clicks moved so their first lands on the curve, the others kept where they stand from it; it lays on the curve's sketch what it lays on the rectangle's.
+- `fn ends_taken(tool: SketchTool, kind: CurveKind) -> u32` - How many ends of the curve the clicks after the first land on: the arc about the middle of the line from (0, 0) to (20, 2) starts 10 beside it, 1 from the end of the line, and takes that end.
+- `fn drawn(contract: &ToolContract, sketch: CurveSketch, ends_taken: u32) -> CurveCase` - A DRAWING STARTED ON THE CURVE: the tool's ordinary clicks moved so their first lands on the curve, the others kept where they stand from it; it lays on the curve's sketch what it lays on the rectangle's, but for the `ends_taken` of the curve its clicks land on, which the drawing stands on and lays no points of its own for.
 - `fn added_to_rectangle(laid: &SketchOutcome) -> Counted` - What a drawing laid on the rectangle's sketch, the rectangle taken away.
 
 ## `qymcad_sketch::dimension_marks`
@@ -400,7 +402,7 @@ The geometry of the open sketch dragged with nothing in hand: a press on a point
   - `fn back(&self, _state: &ToolState) -> Back` - Esc gives the drag back: the tool is put down and the document is as it was before the press.
   - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After`
   - `fn reopen(&self, target: &ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - A drag reopens nothing.
-- `fn contract(spec: &ToolSpec) -> Result<ToolContract, KitFault>` - The contract of the drag: the top right corner of the rectangle dragged; the rectangle holds the same points and sides, one step; a curve of every kind pressed on keeps the sketch counted as it was, a circle by its rim taken not at all.
+- `fn contract(spec: &ToolSpec) -> Result<ToolContract, KitFault>` - The contract of the drag: the top right corner of the rectangle dragged; the rectangle holds the same points and sides, one step; a curve of every kind selected and led by itself keeps the sketch counted as it was.
 - `pub(crate) fn tools() -> Result<ToolGroup, KitFault>` - The drag tool and its contract.
 - `fn grip_wants() -> qymcad_pick::Wants` - What a press of the drag takes: a point, a curve, a text or a note of the open sketch; a line pressed at its middle, where the arrow shows the mark of the middle, is pressed on the line.
 - `pub(crate) fn grab() -> Result<BodyGrab, KitFault>` - The press of the view that takes the drag: the start of a drag on a point, a curve, a text or a note of the open sketch, handed what was selected.
@@ -936,7 +938,7 @@ The arc of a rounded corner reopened: a double click on it opens the fillet with
 
 - `pub(super) struct CornerAt` - The rounding a reopened fillet edits: its sketch and its arc.
 - `pub(super) fn resized(state: &ToolState, at: CornerAt) -> Draft` - The size typed sizes the rounding; Enter with nothing typed leaves it as it stands.
-- `pub(super) fn reopened(spec: &ToolSpec, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - THE ARC OF A ROUNDED CORNER REOPENED: the box of its size at the arc, its radius read from the dimension it keeps (or as it stands), the way of the rounding by the radius.
+- `pub(super) fn reopened(spec: &ToolSpec, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - THE ARC OF A ROUNDED CORNER REOPENED: the box of its size at the arc, in the way the size is kept - a radius, a chord, the length of the arc, two distances - and holding it; the radius it stands at when it keeps no size.
 
 ## `qymcad_sketch::edit::corner::whole`
 
@@ -965,8 +967,8 @@ The corners of a sketch: rounded (corner fillet) and bevelled (corner chamfer), 
 - `const BY_ARC: ChoiceKey` - By the length of its arc.
 - `const BY_TWO: ChoiceKey` - By two distances from the corner, one along each side: the arc of an ellipse.
 - `const SIZE: FieldKey` - Both legs of a symmetric bevel.
-- `const FIRST: FieldKey` - The leg of a bevel along the first curve.
-- `const SECOND: FieldKey` - The leg of a bevel along the second curve.
+- `const FIRST: FieldKey` - The leg of a bevel along the first curve; a refusal finds it by its code, [`qymcad_ops::FIRST_LEG_CODE`].
+- `const SECOND: FieldKey` - The leg of a bevel along the second curve, of [`qymcad_ops::SECOND_LEG_CODE`].
 - `const LEG: FieldKey` - The leg of a bevel given by a leg and an angle.
 - `const ANGLE: FieldKey` - The angle of a bevel from its first curve.
 - `const CHAMFER_BY: ModeKey` - How the legs of a bevel are given.

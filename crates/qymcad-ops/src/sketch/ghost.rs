@@ -18,7 +18,7 @@ use super::shapes::{
     ArcAt, CornerAt, arc_at, ellipse_arc_at, ellipse_at, polygon_ring, rect_corners, slot_at, spot_at,
 };
 use super::sizes::corner_size;
-use crate::{BreakAt, CornerCut, ExtendCurve, OffsetItems, Shape, SlotBy, Spot, TextBy, TrimAt};
+use crate::{BreakAt, CornerCut, CornerTool, ExtendCurve, OffsetItems, Shape, SlotBy, Spot, TextBy, TrimAt};
 
 /// A line of a ghost on the sheet of a sketch, in the coordinates of the sketch. A round line is told as the curves it
 /// is, never as points: how finely it is laid is the view's to say, at the scale it is drawn at. Reported behaviour: the
@@ -105,13 +105,14 @@ pub fn corner_lines(view: DocView<'_>, sketch: &SketchRec, cut: &CornerCut) -> V
         .iter()
         .filter_map(|one| {
             let laid = cut_of(sketch, one, size)?;
+            let straight = SheetLine::Through(vec![laid.first_at, laid.second_at]);
             Some(match laid.centre {
                 Some(centre) => {
                     let from = (laid.first_at - centre).heading().to_radians();
                     let to = (laid.second_at - centre).heading().to_radians();
                     let sweep = Angle::radians(to - from).signed().to_radians();
                     if sweep.abs() <= tol::DIRECTION {
-                        SheetLine::Through(vec![laid.first_at, laid.second_at])
+                        straight
                     } else {
                         let radius = laid.first_at.distance(centre);
                         SheetLine::of_curve(Curve::Round(Arc2 {
@@ -122,7 +123,10 @@ pub fn corner_lines(view: DocView<'_>, sketch: &SketchRec, cut: &CornerCut) -> V
                         }))
                     }
                 }
-                None => SheetLine::Through(vec![laid.first_at, laid.second_at]),
+                None if matches!(cut.tool, CornerTool::FilletTwo { .. }) => {
+                    laid.stretched().map_or(straight, |oval| SheetLine::of_curve(Curve::Oval(oval)))
+                }
+                None => straight,
             })
         })
         .collect()
