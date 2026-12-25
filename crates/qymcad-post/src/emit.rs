@@ -164,6 +164,9 @@ pub(crate) struct Run<'a> {
     pub(crate) controller: &'a Controller,
     pub(crate) writer: Writer<'a>,
     pub(crate) place: Place,
+    /// Where the last motion of the toolpath ended as laid, in program units, before the rounding of `place`; none
+    /// after a tool change or a drilling cycle.
+    pub(crate) laid: Option<Point3>,
     pub(crate) motion: Option<MotionMode>,
     pub(crate) feed: Option<String>,
     pub(crate) plane: Option<ArcPlane>,
@@ -187,6 +190,7 @@ impl<'a> Run<'a> {
             controller,
             writer: Writer::new(controller),
             place: Place::default(),
+            laid: None,
             motion: None,
             feed: None,
             plane: None,
@@ -248,7 +252,10 @@ impl<'a> Run<'a> {
             }
             Step::Dwell(dwell) => self.dwell(dwell.time().as_secs_f64()),
             Step::Move(motion) => self.motion(motion.motion()),
-            Step::Drill(cycle) => self.drill(cycle),
+            Step::Drill(cycle) => {
+                self.laid = None;
+                self.drill(cycle)
+            }
             Step::Compensation(word) => self.compensate(*word),
         }
     }
@@ -282,6 +289,7 @@ impl<'a> Run<'a> {
         self.tool = Some(change);
         self.blocks(BlockName::ToolChange, index)?;
         self.place = Place::default();
+        self.laid = None;
         self.first_move = self.controller.tool_change.first_move;
         self.length = match self.controller.tool_change.length {
             ToolLength::WithFirstZ { .. } => Some(change.number.get()),

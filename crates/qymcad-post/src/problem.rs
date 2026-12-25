@@ -337,6 +337,8 @@ pub enum PostRefusal {
     },
     /// The program asks cutter compensation of a controller that does not offset by the radius of the tool.
     CompensationNotRead,
+    /// Cutter compensation goes on or off along a feed too short to move an axis by one digit of the controller.
+    CompensationNoRoom,
 }
 
 impl PostRefusal {
@@ -357,6 +359,7 @@ impl PostRefusal {
             PostRefusal::NoTool { .. } => key!("post-refused-no-tool"),
             PostRefusal::NoSpindleSpeed { .. } => key!("post-refused-no-spindle-speed"),
             PostRefusal::CompensationNotRead => key!("post-refused-compensation-not-read"),
+            PostRefusal::CompensationNoRoom => key!("post-refused-compensation-no-room"),
         }
     }
 }
@@ -393,7 +396,7 @@ impl Said for PostRefusal {
             PostRefusal::NoTool { block } | PostRefusal::NoSpindleSpeed { block } => {
                 phrase.with("block", word_of(block.key()))
             }
-            PostRefusal::OutOfOrder | PostRefusal::CompensationNotRead => phrase,
+            PostRefusal::OutOfOrder | PostRefusal::CompensationNotRead | PostRefusal::CompensationNoRoom => phrase,
         }
     }
 
@@ -410,7 +413,8 @@ impl Said for PostRefusal {
             | PostRefusal::OffsetNotWritable { .. }
             | PostRefusal::NoTool { .. }
             | PostRefusal::NoSpindleSpeed { .. }
-            | PostRefusal::CompensationNotRead => Tone::Refusal,
+            | PostRefusal::CompensationNotRead
+            | PostRefusal::CompensationNoRoom => Tone::Refusal,
             PostRefusal::OutOfOrder => Tone::Error,
         }
     }

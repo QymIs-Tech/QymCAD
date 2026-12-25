@@ -220,20 +220,20 @@ impl Operation {
 }
 
 /// A tool of the reference part: its number, its name and its cutting diameter in millimetres.
-struct Tool {
+pub(crate) struct Tool {
     number: u32,
     name: &'static str,
     diameter: f64,
 }
 
 /// The end mill of the profiles: T1, 6 mm.
-const END_MILL: Tool = Tool { number: 1, name: "Flat end mill D6", diameter: 6.0 };
+pub(crate) const END_MILL: Tool = Tool { number: 1, name: "Flat end mill D6", diameter: 6.0 };
 
 /// The drill of the holes: T2, 5 mm.
 const DRILL: Tool = Tool { number: 2, name: "Drill D5", diameter: 5.0 };
 
 /// The tool change of `tool`.
-fn tool(tool: &Tool) -> ToolChange {
+pub(crate) fn tool(tool: &Tool) -> ToolChange {
     ToolChange {
         number: ToolNumber::new(tool.number).expect("a tool number"),
         about: DisplayName::Given(tool.name.to_owned()),
@@ -242,27 +242,27 @@ fn tool(tool: &Tool) -> ToolChange {
 }
 
 /// A feed of `mm_per_min` millimetres per minute.
-fn feed(mm_per_min: f64) -> Feed {
+pub(crate) fn feed(mm_per_min: f64) -> Feed {
     Feed::new(mm_per_min).expect("a feed")
 }
 
 /// The spindle turning clockwise at `rpm`.
-fn spindle(rpm: f64) -> Spindle {
+pub(crate) fn spindle(rpm: f64) -> Spindle {
     Spindle::On { speed: SpindleSpeed::new(rpm).expect("a speed"), turn: SpindleTurn::Clockwise }
 }
 
 /// An arc to `to` about `centre` turning `turn`, cutting.
-fn arc(to: Point3, centre: Point2, turn: Winding) -> Move {
+pub(crate) fn arc(to: Point3, centre: Point2, turn: Winding) -> Move {
     Move::new(MoveKind::Cut, Motion::Arc { arc: ArcTo { to, centre, turn }, feed: FeedRef::Cut }).expect("an arc")
 }
 
 /// A straight move of `kind` to `to` at the feed `feed` names.
-fn line(kind: MoveKind, to: Point3, feed: FeedRef) -> Move {
+pub(crate) fn line(kind: MoveKind, to: Point3, feed: FeedRef) -> Move {
     Move::new(kind, Motion::Line { to, feed }).expect("a line")
 }
 
 /// A rapid of `kind` to `to`.
-fn rapid(kind: MoveKind, to: Point3) -> Move {
+pub(crate) fn rapid(kind: MoveKind, to: Point3) -> Move {
     Move::new(kind, Motion::Rapid { to }).expect("a rapid")
 }
 

@@ -122,6 +122,12 @@ impl NumberFormat {
         Some(format!("{sign}{whole}{point}{decimals}"))
     }
 
+    /// One unit of the last decimal of the format: the least two places written with different digits stand apart.
+    #[must_use]
+    pub fn unit(self) -> f64 {
+        10_f64.powi(-i32::from(self.spec.decimals))
+    }
+
     /// `value` rounded to the decimals of the format: the place a controller goes to when told the written digits.
     /// The engine keeps this, not the exact value, as where the tool stands, so an increment or an arc centre is
     /// measured from where the controller believes the tool to be.

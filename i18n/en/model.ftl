@@ -1765,6 +1765,7 @@ post-refused-program-number = Program number { $number } is above the highest th
 post-refused-coolant-not-writable = The controller has no word for { $coolant }. Turn the coolant off, or choose a controller that has a word for it.
 post-refused-offset-not-writable = The controller has no work offset number { $index }. Choose a work offset the controller has.
 post-refused-compensation-not-read = The controller does not read cutter compensation (G41, G42). Choose compensation in computer for the contour, or a controller that reads it.
+post-refused-compensation-no-room = The lead is shorter than the last digit the controller reads, so cutter compensation (G41, G42) cannot go on or off along it. Make the lead longer.
 post-refused-no-tool = The { $block } names the tool, and the program changes no tool. Add a tool change, or take the tool out of the { $block }.
 post-refused-no-spindle-speed = The { $block } names the spindle speed, and the program does not start the spindle. Start the spindle, or take the speed out of the { $block }.
 

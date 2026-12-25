@@ -2714,7 +2714,7 @@ Doors:
   the names said by the caller's words
 - `ProgramInfo`, `ProgramUnits` - what names a program and how it is measured; its work offset is
   `qymcad_toolpath::WorkOffset`
-- `NumberFormat::new`, `NumberFormat::write`, `NumberFormat::rounded`, `NumberFormat::same_digits`,
+- `NumberFormat::new`, `NumberFormat::write`, `NumberFormat::rounded`, `NumberFormat::unit`, `NumberFormat::same_digits`,
   `NumberFormat::spec`, `NumberSpec`, `Places`, `Zeros`, `DecimalPoint`, `LeadingZero`, `Sign`, `Same`, `MAX_DECIMALS` - the
   written form of a number in a word
 - `Template::parse`, `Template::mentions`, `Placeholder`, `Placeholder::ALL`, `Placeholder::name`, `TemplateFault` -
@@ -2745,7 +2745,7 @@ Must not:
 | `qymcad_post::machine_check` | THE PROGRAM HELD AGAINST THE MACHINE before it is written: the path no longer along an axis than the axis travels, | `MachineCheck`, `MachineRefusal` | `refused` |
 | `qymcad_post::machine_put` | ONE FIELD OF THE FILE OF A MACHINE WRITTEN AGAIN IN ITS TEXT, as a card of fields changes it: the value of the field | `MachinePut`, `NosePut`, `NoseShown`, `PlatePut`, `RatesPut`, `RpmPut`, `TravelsPut` | `of`, `rewritten` |
 | `qymcad_post::motion` | Rapids, straight feeds and arcs as blocks: which axis words, which motion word, which feed, the arc centre or |  |  |
-| `qymcad_post::number` | The written form of a number in a word of G-code: how many decimals, whether trailing zeros stay, whether a whole | `DecimalPoint`, `LeadingZero`, `NumberFormat`, `NumberSpec`, `Places`, `Same`, `Sign`, `Zeros` | `new`, `rounded`, `same_digits`, `spec`, `write` |
+| `qymcad_post::number` | The written form of a number in a word of G-code: how many decimals, whether trailing zeros stay, whether a whole | `DecimalPoint`, `LeadingZero`, `NumberFormat`, `NumberSpec`, `Places`, `Same`, `Sign`, `Zeros` | `new`, `rounded`, `same_digits`, `spec`, `unit`, `write` |
 | `qymcad_post::problem` | Why a controller file was not read, and why a program was not written for a controller; how each is said. | `ControllerProblem`, `CoolantName`, `NumberRole`, `PostRefusal` |  |
 | `qymcad_post::schema` | The shape of a controller file: every record and switch a controller description holds, as RON writes it. | `ArcCentre`, `ArcPlane`, `BlockName`, `CommentStyle`, `CycleName`, `FirstMove`, `LineEnd`, `Spacing` |  |
 | `qymcad_post::template` | A block template of a controller: text with closed placeholders (`T{tool.number} M6`), parsed once when the | `CycleValue`, `Placeholder`, `Template`, `TemplateFault` | `mentions`, `name`, `parse`, `stands_in` |

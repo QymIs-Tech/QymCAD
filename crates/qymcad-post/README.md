@@ -51,7 +51,7 @@ alone, and a comment on a line of its own longer than the line takes is broken b
   the names said by the caller's words
 - `ProgramInfo`, `ProgramUnits` - what names a program and how it is measured; its work offset is
   `qymcad_toolpath::WorkOffset`
-- `NumberFormat::new`, `NumberFormat::write`, `NumberFormat::rounded`, `NumberFormat::same_digits`,
+- `NumberFormat::new`, `NumberFormat::write`, `NumberFormat::rounded`, `NumberFormat::unit`, `NumberFormat::same_digits`,
   `NumberFormat::spec`, `NumberSpec`, `Places`, `Zeros`, `DecimalPoint`, `LeadingZero`, `Sign`, `Same`, `MAX_DECIMALS` - the
   written form of a number in a word
 - `Template::parse`, `Template::mentions`, `Placeholder`, `Placeholder::ALL`, `Placeholder::name`, `TemplateFault` -

@@ -281,6 +281,8 @@ Rapids, straight feeds and arcs as blocks: which axis words, which motion word, 
 
 - `const MAX_ARC_PIECES: u32` - The most pieces one arc is cut into, by its sweep or spelt out in lines.
 - `const RADIUS_MAX_SWEEP: f64` - The widest piece of an arc written with `R`.
+- `const STRAIGHT_UNITS: f64` - The longest chord of an arc written as a straight feed, in units of the last digit.
+- `const STRAIGHT_OFF_UNITS: f64` - The farthest an arc written as a straight feed stands off its chord, in units of the last digit: no farther than its ends are rounded by.
 - `pub(crate) enum AxisWord` - How each axis of a block is written.
 - `pub(crate) struct AxisRule` - How the three axes of a block are written.
 - `impl AxisRule`
@@ -294,10 +296,15 @@ Rapids, straight feeds and arcs as blocks: which axis words, which motion word, 
   - `pub(crate) fn rapid(&mut self, to: Point3) -> Result<(), PostRefusal>` - A rapid to `to`: the first after a tool change in two blocks, in the order the controller asks.
   - `pub(crate) fn rapid_axes(&mut self, to: Point3, rule: AxisRule) -> Result<(), PostRefusal>` - A rapid to `to` on the axes `rule` names.
   - `pub(crate) fn line(&mut self, to: Point3, feed: f64) -> Result<(), PostRefusal>` - A straight feed to `to` at `feed` program units per minute.
-  - `fn arc(&mut self, arc: &ArcTo, feed: f64) -> Result<(), PostRefusal>` - An arc of the toolpath, in the XY plane (the toolpath turns arcs in no other), at `feed`.
+  - `fn arc(&mut self, asked: ArcFrom, feed: f64) -> Result<(), PostRefusal>` - An arc of the toolpath, in the XY plane (the toolpath turns arcs in no other), at `feed`.
+  - `fn goes_straight(&self, of: PieceArc) -> bool` - Whether the piece `of` of an arc is so short that the digits of its ends may turn it back or away to nothing, and so flat that a straight feed is the same way to the last digit.
+  - `fn centre_words(&self, centre: ArcCentre, of: CentreFrom) -> Result<Vec<String>, PostRefusal>` - The words that give the centre of an arc as `centre` asks.
   - `fn arc_as_lines(&mut self, helix: Helix, chords: Chords) -> Result<(), PostRefusal>` - An arc spelt out in straight feeds whose chords stand off it by at most `chords.sag`, never finer than [`tol::SAG_MIN`]: the arc laid by [`Curve::polyline`], Z running evenly with the share of the sweep each point stands at.
   - `pub(crate) fn block(&mut self, request: MotionBlock) -> Result<(), PostRefusal>` - One block of `request`: the one place the modal rules, the distance mode and the tool length word apply.
   - `fn motion_word(&self, mode: MotionMode) -> String` - The controller's word of `mode`.
+- `struct ArcFrom` - An arc of the toolpath and where the toolpath starts it, in program units.
+- `struct PieceArc` - One piece of an arc as it is judged: where the controller stands, where the piece ends, its radius and how far it turns, radians.
+- `struct CentreFrom` - What the centre of an arc is given from: where the controller stands, the centre and the radius.
 - `struct PieceOf` - One piece of an arc cut into even pieces: its place, from 1, and how many there are.
 - `struct Chords` - How an arc is spelt out in straight feeds: the most a chord stands off the arc, and the feed per minute.
 - `fn end_of(helix: Helix, of: PieceOf) -> Point3` - The end of piece `of.piece` of `of.pieces` of `helix`; the last is the exact end of the arc.
@@ -318,6 +325,7 @@ The written form of a number in a word of G-code: how many decimals, whether tra
   - `pub fn new(spec: NumberSpec) -> Option<NumberFormat>` - The format of `spec`; none when it asks more than [`MAX_DECIMALS`] decimals or a limit of no digits.
   - `pub fn spec(self) -> NumberSpec` - The choices the format was made from.
   - `pub fn write(self, value: f64) -> Option<String>` - The digits of `value` in this format; none when the value is not finite, lies past [`tol::MAX_COORD`], or has more digits before the point than the controller reads.
+  - `pub fn unit(self) -> f64` - One unit of the last decimal of the format: the least two places written with different digits stand apart.
   - `pub fn rounded(self, value: f64) -> f64` - `value` rounded to the decimals of the format: the place a controller goes to when told the written digits.
   - `pub fn same_digits(self, places: Places) -> Same` - Whether the two places of `places` are written with the same digits: the one sameness of two places of a word.
 - `pub struct Places` - Two values of one word: where it stood and where it goes.
