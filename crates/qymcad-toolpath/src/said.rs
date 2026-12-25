@@ -429,6 +429,9 @@ impl Said for crate::BoreRefusal {
             BoreRefusal::TooManyRings { most } => {
                 Phrase::new(key!("toolpath-bore-too-many-rings")).with("most", Arg::count(most))
             }
+            BoreRefusal::TooManyTurns { most } => {
+                Phrase::new(key!("toolpath-bore-too-many-turns")).with("most", Arg::count(most))
+            }
             BoreRefusal::Input(cause) => cause.phrase(),
             BoreRefusal::Move(cause) => cause.phrase(),
         }
@@ -441,7 +444,8 @@ impl Said for crate::BoreRefusal {
             | BoreRefusal::ToolNotNarrower { .. }
             | BoreRefusal::CoreStands { .. }
             | BoreRefusal::TooSteep { .. }
-            | BoreRefusal::TooManyRings { .. } => Tone::Refusal,
+            | BoreRefusal::TooManyRings { .. }
+            | BoreRefusal::TooManyTurns { .. } => Tone::Refusal,
             BoreRefusal::Input(cause) => cause.tone(),
             BoreRefusal::Move(cause) => cause.tone(),
         }

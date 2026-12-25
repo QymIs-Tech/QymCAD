@@ -74,7 +74,6 @@ The walk of an adaptive clearing over one layer of material: the material as cel
 - `pub(crate) struct Reached` - What the layer of a room is read by ([`Sheet::standing`]).
 - `pub(crate) enum Touched` - Where along a loop the cutter takes something.
 - `const ON_THE_SPOT: f64` - How far a cutter asked where it stands is taken to go, mm: far under a cell.
-- `const RIM_CELLS: u32` - The most cells the rim of a cutter rounds onto beside a place it cut: one was met of the 3660 it stands over.
 - `const PARTS: CountRange` - How many parts a piece of a loop is read in at most.
 - `pub(crate) struct Heading` - A place of the centre and the way the cutter goes there, radians from +X.
 - `pub(crate) struct WalkAsk` - A pass asked: where it starts, the centres the cutter may stand on, the load, the step and the side of its way the material is kept on.
@@ -95,7 +94,7 @@ The walk of an adaptive clearing over one layer of material: the material as cel
   - `pub(crate) fn free(&self, at: Point2) -> bool` - Whether no material stands under the cutter at `at`: at its middle, and round its rim, two thirds and a third of it; there, by its cells ([`Sheet::holds_none`]): a crest narrower than the points are apart, left between two passes, stands between them - 0.5 mm wide under a cutter of 6 mm, a step of 2.5 mm high.
   - `fn takes(&self, pieces: &[Piece]) -> Vec<bool>` - Whether the cutter going along each of `pieces` takes material or clears a ridge.
   - `fn passed(&self) -> f64` - The height the whole of the cutter leaves of the layer.
-  - `pub(crate) fn holds_none(&self, at: Point2) -> bool` - Whether the cutter standing at `at` takes nothing, read the way a pass takes it - by the cells whose middle it covers - but for the few its rim rounds onto.
+  - `pub(crate) fn holds_none(&self, at: Point2) -> bool` - Whether the cutter standing at `at` takes nothing, read the way a pass takes it - by the cells whose middle it covers - but for those half a cell from its rim, which the rim rounds onto beside a place just cut.
   - `pub(crate) fn material_round(&self, at: Point2, reach: f64) -> Option<Point2>` - A place of material on the circle `reach` round `at`, the first from +X counter-clockwise; `None` where none stands on it.
   - `pub(crate) fn clear_along(&self, way: &[Piece]) -> bool` - Whether the cutter going along `way` meets no material: a way over the floor cut already.
   - `pub(crate) fn cut(&mut self, way: Segment2) -> bool` - The material the cutter takes going straight along `way`: whether it took any.
@@ -166,6 +165,8 @@ The boring of round holes with an end mill: a helix down from the top of the mat
 - `const MOST_RINGS: u32` - The most rings a hole is bored in: a cutter of 0.2 mm in a hole of 200 mm takes a thousand; more is a typing slip.
 - `const RIDGE: f64` - The highest ridge a cutter with no flat leaves on the floor of a hole between two of its rings, mm: under what is felt by a finger; a ball of 6 mm then stands 1.1 mm from ring to ring.
 - `const RINGS: CountRange` - The rings a hole past the first is bored in.
+- `const MOST_TURNS: u32` - The most turns a boring goes down in, all its holes and rings together: a hundred holes 20 mm deep in three rings at 0.5 mm a turn take 12 000; more is a pitch typed far too fine.
+- `const TURNS: CountRange` - The turns of a boring.
 - `impl BoreJob<'_>`
   - `pub fn toolpath(&self) -> Result<Toolpath, BoreRefusal>` - THE MOVES OF THE BORING: the holes in the order of the shortest way from `from`; in each the rings the centre of the cutter goes round - the wall alone, or rings from the middle out at most the flat of the cutter apart (of a ball, as far as leaves ridges of [`RIDGE`]), the first no wider than it so no core stands - each down a helix of `pitch` a turn from the top to the bottom, a full circle there, out to the axis along the floor and up; a finishing ring at the size last where asked.
   - `fn rings(&self, hole: &RoundAt) -> Result<Vec<f64>, BoreRefusal>` - The radii the centre of the cutter goes round in `hole`, the first first.

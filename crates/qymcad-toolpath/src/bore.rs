@@ -111,6 +111,11 @@ pub enum BoreRefusal {
         /// The most.
         most: u32,
     },
+    /// More turns than a boring goes down in: a pitch far too fine for its depth.
+    TooManyTurns {
+        /// The most.
+        most: u32,
+    },
     /// A value refused as an input.
     Input(InputRefusal),
     /// A move was refused: a fault of the strategy.
@@ -124,6 +129,12 @@ const MOST_RINGS: u32 = 1000;
 const RIDGE: f64 = 0.05;
 /// The rings a hole past the first is bored in.
 const RINGS: CountRange = CountRange { min: 1, max: MOST_RINGS };
+/// The most turns a boring goes down in, all its holes and rings together: a hundred holes 20 mm deep in three rings
+/// at 0.5 mm a turn take 12 000; more is a pitch typed far too fine. A hole 11 mm deep at a pitch of 0.0001 mm took
+/// 110 000 turns and 12 GB of memory as they were laid and drawn.
+const MOST_TURNS: u32 = 20_000;
+/// The turns of a boring.
+const TURNS: CountRange = CountRange { min: 1, max: MOST_TURNS };
 
 impl BoreJob<'_> {
     /// THE MOVES OF THE BORING: the holes in the order of the shortest way from `from`; in each the rings the centre of
@@ -135,7 +146,8 @@ impl BoreJob<'_> {
     /// # Errors
     ///
     /// [`BoreRefusal::NoHoles`], [`BoreRefusal::ToolNotNarrower`], [`BoreRefusal::CoreStands`],
-    /// [`BoreRefusal::TooSteep`]; [`BoreRefusal::Input`] for a pitch not above zero or a depth past the flutes;
+    /// [`BoreRefusal::TooSteep`], [`BoreRefusal::TooManyRings`], [`BoreRefusal::TooManyTurns`];
+    /// [`BoreRefusal::Input`] for a pitch not above zero or a depth past the flutes;
     /// [`BoreRefusal::Move`] for a fault of the strategy.
     pub fn toolpath(&self) -> Result<Toolpath, BoreRefusal> {
         if self.holes.is_empty() {
@@ -147,11 +159,16 @@ impl BoreJob<'_> {
         }
         let levels = self.levels;
         let mut writer = ToolpathWriter::new(levels.feeds);
+        // how far down the helices go together, the rings of every hole one after another
+        let mut descended = 0.0;
         let places: Vec<Point2> = self.holes.iter().map(|hole| hole.centre).collect();
         for place in shortest_order(&places, levels.from) {
             let Some(hole) = self.holes.get(place) else { continue };
             self.tool.reaches(Length::mm(hole.top - hole.bottom)).map_err(BoreRefusal::Input)?;
             let rings = self.rings(hole)?;
+            descended += (hole.top - hole.bottom) * qymcad_value::real(rings.len());
+            steps_of(Stride { span: descended, step: self.pitch.mm }, TURNS)
+                .ok_or(BoreRefusal::TooManyTurns { most: MOST_TURNS })?;
             for ring in rings {
                 bore_ring(
                     &mut writer,

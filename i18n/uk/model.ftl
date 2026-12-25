@@ -1882,6 +1882,7 @@ toolpath-bore-tool-not-narrower = Фреза { $tool } не обійде отв�
 toolpath-bore-core-stands = Розточування лише по стінці залишить стрижень на дні глухого отвору { $hole }. Розточіть отвір цілком або виберіть ширшу фрезу.
 toolpath-bore-too-steep = Крок { $pitch } на колі радіуса { $radius } крутіший, ніж фреза йде вниз. Введіть менший крок.
 toolpath-bore-too-many-rings = Отвір зайняв би більше { $most } кілець. Виберіть ширшу фрезу.
+toolpath-bore-too-many-turns = Розточування зайняло б більше { $most } витків. Введіть більший крок.
 toolpath-thread-no-threads = Немає різьби для фрезерування. Виберіть круглі отвори.
 toolpath-thread-cutter-too-wide = Різьбофреза { $cutter } не обійде отвір { $hole }. Виберіть вужчу різьбофрезу.
 toolpath-thread-no-depth = Різьба { $major } не ширша за отвір { $hole }. Введіть більшу різьбу або просвердліть менший отвір.

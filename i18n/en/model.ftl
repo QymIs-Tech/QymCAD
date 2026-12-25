@@ -1636,6 +1636,7 @@ toolpath-bore-tool-not-narrower = A cutter of { $tool } does not go round in a h
 toolpath-bore-core-stands = Boring the wall alone would leave a core standing on the floor of the blind hole of { $hole }. Bore the whole hole, or choose a wider end mill.
 toolpath-bore-too-steep = A pitch of { $pitch } on a circle of radius { $radius } is steeper than the cutter goes down. Enter a smaller pitch.
 toolpath-bore-too-many-rings = The hole would take more than { $most } rings. Choose a wider end mill.
+toolpath-bore-too-many-turns = The boring would take more than { $most } turns. Enter a larger pitch.
 toolpath-thread-no-threads = No thread to mill. Select round holes.
 toolpath-thread-cutter-too-wide = A thread mill of { $cutter } does not go round in a hole of { $hole }. Choose a narrower thread mill.
 toolpath-thread-no-depth = A thread of { $major } is no wider than the hole of { $hole }. Enter a larger thread, or drill a smaller hole.

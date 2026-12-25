@@ -78,9 +78,6 @@ pub(crate) enum Touched {
 /// How far a cutter asked where it stands is taken to go, mm: far under a cell.
 const ON_THE_SPOT: f64 = 1e-3;
 
-/// The most cells the rim of a cutter rounds onto beside a place it cut: one was met of the 3660 it stands over.
-const RIM_CELLS: u32 = 4;
-
 /// How many parts a piece of a loop is read in at most.
 const PARTS: CountRange = CountRange { min: 1, max: 65_536 };
 
@@ -305,11 +302,14 @@ impl Sheet {
     }
 
     /// Whether the cutter standing at `at` takes nothing, read the way a pass takes it - by the cells whose middle it
-    /// covers - but for the few its rim rounds onto. [`Sheet::free`] asks the rim itself, and a place just cut fails it
-    /// by a cell.
+    /// covers - but for those half a cell from its rim, which the rim rounds onto beside a place just cut. A cell
+    /// farther in is material however few they are: the core the rings of a room close on is 0.14 x 0.39 mm, four cells
+    /// under a cutter of 6 mm, and as high as the layer. [`Sheet::free`] asks the rim itself.
     pub(crate) fn holds_none(&self, at: Point2) -> bool {
         let spot = Segment2 { from: at, to: Point2 { x: at.x + ON_THE_SPOT, y: at.y } };
-        self.swept(Piece::Line(spot)).is_none_or(|sweep| self.left.met(&sweep).lowered <= RIM_CELLS)
+        let rim = (self.cell() / 2.0).min(self.radius() / 2.0);
+        let within = CutterSwept { radius: Length::mm(self.radius() - rim), ..self.cutter };
+        swept_at(Piece::Line(spot), self.passed(), within).is_none_or(|sweep| self.left.met(&sweep).lowered == 0)
     }
 
     /// A place of material on the circle `reach` round `at`, the first from +X counter-clockwise; `None` where none

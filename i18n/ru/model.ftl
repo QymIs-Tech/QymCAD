@@ -1932,6 +1932,7 @@ toolpath-bore-tool-not-narrower = Фреза { $tool } не обойдёт от�
 toolpath-bore-core-stands = Расточка только по стенке оставит стержень на дне глухого отверстия { $hole }. Расточите отверстие целиком или выберите фрезу шире.
 toolpath-bore-too-steep = Шаг { $pitch } на окружности радиуса { $radius } круче, чем фреза идёт вниз. Введите шаг меньше.
 toolpath-bore-too-many-rings = Отверстие заняло бы больше { $most } колец. Выберите фрезу шире.
+toolpath-bore-too-many-turns = Расточка заняла бы больше { $most } витков. Введите шаг больше.
 toolpath-thread-no-threads = Нет резьбы для фрезерования. Выберите круглые отверстия.
 toolpath-thread-cutter-too-wide = Резьбофреза { $cutter } не обойдёт отверстие { $hole }. Выберите резьбофрезу уже.
 toolpath-thread-no-depth = Резьба { $major } не шире отверстия { $hole }. Введите резьбу больше или просверлите отверстие меньше.

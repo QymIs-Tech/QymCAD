@@ -11,14 +11,15 @@ use qymcad_curve2::{Contour, Winding};
 use qymcad_math::{Angle, Length, Point2, Point3, Span3};
 use qymcad_phrase::{DisplayName, Said, Tone};
 use qymcad_toolpath::{
-    ArcTo, BlockAsk, BlockLeft, BullNoseSize, ChamferAsk, ChipLoadPoint, ConeSize, CutterClass, CutterMaterial,
-    CutterShape, CuttingAsk, CuttingPlan, CuttingRefusal, CycleReturn, Direction, DrillCycle, DrillSize, DrillSpec,
-    Dwell, EndMill, Engagement, EngravedDepth, Entry, EntrySlope, Feed, FeedRef, FlatEndMillSize, Heights, HeightsSpec,
-    HelixEntry, HoleLevels, InputRefusal, JointAngle, Lead, LeadSize, Leads, MachineLimits, MaterialCutting, Motion,
-    Move, MoveKind, MoveRefusal, Peck, ProfileJob, ProfileRefusal, ProgramRefusal, ProgramWriter, RoundTipSize, RunOut,
-    Scallop, Side, SlopeEnds, SlopeRange, Spindle, SpindleIntent, SpindleSpeed, SpindleTurn, StepDown, Stepover,
-    Surface, TapSize, ThreadAt, ThreadMill, ThreadMillForm, ThreadMillJob, ThreadMillSize, ToolChange, ToolDiameter,
-    ToolNumber, ToolRecord, ToolpathWriter, TwistDrill, TwistDrillSize, VCarveJob, cutting_rates,
+    ArcTo, BlockAsk, BlockLeft, BoreClear, BoreJob, BullNoseSize, ChamferAsk, ChipLoadPoint, ConeSize, CutterClass,
+    CutterMaterial, CutterShape, CuttingAsk, CuttingPlan, CuttingRefusal, CycleReturn, Direction, DrillCycle,
+    DrillSize, DrillSpec, Dwell, EndMill, Engagement, EngravedDepth, Entry, EntrySlope, Feed, FeedRef, FlatEndMillSize,
+    Heights, HeightsSpec, HelixEntry, HoleLevels, InputRefusal, JointAngle, Lead, LeadSize, Leads, MachineLimits,
+    MaterialCutting, Motion, Move, MoveKind, MoveRefusal, Peck, ProfileJob, ProfileRefusal, ProgramRefusal,
+    ProgramWriter, RoundAt, RoundEnd, RoundTipSize, RunOut, Scallop, Side, SlopeEnds, SlopeRange, Spindle,
+    SpindleIntent, SpindleSpeed, SpindleTurn, StepDown, Stepover, Surface, TapSize, ThreadAt, ThreadMill,
+    ThreadMillForm, ThreadMillJob, ThreadMillSize, ToolChange, ToolDiameter, ToolNumber, ToolRecord, ToolpathWriter,
+    TwistDrill, TwistDrillSize, VCarveJob, cutting_rates,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -243,6 +244,39 @@ fn thread_cases() -> Vec<Reached> {
         Reached { said: refused(job.toolpath()), key: "toolpath-thread-tip-fills-hole", tone: Tone::Refusal },
         Reached { said: refused(thin.toolpath()), key: "toolpath-thread-rod-too-thin", tone: Tone::Refusal },
     ]
+}
+
+/// The refusals of a boring of more turns than one goes down in: a pitch far too fine for one hole, and thirty holes
+/// of a thousand turns each, the bound being of the whole boring.
+fn bore_cases() -> Vec<Reached> {
+    let hole = |x: f64| RoundAt {
+        centre: Point2 { x, y: 0.0 },
+        radius: Length::mm(10.0),
+        top: 0.0,
+        bottom: -10.0,
+        end: RoundEnd::Through,
+    };
+    let row: Vec<RoundAt> = (0..30).map(|at| hole(30.0 * f64::from(at))).collect();
+    let bored = |holes: &[RoundAt], pitch: f64| {
+        let job = BoreJob {
+            holes,
+            tool: kit::mill_rounded(0.0),
+            pitch: Length::mm(pitch),
+            clear: BoreClear::Wall,
+            direction: Direction::Climb,
+            spindle: SpindleTurn::Clockwise,
+            finish: None,
+            levels: HoleLevels { clearance: 10.0, retract: 2.0, feeds: feeds(), from: Point2 { x: 0.0, y: 0.0 } },
+        };
+        job.toolpath()
+    };
+    assert!(bored(&row[..1], 0.01).is_ok(), "a hole of a thousand turns is bored");
+    let too_many = |holes: &[RoundAt], pitch: f64| Reached {
+        said: refused(bored(holes, pitch)),
+        key: "toolpath-bore-too-many-turns",
+        tone: Tone::Refusal,
+    };
+    vec![too_many(&row[..1], 1e-4), too_many(&row, 0.01)]
 }
 
 /// The input refusals, one input each.
@@ -572,6 +606,7 @@ fn every_refusal_is_reached_by_an_input_and_says_its_own_key() {
         block_cases(),
         carve_cases(),
         thread_cases(),
+        bore_cases(),
         surface_cases(),
     ]
     .into_iter()

@@ -303,6 +303,28 @@ proptest! {
     }
 }
 
+/// THE LAST CORE OF A ROOM IS COME ONTO FROM ITS SIDE, whatever its size: rings a share of the flat apart close on a
+/// core as small as the share leaves it - four cells of the layer at 0.4 - and the cutter came down onto it.
+#[test]
+fn the_last_core_of_a_room_is_come_onto_from_its_side() {
+    let mut faults = Vec::new();
+    for hundredth in (40..=95).step_by(5).chain([41, 42, 43, 58, 67]) {
+        let case = Case {
+            part: Part::Boss { slab: 1.0, top: 12.906_822_415_526_172 },
+            stock: StockOf::Rest,
+            corner: 1.331_421_236_175_347_5,
+            share: f64::from(hundredth) / 100.0,
+            leave: Leave { side: Length::mm(0.198_699_239_978_073_54), floor: Length::mm(0.0) },
+            step: 4.084_803_633_615_132,
+            ..plain()
+        };
+        if let Err(fault) = roughed_as_it_should(&case) {
+            faults.push(format!("{}: {fault}", case.share));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
 fn plain() -> Case {
     Case {
         part: Part::Boss { slab: 4.0, top: 11.0 },
