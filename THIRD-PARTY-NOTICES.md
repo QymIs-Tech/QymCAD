@@ -8,7 +8,7 @@ packages (the Windows zip and the Linux AppImage) as well as the repository.
 
 The geometric kernel — exact B-rep, the boolean operations, the fillets, STEP.
 
-- Version 8.0.1 with the patches of QymCAD: the fork at the tag `V8_0_1-qymcad-1`
+- Version 8.0.1 with the patches of QymCAD: the fork at the tag `V8_0_1-qymcad-2`
 - Copyright (c) Open CASCADE SAS; the patches (c) the QymCAD authors, under the same licence
 - Licence: **LGPL-2.1 with an additional exception** (the "Open CASCADE Exception"), quoted at
   <https://dev.opencascade.org/resources/licensing>
