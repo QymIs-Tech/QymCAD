@@ -2483,7 +2483,7 @@ Whether an end of a curve may move: what holds it in place, and what only puts i
 
 ## `qymcad_ops::sketch::cut::stands`
 
-WHAT A CUT LEAVES TRUE. A piece lies where the curve ran, so a cut moves nothing; the solve after it moves whatever a
+WHAT A CUT LEAVES TRUE. A piece lies where the curve ran, so a cut moves nothing; the solve after it moves whatever
 
 - `pub(super) struct Cut` - A curve cut: the sketch before the cut, and the pieces it left, the one that keeps the curve's id first.
 - `struct Given` - A constraint and what it says from now on.
@@ -2492,7 +2492,9 @@ WHAT A CUT LEAVES TRUE. A piece lies where the curve ran, so a cut moves nothing
 - `fn kinds_on_pieces(sketch: &SketchRec, cut: Cut<'_>, kind: &ConstraintKind) -> Vec<ConstraintKind>` - What `kind` says of each piece of the curve it named before the cut: of each piece of the spline cut, and of each line lying on a line it names by ends no line runs between any more.
 - `fn lines_named(kind: &ConstraintKind) -> Vec<LinePoints>` - The lines `kind` names as a direction or a straight.
 - `fn piece_of(sketch: &SketchRec, LineMove { from: whole, to: line }: LineMove) -> Option<LinePoints>` - The line `to` run the way the line `from` runs, where it is a shorter piece of it; `None` for a line off it.
-- `pub(super) fn keep_what_holds(edit: &mut Edit<'_>, sketch: Id<SketchRec>, applied: &mut Applied, probe: &dyn TrialProbe) -> Result<(), Refusal>` - LETS GO OF THE TIES THE CUTS LAID that hold nothing the sketch does not hold without them, judged by `probe` where the drawing stands, the first laid kept before the later ones.
+- `pub(super) fn keep_what_holds(edit: &mut Edit<'_>, sketch: Id<SketchRec>, applied: &mut Applied, probe: &dyn TrialProbe) -> Result<(), Refusal>` - LETS GO OF THE TIES THE CUTS LAID, AND OF THE HOLDS THEY GAVE OTHER POINTS ([`given_others`]), that hold nothing the sketch does not hold without them, judged by `probe` where the drawing stands, the first laid kept before the later ones.
+- `struct Recut` - A sketch before its cuts and after them.
+- `fn given_others(Recut { was, now }: Recut<'_>) -> Vec<ConstraintRec>` - The holds of a point on a straight that stood before the cuts and name other points after them, but the dimensions and the ties of a figure, which goes with a tie of its own.
 
 ## `qymcad_ops::sketch::cut`
 
@@ -2503,7 +2505,7 @@ Curves cut where other curves cross them: trimmed back to the nearest crossings 
 - `fn inner(curve: &Curve, all: Vec<Crossing>) -> Vec<Crossing>` - The crossings inside an open curve: those at its ends cut nothing.
 - `pub(super) enum TrimPlan` - What a trim of a curve at a place comes to.
 - `pub(super) fn trim_plan(sketch: &SketchRec, entity: Id<EntityRec>, near: Point2) -> Option<TrimPlan>` - What a trim of the curve `entity` near `near` takes away.
-- `pub(super) fn trim(edit: &mut Edit<'_>, op: TrimAt, probe: &dyn TrialProbe) -> Result<Applied, Refusal>` - Trims a curve at a place, the ties it lays judged by `probe` ([`stands::keep_what_holds`]).
+- `pub(super) fn trim(edit: &mut Edit<'_>, op: TrimAt, probe: &dyn TrialProbe) -> Result<Applied, Refusal>` - Trims a curve at a place, the ties it lays or gives other points judged by `probe` ([`stands::keep_what_holds`]).
 - `fn trim_one(edit: &mut Edit<'_>, op: TrimAt) -> Result<Applied, Refusal>` - Trims a curve at a place, every new end held on the curve that cut it.
 - `struct Pieces` - The two pieces a trim leaves of a curve.
 - `fn one_straight(work: &mut Work<'_, '_>, pieces: Pieces) -> Result<(), Refusal>` - Holds the two pieces a trim leaves of a line on one straight: the inner cut points held on the line through the outermost points, which the solver cannot collapse (the residual is divided by the length).

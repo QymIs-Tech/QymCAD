@@ -3,6 +3,8 @@
 //! something. Reported behaviour: a closed spline, a circle and a rectangle crossing one another, Trim led among them
 //! with the button held - the more was cut, the more yellow ties stood in the drawing, and it slid apart.
 
+use std::f64::consts::PI;
+
 use proptest::prelude::*;
 use qymcad_curve2::{Curve, Span};
 use qymcad_doc::{EntityRec, Id, SketchPointRec, SketchRec, SplineEnds, UndoOutcome};
@@ -260,6 +262,20 @@ fn a_corner_shared_by_two_curves_trimmed_at_one_crossing_keeps_each_tie_that_hol
                 Point2 { x: -20.0, y: -15.0 },
                 Point2 { x: 25.0, y: 17.0 },
                 Point2 { x: -26.0, y: -17.0 },
+            ],
+        },
+        Case {
+            name: "a side parted in two, its far piece cut back to a point tied to the near one",
+            shapes: vec![
+                ring((0..5_u32).map(|k| Polar { angle: 0.4 * PI * f64::from(k), far: 12.0 }.place()).collect()),
+                circle(Point2 { x: -2.0, y: 2.7 }, 17.6),
+                rect(Point2 { x: -25.0, y: -10.0 }, Point2 { x: 11.5, y: 26.0 }),
+            ],
+            cuts: vec![
+                Point2 { x: 0.0, y: 26.0 },
+                Point2 { x: 13.5, y: -5.6 },
+                Point2 { x: 11.5, y: -2.6 },
+                Point2 { x: 11.5, y: 17.4 },
             ],
         },
     ];

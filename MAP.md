@@ -2601,7 +2601,7 @@ Must not:
 | `qymcad_ops::sketch::crossing` | A corner at the crossing of two curves: two curves that go through each other make four quarters there, and a |  |  |
 | `qymcad_ops::sketch::cut::extend` | The extension of a curve to what it meets: where an end reaches, the sides asked, the end extended and the node |  | `step_cuts`, `trail_crosses` |
 | `qymcad_ops::sketch::cut::held` | Whether an end of a curve may move: what holds it in place, and what only puts it where it stands and is let go |  |  |
-| `qymcad_ops::sketch::cut::stands` | WHAT A CUT LEAVES TRUE. A piece lies where the curve ran, so a cut moves nothing; the solve after it moves whatever a |  |  |
+| `qymcad_ops::sketch::cut::stands` | WHAT A CUT LEAVES TRUE. A piece lies where the curve ran, so a cut moves nothing; the solve after it moves whatever |  |  |
 | `qymcad_ops::sketch::cut` | Curves cut where other curves cross them: trimmed back to the nearest crossings around a point, extended to the |  |  |
 | `qymcad_ops::sketch::draw` | Drawing: every shape of [`Shape`] laid into a sketch as points, curves and the constraints a figure holds itself |  |  |
 | `qymcad_ops::sketch::follow` | The driven copies of a sketch laid where their source puts them: the copies of a held offset at the distance its |  |  |

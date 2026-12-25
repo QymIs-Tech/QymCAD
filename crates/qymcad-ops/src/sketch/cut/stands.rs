@@ -1,9 +1,9 @@
-//! WHAT A CUT LEAVES TRUE. A piece lies where the curve ran, so a cut moves nothing; the solve after it moves whatever a
-//! tie untrue where the drawing stands can be met by. The one job owned here: every tie the cut made untrue goes to the
-//! piece it is true of, or is let go, and a tie the cut itself laid stays only where it holds something the rest does
-//! not. Reported behaviour: the corner of a rectangle trimmed away at a circle gave the level of one side to the end
-//! of the other, 10 mm above it, and the rectangle was pulled aslant; a closed spline trimmed twice kept what stood on
-//! its second piece tied to the first, and every cut after bent it more.
+//! WHAT A CUT LEAVES TRUE. A piece lies where the curve ran, so a cut moves nothing; the solve after it moves whatever
+//! a tie untrue where the drawing stands can be met by. The one job owned here: every tie the cut made untrue goes to
+//! the piece it is true of, or is let go, and a tie the cut itself laid, or a hold on a straight it gave other points,
+//! stays only where it holds something the rest does not. Reported behaviour: the corner of a rectangle trimmed away at
+//! a circle gave the level of one side to the end of the other, 10 mm above it, and the rectangle was pulled aslant; a
+//! closed spline trimmed twice kept what stood on its second piece tied to the first, and every cut after bent it more.
 
 use std::collections::BTreeSet;
 
@@ -139,8 +139,11 @@ fn piece_of(sketch: &SketchRec, LineMove { from: whole, to: line }: LineMove) ->
     Some(if along { line } else { LinePoints { start: line.end, end: line.start } })
 }
 
-/// LETS GO OF THE TIES THE CUTS LAID that hold nothing the sketch does not hold without them, judged by `probe` where
-/// the drawing stands, the first laid kept before the later ones. A tie the probe cannot judge now stays.
+/// LETS GO OF THE TIES THE CUTS LAID, AND OF THE HOLDS THEY GAVE OTHER POINTS ([`given_others`]), that hold nothing the
+/// sketch does not hold without them, judged by `probe` where the drawing stands, the first laid kept before the later
+/// ones. A tie the probe cannot judge now stays, and so does one that stood before the cut and contradicts the rest:
+/// the person sees it. Reported behaviour: a side parted in two had its far piece cut back to an end already on the
+/// near one, and two ties said the same three points stand on one straight.
 pub(super) fn keep_what_holds(
     edit: &mut Edit<'_>,
     sketch: Id<SketchRec>,
@@ -150,30 +153,61 @@ pub(super) fn keep_what_holds(
     let laid: Vec<ConstraintRec> = {
         let view = edit.view();
         let Some(held) = view.sketch(sketch) else { return Ok(()) };
-        let of = |made: &AnyId| if let AnyId::Constraint(tie) = made { held.constraints.get(*tie) } else { None };
-        applied.made.iter().filter_map(of).cloned().collect()
+        let base = edit.base().view();
+        let mut laid = base.sketch(sketch).map(|was| given_others(Recut { was, now: held })).unwrap_or_default();
+        let made = |tie: &&ConstraintRec| applied.made.contains(&AnyId::Constraint(tie.id));
+        laid.extend(held.constraints.iter().filter(made).cloned());
+        laid
     };
     if laid.is_empty() {
         return Ok(());
     }
     let evaluation = numbers(edit);
     let Some(mut without) = edit.view().sketch(sketch).cloned() else { return Ok(()) };
-    for tie in &laid {
-        let _out = StoreEdit::over(&mut without.constraints).remove(tie.id);
-    }
     let row_of = |tie: &ConstraintRec| Some(Rowed { of: tie.id, row: solver_row(&without, &tie.kind, None)? });
-    let rowed = laid.iter().filter_map(row_of).collect();
+    let rowed: Vec<Rowed<Id<ConstraintRec>>> = laid.iter().filter_map(row_of).collect();
+    // a tie of no row (a point fixed in place) stays in the sketch the others are judged against
+    for Rowed { of, .. } in &rowed {
+        let _out = StoreEdit::over(&mut without.constraints).remove(*of);
+    }
     let solver = Solver::Probe(probe);
     let mut roots = Vec::new();
-    judge_in_order(problem_by(&without, &evaluation, solver), rowed, solver, &mut |tie, found| match found {
-        Independence::Holds | Independence::Unjudged => Ok(Some(tie)),
-        Independence::Redundant | Independence::Conflicts => {
-            roots.push(AnyId::Constraint(tie));
-            Ok(None)
-        }
+    judge_in_order(problem_by(&without, &evaluation, solver), rowed, solver, &mut |tie, found| {
+        let tie_id = AnyId::Constraint(tie);
+        Ok(match found {
+            Independence::Holds | Independence::Unjudged => Some(tie),
+            Independence::Conflicts if !applied.made.contains(&tie_id) => None,
+            Independence::Redundant | Independence::Conflicts => {
+                roots.push(tie_id);
+                None
+            }
+        })
     })?;
     let doomed = deletion(edit.view().as_view(), &roots, Cascade::Alone);
     remove_all(edit, &doomed)?;
+    applied.removed.extend(doomed.iter().filter(|gone| !applied.made.contains(gone)));
     applied.made.retain(|made| !doomed.contains(made));
     Ok(())
+}
+
+/// A sketch before its cuts and after them.
+#[derive(Clone, Copy)]
+struct Recut<'c> {
+    was: &'c SketchRec,
+    now: &'c SketchRec,
+}
+
+/// The holds of a point on a straight that stood before the cuts and name other points after them, but the dimensions
+/// and the ties of a figure, which goes with a tie of its own. Two such holds come to say one thing of the same three
+/// points where the end of a straight moves; a relation of two lines is the person's and is not asked: judging those of
+/// an array of 200 rectangles posed its points nine times over for one trim.
+fn given_others(Recut { was, now }: Recut<'_>) -> Vec<ConstraintRec> {
+    let own: BTreeSet<Id<ConstraintRec>> = now.figures.iter().flat_map(|f| f.own.iter().copied()).collect();
+    let renamed = |tie: &&ConstraintRec| {
+        matches!(tie.kind, ConstraintKind::PointOnLine { .. })
+            && tie.dimension.is_none()
+            && !own.contains(&tie.id)
+            && was.constraints.get(tie.id).is_some_and(|before| before.kind != tie.kind)
+    };
+    now.constraints.iter().filter(renamed).cloned().collect()
 }

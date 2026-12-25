@@ -123,7 +123,7 @@ pub(super) fn trim_plan(sketch: &SketchRec, entity: Id<EntityRec>, near: Point2)
     })
 }
 
-/// Trims a curve at a place, the ties it lays judged by `probe` ([`stands::keep_what_holds`]).
+/// Trims a curve at a place, the ties it lays or gives other points judged by `probe` ([`stands::keep_what_holds`]).
 pub(super) fn trim(edit: &mut Edit<'_>, op: TrimAt, probe: &dyn TrialProbe) -> Result<Applied, Refusal> {
     let mut applied = trim_one(edit, op)?;
     stands::keep_what_holds(edit, op.sketch, &mut applied, probe)?;
