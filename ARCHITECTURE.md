@@ -70,7 +70,7 @@ A crate may depend on a crate of a lower layer, never on a higher one, and on it
 | 5 view | the camera, the scene, the pick, the selection, notices, the picture on the processor | what is shown and what is under the pointer, read from a revision |
 | 6 session | the one owner of an open document and its doors; the tree and the cards read from one revision | the only place that holds a document and its derived data together |
 | 7 tools, plugins | the contract of every tool and workbench, the plugin host and its SDK | what a tool is, independent of any workbench |
-| 8 workbenches | Sketch, Part, Assembly | each a set of tools against the contract of layer 7 |
+| 8 workbenches | Sketch, Part, Assembly, and the add-on Machining | each a set of tools against the contract of layer 7 |
 | 9 interface | the shell, the widgets, the 3D area, the picture on the graphics card | the only crates that know egui |
 | 10 program | the binary: it composes the crates and holds no logic of theirs | |
 | dev | the driver of the program in a check, the source rules | they reach everything; nothing reaches them |
@@ -84,8 +84,9 @@ the layers keep, besides the order:
   comes through the door traits the session implements (`OpDoor`, `ClipDoor`, `DerivedFacts`).
 - The shell names no workbench and no tool type; a workbench contributes its panels into places (`Contribution`).
 
-There are no add-on workbenches yet: `controllers/` (read by `qymcad-post`) and `machines/` are resources of the
-machining add-on to come. The mechanism is built and tested with a test add-on in the tests of `qymcad-tool`.
+Machining (`qymcad-machining`) is an add-on workbench: off until the person ticks it on the page of the add-ons, its
+data in a section of the document of its own. What it computes stands below it: the data of the machining and its operations
+in `qymcad-cam`, the paths in `qymcad-toolpath`, the programs in `qymcad-post`, the cutters in `qymcad-tooling`.
 
 ## 4. One door per job
 

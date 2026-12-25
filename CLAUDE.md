@@ -82,8 +82,9 @@ A crate depends only on crates of lower layers (`ARCHITECTURE.md`; `qymcad-rules
 build of a breach). Three different words, told apart by who sees them:
 
 - **A workbench** - an interface and what it calls: its tools, commands, panels and cards. A crate of its own
-  (`qymcad-sketch`, `qymcad-part`, `qymcad-assembly`). A workbench never depends on another workbench, on the session
-  or on the shell; what it reads of the session comes through the door traits the session implements.
+  (`qymcad-sketch`, `qymcad-part`, `qymcad-assembly`, `qymcad-machining`). A workbench never depends on another
+  workbench, on the session or on the shell; what it reads of the session comes through the door traits the session
+  implements.
 - **A module** - a task: the kernel, the solver, the curves, the files. No words of the interface, no switch. A
   module never depends on a workbench; what two workbenches share moves into a module, made at the second caller.
 - **A resource** - a file a person brings and chooses without rebuilding: a palette, an icon theme, a library part, a
@@ -154,7 +155,7 @@ chain of real use (`crates/qymcad-harness/src/user_case.rs`).
 
 ## The document format
 
-The document file carries `SCHEMA` (now 3). A change of what a saved file means raises `SCHEMA` by one and adds one
+The document file carries `SCHEMA` (now 4). A change of what a saved file means raises `SCHEMA` by one and adds one
 step to `qymcad-compat` (`v<n>` -> `v<n+1>`); opening an older file runs the steps in order. A file of a newer schema
 is refused in words. Never change the meaning of a saved field without the step.
 

@@ -927,8 +927,8 @@ THE PROGRAMS OF THE SECTION: a named set of operations of one setup written into
 - `pub enum ProgramOps` - Which operations of its setup a program writes.
 - `pub struct NcProgram` - A program of the section.
 - `const MOST_UP: u8` - How many folders up a folder of programs may climb: deeper is a folder of another tree, not one beside the project.
-- `pub struct FolderChosen` - THE FOLDER THE PROGRAMS OF THE DOCUMENT ARE WRITTEN INTO, relative to the folder of the project file: `NC`, `../out/NC`.
-- `pub struct ProgramsFolder` - Checked once where it enters.
+- `pub struct FolderChosen` - A folder chosen for the programs, and the folder of the project it is told against.
+- `pub struct ProgramsFolder` - THE FOLDER THE PROGRAMS OF THE DOCUMENT ARE WRITTEN INTO, relative to the folder of the project file: `NC`, `../out/NC`.
 - `impl ProgramsFolder`
   - `pub fn parse(text: &str) -> Option<ProgramsFolder>` - The folder `text` names, `/` between its names; `None` for an absolute path, a drive, a climb after a name down or one past eight, or a name that is not a plain name of a file.
   - `pub fn under(&self, project: &Path) -> Option<PathBuf>` - The folder under `project`, the folder of the project file; `None` where it climbs past the root.

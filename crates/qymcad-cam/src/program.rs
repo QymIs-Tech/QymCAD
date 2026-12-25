@@ -128,8 +128,6 @@ pub struct NcProgram {
 /// How many folders up a folder of programs may climb: deeper is a folder of another tree, not one beside the project.
 const MOST_UP: u8 = 8;
 
-/// THE FOLDER THE PROGRAMS OF THE DOCUMENT ARE WRITTEN INTO, relative to the folder of the project file: `NC`,
-/// `../out/NC`. Never absolute: a path of this machine is the person's own and does not travel with the project.
 /// A folder chosen for the programs, and the folder of the project it is told against.
 #[derive(Clone, Copy, Debug)]
 pub struct FolderChosen<'a> {
@@ -139,6 +137,8 @@ pub struct FolderChosen<'a> {
     pub chosen: &'a Path,
 }
 
+/// THE FOLDER THE PROGRAMS OF THE DOCUMENT ARE WRITTEN INTO, relative to the folder of the project file: `NC`,
+/// `../out/NC`. Never absolute: a path of this machine is the person's own and does not travel with the project.
 /// Checked once where it enters.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
