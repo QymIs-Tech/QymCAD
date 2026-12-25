@@ -5,4 +5,5 @@
     (label: "DonationAlerts", url: "https://www.donationalerts.com/r/basson_xvi", qr: "donationalerts.png"),
     (label: "Boosty", url: "https://boosty.to/basson_xvi", qr: "boosty.png"),
     (label: "Patreon", url: "https://www.patreon.com/cw/QymIsTech", qr: "patreon.png"),
+    (label: "PayPal", url: "https://paypal.me/qymistech", qr: "paypal.png"),
 ]

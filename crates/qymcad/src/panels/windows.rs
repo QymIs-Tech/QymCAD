@@ -256,7 +256,8 @@ impl Dialog<Ask> for Support {
     }
 
     fn size(&self) -> egui::Vec2 {
-        egui::vec2(3.0 * (CODE_SIDE + 24.0), CODE_SIDE + 160.0)
+        let ways = support_ways().iter().map(|_| CODE_SIDE + 24.0).sum();
+        egui::vec2(ways, CODE_SIDE + 160.0)
     }
 
     fn show(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> DialogOutcome<Ask> {
