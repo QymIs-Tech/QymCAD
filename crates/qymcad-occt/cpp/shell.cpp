@@ -214,8 +214,8 @@ static bool a_bevel_swallowed(const QymContext& cx, const QymShapeAncestors& fac
     if (qym_listed(open, a.beside) || qym_listed(open, b.beside)) return false;
     // convex where the plane beside a side leans away from the strip: the way across the strip from that side,
     // in the plane of the strip, against the normal of the plane beside it
-    const auto convex = [&](const BevelSide& side, const BevelSide& far) {
-        const gp_Vec into(side.line.Location(), far.line.Location());
+    const auto convex = [&](const BevelSide& side, const BevelSide& far_off) {
+        const gp_Vec into(side.line.Location(), far_off.line.Location());
         const gp_Vec along(side.line.Direction());
         const gp_Vec inward = into - along * into.Dot(along);
         return inward.Dot(gp_Vec(side.normal)) < 0.0;

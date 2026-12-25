@@ -1,4 +1,5 @@
-//! EVERY ENTRY OF THE BRIDGE IS GUARDED, AND EVERY `try` THAT SWALLOWS A FAULT SETS ITS OWN JUMP POINT.
+//! EVERY ENTRY OF THE BRIDGE IS GUARDED, AND EVERY `try` THAT SWALLOWS A FAULT SETS ITS OWN JUMP POINT;
+//! NO NAME IS `near` OR `far`.
 //!
 //! An exception of OCCT that leaves through `extern "C"` aborts the whole program ("Rust cannot catch foreign
 //! exceptions"); one that leaves a `noexcept` function ends it by `std::terminate`. A fault inside an algorithm of
@@ -11,6 +12,9 @@
 //! * a `try` inside the bridge that swallows a failure (`catch (...)` or `catch (Standard_Failure ...)` with no
 //!   `throw;`) opens with `OCC_CATCH_SIGNALS`: without its own jump point a fault flies past it to the outer guard,
 //!   and outside any guard it ends the program, as a rounding of R9.9999998 on the arc of an R10 rounding did.
+//!
+//! And no name of the bridge is `near` or `far`: both are macros of the Windows headers, empty ones, and a header of
+//! OCCT brings those in (`OSD_Parallel.hxx`), so a variable of such a name compiles here and declares nothing there.
 //!
 //! The check reads the sources, and the check of the check runs it on samples of each kind.
 
@@ -43,6 +47,9 @@ const OCCT: [&str; 24] = [
     "IFSelect",
     "->shape",
 ];
+
+/// The macros of the Windows headers a variable was named by.
+const MACROS_OF_WINDOWS: [&str; 2] = ["near", "far"];
 
 /// A C++ file of the bridge: its name and its code with comments and the insides of literals blanked.
 struct Source {
@@ -387,4 +394,34 @@ fn the_check_tells_a_guarded_entry_and_try_from_a_bare_one() {
         ["1: true", "1: false", "1: false", "1: false", "1: false", "2: true"],
         "the try blocks a fault flies past are not the ones caught"
     );
+}
+
+/// Every word of `source` that is one of [`MACROS_OF_WINDOWS`], as `file:line: name`.
+fn macros_named(source: &Source) -> Vec<String> {
+    let lines = source.code.lines().enumerate();
+    lines
+        .flat_map(|(at, line)| {
+            let words = line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
+            words
+                .filter(|word| MACROS_OF_WINDOWS.contains(word))
+                .map(move |word| format!("{}:{}: {word}", source.name, at + 1))
+        })
+        .collect()
+}
+
+/// Reported behaviour: the package for Windows did not build, `gp_Pnt2d near` declaring nothing.
+#[test]
+fn no_name_of_the_bridge_is_near_or_far_the_macros_of_windows() {
+    let sources = sources();
+    assert!(!sources.is_empty(), "GUARD: no source of the bridge was read");
+    let found: Vec<String> = sources.iter().flat_map(macros_named).collect();
+    assert!(found.is_empty(), "rename, each is a macro of the Windows headers:\n{}", found.join("\n"));
+}
+
+/// THE CHECK OF THE NAMES SEES A VARIABLE, and neither a longer name, a comment nor a string.
+#[test]
+fn the_check_tells_a_macro_of_windows_from_a_name_that_holds_it() {
+    let code = ["gp_Pnt2d near = x;", "int near_side = 1; // near", "say(\"far\");", "f(a, far);"].join("\n");
+    let sample = Source { name: String::from("sample.cpp"), code: code_of(&code) };
+    assert_eq!(macros_named(&sample), ["sample.cpp:1: near", "sample.cpp:4: far"]);
 }

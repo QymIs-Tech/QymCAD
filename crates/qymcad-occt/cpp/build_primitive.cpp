@@ -221,17 +221,17 @@ QymStatus depth_at(const QymContext& cx, const QymHoleAsk& ask, const gp_Ax2& at
     const QymBoundsAsk bask{ask.against, QymBoxMethod::Exact};
     if (!qym_is_ok(qym_ask_bounds(&cx, &bask, &box)) || box.state != QymBoxState::Spanned)
         return qym_refuse(QymReason::EmptyResult, "hole/depth", "the body to drill through holds nothing");
-    double near = 1e300;
-    double far = -1e300;
+    double near_by = 1e300;
+    double far_off = -1e300;
     const gp_Pnt lo(box.min.x, box.min.y, box.min.z);
     const gp_Pnt hi(box.max.x, box.max.y, box.max.z);
     for (int k = 0; k < 8; ++k) {
         const gp_Pnt c = qym_box_corner(lo, hi, k);
         const double d = gp_Vec(at.Location(), c).Dot(gp_Vec(at.Direction()));
-        near = std::min(near, d);
-        far = std::max(far, d);
+        near_by = std::min(near_by, d);
+        far_off = std::max(far_off, d);
     }
-    depth = std::max(far, 0.0) + qym_past(far - near);
+    depth = std::max(far_off, 0.0) + qym_past(far_off - near_by);
     return qym_ok();
 }
 

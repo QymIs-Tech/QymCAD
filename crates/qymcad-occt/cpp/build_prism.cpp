@@ -155,16 +155,16 @@ Reach one_sided(const QymContext& cx, const gp_Ax3& plane, const QymSpanReach& s
     // THE EXACT BOX ONLY WHERE AN END MAY TOUCH: an end farther from the far side than the widest touch, wherever
     // between its bounds the exact far side lies, is left as it is, as the exact box would leave it. The exact box of
     // an imported body of B-spline faces took 140 ms of a 200 ms cut through it; the bounds take under a millisecond.
-    bool near = high_end || low_end;
+    bool near_by = high_end || low_end;
     AlongBounds bounds{};
-    if (near && along_bounds(body, plane, bounds)) {
+    if (near_by && along_bounds(body, plane, bounds)) {
         const double widest = std::max((bounds.outer.max - bounds.outer.min) * QYM_TOUCH_SHARE, QYM_TOUCH_LEAST);
         const bool high_clear = !high_end || clear_of(hi, bounds.inner.max, bounds.outer.max, widest);
         const bool low_clear = !low_end || clear_of(lo, bounds.outer.min, bounds.inner.min, widest);
-        near = !(high_clear && low_clear);
+        near_by = !(high_clear && low_clear);
     }
     Along along{};
-    if (near && along_of(cx, body, plane, along)) {
+    if (near_by && along_of(cx, body, plane, along)) {
         const double touch = std::max((along.max - along.min) * QYM_TOUCH_SHARE, QYM_TOUCH_LEAST);
         if (hi > cx.tolerances.same_point && std::abs(hi - along.max) <= touch) hi = along.max + past;
         if (lo < -cx.tolerances.same_point && std::abs(lo - along.min) <= touch) lo = along.min - past;
@@ -235,26 +235,26 @@ QymStatus up_to(const QymContext& cx, const gp_Ax3& plane, double start, const T
     BRepBndLib::AddOptimal(face, box, false, false);
     if (box.IsVoid()) return qym_refuse(QymReason::FaceNotAhead, "prism/reach", "the face holds no point");
     const Along spans = along_box(box.CornerMin(), box.CornerMax(), plane);
-    double far = spans.max;
+    double far_off = spans.max;
     double near_side = spans.min;
     // toward the face: forward where any of the face as bounded lies ahead of the start, else back to it
-    const bool forward = way == QymUpToWay::Forward || (way == QymUpToWay::Toward && far > start + same);
+    const bool forward = way == QymUpToWay::Forward || (way == QymUpToWay::Toward && far_off > start + same);
     // a flat face: its plane under a region off the face ends that region, on the side chosen alone, at most
     // QYM_PLANE_REACH times the run the face as bounded gives - a plane all but along the run meets it far off.
     // Reported behaviour: rings of a sketch over a trough extruded up to one face of its bottom, partly beyond that
     // face, built nothing.
     Along under{};
     if (surf.GetType() == GeomAbs_Plane && plane_under(cx, plane, surf.Plane(), regions, under)) {
-        const double span = std::max(std::abs(far - start), std::abs(start - near_side));
+        const double span = std::max(std::abs(far_off - start), std::abs(start - near_side));
         if (forward) {
-            far = std::max(far, std::min(under.max, start + QYM_PLANE_REACH * span));
+            far_off = std::max(far_off, std::min(under.max, start + QYM_PLANE_REACH * span));
         } else {
             near_side = std::min(near_side, std::max(under.min, start - QYM_PLANE_REACH * span));
         }
     }
-    if (forward && far > start + same) {
-        const double past = qym_past(far - start);
-        out = Reach{start, far - start + past, face, start};
+    if (forward && far_off > start + same) {
+        const double past = qym_past(far_off - start);
+        out = Reach{start, far_off - start + past, face, start};
         return qym_ok();
     }
     if (!forward && near_side < start - same) {
@@ -483,11 +483,11 @@ QymStatus trimmed_by(const QymContext& cx, const TopoDS_Face& face, const gp_Ax3
     const double kept = reach.kept_side;
     const double far_end = kept > reach.start + same ? reach.start : reach.start + reach.length;
     // the cap of the region on the sketch's side, a point inside it the side of the surface is told by
-    gp_Pnt near;
-    if (!cap_point(island->shape, plane, kept, near))
+    gp_Pnt near_by;
+    if (!cap_point(island->shape, plane, kept, near_by))
         return qym_fault("prism/up-to", "the tool has no cap on the sketch's side");
     const TopoDS_Face whole = BRepBuilderAPI_MakeFace(BRep_Tool::Surface(face), Precision::Confusion()).Face();
-    BRepPrimAPI_MakeHalfSpace half(whole, near);
+    BRepPrimAPI_MakeHalfSpace half(whole, near_by);
     const std::unique_ptr<QymShape> side = qym_born(half.Solid(), [&](QymShape& made, QymCounters&) {
         for (TopExp_Explorer ex(made.shape, TopAbs_FACE); ex.More(); ex.Next())
             made.faces.Bind(ex.Current(), qym_role(QymFaceRole::CapEnd, region, 0));
@@ -525,16 +525,16 @@ QymStatus trimmed_by(const QymContext& cx, const TopoDS_Face& face, const gp_Ax3
         return qym_ok();
     }
     // up to the last crossing: the tool less the pieces past it, which carry the surface's cut as their faces
-    const std::unique_ptr<QymShape> far = qym_result(history, beyond, spec);
-    if (!far) return qym_fault("prism/up-to", "the pieces past the face were lost");
+    const std::unique_ptr<QymShape> far_off = qym_result(history, beyond, spec);
+    if (!far_off) return qym_fault("prism/up-to", "the pieces past the face were lost");
     BRepAlgoAPI_Cut cut;
-    if (!qym_boolean(cut, cx, island->shape, far->shape, QymGaps::Kept) ||
+    if (!qym_boolean(cut, cx, island->shape, far_off->shape, QymGaps::Kept) ||
         qym_kind_of(cut.Shape()) != QymBodyKind::Solid)
         return qym_refuse(QymReason::EmptyResult, "prism/up-to", "the face does not end the tool");
     QymBuilderHistory cut_history(cut);
     QymResultSpec cut_spec;
     cut_spec.operands.push_back(QymOperand{island.get(), QymCarry::Everything, "prism"});
-    cut_spec.operands.push_back(QymOperand{far.get(), QymCarry::RecipeOnly, "prism/up-to"});
+    cut_spec.operands.push_back(QymOperand{far_off.get(), QymCarry::RecipeOnly, "prism/up-to"});
     std::unique_ptr<QymShape> made = qym_result(cut_history, cut.Shape(), cut_spec);
     if (!made) return qym_fault("prism/up-to", "the cut tool was lost");
     island = std::move(made);

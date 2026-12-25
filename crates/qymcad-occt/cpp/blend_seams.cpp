@@ -448,7 +448,7 @@ QymOnSeam qym_along_a_seam(const QymShape& body, const std::vector<TopoDS_Edge>&
 
 std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const QymShape& body,
                                                      const std::vector<TopoDS_Edge>& edges, QymSeamTurn how,
-                                                     QymSeamNear near) {
+                                                     QymSeamNear near_by) {
     // the vertices of the edges to blend, by where they stand: the seam and the edge may each carry their own vertex at
     // the one point; moved to the corners' farthest, the ends of the edges that run on from a point only - an edge
     // closed on itself, a circle, starts and ends where every seam of its faces does, and a seam is no such edge
@@ -486,12 +486,12 @@ std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const 
             // from the end of a side, moved, lets the side be rounded; a meridian of a ball cut partway, moved so,
             // built a bevel where the ball with its seam half a turn away refuses that bevel, and no measure says
             // which answer is the bevel
-            const bool under = near.where == QymSeamWhere::UnderTheEnd;
+            const bool under = near_by.where == QymSeamWhere::UnderTheEnd;
             const bool straight = under && BRepAdaptor_Curve(e, f).GetType() == GeomAbs_Line;
             bool touches = false;
             for (TopExp_Explorer vx(e, TopAbs_VERTEX); vx.More() && !touches; vx.Next()) {
                 const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(vx.Current()));
-                touches = under ? straight && within(p, near.within) && !on_end_itself(p) : on_end_itself(p);
+                touches = under ? straight && within(p, near_by.within) && !on_end_itself(p) : on_end_itself(p);
             }
             // moved to the corners' farthest, a seam across the first parameter only
             if (touches && how == QymSeamTurn::FarthestFromCorners)

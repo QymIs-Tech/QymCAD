@@ -183,9 +183,9 @@ struct QymSeamNear {
 constexpr QymSeamNear QYM_SEAM_ON_END{QymSeamWhere::OnTheEnd, 1e-5};
 
 /// THE BODY WITH THE SEAMS AT THE ENDS OF `edges` MOVED AWAY as `turn` says, every label carried and healed, a body of
-/// its own; null when no seam `near` names stands at an end of those edges or it could not be moved. Moved to the
+/// its own; null when no seam `near_by` names stands at an end of those edges or it could not be moved. Moved to the
 /// corners' farthest, only a seam an edge running on from it touches is moved, and only by the first parameter of its
 /// face. Defined in `blend_seams.cpp`.
 std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const QymShape& body,
                                                      const std::vector<TopoDS_Edge>& edges, QymSeamTurn turn,
-                                                     QymSeamNear near);
+                                                     QymSeamNear near_by);

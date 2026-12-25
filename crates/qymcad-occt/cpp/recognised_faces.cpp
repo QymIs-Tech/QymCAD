@@ -450,10 +450,10 @@ private:
         if (c.IsNull()) return false;
         const QymLaid& one = cut.one;
         // the turn of the curve at `t`, brought next to the sample it starts from
-        const gp_Pnt2d near = one.uv[cut.sample];
+        const gp_Pnt2d near_by = one.uv[cut.sample];
         const auto turn_at = [&](double t) {
             const gp_Pnt2d q = qym_uv_on(cut.surface, c->Value(t));
-            return q.X() + period * std::round((near.X() - q.X()) / period);
+            return q.X() + period * std::round((near_by.X() - q.X()) / period);
         };
         double lo = one.t[cut.sample], hi = one.t[cut.sample + 1];
         const bool rising = turn_at(hi) > turn_at(lo);

@@ -378,9 +378,9 @@ std::unique_ptr<QymShape> slab_walls(const QymContext& cx, const Walls& walls, c
     for (size_t k = 0; k < closed.size(); ++k) {
         const BRepAlgo_Image& images = offsets[k]->OffsetFacesFromShapes();
         if (!images.HasImage(closed[k])) continue;
-        for (QymShapeList::Iterator far(images.Image(closed[k])); far.More(); far.Next()) {
+        for (QymShapeList::Iterator far_off(images.Image(closed[k])); far_off.More(); far_off.Next()) {
             QymShapeList faces;
-            const QymShapeList pieces = through.Middle(far.Value());
+            const QymShapeList pieces = through.Middle(far_off.Value());
             for (QymShapeList::Iterator piece(pieces); piece.More(); piece.Next()) through.Then(piece.Value(), faces);
             for (QymShapeList::Iterator face(faces); face.More(); face.Next()) history.Born(closed[k], face.Value());
         }

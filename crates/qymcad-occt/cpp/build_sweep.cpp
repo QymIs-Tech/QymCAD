@@ -429,7 +429,7 @@ struct HoleChain {
 
 /// One hole of a section and one chain it may carry on, the distance between their centres.
 struct HolePair {
-    double far = 0.0;
+    double far_off = 0.0;
     size_t chain = 0;
     size_t hole = 0;
 };
@@ -449,7 +449,8 @@ std::vector<HoleChain> hole_chains(const std::vector<QymBuiltWire>& sections) {
             for (size_t k = 0; k < holes.size(); ++k)
                 pairs.push_back(HolePair{from.Distance(loop_centre(holes[k].wire)), c, k});
         }
-        std::stable_sort(pairs.begin(), pairs.end(), [](const HolePair& a, const HolePair& b) { return a.far < b.far; });
+        std::stable_sort(pairs.begin(), pairs.end(),
+                         [](const HolePair& a, const HolePair& b) { return a.far_off < b.far_off; });
         std::vector<bool> chain_taken(open.size(), false);
         std::vector<bool> hole_taken(holes.size(), false);
         std::vector<size_t> next;

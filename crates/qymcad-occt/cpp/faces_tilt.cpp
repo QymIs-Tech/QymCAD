@@ -104,15 +104,15 @@ static std::unique_ptr<QymShape> tilted_by_cut(const QymContext& cx, const QymSh
     if (!qym_boolean(cut, cx, body.shape, tool->shape, QymGaps::Kept) || qym_kind_of(cut.Shape()) != QymBodyKind::Solid)
         return nullptr;
     // the cut touches the face and what meets it, nothing farther
-    QymShapeIndex near;
-    near.Add(face);
+    QymShapeIndex near_by;
+    near_by.Add(face);
     QymShapeAncestors v2f;
     TopExp::MapShapesAndAncestors(body.shape, TopAbs_VERTEX, TopAbs_FACE, v2f);
     for (TopExp_Explorer vx(face, TopAbs_VERTEX); vx.More(); vx.Next())
         for (QymShapeList::Iterator it(v2f.FindFromKey(vx.Current())); it.More(); it.Next())
-            near.Add(it.Value());
+            near_by.Add(it.Value());
     for (TopExp_Explorer fx(body.shape, TopAbs_FACE); fx.More(); fx.Next())
-        if (!near.Contains(fx.Current()) && (cut.IsDeleted(fx.Current()) || !cut.Modified(fx.Current()).IsEmpty())) {
+        if (!near_by.Contains(fx.Current()) && (cut.IsDeleted(fx.Current()) || !cut.Modified(fx.Current()).IsEmpty())) {
             why = "the tilted face would cut into faces away from it";
             return nullptr;
         }
