@@ -16,7 +16,7 @@ use qymcad_tool::{ContractPoint, ToolContract};
 use std::io::Write;
 use std::path::Path;
 
-use qymcad_harness::{CheckHome, Driver, Machine};
+use qymcad_harness::{CheckHome, ContractReport, Driver, Machine};
 
 /// THE PROGRAM STARTED for the check `name` on a fresh home under the build's folder of checks, every add-on on.
 fn start(name: &str) -> Driver {
@@ -117,6 +117,27 @@ const ALL_POINTS: [ContractPoint; 43] = [
     ContractPoint::CurveKinds,
 ];
 
+/// What fails in the report of one tool, a line each: what its contract lacks, what it left of the window otherwise,
+/// and every point failed with its faults.
+fn faults_of(report: &ContractReport) -> Vec<String> {
+    let mut failed = Vec::new();
+    if !report.gaps.is_empty() {
+        failed.push(format!("{:?}: the contract lacks {:?}", report.tool, report.gaps));
+    }
+    if !report.left.is_empty() {
+        failed.push(format!("{:?}: the contract left the window otherwise: {:?}", report.tool, report.left));
+    }
+    failed.extend(report.points.iter().filter_map(|point| match &point.answer {
+        PointAnswer::Failed { faults } => {
+            Some(format!("{} {:?} {:?}: {faults:?}", report.tool.tool.as_str(), point.point, point.about))
+        }
+        PointAnswer::NotDriven { .. } | PointAnswer::Passed | PointAnswer::Skipped { .. } | PointAnswer::PassedOver => {
+            None
+        }
+    }));
+    failed
+}
+
 /// THE TOOLS OF ONE SHARE PASS THEIR CONTRACT POINTS: every `SHARES`-th registered tool from the `share`-th, on a
 /// program of its own.
 fn every_tool_of_the_share_passes_its_contract_points(share: usize) {
@@ -136,12 +157,14 @@ fn every_tool_of_the_share_passes_its_contract_points(share: usize) {
         .iter()
         .map(|contract| {
             let report = run_contract_only(&mut driver, contract, &only);
-            // said as it goes, not at the end: a share that stops shows the tool it stopped on
+            // said as it goes, not at the end: a share that stops shows the tool it stopped on and what failed before
+            let red = faults_of(&report);
             let _said = writeln!(
                 std::io::stderr(),
-                "share {share}: {}:{} done",
+                "share {share}: {}:{} done, red {}: {red:#?}",
                 contract.tool.bench,
-                contract.tool.tool.as_str()
+                contract.tool.tool.as_str(),
+                red.len()
             );
             report
         })
@@ -151,25 +174,12 @@ fn every_tool_of_the_share_passes_its_contract_points(share: usize) {
     let mut not_driven: Vec<String> = Vec::new();
     let mut tally: Vec<String> = Vec::new();
     for report in &reports {
-        if !report.gaps.is_empty() {
-            failed.push(format!("{:?}: the contract lacks {:?}", report.tool, report.gaps));
-        }
-        if !report.left.is_empty() {
-            failed.push(format!("{:?}: the contract left the window otherwise: {:?}", report.tool, report.left));
-        }
+        failed.extend(faults_of(report));
         let mut passed = 0;
         let mut red = 0;
         for point in &report.points {
             match &point.answer {
-                PointAnswer::Failed { faults } => {
-                    red += 1;
-                    failed.push(format!(
-                        "{} {:?} {:?}: {faults:?}",
-                        report.tool.tool.as_str(),
-                        point.point,
-                        point.about
-                    ));
-                }
+                PointAnswer::Failed { .. } => red += 1,
                 PointAnswer::NotDriven { gap } => {
                     not_driven.push(format!("{} {:?}: {gap:?}", report.tool.tool.as_str(), point.point));
                 }
@@ -223,6 +233,30 @@ shares! {
     every_registered_tool_passes_its_contract_points_share_21 = 21,
     every_registered_tool_passes_its_contract_points_share_22 = 22,
     every_registered_tool_passes_its_contract_points_share_23 = 23,
+    every_registered_tool_passes_its_contract_points_share_24 = 24,
+    every_registered_tool_passes_its_contract_points_share_25 = 25,
+    every_registered_tool_passes_its_contract_points_share_26 = 26,
+    every_registered_tool_passes_its_contract_points_share_27 = 27,
+    every_registered_tool_passes_its_contract_points_share_28 = 28,
+    every_registered_tool_passes_its_contract_points_share_29 = 29,
+    every_registered_tool_passes_its_contract_points_share_30 = 30,
+    every_registered_tool_passes_its_contract_points_share_31 = 31,
+    every_registered_tool_passes_its_contract_points_share_32 = 32,
+    every_registered_tool_passes_its_contract_points_share_33 = 33,
+    every_registered_tool_passes_its_contract_points_share_34 = 34,
+    every_registered_tool_passes_its_contract_points_share_35 = 35,
+    every_registered_tool_passes_its_contract_points_share_36 = 36,
+    every_registered_tool_passes_its_contract_points_share_37 = 37,
+    every_registered_tool_passes_its_contract_points_share_38 = 38,
+    every_registered_tool_passes_its_contract_points_share_39 = 39,
+    every_registered_tool_passes_its_contract_points_share_40 = 40,
+    every_registered_tool_passes_its_contract_points_share_41 = 41,
+    every_registered_tool_passes_its_contract_points_share_42 = 42,
+    every_registered_tool_passes_its_contract_points_share_43 = 43,
+    every_registered_tool_passes_its_contract_points_share_44 = 44,
+    every_registered_tool_passes_its_contract_points_share_45 = 45,
+    every_registered_tool_passes_its_contract_points_share_46 = 46,
+    every_registered_tool_passes_its_contract_points_share_47 = 47,
 }
 
 #[test]

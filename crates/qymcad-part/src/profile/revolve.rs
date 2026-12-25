@@ -491,13 +491,17 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
         kernel_refusal: None,
         upstream: Some(Upstream { change: UpstreamChange::SketchDimension { to: 50.0 }, outcome: turned(50.0) }),
         contexts: Vec::new(),
-        // on a sketch of one curve, open and holding no region, a click on the curve leaves nothing to turn
+        // a line, an arc and a spline hold no region, so Enter asks for one; a circle and an ellipse about the origin
+        // are taken and lie on both sides of the axis
         curves: CurveKind::ALL
             .into_iter()
             .map(|curve| CurveCase {
                 curve,
                 picks: vec![Aim::OnCurve(Point2 { x: 10.0, y: 0.0 })],
-                outcome: ModeOutcome::Refuses(RefusalKind::Structure),
+                outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(match curve {
+                    CurveKind::Line | CurveKind::Arc | CurveKind::Spline => key!("msg-pick-sketch-first"),
+                    CurveKind::Circle | CurveKind::Ellipse => key!("kernel-profile-crosses-axis"),
+                }))),
             })
             .collect(),
         budget: BUDGET,

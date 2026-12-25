@@ -365,6 +365,14 @@ pub(super) enum Drawn {
     Stroke,
     /// A circle of radius 3 about (10, 10) and a lone point at (30, 20): places of holes a drilling drills.
     Spots,
+    /// An arc of radius 10 about (15, 15) from (5, 15) by (15, 5) to (21, 7).
+    Arc,
+    /// A circle of radius 10 about (15, 15).
+    Circle,
+    /// An ellipse about (15, 12), its major radius 10 along X and its minor 7.
+    Ellipse,
+    /// A spline through (5, 4.4), (10, 4), (20, 6) and (25, 5.6), bent gently enough for a cutter to be led onto it.
+    Spline,
 }
 
 /// The centre of the circle of [`Drawn::Spots`], on the sheet of its sketch.
@@ -396,6 +404,12 @@ pub(super) fn sketched_block_on_setup(driver: &mut Driver, setup: Setup, drawn: 
             super::steps::circle(driver, SPOT_CIRCLE, SPOT_RADIUS)?;
             super::steps::point(driver, LONE_SPOT)?;
         }
+        Drawn::Arc => clicked(driver, code!("arc"), &[at(15.0, 15.0), at(5.0, 15.0), at(21.0, 7.0)])?,
+        Drawn::Circle => super::steps::circle(driver, at(15.0, 15.0), 10.0)?,
+        Drawn::Ellipse => clicked(driver, code!("ellipse"), &[at(15.0, 12.0), at(25.0, 12.0), at(15.0, 19.0)])?,
+        Drawn::Spline => {
+            clicked(driver, code!("spline"), &[at(5.0, 4.4), at(10.0, 4.0), at(20.0, 6.0), at(25.0, 5.6)])?;
+        }
     }
     driver.finish_open()?;
     driver.clear_selection()?;
@@ -404,6 +418,12 @@ pub(super) fn sketched_block_on_setup(driver: &mut Driver, setup: Setup, drawn: 
     driver.settle()?;
     let top = Aim::Face(qymcad_math::Point3 { x: 35.0, y: 25.0, z: qymcad_tool::kit::BLOCK.height });
     run_on(driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied })
+}
+
+/// A shape of the sketch drawn by the clicks of its tool `code`.
+fn clicked(driver: &mut Driver, code: qymcad_tool::Code, at: &[qymcad_math::Point2]) -> Result<(), DriverError> {
+    let tool = driver.tool(super::steps::SKETCH, code)?;
+    driver.use_tool(&crate::person::ToolUse::drawn(tool, at.iter().copied().map(Aim::Sheet).collect()))
 }
 
 /// THE BLOCK WITH ITS SKETCH SELECTED ON A SETUP: [`lined_block_on_setup`], the CAD worked in, the sketch of the line

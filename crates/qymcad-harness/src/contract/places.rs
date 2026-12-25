@@ -3,7 +3,7 @@
 //! of an assembly, in a sub-assembly, after another tool of the workbench was taken, used and put down); its ordinary
 //! use on a sketch holding one curve of each kind.
 
-use qymcad_tool::{About, Aim, ContextKind, EntryDoor, Flow, SkipWhy};
+use qymcad_tool::{About, Aim, ContextKind, EntryDoor, Flow, ModeOutcome, Outcome, SkipWhy};
 
 use super::flow::Run;
 use super::points::{Done, unless};
@@ -103,6 +103,7 @@ impl Run<'_> {
         self.take()?;
         let picks = self.picks_after_take();
         self.click_all(&picks)?;
+        self.typed_when_refused(None)?;
         faults.extend(self.judge(&case.outcome, &before)?);
         Ok(Done::of(faults))
     }
@@ -111,7 +112,8 @@ impl Run<'_> {
     /// (each taken or refused by it), and put down by Esc. The other tool is one that applies only by Enter, so its
     /// clicks change nothing - unless it came into hand holding the selection, when a click may finish it (an extension
     /// of the line selected): then it is only put down. With no such tool, the first other tool of the workbench is
-    /// taken and put down. Only a tool a command takes is used: a tool reached by reopening its node alone (the insert
+    /// taken and put down. Only a tool whose command may run where the fixture leaves the person is used - inside a part
+    /// the commands of the assembly are refused - and only one a command takes: a tool reached by reopening its node alone (the insert
     /// of an assembly) has no button to take it by.
     fn other_tool_first(&mut self) -> Result<(), DriverError> {
         let bench = self.contract.tool.bench.clone();
@@ -119,7 +121,7 @@ impl Run<'_> {
         let others: Vec<_> = contracts
             .iter()
             .map(|contract| contract.tool.clone())
-            .filter(|tool| *tool != self.contract.tool && self.driver.commands_take(tool))
+            .filter(|tool| *tool != self.contract.tool && self.driver.may_take(tool))
             .collect();
         let by_enter = others.iter().find(|tool| {
             tool.bench == bench && self.driver.harness().spec(tool).is_some_and(|spec| spec.flow == Flow::Command)
@@ -150,15 +152,36 @@ impl Run<'_> {
         self.down()
     }
 
-    /// THE TOOL ON A SKETCH OF ONE CURVE OF A KIND: the case's clicks on that curve make what the case says.
+    /// THE TOOL ON A SKETCH OF ONE CURVE OF A KIND: the case's clicks on that curve make what the case says. A tool of an
+    /// add-on works on the curve drawn on the part it is set up on.
     pub(super) fn curve_kind(&mut self, about: &About) -> Result<Done, DriverError> {
         let About::Curve(curve) = about else { return self.nothing() };
         let Some(case) = self.contract.curves.iter().find(|case| case.curve == *curve).cloned() else {
             return self.nothing();
         };
-        let before = self.fresh_fixture(Fixture::of_curve(*curve))?;
-        self.take()?;
-        self.click_all(&case.picks)?;
+        let fixture = match self.contract.result {
+            Outcome::Section(_) => Fixture::of_curve_on_setup(*curve),
+            Outcome::Body(_)
+            | Outcome::Pieces(_)
+            | Outcome::Bodies(_)
+            | Outcome::Sheet(_)
+            | Outcome::Parts(_)
+            | Outcome::Sketch(_)
+            | Outcome::Datum(_)
+            | Outcome::Unchanged
+            | Outcome::Within(_) => Fixture::of_curve(*curve),
+        };
+        let before = self.fresh_fixture(fixture)?;
+        let left = match (self.take_on(&case.picks), &case.outcome) {
+            // the command itself refuses on a drawing of one curve (a pattern of a body where the part has none)
+            (Err(DriverError::NotTaken { .. }), ModeOutcome::Refuses(kind)) => {
+                let mut faults: Vec<PointFault> = self.refused(kind, &before).err().into_iter().collect();
+                faults.extend(self.unchanged(&before).err());
+                return Ok(Done::of(faults));
+            }
+            (taken, _) => taken?,
+        };
+        self.click_all(left)?;
         let faults = self.judge(&case.outcome, &before)?;
         Ok(Done::of(faults))
     }

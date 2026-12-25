@@ -127,36 +127,110 @@ const SETUPS: [Setup; 7] = [
     Setup { place: Place::AssemblyOverPart, parameter: Parameter::Named },
 ];
 
-#[test]
-fn every_fixture_is_built_in_every_place_and_after_a_named_value_and_the_name_reads_its_value() {
+/// How many parts the fixtures placed are dealt into: 469 builds, 16 or 17 a part; measured, an assembly takes 14 s to
+/// build through the window.
+const PLACED_PARTS: usize = 28;
+
+/// A fixture and where it is built.
+#[derive(Clone, Copy, Debug)]
+struct Placed {
+    setup: Setup,
+    fixture: Fixture,
+}
+
+/// The builds of the `part`-th part: every place with every fixture, dealt one by one, so the assemblies spread over
+/// the parts.
+fn placed_of(part: usize) -> impl Iterator<Item = Placed> {
+    let of_setup = |setup| Fixture::ALL.into_iter().map(move |fixture| Placed { setup, fixture });
+    SETUPS.into_iter().flat_map(of_setup).skip(part).step_by(PLACED_PARTS)
+}
+
+/// The builds of the `part`-th part made through the window, each holding what holds after every step, the name of the
+/// value before it reading its value.
+fn placed_through_the_window(part: usize) {
     if !Tier::of_run().covers(Tier::Full) {
         return;
     }
     let mut driver = start("fixtures-placed");
     let mut failed: Vec<String> = Vec::new();
-    for setup in SETUPS {
-        for fixture in Fixture::ALL {
-            let before = Snapshot::of(&driver).expect("the program runs");
-            if let Err(error) = fixture.build_in(&mut driver, setup) {
-                failed.push(format!("{} {setup:?}: {error}", fixture.code()));
-                let _down = driver.put_down();
-                continue;
-            }
-            let checked = check_all(&mut driver, &before, StepKind::File);
-            if !checked.violations.is_empty() {
-                failed.push(format!("{} {setup:?}: {:?}", fixture.code(), checked.violations));
-            }
-            if setup.parameter == Parameter::Named {
-                let name = qymcad_value::Ident::new(PARAMETER).expect("the parameter is a name");
-                let value = driver.harness().read(|read| read.state().evaluation.number_of_name(&name).ok()).flatten();
-                if value.is_none_or(|value| (value - PARAMETER_VALUE).abs() > 1e-9) {
-                    failed.push(format!("{} {setup:?}: the parameter reads {value:?}", fixture.code()));
-                }
+    for Placed { setup, fixture } in placed_of(part) {
+        let before = Snapshot::of(&driver).expect("the program runs");
+        if let Err(error) = fixture.build_in(&mut driver, setup) {
+            failed.push(format!("{} {setup:?}: {error}", fixture.code()));
+            let _down = driver.put_down();
+            continue;
+        }
+        let checked = check_all(&mut driver, &before, StepKind::File);
+        if !checked.violations.is_empty() {
+            failed.push(format!("{} {setup:?}: {:?}", fixture.code(), checked.violations));
+        }
+        if setup.parameter == Parameter::Named {
+            let name = qymcad_value::Ident::new(PARAMETER).expect("the parameter is a name");
+            let value = driver.harness().read(|read| read.state().evaluation.number_of_name(&name).ok()).flatten();
+            if value.is_none_or(|value| (value - PARAMETER_VALUE).abs() > 1e-9) {
+                failed.push(format!("{} {setup:?}: the parameter reads {value:?}", fixture.code()));
             }
         }
     }
     driver.quit();
     assert!(failed.is_empty(), "fixtures not built where a context places them: {failed:#?}");
+}
+
+#[test]
+fn every_fixture_placed_is_of_one_part() {
+    let mut dealt: Vec<String> = (0..PLACED_PARTS)
+        .flat_map(placed_of)
+        .map(|Placed { setup, fixture }| format!("{setup:?} {fixture:?}"))
+        .collect();
+    let all = dealt.len();
+    dealt.sort();
+    dealt.dedup();
+    assert_eq!(all, SETUPS.len() * Fixture::ALL.len(), "every fixture in every place");
+    assert_eq!(dealt.len(), all, "each of them once");
+}
+
+/// The checks of the parts, one a part, from one list.
+macro_rules! placed_parts {
+    ($($name:ident = $part:expr),* $(,)?) => {
+        const _: () = assert!([$($part),*].len() == PLACED_PARTS, "a check for every part");
+        $(
+            #[test]
+            fn $name() {
+                placed_through_the_window($part);
+            }
+        )*
+    };
+}
+
+placed_parts! {
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_00 = 0,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_01 = 1,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_02 = 2,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_03 = 3,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_04 = 4,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_05 = 5,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_06 = 6,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_07 = 7,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_08 = 8,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_09 = 9,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_10 = 10,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_11 = 11,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_12 = 12,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_13 = 13,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_14 = 14,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_15 = 15,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_16 = 16,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_17 = 17,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_18 = 18,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_19 = 19,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_20 = 20,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_21 = 21,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_22 = 22,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_23 = 23,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_24 = 24,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_25 = 25,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_26 = 26,
+    every_fixture_is_built_in_every_place_and_after_a_named_value_part_27 = 27,
 }
 
 /// Where the parts of a fixture stand: the parts inside the assembly worked in and the parts outside it.

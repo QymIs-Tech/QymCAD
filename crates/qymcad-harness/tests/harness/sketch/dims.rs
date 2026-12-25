@@ -12,7 +12,7 @@ use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point2;
 use qymcad_tool::{Aim, code};
 
-use super::open_sketch;
+use super::{open_sketch, sizes_laid};
 use crate::{start, undo_steps};
 
 mod between;
@@ -26,27 +26,14 @@ struct Linear {
 }
 
 fn linear_dimensions(driver: &mut Driver) -> Vec<Linear> {
-    let sketch = open_sketch(driver);
-    driver
-        .harness()
-        .read(|read| {
-            let doc = read.doc();
-            let held = doc.sketch(sketch).expect("the sketch held");
-            held.constraints
-                .iter()
-                .filter_map(|constraint| {
-                    let ConstraintKind::Distance { axis, .. } = &constraint.kind else { return None };
-                    let dimension = constraint.dimension()?;
-                    let ValueInput::Literal(number) = dimension.value.input() else { return None };
-                    let off = match dimension.label.stand {
-                        LabelStand::Off(length) => Some(length.mm),
-                        LabelStand::Default | LabelStand::Toward(_) => None,
-                    };
-                    Some(Linear { axis: *axis, number: *number, off })
-                })
-                .collect()
-        })
-        .expect("the program runs")
+    sizes_laid(driver, |_, laid| {
+        let ConstraintKind::Distance { axis, .. } = &laid.constraint.kind else { return None };
+        let off = match laid.constraint.dimension()?.label.stand {
+            LabelStand::Off(length) => Some(length.mm),
+            LabelStand::Default | LabelStand::Toward(_) => None,
+        };
+        Some(Linear { axis: *axis, number: laid.number, off })
+    })
 }
 
 /// The fixture's line from (-20, 0) to (20, 0) dimensioned: the tool taken, the line clicked at (10, 0), the
@@ -135,21 +122,7 @@ fn the_box_of_a_dimension_opens_after_its_label_is_put_so_the_label_lands_where_
 
 /// Every number the dimensions of the open sketch hold.
 pub(super) fn dimension_numbers(driver: &mut Driver) -> Vec<f64> {
-    let sketch = open_sketch(driver);
-    driver
-        .harness()
-        .read(|read| {
-            let doc = read.doc();
-            let held = doc.sketch(sketch).expect("the sketch held");
-            held.constraints
-                .iter()
-                .filter_map(|constraint| match constraint.dimension()?.value.input() {
-                    ValueInput::Literal(number) => Some(*number),
-                    ValueInput::Formula(_) => None,
-                })
-                .collect()
-        })
-        .expect("the program runs")
+    sizes_laid(driver, |_, laid| Some(laid.number))
 }
 
 /// One way of laying a linear dimension: what is drawn first beside the fixture's line along y = 0, the clicks of the
@@ -504,22 +477,10 @@ fn a_dimension_of_a_sloping_line_measures_the_way_its_label_is_led() {
 
 /// The angles the dimensions of the open sketch hold, as typed or measured.
 fn angle_numbers(driver: &mut Driver) -> Vec<f64> {
-    let sketch = open_sketch(driver);
-    driver
-        .harness()
-        .read(|read| {
-            let doc = read.doc();
-            let held = doc.sketch(sketch).expect("the sketch held");
-            held.constraints
-                .iter()
-                .filter(|c| matches!(c.kind, ConstraintKind::Angle { .. } | ConstraintKind::AngleLines { .. }))
-                .filter_map(|c| {
-                    let ValueInput::Literal(number) = c.dimension()?.value.input() else { return None };
-                    Some(*number)
-                })
-                .collect()
-        })
-        .expect("the program runs")
+    sizes_laid(driver, |_, laid| {
+        let turns = matches!(laid.constraint.kind, ConstraintKind::Angle { .. } | ConstraintKind::AngleLines { .. });
+        turns.then_some(laid.number)
+    })
 }
 
 /// THE ANGLE OF TWO LINES IS THEIR OPENING: the two lines of the fixture from the origin (along X and at 45 deg)

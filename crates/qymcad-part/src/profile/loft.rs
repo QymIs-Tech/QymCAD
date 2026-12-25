@@ -482,14 +482,17 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
         upstream: Some(Upstream { change: UpstreamChange::SketchDimension { to: 20.0 }, outcome: slanted }),
         dependency: Some(sketch_on(Point3 { x: 5.0, y: 5.0, z: LOFT_RISE })?.making(frustum)),
         contexts: Vec::new(),
-        // on a sketch of one curve, open and holding no region, a click on the curve is a path with no section: Enter
-        // asks for two sections
+        // on a sketch of one curve a click on a closed one is a section, and Enter asks for the second; one on an open
+        // curve is a path with no section, and Enter asks for the sections
         curves: CurveKind::ALL
             .into_iter()
             .map(|curve| CurveCase {
                 curve,
                 picks: vec![Aim::OnCurve(Point2 { x: 10.0, y: 0.0 })],
-                outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("msg-loft-needs-two")))),
+                outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(match curve {
+                    CurveKind::Circle | CurveKind::Ellipse => key!("msg-loft-needs-two"),
+                    CurveKind::Line | CurveKind::Arc | CurveKind::Spline => key!("msg-loft-pick"),
+                }))),
             })
             .collect(),
         budget: BUDGET,

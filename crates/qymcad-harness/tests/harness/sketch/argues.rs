@@ -3,11 +3,12 @@
 //! arguing with nothing. A step laid tells no count of the operations it rebuilt: the released program had no such
 //! words.
 
-use qymcad_doc::{DimMode, ValueInput};
+use qymcad_doc::DimMode;
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point2;
 use qymcad_phrase::{Arg, Phrase, Tone, key};
 use qymcad_tool::{Aim, FieldKey, code};
+use qymcad_value::Limits;
 
 use super::open_sketch;
 use crate::start;
@@ -75,25 +76,6 @@ fn buttons(driver: &Driver, glyph: &str) -> Vec<egui::Pos2> {
     found
 }
 
-/// The numbers of the dimensions of the open sketch, in the order laid.
-fn numbers(driver: &mut Driver) -> Vec<f64> {
-    let sketch = open_sketch(driver);
-    driver
-        .harness()
-        .read(|read| {
-            read.doc().sketch(sketch).map_or_else(Vec::new, |held| {
-                held.constraints
-                    .iter()
-                    .filter_map(|c| match c.dimension()?.value.input() {
-                        ValueInput::Literal(number) => Some(*number),
-                        ValueInput::Formula(_) => None,
-                    })
-                    .collect()
-            })
-        })
-        .expect("the program runs")
-}
-
 /// A triangle, two of its sides given their lengths 30; the third then given 70, past the 60 the two reach: the length
 /// is laid driving at what the side measures, the 70 rolled back, the sketch not arguing, and the status line says
 /// `sk-dim-incompatible` once, in refusal, never a conflict.
@@ -119,7 +101,7 @@ fn a_number_past_reach_is_rolled_back_and_said_and_the_sketch_argues_with_nothin
     let third = driver.on_curve(Point2 { x: 29.0, y: 30.0 }).expect("the third side");
     lay(&mut driver, &[third, Point2 { x: 34.0, y: 35.0 }], "70");
     let laid = spans(&mut driver);
-    let held = numbers(&mut driver);
+    let held = super::dims::dimension_numbers(&mut driver);
     let ends = super::line_ends(&mut driver);
     // the fixture's line, then the three sides of the triangle: the third from (18, 45) back to (40, 15)
     let third_long = ends.get(3).map_or(f64::NAN, |[a, b]| (a.x - b.x).hypot(a.y - b.y));
@@ -177,4 +159,29 @@ fn a_dimension_laid_tells_no_count_of_operations_rebuilt() {
     let counted: Vec<&String> = told.iter().filter(|words| words.contains("rebuilt")).collect();
     assert!(counted.is_empty(), "told a count of the operations rebuilt: {told:?}");
     assert!(!told.is_empty(), "GUARD: the step said nothing");
+}
+
+/// THE SIDE OF A RECTANGLE TAKES EVERY LENGTH ITS FIELD TAKES, from a hundredth to the longest a sketch takes: the
+/// 40 of the fixture typed as each of them, nothing refused and the side as long as typed.
+#[test]
+fn the_side_of_a_rectangle_takes_every_length_up_to_the_longest_of_a_sketch() {
+    let mut driver = start("side-of-any-length");
+    let mut wrong = Vec::new();
+    for typed in [0.01, 0.5, 40.5, 400.0, 1_000.0, 3_000.0, Limits::MAX_SKETCH_LENGTH.mm] {
+        Fixture::RectangleInSketch.build(&mut driver).expect("the fixture");
+        let before = driver.harness().told_count();
+        let tool = driver.tool("sketch", code!("dim")).expect("the dimension tool");
+        driver.take(&tool).expect("taken");
+        lay(&mut driver, &[Point2 { x: 20.0, y: 0.0 }, Point2 { x: 20.0, y: -10.0 }], &format!("{typed}"));
+        driver.put_down().expect("put down");
+        let laid = super::dims::dimension_numbers(&mut driver);
+        let ends = super::line_ends(&mut driver);
+        let long = ends.first().map_or(f64::NAN, |[a, b]| (a.x - b.x).hypot(a.y - b.y));
+        let refused = misfits_said(&driver, before);
+        if refused != 0 || laid != [typed] || (long - typed).abs() > 1.0e-4 {
+            wrong.push(format!("{typed}: refused {refused} times, the dimension {laid:?}, the side {long}"));
+        }
+    }
+    driver.quit();
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

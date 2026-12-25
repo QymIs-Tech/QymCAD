@@ -824,6 +824,7 @@ The hole: one hole on a face, shifted from its centre to where the face was clic
 - `pub(super) const DEPTH_FIELD: &str` - The key of the hole's depth.
 - `pub(super) const DIAMETER: f64` - The diameter of a fresh take, mm.
 - `pub(super) const DEPTH: f64` - The depth of a fresh take: right through the block 10 thick.
+- `const BLIND: f64` - A depth that stops inside the block 10 thick: past it every depth bores the same hole right through.
 - `const RECESS_DIAMETER: f64` - The recess of a fresh take: twice the hole across, 4 deep.
 - `const RECESS_DEPTH: f64` - The depth of the recess of a fresh take.
 - `const TOO_WIDE: f64` - A hole wider than the block 30 deep: the kernel cannot drill it.
@@ -850,6 +851,9 @@ The hole: one hole on a face, shifted from its centre to where the face was clic
   - `fn on_face(&self, state: &ToolState) -> bool` - Whether the hole stands on a face rather than at the points of a sketch.
 - `fn snapped(shift: f64) -> f64` - A shift as the field writes it: to [`SHIFT_STEP`].
 - `fn through(size: BlockSize, diameter: f64) -> Outcome` - The block with a hole of `diameter` bored square into its top, right through: the wall alone, one cylindrical face closed by a seam, so three edges more (the circle at each end and the seam).
+- `fn bored(size: BlockSize, bore: Bore) -> Outcome` - The block with the hole `bore` taken into it.
+- `fn blind(size: BlockSize, diameter: f64) -> Outcome` - The block with a hole of `diameter` bored [`BLIND`] deep into its top: the wall and the flat bottom.
+- `struct Bore` - A hole as a contract counts it.
 - `enum Recess` - The shape of the recess at a hole's mouth, as a contract counts it.
 - `fn recessed(recess: Recess) -> Outcome` - The hole of 6 right through with a recess 12 across and 4 deep at its mouth: a flat shoulder for a counterbore, a cone for a countersink; each takes what the hole has not taken there already.
 - `pub(super) fn hole(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The hole and its contract: a hole of 6 bored square into the top of the block where it is clicked, its middle, right through it.
@@ -1216,6 +1220,7 @@ The splits by a plane: a body split into pieces of one part, and the faces of a 
 - `impl PlaneCut`
   - `pub(super) fn new() -> Result<PlaneCut, PartFault>`
   - `pub(super) fn slot(&self) -> &SlotKey` - The slot of the plane.
+  - `pub(super) fn field(&self) -> &FieldKey` - The field of the shift.
   - `pub(super) fn slot_spec(&self, ask: Key, shown: Shown) -> SlotSpec` - The slot as declared, asking `ask`, shown when `shown` says.
   - `pub(super) fn field_spec(&self, kind: FeatureCode, shown: Shown) -> FieldSpec` - The field of the shift, stored by a node of `kind`.
   - `pub(super) fn arrow_spec(&self) -> HandleSpec` - The arrow of the shift.

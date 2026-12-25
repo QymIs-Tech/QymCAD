@@ -1,7 +1,7 @@
 //! THE POINTS OF FOLLOWING: a node follows a change made upstream of it (a sketch dimension, a node before it, a
 //! parameter), and a node laid downstream follows a change of the node itself.
 
-use qymcad_doc::AnyId;
+use qymcad_doc::{AnyId, RefSet};
 use qymcad_phrase::key;
 use qymcad_rebuild::NodeOutcome;
 use qymcad_tool::{FieldValue, OpField, UpstreamChange};
@@ -124,8 +124,11 @@ impl Run<'_> {
         let base = self.driver.harness().read(|read| {
             let doc = read.doc();
             let node = doc.timeline().node(made_id)?;
+            // a node holding a record (a datum, a sketch) reads what the record stands on
             let held = qymcad_doc::held_by(&node.kind);
-            node.kind.refs().ids().filter(|id| Some(*id) != held && *id != made).find_map(|id| {
+            let of_record = held.map(|held| qymcad_doc::held_refs(doc, held));
+            let read = node.kind.refs().ids().chain(of_record.iter().flat_map(RefSet::ids)).collect::<Vec<_>>();
+            read.into_iter().filter(|id| Some(*id) != held && *id != made).find_map(|id| {
                 if matches!(id, AnyId::Node(_) | AnyId::Sketch(_)) {
                     Some(id)
                 } else if matches!(id, AnyId::Contour(_)) {
@@ -253,8 +256,9 @@ impl Run<'_> {
                     if read.is_some() {
                         return read;
                     }
-                    let refs = kind.refs();
-                    at = refs.ids().find(|id| matches!(id, AnyId::Node(_)) && *id != at)?;
+                    let of_record = qymcad_doc::held_by(kind).map(|held| qymcad_doc::held_refs(doc, held));
+                    let refs = kind.refs().ids().chain(of_record.iter().flat_map(RefSet::ids)).collect::<Vec<_>>();
+                    at = refs.into_iter().find(|id| matches!(id, AnyId::Node(_)) && *id != at)?;
                 }
                 None
             })

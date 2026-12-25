@@ -335,13 +335,17 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
         }),
         dependency: Some(sketch_on(Point3 { x: 5.0, y: 5.0, z: 40.0 })?.making(bar(10.0))),
         contexts: Vec::new(),
-        // a curve of any kind clicked alone is a path: the sweep waits for its profile and says so
+        // an open curve clicked alone is a path and the sweep waits for its profile; a closed one is a profile, and it
+        // waits for its path
         curves: CurveKind::ALL
             .into_iter()
             .map(|curve| CurveCase {
                 curve,
                 picks: vec![Aim::OnCurve(Point2 { x: 10.0, y: 0.0 })],
-                outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("msg-sweep-pick-profile")))),
+                outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(match curve {
+                    CurveKind::Line | CurveKind::Arc | CurveKind::Spline => key!("msg-sweep-pick-profile"),
+                    CurveKind::Circle | CurveKind::Ellipse => key!("msg-sweep-pick-path"),
+                }))),
             })
             .collect(),
         budget: BUDGET,

@@ -144,7 +144,7 @@ fn the_arrows_of_the_extrusion_stand_at_its_sizes_and_a_drag_sets_the_length() {
 /// THE BOX OF THE EXTRUSION STANDS BY THE TIP OF THE ARROW OF ITS LENGTH, clear of the arrow, as the released box
 /// stood (`cmd_spot`: the screen point of the arrow's tip): seen from far enough off for the plate to leave room, with
 /// the ring taken, Enter and the length 60 typed the field of the length stands beside the tip high over the plate, and
-/// stays there once two sides are chosen.
+/// by the tip of one of its two arrows once two sides are chosen.
 #[test]
 fn the_box_of_the_extrusion_stands_by_the_tip_of_its_arrow() {
     let mut driver = plate_and_line("extrude-box-by-arrow");
@@ -176,9 +176,23 @@ fn the_box_of_the_extrusion_stands_by_the_tip_of_its_arrow() {
     let two = qymcad_tool::ModeIs { group: ModeKey::of(code!("extent")), choice: ChoiceKey::of(code!("two-sides")) };
     driver.set_mode(&two).expect("two sides chosen");
     driver.settle().expect("settled");
-    if let Err(fault) = crate::box_by_arrow(&mut driver, &crate::ArrowBox { handle: "length-arrow", caption: &length })
-    {
-        faults.push(format!("2.3.1, two sides: {fault}"));
+    // the arrow down stands under the one up: with no room beside them the box stands past the tip of either, and
+    // over neither
+    let stands = ["length-arrow", "second-side-arrow"]
+        .map(|handle| crate::box_stand(&mut driver, &crate::ArrowBox { handle, caption: &length }));
+    match stands {
+        [
+            Ok(crate::BoxStand { place: crate::BoxPlace::ByTip, .. }),
+            Ok(crate::BoxStand { place: crate::BoxPlace::ByTip | crate::BoxPlace::Away, .. }),
+        ]
+        | [
+            Ok(crate::BoxStand { place: crate::BoxPlace::Away, .. }),
+            Ok(crate::BoxStand { place: crate::BoxPlace::ByTip, .. }),
+        ] => {}
+        stands => {
+            let said = stands.map(|stand| stand.map_or_else(|fault| fault, |stand| stand.words));
+            faults.push(format!("2.3.1, two sides: {said:?}"));
+        }
     }
     driver.quit();
     assert!(faults.is_empty(), "{faults:#?}");

@@ -60,7 +60,7 @@ mod turned;
 mod withdrawn;
 mod words;
 
-use qymcad_doc::{ConstraintKind, EntityKind, Id, RoundSize, SketchRec, ValueInput};
+use qymcad_doc::{ConstraintKind, ConstraintRec, EntityKind, Id, RoundSize, SketchRec, ValueInput};
 use qymcad_harness::Driver;
 use qymcad_math::Point2;
 
@@ -199,22 +199,37 @@ pub(crate) fn words_drawn(driver: &Driver) -> Vec<String> {
 /// The dimensions of the open sketch that hold a round curve: the size each keeps (diameter or radius) and its
 /// number as typed.
 pub(crate) fn round_sizes(driver: &mut Driver) -> Vec<RoundHeld> {
+    sizes_laid(driver, |_, laid| {
+        let ConstraintKind::Diameter { size, .. } = &laid.constraint.kind else { return None };
+        Some(RoundHeld { size: *size, number: laid.number })
+    })
+}
+
+/// A dimension whose value is a number: the constraint holding it and the number.
+pub(crate) struct SizeLaid<'s> {
+    /// The constraint the dimension stands on.
+    pub(crate) constraint: &'s ConstraintRec,
+    /// Its number, as typed or measured.
+    pub(crate) number: f64,
+}
+
+/// What `read` makes of every dimension of the open sketch whose value is a number, in the order laid.
+pub(crate) fn sizes_laid<T>(
+    driver: &mut Driver,
+    mut read: impl FnMut(&SketchRec, SizeLaid<'_>) -> Option<T>,
+) -> Vec<T> {
     let sketch = open_sketch(driver);
-    driver
-        .harness()
-        .read(|read| {
-            let doc = read.doc();
-            let held = doc.sketch(sketch).expect("the sketch held");
-            held.constraints
-                .iter()
-                .filter_map(|constraint| {
-                    let ConstraintKind::Diameter { size, .. } = &constraint.kind else { return None };
-                    let ValueInput::Literal(number) = constraint.dimension()?.value.input() else { return None };
-                    Some(RoundHeld { size: *size, number: *number })
-                })
-                .collect()
-        })
-        .expect("the program runs")
+    let sizes = driver.harness().read(|program| {
+        let held = program.doc().sketch(sketch).expect("the sketch held");
+        let mut sizes = Vec::new();
+        for constraint in held.constraints.iter() {
+            if let Some(ValueInput::Literal(number)) = constraint.dimension().map(|dimension| dimension.value.input()) {
+                sizes.extend(read(held, SizeLaid { constraint, number: *number }));
+            }
+        }
+        sizes
+    });
+    sizes.expect("the program runs")
 }
 
 /// A dimension holding a round curve.

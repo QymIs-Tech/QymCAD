@@ -33,6 +33,8 @@ pub(super) const DEPTH_FIELD: &str = "depth";
 pub(super) const DIAMETER: f64 = 6.0;
 /// The depth of a fresh take: right through the block 10 thick.
 pub(super) const DEPTH: f64 = 15.0;
+/// A depth that stops inside the block 10 thick: past it every depth bores the same hole right through.
+const BLIND: f64 = 5.0;
 /// The recess of a fresh take: twice the hole across, 4 deep.
 const RECESS_DIAMETER: f64 = 12.0;
 /// The depth of the recess of a fresh take.
@@ -488,8 +490,29 @@ fn snapped(shift: f64) -> f64 {
 /// The block with a hole of `diameter` bored square into its top, right through: the wall alone, one cylindrical face
 /// closed by a seam, so three edges more (the circle at each end and the seam).
 fn through(size: BlockSize, diameter: f64) -> Outcome {
-    let taken = PI * diameter * diameter / 4.0 * size.height;
-    kit::in_block(Size { volume: size.width * size.depth * size.height - taken, faces: 7, edges: 15 }, size)
+    bored(size, Bore { diameter, deep: size.height, faces: 7 })
+}
+
+/// The block with the hole `bore` taken into it.
+fn bored(size: BlockSize, bore: Bore) -> Outcome {
+    let taken = PI * bore.diameter * bore.diameter / 4.0 * bore.deep;
+    kit::in_block(Size { volume: size.width * size.depth * size.height - taken, faces: bore.faces, edges: 15 }, size)
+}
+
+/// The block with a hole of `diameter` bored [`BLIND`] deep into its top: the wall and the flat bottom.
+fn blind(size: BlockSize, diameter: f64) -> Outcome {
+    bored(size, Bore { diameter, deep: BLIND, faces: 8 })
+}
+
+/// A hole as a contract counts it.
+#[derive(Clone, Copy, Debug)]
+struct Bore {
+    /// Its diameter.
+    diameter: f64,
+    /// How deep it goes.
+    deep: f64,
+    /// The faces of the body with it.
+    faces: u32,
 }
 
 /// The shape of the recess at a hole's mouth, as a contract counts it.
@@ -539,7 +562,7 @@ pub(super) fn hole(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
     // by the counterbore and the countersink cases, which show them.
     contract.typical = vec![
         case(&recipe.diameter, DIAMETER),
-        case(&recipe.depth, DEPTH),
+        FieldCase { field: recipe.depth.clone(), typical: BLIND, outcome: blind(BLOCK, DIAMETER) },
         case(&recipe.shift_u, TYPED_SHIFT),
         case(&recipe.shift_v, TYPED_SHIFT),
     ];

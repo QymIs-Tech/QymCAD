@@ -260,3 +260,45 @@ fn the_starts_of_a_thread_typed_as_a_formula_come_back_typed() {
     driver.quit();
     assert_eq!(shown.as_deref(), Some("1+1"), "the starts of the thread reopened read {shown:?}");
 }
+
+/// A NUMBER OF A KIND CHOSEN ANEW IS NOT JUDGED BY THE KIND THE RECORD HOLDS while the tool waits for its pick: a
+/// chamfer of a leg and an angle is reopened, two legs chosen, its edge let go, and 100 typed as the second leg - a leg
+/// a chamfer takes, past what its angle takes. The tool waits for an edge and says no refusal; 5000, past what any leg
+/// takes, is refused by the operation once the edge is picked again.
+#[test]
+fn a_second_leg_typed_with_no_edge_picked_is_not_judged_as_the_angle_the_record_holds() {
+    let mut driver = start("reopen-chamfer-other-kind");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let edge = Aim::Edge(qymcad_math::Point3 { x: 20.0, y: 0.0, z: 10.0 });
+    let kind = |choice| qymcad_tool::ModeIs {
+        group: qymcad_tool::ModeKey::of(code!("size")),
+        choice: qymcad_tool::ChoiceKey::of(choice),
+    };
+    let chamfer = driver.tool("part", code!("chamfer")).expect("the chamfer");
+    driver.take(&chamfer).expect("taken");
+    driver.click_aim(&edge).expect("the edge");
+    driver.set_mode(&kind(code!("distance-angle"))).expect("a leg and an angle");
+    driver.enter().expect("Enter");
+    driver.put_down().expect("put down");
+    let node = driver.last_node(Some(FeatureCode::Chamfer)).expect("the chamfer made");
+    driver.open_row(node).expect("reopened");
+    driver.settle().expect("settled");
+    driver.set_mode(&kind(code!("two-distances"))).expect("two legs");
+    driver.click_aim(&edge).expect("the edge let go");
+    driver.settle().expect("settled");
+    assert_eq!(driver.held_count("edges"), 0, "GUARD: the edge is let go");
+    let refused = |driver: &qymcad_harness::Driver| {
+        driver.harness().held(|held| matches!(held.stage, qymcad_tool::Stage::Refused { .. })).unwrap_or(true)
+    };
+    let leg = FieldKey::of(code!("leg2"));
+    driver.type_field(&leg, "100").expect("the second leg typed");
+    driver.settle().expect("settled");
+    let waiting = refused(&driver);
+    driver.click_aim(&edge).expect("the edge picked again");
+    driver.type_field(&leg, "5000").expect("the second leg typed");
+    driver.settle().expect("settled");
+    let past = refused(&driver);
+    driver.quit();
+    assert!(!waiting, "a second leg of 100 is refused by the angle of the record");
+    assert!(past, "a second leg of 5000 is taken");
+}

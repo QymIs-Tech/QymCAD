@@ -540,3 +540,45 @@ fn a_table_with_its_setup_unticked_stands_under_the_middle_of_the_parts_shown() 
         table.whole
     );
 }
+
+/// THE LAST PART TAKEN OUT AGAIN LEAVES THE TABLE WHOLE IN THE VIEW: the block brought in and framed, then Ctrl+Z; the
+/// table standing alone is seen whole, and Ctrl+Y frames the block again as it was - with no machine chosen, whose
+/// table is drawn round the part, and with one, whose table is the same with a part on it and with none. Reported
+/// behaviour: after the undo the view stood inside the outline of the empty table, one grey sheet from edge to edge.
+#[test]
+fn the_part_brought_in_undone_leaves_the_table_whole_in_the_view_and_redone_is_framed_again() {
+    let mut faults = Vec::new();
+    for of_machine in [None, Some("typical-hobby")] {
+        let mut driver = crate::start("machining-undone-view");
+        Fixture::Block.build(&mut driver).expect("a block");
+        qymcad_harness::machining_on(&mut driver).expect("the Machining on");
+        // the machine chosen before the part comes lies under it the same: the plate is not another as the part leaves
+        let known = of_machine.map(|id| {
+            qymcad_harness::press_machining(&mut driver).expect("the Machining worked in");
+            qymcad_harness::choose_machine(&mut driver, &machine(id)).expect("a machine chosen");
+            table_alone(&mut driver)
+        });
+        qymcad_harness::bring_in_at(&mut driver, &Aim::Face(BLOCK.top())).expect("the block brought in");
+        let framed = driver.view().expect("the view").camera;
+        // a table larger than the view the block is framed in, or the row says nothing
+        if let Some(known) = known.filter(|known| stands_whole_in_view(&mut driver, *known)) {
+            faults.push(format!("GUARD: {of_machine:?}: the table is whole in the view already: {known:?}"));
+        }
+        driver.undo().expect("the block taken out again");
+        driver.settle().expect("the program comes to rest");
+        let table = table_alone(&mut driver);
+        if known.is_some_and(|known| known != table) {
+            faults.push(format!("GUARD: {of_machine:?}: the table of the machine is another without the part"));
+        }
+        if !stands_whole_in_view(&mut driver, table) {
+            faults.push(format!("{of_machine:?}: the table left alone is not whole in the view: {table:?}"));
+        }
+        driver.redo().expect("the block brought in again");
+        driver.settle().expect("the program comes to rest");
+        if driver.view().expect("the view").camera != framed {
+            faults.push(format!("{of_machine:?}: brought in again, the block is not framed as it was"));
+        }
+        driver.quit();
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

@@ -325,13 +325,13 @@ fn circular_contract(tool: &CircularTool) -> Result<ToolContract, PartFault> {
         switch: SwitchIs { key: tool.keys.apart.clone(), is: Lit::Off },
         outcome: ModeOutcome::Builds(pieces(1, 20_287.187)),
     };
-    // on a sketch of one curve and no body, a curve clicked is the axis and the body is still asked for
+    // on a sketch of one curve and no body the command says there is nothing to repeat
     let curves = qymcad_tool::CurveKind::ALL
         .into_iter()
         .map(|curve| qymcad_tool::CurveCase {
             curve,
             picks: vec![Aim::OnCurve(qymcad_math::Point2 { x: 10.0, y: 0.0 })],
-            outcome: ModeOutcome::Refuses(qymcad_tool::RefusalKind::Said(builtin(key!("part-pick-body")))),
+            outcome: ModeOutcome::Refuses(qymcad_tool::RefusalKind::Said(builtin(key!("msg-no-body")))),
         })
         .collect();
     Ok(ToolContract {

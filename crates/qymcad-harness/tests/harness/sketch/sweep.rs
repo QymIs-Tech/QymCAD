@@ -290,18 +290,19 @@ fn build(driver: &mut Driver, step: &Build) -> Result<(), String> {
 }
 
 /// What the solve judged of the open sketch, and what the audit of the document found.
-struct Judged {
-    sketch: SketchRec,
+pub(super) struct Judged {
+    pub(super) sketch: SketchRec,
     /// The freedom left; `None` when no solve answered.
-    free: Option<u32>,
-    redundant_rows: u32,
-    unsolved: u32,
-    conflicts: BTreeSet<Id<ConstraintRec>>,
-    repeated: BTreeSet<Id<ConstraintRec>>,
-    audit: usize,
+    pub(super) free: Option<u32>,
+    pub(super) redundant_rows: u32,
+    pub(super) unsolved: u32,
+    pub(super) conflicts: BTreeSet<Id<ConstraintRec>>,
+    pub(super) repeated: BTreeSet<Id<ConstraintRec>>,
+    pub(super) audit: usize,
 }
 
-fn judged(driver: &mut Driver) -> Judged {
+/// The sketch open and what its rows say of it.
+pub(super) fn judged(driver: &mut Driver) -> Judged {
     let sketch = open_sketch(driver);
     driver
         .harness()

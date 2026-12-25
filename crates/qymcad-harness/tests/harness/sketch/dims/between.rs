@@ -5,23 +5,10 @@ use super::*;
 
 /// The distances between two points the open sketch holds.
 fn distance_ends(driver: &mut Driver) -> Vec<Apart> {
-    let sketch = open_sketch(driver);
-    driver
-        .harness()
-        .read(|read| {
-            let doc = read.doc();
-            let held = doc.sketch(sketch).expect("the sketch held");
-            let at = |id| held.point_at(id);
-            held.constraints
-                .iter()
-                .filter_map(|constraint| {
-                    let ConstraintKind::Distance { first, second, .. } = &constraint.kind else { return None };
-                    let ValueInput::Literal(number) = constraint.dimension()?.value.input() else { return None };
-                    Some(Apart { number: *number, ends: [at(*first)?, at(*second)?] })
-                })
-                .collect()
-        })
-        .expect("the program runs")
+    sizes_laid(driver, |held, laid| {
+        let ConstraintKind::Distance { first, second, .. } = &laid.constraint.kind else { return None };
+        Some(Apart { number: laid.number, ends: [held.point_at(*first)?, held.point_at(*second)?] })
+    })
 }
 
 /// A DIMENSION FROM A QUADRANT STANDS ON A POINT MADE THERE: circles of 20 about (0, 30) and (50, 30), the dimension

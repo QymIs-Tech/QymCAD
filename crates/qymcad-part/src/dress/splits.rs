@@ -65,6 +65,11 @@ impl PlaneCut {
         &self.plane
     }
 
+    /// The field of the shift.
+    pub(super) fn field(&self) -> &FieldKey {
+        &self.offset
+    }
+
     /// The slot as declared, asking `ask`, shown when `shown` says.
     pub(super) fn slot_spec(&self, ask: Key, shown: Shown) -> SlotSpec {
         SlotSpec {

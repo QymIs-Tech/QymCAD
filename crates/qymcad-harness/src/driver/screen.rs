@@ -34,10 +34,11 @@ const SAME_LINE: f32 = 4.0;
 /// How far right of a readout the cross of its slot stands at most, points: the spacing of an item of a bar.
 const RIGHT_AFTER: f32 = 24.0;
 
-/// THE WORDS A WIDGET SHOWS: the value of a label, the label of every other widget.
+/// THE WORDS A WIDGET SHOWS: the value of a label (a link, a label too, has them as its label), the label of every other
+/// widget.
 #[must_use]
 pub fn words_of(node: &SeenNode) -> Option<&str> {
-    if node.role == LABEL { node.value.as_deref() } else { node.label.as_deref() }
+    if node.role == LABEL { node.value.as_deref().or(node.label.as_deref()) } else { node.label.as_deref() }
 }
 
 /// The first and the last character of the font of icons (the Private Use Area the icons of the program are drawn
@@ -461,6 +462,17 @@ impl Driver {
         let missing = || DriverError::NoSuchCommand { command: command.clone() };
         let name = self.harness.commands().into_iter().find(|row| row.command == *command).map(|row| row.name);
         let name = name.ok_or_else(missing)?;
+        let missed = |error| if matches!(error, DriverError::NoSuchWords { .. }) { missing() } else { error };
+        // a command of the workbench worked in named alike stands under the same words ("Circular pattern" of a sketch
+        // and of a part): the search lists both, those of the workbench worked in first
+        let worked_in = self.harness.bench();
+        let mut here: Vec<_> = self.harness.commands().into_iter().filter(|row| row.name == name).collect();
+        here.sort_by_key(|row| Some(&row.bench) != worked_in.as_ref());
+        let under_another = worked_in.as_ref() != Some(&command.bench)
+            && here.first().is_some_and(|row| Some(&row.bench) == worked_in.as_ref());
+        if let (true, Some(place)) = (under_another, here.iter().position(|row| row.command == *command)) {
+            return self.search_for_row(&name, place).map_err(missed);
+        }
         // A button laid past the edge of the window is no door a person can press: the search is.
         // Its button on the bar of the tools first, a square of an icon: the words of a row elsewhere (a constraint
         // listed in the properties) may be the same as the name of a command.
@@ -475,8 +487,7 @@ impl Driver {
             return self.click(at);
         }
         // A search that lists no row is no door of this command; every other fault of the gestures is its own.
-        self.search_for(&name)
-            .map_err(|error| if matches!(error, DriverError::NoSuchWords { .. }) { missing() } else { error })
+        self.search_for(&name).map_err(missed)
     }
 
     /// WHETHER THE "MORE" LIST OF THE BAR LISTS `name`: the list opened by its button, as a person looks there for a
@@ -527,16 +538,38 @@ impl Driver {
         if self.tool_in_hand().as_ref() == Some(tool) {
             return Ok(());
         }
+        self.take_with(tool, &command)
+    }
+
+    /// `command` run and `tool` in hand after it.
+    fn take_with(&mut self, tool: &ToolId, command: &CommandId) -> Result<(), DriverError> {
         // no button of the window is reached with the button of a drag held: the drag is given up first
         if self.dragging() {
             self.escape()?;
         }
-        self.run_command(&command)?;
+        self.run_command(command)?;
         if self.tool_in_hand().as_ref() == Some(tool) {
             Ok(())
         } else {
             Err(DriverError::NotTaken { tool: tool.clone() })
         }
+    }
+
+    /// TAKE `tool` BY ITS COMMAND THAT PRESETS `mode`: the circular pattern of components, whose kind no list offers.
+    ///
+    /// # Errors
+    /// [`DriverError::NoCommandFor`] when no command of the tool presets the mode; [`DriverError::NotTaken`] when the
+    /// tool is not in hand after it.
+    pub fn take_named(&mut self, tool: &ToolId, mode: &qymcad_tool::ModeIs) -> Result<(), DriverError> {
+        let presets = |row: &qymcad::harness::CommandSeen| match &row.runs {
+            Runs::Tool(run) => {
+                run.tool == *tool && run.preset.as_ref().is_some_and(|preset| preset.modes.contains(mode))
+            }
+            Runs::Action(_) | Runs::Press(_) => false,
+        };
+        let row = self.harness.commands().into_iter().find(presets);
+        let command = row.ok_or_else(|| DriverError::NoCommandFor { tool: tool.clone() })?.command;
+        self.take_with(tool, &command)
     }
 
     /// THE COMMAND THAT TAKES `tool` as a person finds the tool: the one that takes it bare, else one of its presets.
@@ -564,6 +597,12 @@ impl Driver {
             Runs::Tool(run) => run.tool == *tool,
             Runs::Action(_) | Runs::Press(_) => false,
         })
+    }
+
+    /// Whether the command that takes the tool stands and may run now.
+    #[must_use]
+    pub fn may_take(&self, tool: &ToolId) -> bool {
+        self.command_taking(tool).is_ok_and(|row| self.harness.lacks(&row.command).is_none())
     }
 
     /// The tool in hand.

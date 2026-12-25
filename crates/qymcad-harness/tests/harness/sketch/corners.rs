@@ -660,6 +660,60 @@ fn a_double_click_on_the_arc_of_a_rounded_corner_sizes_the_rounding() {
     assert_eq!(steps_after, steps_before + 1, "undo steps");
 }
 
+/// A ROUNDING GIVEN BY ITS CHORD OR BY THE LENGTH OF ITS ARC OPENS BY THAT SIZE AND IS SIZED BY IT: the bottom left
+/// corner of the square rounded to a radius of 8 by its chord (or by its arc), the arc double-clicked - the one field
+/// shown is the chord (the arc), holding what was given; the size of a radius of 10 typed there makes a radius of 10,
+/// and the one dimension of the rounding is still the chord (the arc), holding what was typed.
+#[test]
+fn a_rounding_given_by_a_chord_or_an_arc_opens_by_that_size() {
+    let mut wrong = Vec::new();
+    let sides = [Point2 { x: 0.0, y: 25.0 }, Point2 { x: 20.0, y: 10.0 }];
+    for by in every_by() {
+        // a size of 3 makes `by.radius`: the size in proportion makes the radius asked
+        let size_of = |radius: f64| 3.0 * radius / by.radius;
+        let field = FieldKey::of(by.field.clone());
+        let mut driver = start("corner-reopened-by");
+        Fixture::LineInSketch.build(&mut driver).expect("a sketch");
+        chain(&mut driver, &SQUARE);
+        cut(&mut driver, &code!("corner"), Some(&by), &sides, size_of(8.0));
+        driver.put_down().expect("put down");
+        let kept = sizes_held(&mut driver);
+        let on_arc = driver.aim(&Aim::Sheet(ROUNDED_ARC)).expect("the arc on screen");
+        driver.double_click(on_arc).expect("a double click on the arc");
+        let shown = driver
+            .harness()
+            .held(|held| held.shown_fields().iter().map(|shown| shown.key.clone()).collect::<Vec<_>>())
+            .unwrap_or_default();
+        let typed = driver.type_field(&field, &format!("{}", size_of(10.0)));
+        driver.enter().expect("Enter");
+        driver.put_down().expect("put down");
+        let radii = arc_radii(&mut driver);
+        let sized = sizes_held(&mut driver);
+        driver.quit();
+        let same_way = matches!((kept.as_slice(), sized.as_slice()), ([was], [is])
+            if was.of == is.of && (is.number - size_of(10.0)).abs() < 1e-6);
+        let ten = matches!(radii.as_slice(), [radius] if (radius - 10.0).abs() < 1e-6);
+        if shown != [field] || typed.is_err() || !same_way || !ten {
+            wrong.push(format!("{:?}: shown {shown:?}, {typed:?}, radii {radii:?}, {kept:?} -> {sized:?}", by.choice));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A dimension of the open sketch: what it measures and its number as typed.
+#[derive(Debug)]
+struct SizeHeld {
+    of: std::mem::Discriminant<qymcad_doc::ConstraintKind>,
+    number: f64,
+}
+
+/// Every dimension of the open sketch.
+fn sizes_held(driver: &mut Driver) -> Vec<SizeHeld> {
+    super::sizes_laid(driver, |_, laid| {
+        Some(SizeHeld { of: std::mem::discriminant(&laid.constraint.kind), number: laid.number })
+    })
+}
+
 /// The words the plate of the tool in hand holds now.
 fn plate(driver: &Driver) -> Vec<String> {
     driver

@@ -330,7 +330,7 @@ impl Run<'_> {
         let picks = self.picks_after_take();
         self.click_all(&picks)?;
         self.set_later(&later)?;
-        self.typed_when_refused()?;
+        self.typed_when_refused(None)?;
         let mut faults = Vec::new();
         if let (Setting::Mode(mode), ModeOutcome::Unavailable) = (&case, &expected) {
             let taken = self.driver.harness().held(|tool| tool.state.choice(&mode.group) == Some(&mode.choice));

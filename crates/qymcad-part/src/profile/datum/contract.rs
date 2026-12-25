@@ -164,7 +164,7 @@ pub(super) fn contract(made: &Framed<Hooked>) -> Result<ToolContract, PartFault>
             picks: Vec::new(),
             modes: vec![ModeCase { mode: by(&keys.at_vertex), outcome: asks_for(key!("cmd-pick-vertex")) }],
             reopened: vec![FieldCase { field: keys.at.fields.x.clone(), typical: 5.0, outcome: block() }],
-            skips: Vec::new(),
+            skips: vec![Skip { point: ContractPoint::BaseGone, why: SkipWhy::NothingUpstream }],
         },
     };
     let upstream = match datum {

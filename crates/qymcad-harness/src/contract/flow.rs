@@ -13,7 +13,7 @@ use qymcad_doc::AnyId;
 use qymcad_math::Point2;
 use qymcad_settings::hotkeys::Binding;
 use qymcad_tool::{
-    Aim, FieldKey, FixtureRef, ItemField, ModeIs, RefusalKind, Reopens, SketchReopen, Stage, SwitchIs, TakenBy,
+    Aim, FieldKey, FixtureRef, GrabBy, ItemField, ModeIs, RefusalKind, Reopens, SketchReopen, Stage, SwitchIs, TakenBy,
     ToolContract, ToolId, ToolSpec,
 };
 
@@ -84,6 +84,10 @@ impl Run<'_> {
     pub(super) fn fresh_fixture_in(&mut self, fixture: Fixture, setup: Setup) -> Result<Snapshot, DriverError> {
         self.driver.put_down()?;
         self.driver.close_windows_left_open()?;
+        // a section another tool left on stands over the next document until it is closed, its box over the model
+        if self.driver.view().is_ok_and(|view| view.scene.section().is_some()) {
+            self.driver.press(qymcad_phrase::key!("cmd-close-esc"))?;
+        }
         fixture.build_in(self.driver, setup)?;
         self.watch_from_here()
     }
@@ -192,19 +196,43 @@ impl Run<'_> {
     pub(super) fn take(&mut self) -> Result<(), DriverError> {
         let done = match &self.contract.taken {
             TakenBy::Command => self.take_command(),
-            TakenBy::Grab(by) | TakenBy::ShiftGrab(by) => match self.contract.picks.split_first() {
-                Some((first, rest)) => {
-                    let keys = held_for(&self.contract.taken);
-                    let press = Press { by: *by, at: first, toward: rest.first(), keys };
-                    self.driver.grab_with(&self.contract.tool, &press)
-                }
-                None => Err(DriverError::NotTaken { tool: self.contract.tool.clone() }),
-            },
+            TakenBy::Grab(by) | TakenBy::ShiftGrab(by) => self.grabbed_on(*by, &self.contract.picks),
             TakenBy::Panel(words) => self.driver.take_by_panel(&self.contract.tool, words),
             TakenBy::Reopen(kind) => self.take_by_reopen(*kind),
         };
         self.watched("the tool taken", StepKind::Edit, done)?;
         self.words_first()
+    }
+
+    /// The tool taken by a press of the view on the first of `aims`, towards the second.
+    fn grabbed_on(&mut self, by: GrabBy, aims: &[Aim]) -> Result<(), DriverError> {
+        let Some((first, rest)) = aims.split_first() else {
+            return Err(DriverError::NotTaken { tool: self.contract.tool.clone() });
+        };
+        let keys = held_for(&self.contract.taken);
+        let press = Press { by, at: first, toward: rest.first(), keys };
+        self.driver.grab_with(&self.contract.tool, &press)
+    }
+
+    /// THE TOOL TAKEN FOR THE CLICKS `aims` of a case of its own, answering those still to make: by its command, all of
+    /// them; by a press of the view, the first clicked before, which selects what stands there, then pressed on (no tool
+    /// taken by a press has words to type first).
+    pub(super) fn take_on<'a>(&mut self, aims: &'a [Aim]) -> Result<&'a [Aim], DriverError> {
+        let (TakenBy::Grab(by) | TakenBy::ShiftGrab(by)) = self.contract.taken else {
+            return self.take().map(|()| aims);
+        };
+        if let Some(first) = aims.first() {
+            self.select(std::slice::from_ref(first))?;
+        }
+        let done = self.grabbed_on(by, aims);
+        self.watched("the tool taken", StepKind::Edit, done)?;
+        Ok(aims.get(1..).unwrap_or_default())
+    }
+
+    /// THE TOOL TAKEN BY THE COMMAND THAT NAMES `mode`, a mode no list offers ([`qymcad_tool::Shown::ByCommand`]).
+    pub(super) fn take_named(&mut self, mode: &ModeIs) -> Result<(), DriverError> {
+        let done = self.driver.take_named(&self.contract.tool, mode);
+        self.watched("the tool taken", StepKind::Edit, done)
     }
 
     /// The tool taken by the double click on the row of the last node of `kind`: in hand after it, or not taken.
@@ -369,7 +397,7 @@ impl Run<'_> {
         self.take()?;
         let picks = self.picks_after_take();
         self.click_all(&picks)?;
-        self.typed_when_refused()?;
+        self.typed_when_refused(None)?;
         Ok(before)
     }
 
@@ -378,8 +406,9 @@ impl Run<'_> {
     /// a split with no shift cuts nothing, a turn waits for its angle (the released turn stood on 0 and turned
     /// nothing), a thread at the fresh clearance of 0.2 on M20 x 2.5 says it is capped, and the released acceptance
     /// typed the value before Enter (`When::Before`). A field not shown then is not typed. A drawing's box left
-    /// untouched lays its shape free: a size not typed holds nothing.
-    pub(super) fn typed_when_refused(&mut self) -> Result<(), DriverError> {
+    /// untouched lays its shape free: a size not typed holds nothing. The field `but`, typed already, keeps its text: a
+    /// tab as high as the cut the clicks made is deep asks for a deeper cut.
+    pub(super) fn typed_when_refused(&mut self, but: Option<&FieldKey>) -> Result<(), DriverError> {
         if matches!(self.spec.flow, qymcad_tool::Flow::Drawing(_)) {
             return Ok(());
         }
@@ -398,7 +427,7 @@ impl Run<'_> {
                 .harness()
                 .held(|tool| tool.shown_fields().iter().map(|field| field.key.clone()).collect())
                 .unwrap_or_default();
-            let mut typed: Vec<FieldKey> = Vec::new();
+            let mut typed: Vec<FieldKey> = but.cloned().into_iter().collect();
             for case in self.contract.typical.clone() {
                 if !typed.contains(&case.field) && shown.contains(&case.field) {
                     self.type_number(&case.field, case.typical)?;

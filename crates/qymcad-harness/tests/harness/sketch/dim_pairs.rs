@@ -3,13 +3,13 @@
 //! along the second line it is clicked, its middle too - and stays the length, its label put there, when the second
 //! line crosses the first.
 
-use qymcad_doc::{ConstraintRec, EntityUse, ValueInput};
+use qymcad_doc::{ConstraintRec, EntityUse};
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point2;
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, code};
 
-use super::{chain, open_sketch};
+use super::{chain, open_sketch, sizes_laid};
 use crate::start;
 
 /// A dimension laid: what it holds, by the name of its kind, and its number.
@@ -27,20 +27,7 @@ fn kind_name(constraint: &ConstraintRec) -> String {
 
 /// Every dimension of the open sketch with its kind and number, in the order laid.
 fn laid(driver: &mut Driver) -> Vec<Laid> {
-    let sketch = open_sketch(driver);
-    driver
-        .harness()
-        .read(|read| {
-            let held = read.doc().sketch(sketch).expect("the sketch held");
-            held.constraints
-                .iter()
-                .filter_map(|constraint| match constraint.dimension()?.value.input() {
-                    ValueInput::Literal(number) => Some(Laid { kind: kind_name(constraint), number: *number }),
-                    ValueInput::Formula(_) => None,
-                })
-                .collect()
-        })
-        .expect("the program runs")
+    sizes_laid(driver, |_, laid| Some(Laid { kind: kind_name(laid.constraint), number: laid.number }))
 }
 
 /// Nothing drawn beside the fixture.

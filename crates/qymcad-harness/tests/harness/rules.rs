@@ -51,10 +51,11 @@ struct NodeCase {
 
 #[test]
 fn a_caption_shows_its_value_and_every_other_widget_its_label() {
-    // The toolkit writes the words of a label into its value; a button, a row and a field carry theirs in the label.
+    // The toolkit writes the words of a label into its value, those of a link into its label;
+    // a button, a row and a field carry theirs in the label.
     let cases = [
         NodeCase { role: "Label", label: None, value: Some("Length"), words: Some("Length") },
-        NodeCase { role: "Label", label: Some("Length"), value: None, words: None },
+        NodeCase { role: "Label", label: Some("Length"), value: None, words: Some("Length") },
         NodeCase { role: "Button", label: Some("Extrude"), value: None, words: Some("Extrude") },
         NodeCase { role: "Button", label: None, value: Some("Extrude"), words: None },
         NodeCase { role: "TextInput", label: None, value: Some("40"), words: None },

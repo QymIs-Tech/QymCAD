@@ -9,7 +9,7 @@ use qymcad_math::Point2;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, code};
 
-use super::open_sketch;
+use super::{open_sketch, sizes_laid};
 use crate::menus::top_of;
 use crate::start;
 
@@ -173,20 +173,7 @@ fn the_curves_lying_here_are_listed_and_the_one_chosen_is_selected() {
 
 /// The kinds of the dimensions of the open sketch with their numbers, as typed or measured.
 fn dimension_kinds(driver: &mut Driver) -> Vec<String> {
-    let sketch = open_sketch(driver);
-    driver
-        .harness()
-        .read(|read| {
-            let held = read.doc().sketch(sketch).expect("the sketch held");
-            held.constraints
-                .iter()
-                .filter_map(|c| {
-                    let qymcad_doc::ValueInput::Literal(number) = c.dimension()?.value.input() else { return None };
-                    Some(format!("{:?} {number:.3}", c.kind.dimension_kind()?))
-                })
-                .collect()
-        })
-        .expect("the program runs")
+    sizes_laid(driver, |_, laid| Some(format!("{:?} {:.3}", laid.constraint.kind.dimension_kind()?, laid.number)))
 }
 
 /// THE ARC LENGTH OF WHAT IS SELECTED: the quarter arc of radius 20 clicked with the right button offers the arc

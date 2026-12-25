@@ -9,6 +9,7 @@
 use qymcad_doc::{ComponentKind, DatumRec, EntityKind, Grounding, SketchRec};
 use qymcad_math::{Box3, Point3, tol};
 use qymcad_mesh::Built;
+use qymcad_rebuild::DatumPlace;
 use qymcad_rebuild::Sheetness;
 use qymcad_scene::{SceneItem, Standing};
 use qymcad_tool::{
@@ -246,6 +247,26 @@ struct Placed {
 /// THE LAST DATUM OF THE TIMELINE as the rebuild placed it, and the kind of the component holding it; `None` with no
 /// datum made or none placed.
 fn last_datum(driver: &Driver) -> Option<DatumOutcome> {
+    let last = last_datum_placed(driver)?;
+    let stands = match last.place {
+        DatumPlace::Plane(stands) => DatumStands::Plane(stands.frame.plane()),
+        DatumPlace::Axis(axis) => DatumStands::Axis(axis),
+        DatumPlace::Point(point) => DatumStands::Point(point),
+    };
+    Some(DatumOutcome { level: last.level, stands })
+}
+
+/// A datum as the rebuild placed it, a plane with its axes, and the kind of the component holding it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct DatumStanding {
+    /// The kind of the component.
+    pub(crate) level: ComponentKind,
+    /// Where it stands.
+    pub(crate) place: DatumPlace,
+}
+
+/// The last datum of the timeline as the rebuild placed it; `None` with no datum made or none placed.
+pub(crate) fn last_datum_placed(driver: &Driver) -> Option<DatumStanding> {
     driver
         .harness()
         .read(|read| {
@@ -257,12 +278,7 @@ fn last_datum(driver: &Driver) -> Option<DatumOutcome> {
                 .last()?;
             let id = held.datum.id();
             let level = doc.component(held.part)?.kind;
-            let stands = match read.derived().datums().get(&id)? {
-                qymcad_rebuild::DatumPlace::Plane(stands) => DatumStands::Plane(stands.frame.plane()),
-                qymcad_rebuild::DatumPlace::Axis(axis) => DatumStands::Axis(*axis),
-                qymcad_rebuild::DatumPlace::Point(point) => DatumStands::Point(*point),
-            };
-            Some(DatumOutcome { level, stands })
+            Some(DatumStanding { level, place: *read.derived().datums().get(&id)? })
         })
         .flatten()
 }
@@ -346,6 +362,7 @@ fn compare_measured(pair: Against<&Outcome>, slack: &Slack, out: &mut Vec<Mismat
                 number(Measured::LineLength, length, got.line_length.unwrap_or(0.0));
             }
         }
+        (Outcome::Section(want), Outcome::Section(got)) if want == got => {}
         (
             Outcome::Body(_)
             | Outcome::Pieces(_)

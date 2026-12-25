@@ -6,7 +6,8 @@ use qymcad_harness::{Button, DragPath, Driver, Fixture};
 use qymcad_math::Point2;
 use qymcad_tool::code;
 
-use super::{chain, line_ends, open_sketch};
+use super::sweep::judged;
+use super::{chain, clicked_through, line_ends, open_sketch, spline};
 use crate::start;
 
 /// The grid of the drags: the line of the fixture along y = 0, three uprights at x = 10, 20, 30 from y 10 to 50, two
@@ -100,4 +101,66 @@ fn a_drag_cuts_each_curve_as_its_trail_reaches_it_and_takes_one_step_at_the_rele
     }
     driver.quit();
     assert!(faults.is_empty(), "trim dragged across a grid: {faults:#?}");
+}
+
+/// TRIM LED INSIDE CROSSING CURVES MOVES NOTHING AND LEAVES NO TIE TOO MANY: a closed spline, a circle and a rectangle
+/// crossing one another, the button held and led across them three times, let go after each. In every frame each point
+/// left stands where it was drawn; let go, no tie repeats or argues, and the drag is one step of undo. Reported
+/// behaviour: the more was trimmed so, the more yellow ties stood in the drawing, and it slid apart.
+#[test]
+fn trim_led_inside_crossing_curves_moves_no_point_and_leaves_no_tie_too_many() {
+    let mut driver = start("trim-inside-crossing");
+    Fixture::LineInSketch.build(&mut driver).expect("a sketch");
+    let ring = [
+        Point2 { x: 26.0, y: 20.0 },
+        Point2 { x: 14.0, y: 46.0 },
+        Point2 { x: -14.0, y: 48.0 },
+        Point2 { x: -27.0, y: 24.0 },
+        Point2 { x: -12.0, y: 4.0 },
+        Point2 { x: 13.0, y: 6.0 },
+    ];
+    let closed: Vec<Point2> = ring.iter().copied().chain([ring[0]]).collect();
+    spline(&mut driver, &closed);
+    clicked_through(&mut driver, code!("circle"), &[Point2 { x: 12.0, y: 32.0 }, Point2 { x: 27.0, y: 33.0 }]);
+    clicked_through(&mut driver, code!("rect"), &[Point2 { x: -20.0, y: 12.0 }, Point2 { x: 18.0, y: 37.0 }]);
+    let drawn = judged(&mut driver);
+    assert_eq!(drawn.sketch.entities.len(), 7, "the line, the spline, the circle and the rectangle");
+    let tool = driver.tool("sketch", code!("trim")).expect("trim");
+    driver.take(&tool).expect("taken");
+    let sketch = drawn.sketch.id;
+    let slid = |driver: &Driver| {
+        let held = driver.harness().read(|read| read.doc().sketch(sketch).cloned()).flatten().expect("the sketch");
+        let moved = |point: &qymcad_doc::SketchPointRec| {
+            drawn.sketch.point_at(point.id).map_or(0.0, |was| was.distance(point.at))
+        };
+        held.points.iter().map(moved).fold(0.0, f64::max)
+    };
+    let trails = [
+        [Point2 { x: 4.0, y: 24.0 }, Point2 { x: 4.0, y: 42.0 }],
+        [Point2 { x: 10.0, y: 24.0 }, Point2 { x: 24.0, y: 24.0 }],
+        [Point2 { x: -6.0, y: 30.0 }, Point2 { x: -24.0, y: 30.0 }],
+    ];
+    let mut faults = Vec::new();
+    for [from, to] in trails {
+        let before = crate::undo_steps(&driver);
+        let mut on = |at: Point2| driver.sheet_on_screen(at).expect("a sketch").expect("in view");
+        let path = DragPath { from: on(from), to: on(to), button: Button::Primary, steps: Some(20) };
+        let mut most = 0.0_f64;
+        driver.drag_seen(&path, egui::Modifiers::NONE, |driver| most = most.max(slid(driver))).expect("the drag");
+        driver.settle().expect("settled");
+        most = most.max(slid(&driver));
+        let left = judged(&mut driver);
+        let steps = crate::undo_steps(&driver) - before;
+        if most > 1e-6 || steps != 1 || !left.conflicts.is_empty() || !left.repeated.is_empty() {
+            let named = |ids: &std::collections::BTreeSet<_>| -> Vec<_> {
+                ids.iter().filter_map(|id| left.sketch.constraints.get(*id)).map(|tie| tie.kind.clone()).collect()
+            };
+            let (argue, repeat) = (named(&left.conflicts), named(&left.repeated));
+            faults.push(format!(
+                "{from:?} -> {to:?}: moved {most:.6}, {steps} steps, argue {argue:?}, repeat {repeat:?}"
+            ));
+        }
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }

@@ -4,19 +4,22 @@
 //! building what its number builds, a formula kept a formula on the record reopened, and the number given to one value
 //! of a slot.
 
+use qymcad_doc::FeatureCode;
+use qymcad_math::tol;
 use qymcad_tool::{
-    About, BadKind, BadText, FieldCase, FieldKey, FieldValue, FixtureCase, InputRef, Origin, Outcome, RefusalKind,
-    Shown, Stage, ToolStart, Wanted, bad_texts, number_text, shown_text, usual, value_sweep,
+    About, BadKind, BadText, Condition, Drawing, EditingKind, FieldCase, FieldDefault, FieldKey, FieldValue, Finish,
+    FixtureCase, Flow, InputRef, ModeIs, Origin, Outcome, PreviewKind, RefusalKind, Shown, Stage, ToolStart, Wanted,
+    bad_texts, number_text, shown_text, usual, value_sweep,
 };
-use qymcad_value::ValueSpec;
+use qymcad_value::{Quantity, ValueSpec};
 
 use super::flow::{Run, outcome_faults};
 use super::points::{Done, field_of, unless};
 use super::{Gap, PointFault};
 use crate::check::{Snapshot, StepKind};
 use crate::error::DriverError;
-use crate::fixture::{PARAMETER, PARAMETER_VALUE, Parameter, Place, Setup};
-use crate::measure::{measure_like, measures_agree};
+use crate::fixture::{Fixture, PARAMETER, PARAMETER_VALUE, Parameter, Place, Setup};
+use crate::measure::{DatumStanding, last_datum_placed, measure_like, measures_agree};
 
 /// Whether typing a value changed the document.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -25,6 +28,16 @@ enum Applied {
     Changed,
     /// It did not.
     Unchanged,
+}
+
+/// What a bad text is typed into and judged by.
+struct BadTyped {
+    /// The field.
+    field: FieldKey,
+    /// The document as a refused text leaves it.
+    laid: Snapshot,
+    /// The slot asked for before anything was typed; `None` for a field typed before the clicks.
+    asked_first: Option<qymcad_tool::SlotKey>,
 }
 
 /// What typing one number of the sweep came to: the refusal at the field, whether it changed the document, the
@@ -39,8 +52,25 @@ struct Typed {
 struct Built {
     /// The number as typed.
     text: String,
-    /// What it built, measured as the contract's result is.
-    made: Outcome,
+    /// The number.
+    value: f64,
+    /// What it built.
+    made: MadeNow,
+}
+
+/// What an applied value made, as two values are told apart by it.
+#[derive(Debug, PartialEq)]
+enum MadeNow {
+    /// The shape, measured as the contract's result is.
+    Shape(Outcome),
+    /// The datum: it changes no shape, it stands elsewhere or turned otherwise.
+    Datum(DatumStanding),
+}
+
+/// Whether every one of `built` is a whole turn of the angle `spec` is of: a whole turn forward and one back are one
+/// body.
+fn whole_turns(spec: &ValueSpec, built: [&Built; 2]) -> bool {
+    spec.quantity == Quantity::Angle && built.iter().all(|one| (one.value.abs() - 360.0).abs() <= tol::VALUE)
 }
 
 /// A formula with no names that comes to a number: the number tripled, then divided by three.
@@ -73,7 +103,7 @@ impl Run<'_> {
         let cases: Vec<_> = self.contract.typical.iter().filter(|case| case.field == field).cloned().collect();
         let mut faults = self.typical_faults(&field, &cases)?;
         let Some(typical) = cases.first().map(|case| case.typical) else { return self.answered_after_fixture(faults) };
-        self.ordinary()?;
+        self.ordinary_to_type(&field)?;
         let spec = self.field_spec(&field);
         self.down()?;
         let Some(spec) = spec else { return Ok(Done::of(faults)) };
@@ -86,13 +116,14 @@ impl Run<'_> {
         let mut faults = Vec::new();
         for case in cases {
             for written in [Written::Number, Written::Formula] {
-                let before = self.ordinary()?;
+                let before = self.ordinary_to_type(field)?;
                 let text = match written {
                     Written::Number => shown_text(self.field_spec(field).as_ref(), case.typical),
                     Written::Formula => formula_of(case.typical),
                 };
                 self.type_text(field, &text)?;
-                self.apply(&before)?;
+                self.typed_when_refused(Some(field))?;
+                self.placed_and_applied(field, &before)?;
                 self.down()?;
                 faults.extend(outcome_faults(self.driver, &case.outcome, &before));
             }
@@ -117,17 +148,27 @@ impl Run<'_> {
                 faults.push(PointFault::ValueRefused { text });
             } else if self.tells_apart()
                 && typed.applied == Applied::Changed
-                && let Some(made) = measure_like(self.driver, &self.contract.result)
+                && let Some(made) = self.made_now()
             {
                 // every value taken gives a body of its own: two values that build a body the same to the last bit are
                 // read as one; a measure within its slack would take two small radii of a rounding for one
-                if let Some(same) = built.iter().find(|other| other.text != text && other.made == made) {
-                    faults.push(PointFault::SameBodyOfTwoValues { texts: vec![same.text.clone(), text.clone()] });
+                let now = Built { text, value: swept.value, made };
+                let twin = |other: &&Built| other.text != now.text && other.made == now.made;
+                if let Some(same) = built.iter().find(|other| twin(other) && !whole_turns(spec, [*other, &now])) {
+                    faults.push(PointFault::SameBodyOfTwoValues { texts: vec![same.text.clone(), now.text.clone()] });
                 }
-                built.push(Built { text, made });
+                built.push(now);
             }
         }
         Ok(faults)
+    }
+
+    /// What the tool made, measured to tell two values apart; `None` where nothing of the kind stands.
+    fn made_now(&mut self) -> Option<MadeNow> {
+        if matches!(self.contract.node, Some(FeatureCode::Plane | FeatureCode::Axis | FeatureCode::Point)) {
+            return last_datum_placed(self.driver).map(MadeNow::Datum);
+        }
+        measure_like(self.driver, &self.contract.result).map(MadeNow::Shape)
     }
 
     /// One number typed into the field after the ordinary clicks and applied: the refusal standing at the field,
@@ -136,11 +177,49 @@ impl Run<'_> {
         let before = self.ordinary_for(field)?;
         self.type_text(field, text)?;
         let at_field = self.refusal_at_field(field);
-        self.apply(&before)?;
+        self.placed_and_applied(field, &before)?;
         let applied = if self.unchanged(&before).is_err() { Applied::Changed } else { Applied::Unchanged };
         let said = self.refusals(&before);
         self.down()?;
         Ok(Typed { at_field, applied, said })
+    }
+
+    /// THE ORDINARY USE UP TO THE VALUE of `field`: its clicks made, or, for a value typed before them
+    /// ([`Run::typed_before_clicks`]), the tool taken alone.
+    fn ordinary_to_type(&mut self, field: &FieldKey) -> Result<Snapshot, DriverError> {
+        match self.placed_in(field, Setup::PLAIN)? {
+            Some(before) => Ok(before),
+            None => self.ordinary(),
+        }
+    }
+
+    /// The tool taken on the contract's fixture built as `setup` says, no click made, where `field` is typed before
+    /// the clicks; `None`, nothing built, where it is typed after them.
+    fn placed_in(&mut self, field: &FieldKey, setup: Setup) -> Result<Option<Snapshot>, DriverError> {
+        if !self.typed_before_clicks(field) {
+            return Ok(None);
+        }
+        let before = self.fresh_fixture_in(Fixture::named(&self.contract.fixture)?, setup)?;
+        self.take()?;
+        Ok(Some(before))
+    }
+
+    /// Whether a person types `field` before the clicks: the click that places what the tool makes lays it and puts the
+    /// tool down (the height of a text), or the field stands only while the shape is not laid (the sides of a polygon:
+    /// laid by its last click, it is opened with fields of its own).
+    fn typed_before_clicks(&self, field: &FieldKey) -> bool {
+        let Flow::Drawing(Drawing { finish, .. }) = self.spec.flow else { return false };
+        let while_new = Shown::When(Condition::Editing(EditingKind::New));
+        finish == Finish::Placed || self.spec.field(field).is_some_and(|spec| spec.shown == while_new)
+    }
+
+    /// The value typed into `field` applied: by the clicks still to come, or by Enter.
+    fn placed_and_applied(&mut self, field: &FieldKey, before: &Snapshot) -> Result<(), DriverError> {
+        if self.typed_before_clicks(field) {
+            let picks = self.picks_after_take();
+            self.click_all(&picks)?;
+        }
+        self.apply(before)
     }
 
     /// THE USE A FIELD'S SWEEP IS TYPED AFTER: a field shown only in a mode is typed on the document the contract gives
@@ -148,8 +227,40 @@ impl Run<'_> {
     /// edge of the ordinary clicks has none of: every setback builds the same body there; any other field after the
     /// ordinary clicks.
     fn ordinary_for(&mut self, field: &FieldKey) -> Result<Snapshot, DriverError> {
-        let Some(case) = self.fixture_showing(field) else { return self.ordinary() };
-        self.on_fixture(&case)
+        if let Some(case) = self.fixture_showing(field) {
+            return self.on_fixture(&case);
+        }
+        let Some(mode) = self.named_by_command(field) else { return self.ordinary_to_type(field) };
+        let before = self.fresh()?;
+        self.take_named(&mode)?;
+        let picks = self.picks_after_take();
+        self.click_all(&picks)?;
+        Ok(before)
+    }
+
+    /// The mode a field is shown in that no list offers, only a command of the tool names it (the angle of the circular
+    /// pattern of components); `None` for every other field.
+    fn named_by_command(&self, field: &FieldKey) -> Option<ModeIs> {
+        let Some(Shown::When(condition)) = self.spec.field(field).map(|spec| &spec.shown) else { return None };
+        self.command_mode(condition)
+    }
+
+    /// The mode a condition asks for that only a command of the tool names, other than the one a plain take stands in.
+    fn command_mode(&self, condition: &Condition) -> Option<ModeIs> {
+        match condition {
+            Condition::Mode(mode) => {
+                let spec = self.spec.mode(&mode.group)?;
+                (spec.shown == Shown::ByCommand && spec.default != mode.choice).then(|| mode.clone())
+            }
+            Condition::All(all) => all.iter().find_map(|one| self.command_mode(one)),
+            Condition::Any(_)
+            | Condition::Switch(_)
+            | Condition::Filled(_)
+            | Condition::Empty(_)
+            | Condition::Editing(_)
+            | Condition::Fact(_)
+            | Condition::Not(_) => None,
+        }
     }
 
     /// The case of another document the sweep of `field` is typed on: the one that names it among its sweeps, else one
@@ -184,7 +295,8 @@ impl Run<'_> {
                 && typed.said.is_empty())
     }
 
-    /// Whether another number shows as another outcome: only a body or a sheet is measured with its bounds; a sketch,
+    /// Whether another number shows as another outcome: only a body, a sheet or a datum is measured with where it
+    /// stands; a sketch,
     /// pieces and parts are counted, and the fields of a tool of tolerances alone (the recognition of a block's mesh:
     /// the same six planes at every value) rightly build the same.
     fn tells_apart(&self) -> bool {
@@ -210,27 +322,73 @@ impl Run<'_> {
         let before = self.ordinary_for(&field)?;
         let spec = self.field_spec(&field);
         let texts = naming.map(|naming| bad_texts(spec.as_ref(), naming, typical)).unwrap_or_default();
+        self.reveal(&field)?;
+        // a pick asked for before anything was typed (the edge a row goes along) is asked for still: the emptied field
+        // waits behind it, and Enter makes nothing. A field typed before the clicks is asked for before them
+        let asked_first = if self.typed_before_clicks(&field) { None } else { self.slot_waited_for() };
+        // a tool that lays its draft in the document as it goes keeps what the last good value laid under a bad one
+        let laid = if self.spec.preview == PreviewKind::Gesture { Snapshot::of(self.driver)? } else { before.clone() };
+        let typed = BadTyped { field, laid, asked_first };
         let mut faults = Vec::new();
         for bad in &texts {
-            if let Some(name) = &bad.named {
-                self.name_field(&field, name)?;
-            }
-            self.type_text(&field, &bad.text)?;
-            if !self.stands_refused(&field, bad) {
-                faults.push(PointFault::NotRefusedAtField { text: bad.text.clone() });
-            }
-            self.enter()?;
-            faults.extend(unless((!self.in_hand()).then_some(PointFault::NotInHand)));
-            faults.extend(self.unchanged(&before).err());
+            faults.extend(self.bad_text(&typed, bad)?);
             if !self.in_hand() {
                 break;
             }
-            if bad.named.is_some() {
-                self.name_field(&field, "")?;
-            }
         }
         self.down()?;
+        // the tool given up, nothing of the bad numbers is left
+        faults.extend(self.unchanged(&before).err());
         Ok(Done::of(faults))
+    }
+
+    /// ONE BAD TEXT TYPED AND APPLIED: refused at its field, the tool kept in hand and the document as it was. The field
+    /// given back to the tool by being emptied ([`FieldDefault::Offered`]) neither waits nor is refused empty.
+    fn bad_text(&mut self, typed: &BadTyped, bad: &BadText) -> Result<Vec<PointFault>, DriverError> {
+        let BadTyped { field, laid, asked_first } = typed;
+        if let Some(name) = &bad.named {
+            self.name_field(field, name)?;
+        }
+        self.type_text(field, &bad.text)?;
+        let empty = bad.kind == BadKind::Empty;
+        let refused = self.stands_refused(field, bad);
+        if empty && self.spec.field(field).is_some_and(|spec| spec.default == FieldDefault::Offered) {
+            return Ok(unless(refused.then_some(PointFault::EmptiedNotGivenBack)));
+        }
+        let behind = empty && asked_first.is_some() && self.slot_waited_for() == *asked_first;
+        let left = !behind && !refused;
+        let mut faults = unless(left.then(|| PointFault::NotRefusedAtField { text: bad.text.clone() }));
+        faults.extend(self.bad_applied(field, laid)?);
+        if bad.named.is_some() && self.in_hand() {
+            self.name_field(field, "")?;
+        }
+        Ok(faults)
+    }
+
+    /// A bad text applied as a person would, by Enter and by the clicks still to come of a field typed before them: the
+    /// tool put down or the document changed is a fault.
+    fn bad_applied(&mut self, field: &FieldKey, before: &Snapshot) -> Result<Vec<PointFault>, DriverError> {
+        self.enter()?;
+        if self.typed_before_clicks(field) && self.in_hand() {
+            let picks = self.picks_after_take();
+            self.click_all(&picks)?;
+        }
+        let mut faults = unless((!self.in_hand()).then_some(PointFault::NotInHand));
+        faults.extend(self.unchanged(before).err());
+        Ok(faults)
+    }
+
+    /// The slot the tool in hand waits for a pick of.
+    fn slot_waited_for(&self) -> Option<qymcad_tool::SlotKey> {
+        let waited = self.driver.harness().held(|tool| match &tool.stage {
+            Stage::Waiting { wanted: Wanted::Slot(slot) } => Some(slot.clone()),
+            Stage::Waiting { wanted: Wanted::Field(_) }
+            | Stage::Refused { .. }
+            | Stage::Checking { .. }
+            | Stage::Ready { .. }
+            | Stage::Applying { .. } => None,
+        });
+        waited.flatten()
     }
 
     /// Whether the tool in hand holds a bad text refused at its field: the check refused at that field, or, for an
@@ -275,14 +433,18 @@ impl Run<'_> {
         let mut faults = Vec::new();
         let mut measured = Vec::new();
         for written in [Written::Number, Written::Formula] {
-            let before = self.ordinary_in(fixture, setup)?;
+            let before = match self.placed_in(&field, setup)? {
+                Some(before) => before,
+                None => self.ordinary_in(fixture, setup)?,
+            };
             let text = match written {
                 Written::Number => shown_text(self.field_spec(&field).as_ref(), typical),
                 Written::Formula => over_parameter(typical),
             };
             self.type_text(&field, &text)?;
             let at_field = self.refusal_at_field(&field);
-            self.apply(&before)?;
+            self.typed_when_refused(Some(&field))?;
+            self.placed_and_applied(&field, &before)?;
             self.down()?;
             let applied = self.unchanged(&before).is_err() || self.contract.result == Outcome::Unchanged;
             if at_field.is_some() || !applied {
@@ -311,16 +473,29 @@ impl Run<'_> {
         let before = self.ordinary_for(&field)?;
         let formula = format!("{typical} + 0");
         self.type_text(&field, &formula)?;
-        self.apply(&before)?;
+        self.placed_and_applied(&field, &before)?;
         self.down()?;
         if self.spec.reopens.is_empty() {
             return Ok(Done::of(Vec::new()));
         }
         self.reopen()?;
         self.reveal(&field)?;
-        let text = self.driver.field_node(&field).ok().and_then(|node| node.value);
+        let reopened = self.same_value_shown(&field);
+        let text = self.driver.field_node(&reopened).ok().and_then(|node| node.value);
         self.down()?;
         Ok(Done::of(unless((!text.is_some_and(|text| text.contains('+'))).then_some(PointFault::FormulaLost))))
+    }
+
+    /// The field of the tool in hand that shows the value `field` gives: `field` itself where it is shown, else the one
+    /// shown of the same value (the sides of a polygon typed while it is drawn stand in a field of the laid polygon).
+    fn same_value_shown(&self, field: &FieldKey) -> FieldKey {
+        let given = self.spec.field(field).map(|spec| spec.value.clone());
+        let twin = self.driver.harness().held(|tool| {
+            let shown = tool.shown_fields();
+            let itself = shown.iter().any(|spec| spec.key == *field);
+            shown.iter().find(|spec| !itself && Some(&spec.value) == given.as_ref()).map(|spec| spec.key.clone())
+        });
+        twin.flatten().unwrap_or_else(|| field.clone())
     }
 
     /// A NUMBER GIVEN TO ONE VALUE OF A SLOT, typed into that value's row of the box after the ordinary clicks, makes

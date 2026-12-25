@@ -267,9 +267,12 @@ fn a_connector_reopened_offers_the_released_handles() {
         key!("box-turn"),
         key!("box-offset"),
     ];
-    let missing = missing_words(&driver, &handles);
+    // where on its anchor it stands is a list of choices, one of them shown: every choice is offered by the list
+    let mut missing = missing_words(&driver, &handles);
     let auto_absent = !missing_words(&driver, &[key!("j-axis-auto")]).is_empty();
     let hand = driver.tool_in_hand().map(|tool| tool.tool.as_str().to_owned());
+    let listed = driver.listed_choices().expect("the lists read");
+    missing.retain(|words| !listed.contains(words));
     driver.quit();
     assert_eq!(hand.as_deref(), Some("connector"), "the row reopens the connector");
     assert!(missing.is_empty(), "the reopened connector lacks {missing:?}");

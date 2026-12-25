@@ -2,7 +2,6 @@
 //! stands) is no second thing to measure from, so no dimension of nought is laid; the angle tool given one line twice
 //! lays no angle of a line with itself; the radius tool given one circle twice lays its one size.
 
-use qymcad_doc::ValueInput;
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point2;
 use qymcad_phrase::key;
@@ -55,21 +54,11 @@ struct Held {
 /// What the open sketch holds.
 fn held(driver: &mut Driver) -> Held {
     let sketch = open_sketch(driver);
-    driver
-        .harness()
-        .read(|read| {
-            let held = read.doc().sketch(sketch).expect("the sketch held");
-            let numbers = held
-                .constraints
-                .iter()
-                .filter_map(|c| match c.dimension()?.value.input() {
-                    ValueInput::Literal(number) => Some(*number),
-                    ValueInput::Formula(_) => None,
-                })
-                .collect();
-            Held { numbers, points: held.points.iter().map(|point| point.at).collect() }
-        })
-        .expect("the program runs")
+    let points = driver.harness().read(|read| {
+        let held = read.doc().sketch(sketch).expect("the sketch held");
+        held.points.iter().map(|point| point.at).collect()
+    });
+    Held { numbers: super::dims::dimension_numbers(driver), points: points.expect("the program runs") }
 }
 
 /// What went wrong with one row at one pace, or `None`.

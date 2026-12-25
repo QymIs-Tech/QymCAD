@@ -76,23 +76,13 @@ pub(super) fn built() -> Result<Built, KitFault> {
         sequences: Vec::new(),
         follows: Follows::default(),
     })?;
-    // on a sketch of one curve: a line is an axis, and the part to copy is still asked for; any other curve is no
-    // line to turn about and is refused in the words of what the axis takes
+    // a sketch of one curve stands in a part, which holds no assembly to copy a part in: the command says so
     let curves = qymcad_tool::CurveKind::ALL
         .into_iter()
-        .map(|curve| {
-            let said = match curve {
-                qymcad_tool::CurveKind::Line => key!("msg-pick-part-first"),
-                qymcad_tool::CurveKind::Arc
-                | qymcad_tool::CurveKind::Circle
-                | qymcad_tool::CurveKind::Ellipse
-                | qymcad_tool::CurveKind::Spline => key!("cmd-array-axis-hint"),
-            };
-            qymcad_tool::CurveCase {
-                curve,
-                picks: vec![Aim::OnCurve(qymcad_math::Point2 { x: 10.0, y: 0.0 })],
-                outcome: ModeOutcome::Refuses(qymcad_tool::RefusalKind::Said(builtin(said))),
-            }
+        .map(|curve| qymcad_tool::CurveCase {
+            curve,
+            picks: Vec::new(),
+            outcome: ModeOutcome::Refuses(qymcad_tool::RefusalKind::Said(builtin(key!("cmd-needs-assembly")))),
         })
         .collect();
     let contract = qymcad_tool::ToolContract { curves, ..contract };

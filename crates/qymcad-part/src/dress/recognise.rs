@@ -19,9 +19,9 @@ use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
 use qymcad_pick::WantKind;
 use qymcad_tool::{
     Aim, BodiesOutcome, ChoiceKey, Condition, ContractPoint, Derived, Draft, EditingKind, FieldCase, FieldDefault,
-    FieldKey, FieldSet, HitAnswer, IconId, ModeCase, ModeGroup, ModeIs, ModeKey, ModeOutcome, Need, OpKind, Outcome,
-    Pick, Product, ProductKind, ProductSet, RefusalKind, Reopens, Shown, Skip, SkipWhy, SlotKey, SlotValue, Takes,
-    ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId, WrongAim, usual,
+    FieldKey, FieldSet, FixtureCase, FixtureSetup, HitAnswer, IconId, ModeCase, ModeGroup, ModeIs, ModeKey,
+    ModeOutcome, Need, OpKind, Outcome, Pick, Product, ProductKind, ProductSet, RefusalKind, Reopens, Shown, Skip,
+    SkipWhy, SlotKey, SlotValue, Takes, ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
 
 use super::RECOGNISE;
@@ -458,6 +458,14 @@ pub(super) fn recognise(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
         FieldCase { field: recipe.sharp.clone(), typical: SHARP, outcome: exact.clone() },
         FieldCase { field: recipe.simplify.clone(), typical: SIMPLIFY, outcome: exact.clone() },
     ];
+    // cut by the plane its bottom lies on, a block has no two sides; the shift of the plane is typed there
+    contract.fixtures = vec![FixtureCase {
+        fixture: contract.fixture.clone(),
+        picks: vec![Aim::Face(BLOCK.top()), Aim::Row(builtin(key!("plane-xy")))],
+        mode: Some(ModeIs { group: recipe.part.group.clone(), choice: recipe.part.by_plane.clone() }),
+        outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("mesh-split-plane-misses")))),
+        setup: FixtureSetup { sweeps: vec![recipe.cut.field().clone()], ..FixtureSetup::default() },
+    }];
     contract.modes = vec![
         ModeCase {
             mode: ModeIs { group: recipe.way.clone(), choice: recipe.exact.clone() },

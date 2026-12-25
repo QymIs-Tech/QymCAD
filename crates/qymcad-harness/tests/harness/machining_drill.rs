@@ -438,3 +438,35 @@ fn a_thread_on_a_rod_is_milled_as_wide_as_the_rod_once_the_rod_is_chosen() {
     assert!((thread.thread.nominal.mm - 20.0).abs() < 1e-6, "a thread of {} on a rod of 20", thread.thread.nominal.mm);
     assert_eq!(thread.holes.holes.len(), 1, "not on the one rod");
 }
+
+/// A CONE IS FED TO THE WIDTH TYPED AT THE TOP: the circle 6 across of the sketch on the block spotted by the countersink
+/// of 10.4 mm, "Width at the top" chosen for its bottom and 8 typed; the drilling holds that width, and its row
+/// reopened shows it.
+#[test]
+fn a_countersink_is_fed_to_the_width_typed_at_the_top_and_reopens_on_it() {
+    let mut driver = crate::start("machining-drill-across");
+    Fixture::SpottedBlockOnSetup.build(&mut driver).expect("the block with a sketch of a circle and a point");
+    let rim = Point3 { x: 10.0, y: 13.0, z: qymcad_tool::kit::BLOCK.height };
+    qymcad_harness::run_on_line(&mut driver, code!("drill"), rim).expect("the circle clicked with the command in hand");
+    let cone = crate::machining_tools::tool_named(&driver, "countersink 10.4 mm");
+    crate::part_dress::choose(&mut driver, &cone);
+    let across = qymcad_tool::ModeIs {
+        group: qymcad_tool::ModeKey::of(code!("bottom")),
+        choice: qymcad_tool::ChoiceKey::of(code!("across")),
+    };
+    crate::part_dress::choose(&mut driver, &across);
+    driver.type_field(&FieldKey::of(code!("across")), "8").expect("the width typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let made = drillings(&driver);
+    driver.put_down().expect("nothing in hand");
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-drill-row"), 1);
+    driver.double_click_words(&row).expect("the row of the drilling double-clicked");
+    driver.settle().expect("the program comes to rest");
+    let shown = driver.field_text("across");
+    driver.quit();
+    let [one] = made.as_slice() else { panic!("one drilling is made, not {}", made.len()) };
+    let wanted = qymcad_cam::DrillBottom::AcrossMouth { across: qymcad_math::Length::mm(8.0) };
+    assert_eq!(one.holes.heights.bottom, wanted, "the bottom the drilling holds");
+    assert_eq!(shown.as_deref(), Some("8"), "the width the drilling reopened shows");
+}

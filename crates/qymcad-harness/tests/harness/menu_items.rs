@@ -62,6 +62,19 @@ fn an_item_that_opens_a_window_opens_it() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// THE WINDOW OF SUPPORT SHOWS EVERY WAY OF THE LIST by the words of its link.
+#[test]
+fn the_window_of_support_shows_every_way_of_the_list() {
+    let mut driver = on_block("menu-items-support");
+    driver.menu(&[key!("menu-help"), key!("help-support")]).expect("the item of the Help menu");
+    driver.settle().expect("the program comes to rest");
+    let ways = qymcad_diag::support_ways();
+    assert!(!ways.is_empty(), "the list of the ways does not read");
+    let hidden: Vec<&str> = ways.iter().map(|way| way.label.as_str()).filter(|label| !shows(&driver, label)).collect();
+    assert!(hidden.is_empty(), "not shown in the window: {hidden:?}");
+    driver.quit();
+}
+
 #[test]
 fn save_and_save_as_of_an_untitled_document_ask_where_to_write() {
     let mut faults = Vec::new();

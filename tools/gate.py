@@ -87,20 +87,24 @@ CHECK_MEMORY = os.path.join(ROOT, "target", "gate-check-memory.tsv")
 MEMORY_SHARE = 0.8
 # A CHECK STILL RUNNING AFTER THIS is stopped and red: once a check of a parallel run hung 44 min with no CPU.
 CHECK_TIMEOUT_S = 1200
-# A SHARE OF THE CONTRACTS OF THE TOOLS runs 7 to 8 tools of 5 to 9 min each under a full pool: every one of the 12
-# stood stopped at 1200 s with 3 to 4 tools done (the load 32 to 62 on 20 threads), the whole run of the contracts
-# 4153.6 s when cargo ran its shares alone. A share holds this long before it is stopped.
+# A SHARE OF THE CONTRACTS OF THE TOOLS runs 2 tools, and a tool of the machining takes up to 40 min at the tier of a
+# release: dealt into 24 shares of 4 to 5 tools, four of them stood stopped at 5400 s. A share holds this long before
+# it is stopped.
 CONTRACT_SHARE = "every_registered_tool_passes_its_contract_points_share_"
 CONTRACT_TIMEOUT_S = 5400
 # The other checks that go on for long by what they are, each with the ceiling of a share: the chain of real use is one
-# document grown step after step and cannot be dealt out, and it stood stopped at 1200 s in a full pool.
-LONG_CHECKS = {"user_case::the_chain_of_real_use_holds_after_every_step"}
+# document grown step after step and cannot be dealt out, and it stood stopped at 1200 s in a full pool; a generated
+# chain is up to 150 steps, some of them 50 to 100 s. Each by the beginning of its name.
+LONG_CHECKS = (
+    "user_case::the_chain_of_real_use_holds_after_every_step",
+    "chains::generated_edit_chains_hold_after_every_step_and_come_back_part_",
+)
 
 
 def timeout_of(names):
     """How long the process of the checks `names` may run before it is stopped: a share of the contracts of the tools
     and a check of [`LONG_CHECKS`] the long ceiling, every other check the ceiling against a hang."""
-    long = any(n.startswith(CONTRACT_SHARE) or n in LONG_CHECKS for n in names)
+    long = any(n.startswith((CONTRACT_SHARE,) + LONG_CHECKS) for n in names)
     return CONTRACT_TIMEOUT_S if long else CHECK_TIMEOUT_S
 
 

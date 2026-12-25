@@ -349,7 +349,7 @@ fn the_box_of_a_pattern_of_components_stands_by_the_part_it_copies() {
 /// A PATTERN OF COMPONENTS PAST THE LIMIT IS REFUSED IN WORDS OF THE LIMIT, as the released pattern refused a layout
 /// past the most copies it lays (`comp_array_gate`): the block picked, the pattern taken, its second direction on,
 /// 101 and 100 typed as the counts and Enter - 10 100 copies refused in the words of the limit of 10 000, the tool kept
-/// and no copy made. A count alone stops at 10 000 in its field. The counts of the directions share the caption
+/// and no copy made. A count alone stops at 150 in its field. The counts of the directions share the caption
 /// "Copies", each under the axis of its direction.
 #[test]
 fn a_pattern_of_components_past_the_limit_is_refused_in_words_of_the_limit() {

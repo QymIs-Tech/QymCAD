@@ -231,6 +231,9 @@ pub enum PointFault {
         /// The text typed.
         text: String,
     },
+    /// A field given back to the tool by being emptied ([`qymcad_tool::FieldDefault::Offered`]) was refused, or waited
+    /// for a number.
+    EmptiedNotGivenBack,
     /// A refusal was said with no words of the catalogue: its key stands on screen.
     RefusalWithoutWords {
         /// The text typed.

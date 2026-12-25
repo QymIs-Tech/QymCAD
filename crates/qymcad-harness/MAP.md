@@ -160,6 +160,9 @@ THE MOVES THE POINTS OF A CONTRACT ARE MADE OF: the contract's fixture built afr
   - `pub(super) fn watched(&mut self, step: &str, kind: StepKind, done: Result<(), DriverError>) -> Result<(), DriverError>` - A MOVE DONE: what holds after every step checked after it, as a step of `kind`.
   - `pub(super) fn watched_answer<T>(&mut self, step: &str, done: Result<T, DriverError>) -> Result<T, DriverError>` - A MOVE THAT ANSWERS SOMETHING DONE: checked after as [`Run::watched`] checks a move, its answer kept.
   - `pub(super) fn take(&mut self) -> Result<(), DriverError>` - THE TOOL TAKEN as its contract says it comes into hand: by its command, or by its press of the view on the first ordinary pick ([`TakenBy::Grab`]), which the press gives the tool.
+  - `fn grabbed_on(&mut self, by: GrabBy, aims: &[Aim]) -> Result<(), DriverError>` - The tool taken by a press of the view on the first of `aims`, towards the second.
+  - `pub(super) fn take_on<'a>(&mut self, aims: &'a [Aim]) -> Result<&'a [Aim], DriverError>` - THE TOOL TAKEN FOR THE CLICKS `aims` of a case of its own, answering those still to make: by its command, all of them; by a press of the view, the first clicked before, which selects what stands there, then pressed on (no tool taken by a press has words to type first).
+  - `pub(super) fn take_named(&mut self, mode: &ModeIs) -> Result<(), DriverError>` - THE TOOL TAKEN BY THE COMMAND THAT NAMES `mode`, a mode no list offers ([`qymcad_tool::Shown::ByCommand`]).
   - `fn take_by_reopen(&mut self, kind: qymcad_doc::FeatureCode) -> Result<(), DriverError>` - The tool taken by the double click on the row of the last node of `kind`: in hand after it, or not taken.
   - `fn take_command(&mut self) -> Result<(), DriverError>` - The tool taken by its command.
   - `fn words_first(&mut self) -> Result<(), DriverError>` - THE WORDS OF A TOOL OF WORDS typed before its clicks: the first text of the contract its field takes, as a person types the words of a text on the bar before placing them - the released text tool refused a click with no words ("sk-text-needs-string").
@@ -180,7 +183,7 @@ THE MOVES THE POINTS OF A CONTRACT ARE MADE OF: the contract's fixture built afr
   - `pub(super) fn select(&mut self, aims: &[Aim]) -> Result<(), DriverError>` - A selection made with nothing in hand.
   - `pub(super) fn type_text(&mut self, field: &FieldKey, text: &str) -> Result<(), DriverError>` - Text typed into a field of the tool in hand.
   - `pub(super) fn ordinary(&mut self) -> Result<Snapshot, DriverError>` - THE ORDINARY USE up to Apply: the fixture fresh, the tool taken, the ordinary clicks made - and, when the values the tool stands on are refused after them, its typical values typed, as a person types the value a tool cannot build without: a split stands on its plane with no shift, which cuts nothing, and the released acceptance typed its shift before Enter (`When::Before`).
-  - `pub(super) fn typed_when_refused(&mut self) -> Result<(), DriverError>` - The first typical value of each field typed when, after its clicks, the tool in hand that is no drawing is refused on the values it stands on, says in red on its plate what of them it cannot give, or waits for a value: a split with no shift cuts nothing, a turn waits for its angle (the released turn stood on 0 and turned nothing), a thread at the fresh clearance of 0.2 on M20 x 2.5 says it is capped, and the released acceptance typed the value before Enter (`When::Before`).
+  - `pub(super) fn typed_when_refused(&mut self, but: Option<&FieldKey>) -> Result<(), DriverError>` - The first typical value of each field typed when, after its clicks, the tool in hand that is no drawing is refused on the values it stands on, says in red on its plate what of them it cannot give, or waits for a value: a split with no shift cuts nothing, a turn waits for its angle (the released turn stood on 0 and turned nothing), a thread at the fresh clearance of 0.2 on M20 x 2.5 says it is capped, and the released acceptance typed the value before Enter (`When::Before`).
   - `pub(super) fn ordinary_kept(&mut self) -> Result<Snapshot, DriverError>` - THE ORDINARY USE, and the document a step back, a Cancel or another tool taken must leave as it stands: the fixture as it was built - or, for a drawing tool that lays each shape on the click that completes it and for an action that acted on its clicks, the document with that laid.
   - `pub(super) fn apply(&mut self, before: &Snapshot) -> Result<(), DriverError>` - APPLY as the tool's flow applies: a drawing or an action has applied by its clicks; a tool still in hand with the document as it was is applied by Enter, and put down after.
   - `pub(super) fn enter_if_waiting(&mut self, before: &Snapshot) -> Result<(), DriverError>` - Enter pressed when the tool is still in hand with the document as it was at `before`, or holding a step it made until Enter (a joint made at its second click); not watched, so the time of an Apply is measured without the checks after it.
@@ -368,9 +371,9 @@ THE PREVIEW OF A TOOL, read as the window holds it: the body a kernel trial woul
 Hidden fields and groups of modes shown before they are used: the one job owned here is the choices of the bar a
 
 - `impl Run<'_>`
-  - `pub(super) fn reveal(&mut self, field: &FieldKey) -> Result<(), DriverError>` - A FIELD HIDDEN NOW SHOWN as a person shows it before typing: the switches and the modes its condition names set through the bar ([`qymcad_tool::Condition::reveal`]), the switches first - a group of modes of a second direction stands only once its switch is on; nothing for a field shown, or one no mode or switch shows.
+  - `pub(super) fn reveal(&mut self, field: &FieldKey) -> Result<(), DriverError>` - A FIELD HIDDEN NOW SHOWN as a person shows it before typing: the switches and the modes its condition names set through the bar ([`qymcad_tool::Condition::reveal`]), the switches standing now first - a group of modes of a second direction stands only once its switch is on; nothing for a field shown, or one no mode or switch shows.
   - `pub(super) fn reveal_group(&mut self, group: &ModeKey) -> Result<(), DriverError>` - A GROUP OF MODES HIDDEN NOW SHOWN as a person shows it before choosing in it: as [`Run::reveal`] shows a field - the axis of a bar of stock stands once "Bar" is chosen.
-  - `fn reveal_hidden(&mut self, hidden: &Hidden<'_>) -> Result<(), DriverError>` - The modes and switches the condition of `hidden` names set, the switches first.
+  - `fn reveal_hidden(&mut self, hidden: &Hidden<'_>) -> Result<(), DriverError>` - The modes and switches the condition of `hidden` names set, the switches standing now first.
 - `enum Hidden` - What of the tool in hand is hidden now: a field or a group of modes.
 
 ## `qymcad_harness::contract::values`
@@ -378,8 +381,11 @@ Hidden fields and groups of modes shown before they are used: the one job owned 
 THE VALUES OF A FIELD, typed through the window: its range swept (each number of [`value_sweep`] builds, or is
 
 - `enum Applied` - Whether typing a value changed the document.
+- `struct BadTyped` - What a bad text is typed into and judged by.
 - `struct Typed` - What typing one number of the sweep came to: the refusal at the field, whether it changed the document, the refusals said.
 - `struct Built` - What a value of the sweep built.
+- `enum MadeNow` - What an applied value made, as two values are told apart by it.
+- `fn whole_turns(spec: &ValueSpec, built: [&Built; 2]) -> bool` - Whether every one of `built` is a whole turn of the angle `spec` is of: a whole turn forward and one back are one body.
 - `fn formula_of(value: f64) -> String` - A formula with no names that comes to a number: the number tripled, then divided by three.
 - `fn over_parameter(value: f64) -> String` - A formula over the named value of the harness that comes to a number: the number times the value, divided by the value's number.
 - `enum Written` - How a value is written into a field: its number as a person types it there, or a formula coming to it.
@@ -387,18 +393,29 @@ THE VALUES OF A FIELD, typed through the window: its range swept (each number of
   - `pub(super) fn valid_values(&mut self, about: &About) -> Result<Done, DriverError>` - EVERY VALUE OF THE FIELD'S RANGE: the typical values make what the contract says, and so does a formula of numbers coming to the first of them; every number the sweep of the field's spec types (its ends, zero where taken, a fraction) is taken by the field and builds, or is refused for what it would build, in words, never as a value out of range.
   - `fn typical_faults(&mut self, field: &FieldKey, cases: &[FieldCase]) -> Result<Vec<PointFault>, DriverError>` - The typical values typed, each as a number and as a formula coming to it, making what the contract says.
   - `fn sweep_faults(&mut self, field: &FieldKey, spec: &ValueSpec, typical: f64) -> Result<Vec<PointFault>, DriverError>` - Every number of the sweep of the field's spec typed: taken and built, or refused for what it would build, in words, never as a value out of range; two values that build a body the same to the last bit read as one.
+  - `fn made_now(&mut self) -> Option<MadeNow>` - What the tool made, measured to tell two values apart; `None` where nothing of the kind stands.
   - `fn typed(&mut self, field: &FieldKey, text: &str) -> Result<Typed, DriverError>` - One number typed into the field after the ordinary clicks and applied: the refusal standing at the field, whether the document changed, and the refusals said.
+  - `fn ordinary_to_type(&mut self, field: &FieldKey) -> Result<Snapshot, DriverError>` - THE ORDINARY USE UP TO THE VALUE of `field`: its clicks made, or, for a value typed before them ([`Run::typed_before_clicks`]), the tool taken alone.
+  - `fn placed_in(&mut self, field: &FieldKey, setup: Setup) -> Result<Option<Snapshot>, DriverError>` - The tool taken on the contract's fixture built as `setup` says, no click made, where `field` is typed before the clicks; `None`, nothing built, where it is typed after them.
+  - `fn typed_before_clicks(&self, field: &FieldKey) -> bool` - Whether a person types `field` before the clicks: the click that places what the tool makes lays it and puts the tool down (the height of a text), or the field stands only while the shape is not laid (the sides of a polygon: laid by its last click, it is opened with fields of its own).
+  - `fn placed_and_applied(&mut self, field: &FieldKey, before: &Snapshot) -> Result<(), DriverError>` - The value typed into `field` applied: by the clicks still to come, or by Enter.
   - `fn ordinary_for(&mut self, field: &FieldKey) -> Result<Snapshot, DriverError>` - THE USE A FIELD'S SWEEP IS TYPED AFTER: a field shown only in a mode is typed on the document the contract gives for that mode, with its clicks, where the field acts - the setback of a corner of three edges, which the one edge of the ordinary clicks has none of: every setback builds the same body there; any other field after the ordinary clicks.
+  - `fn named_by_command(&self, field: &FieldKey) -> Option<ModeIs>` - The mode a field is shown in that no list offers, only a command of the tool names it (the angle of the circular pattern of components); `None` for every other field.
+  - `fn command_mode(&self, condition: &Condition) -> Option<ModeIs>` - The mode a condition asks for that only a command of the tool names, other than the one a plain take stands in.
   - `fn fixture_showing(&self, field: &FieldKey) -> Option<FixtureCase>` - The case of another document the sweep of `field` is typed on: the one that names it among its sweeps, else one whose mode or switch shows a field a fresh take hides; `None` for any other field or with no such case.
   - `fn refused_by_sweep(&self, typed: &Typed) -> bool` - Whether a number of the sweep was refused when it should have been taken: refused as a value, or a change the contract makes made by none, with no words.
-  - `fn tells_apart(&self) -> bool` - Whether another number shows as another outcome: only a body or a sheet is measured with its bounds; a sketch, pieces and parts are counted, and the fields of a tool of tolerances alone (the recognition of a block's mesh: the same six planes at every value) rightly build the same.
+  - `fn tells_apart(&self) -> bool` - Whether another number shows as another outcome: only a body, a sheet or a datum is measured with where it stands; a sketch, pieces and parts are counted, and the fields of a tool of tolerances alone (the recognition of a block's mesh: the same six planes at every value) rightly build the same.
   - `fn answered_after_fixture(&mut self, faults: Vec<PointFault>) -> Result<Done, DriverError>` - The fixture built and checked when a point has nothing of its own to type, with the faults found before.
   - `pub(super) fn invalid_values(&mut self, about: &About) -> Result<Done, DriverError>` - EVERY BAD TEXT IS REFUSED AT THE FIELD: typed into it after the ordinary clicks (a field shown only in a mode after the clicks of the case of that mode), it stands refused at that field (an empty field waits for its value), and Enter keeps the tool in hand and the document as it was.
+  - `fn bad_text(&mut self, typed: &BadTyped, bad: &BadText) -> Result<Vec<PointFault>, DriverError>` - ONE BAD TEXT TYPED AND APPLIED: refused at its field, the tool kept in hand and the document as it was.
+  - `fn bad_applied(&mut self, field: &FieldKey, before: &Snapshot) -> Result<Vec<PointFault>, DriverError>` - A bad text applied as a person would, by Enter and by the clicks still to come of a field typed before them: the tool put down or the document changed is a fault.
+  - `fn slot_waited_for(&self) -> Option<qymcad_tool::SlotKey>` - The slot the tool in hand waits for a pick of.
   - `fn stands_refused(&self, field: &FieldKey, bad: &BadText) -> bool` - Whether the tool in hand holds a bad text refused at its field: the check refused at that field, or, for an empty field, the draft waiting for its value.
   - `fn refusal_at_field(&self, field: &FieldKey) -> Option<RefusalKind>` - The cause of the refusal standing at a field of the tool in hand, if one stands there.
   - `pub(super) fn field_spec(&self, field: &FieldKey) -> Option<ValueSpec>` - THE SPEC A FIELD OF THE TOOL IN HAND IS JUDGED BY, from the one place it is declared; `None` for a field the operation alone judges (the drive of a joint follows the kind of joint not chosen yet).
   - `pub(super) fn by_parameter(&mut self, about: &About) -> Result<Done, DriverError>` - A FIELD TAKES THE NAME OF A VALUE: on the contract's fixture with a named value made first, a formula over that name coming to the typical value builds what the typical number builds there.
   - `pub(super) fn formula_kept(&mut self, about: &About) -> Result<Done, DriverError>` - A formula typed into the field stays a formula on the reopened record: the field typed after the clicks of the case that shows it, and shown again on the reopened tool as a person shows it (a rounding reopens by its radius, its chord shown by choosing the chord).
+  - `fn same_value_shown(&self, field: &FieldKey) -> FieldKey` - The field of the tool in hand that shows the value `field` gives: `field` itself where it is shown, else the one shown of the same value (the sides of a polygon typed while it is drawn stand in a field of the laid polygon).
   - `pub(super) fn item_values(&mut self, about: &About) -> Result<Done, DriverError>` - A NUMBER GIVEN TO ONE VALUE OF A SLOT, typed into that value's row of the box after the ordinary clicks, makes what the contract says.
   - `fn item_case(&self, about: &About) -> Option<qymcad_tool::ItemCase>` - The case of the contract for the value of a slot `about` names, where its field is a field per value.
 
@@ -486,6 +503,7 @@ THE DOORS A TOOL IS TAKEN BY, AND THE LANGUAGE CHANGED BETWEEN TWO GESTURES: a t
   - `pub fn menu_item_over(&mut self, at: Pos2, words: &str) -> Result<(), DriverError>` - THE MENU OPENED BY A RIGHT CLICK AT `at`, and its item showing `words` pressed: one the window did not show before the click, so a button of the same words elsewhere is never pressed in its place.
   - `fn row_of_kind(&self, kinds: &[qymcad_tool::RowKind]) -> Option<qymcad_doc::AnyId>` - The first record of the document whose row in the tree is of one of `kinds` - the row a person right-clicks for the menu of rows of that kind - among every record ([`qymcad_doc::each_record`]).
   - `pub fn search_for(&mut self, name: &str) -> Result<(), DriverError>` - RUN A COMMAND BY ITS NAME typed in the search of the commands: the search opened by its key, the name typed, the row it lists pressed.
+  - `pub(crate) fn search_for_row(&mut self, name: &str, place: usize) -> Result<(), DriverError>` - The row at `place` among the rows the search of the commands lists under `name`, pressed: two workbenches may name a command alike.
   - `pub fn command_named(&self, name: &str) -> Option<CommandId>` - The command of the registry a search reaches by its words.
   - `pub fn command_buttons(&self) -> Vec<CommandButton>` - THE BUTTONS OF THE COMMANDS of the registry on the bar of tools, each with its words and where it stands.
   - `pub fn tools_bar(&self) -> Option<Rect>` - THE BAR OF THE TOOLS of the workbench worked in, as it stands on screen: the box holding every button of a command of the registry shown; `None` when no such button is on screen.
@@ -642,7 +660,7 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
 - `pub(crate) const WINDOW: &str` - The role the accessibility tree gives a window of the shell.
 - `const SAME_LINE: f32` - How far apart two widgets of one line of a bar stand at most, up and down, points.
 - `const RIGHT_AFTER: f32` - How far right of a readout the cross of its slot stands at most, points: the spacing of an item of a bar.
-- `pub fn words_of(node: &SeenNode) -> Option<&str>` - THE WORDS A WIDGET SHOWS: the value of a label, the label of every other widget.
+- `pub fn words_of(node: &SeenNode) -> Option<&str>` - THE WORDS A WIDGET SHOWS: the value of a label (a link, a label too, has them as its label), the label of every other widget.
 - `const ICONS: std::ops::RangeInclusive<char>` - The first and the last character of the font of icons (the Private Use Area the icons of the program are drawn from): a label that starts with an icon is read by the words after it.
 - `pub(crate) fn is_icon(c: char) -> bool` - Whether a character is drawn from the font of icons.
 - `const SUBMENU: char` - The arrow the toolkit sets after the words of an item that opens a submenu, which it reads out with them.
@@ -690,8 +708,11 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
   - `pub fn bar_button(&self, words: &str) -> Option<SeenNode>` - THE BUTTON OF THE BAR OF THE TOOLS showing `words`: a square of an icon inside the window - a chip of a tool's bar, a row of the properties or of a menu may say the same words and is no such button.
   - `fn pressable(&self, name: &str) -> Option<Pos2>` - Where the button or the menu item named `name` stands in the window; `None` when none stands there.
   - `pub fn take(&mut self, tool: &ToolId) -> Result<(), DriverError>` - TAKE A TOOL by the command that takes it (the one with no preset first), and check it is in hand.
+  - `fn take_with(&mut self, tool: &ToolId, command: &CommandId) -> Result<(), DriverError>` - `command` run and `tool` in hand after it.
+  - `pub fn take_named(&mut self, tool: &ToolId, mode: &qymcad_tool::ModeIs) -> Result<(), DriverError>` - TAKE `tool` BY ITS COMMAND THAT PRESETS `mode`: the circular pattern of components, whose kind no list offers.
   - `pub(crate) fn command_taking(&self, tool: &ToolId) -> Result<qymcad::harness::CommandSeen, DriverError>` - THE COMMAND THAT TAKES `tool` as a person finds the tool: the one that takes it bare, else one of its presets.
   - `pub fn commands_take(&self, tool: &ToolId) -> bool` - Whether a command row of the registry takes `tool`.
+  - `pub fn may_take(&self, tool: &ToolId) -> bool` - Whether the command that takes the tool stands and may run now.
   - `pub fn tool_in_hand(&self) -> Option<ToolId>` - The tool in hand.
   - `pub fn values_held(&self) -> Option<usize>` - HOW MANY VALUES THE TOOL IN HAND HOLDS in all its slots together; `None` with no tool in hand, so a count of none is never read off a tool that fell out of the hand.
   - `pub fn edges_lit(&self) -> usize` - HOW MANY EDGES THE TOOL IN HAND LIGHTS as the ones it will take beyond its clicks, before Enter (`Derived::taken`); none with no tool in hand.
@@ -783,6 +804,7 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub const LONE_SPOT: qymcad_math::Point2` - The lone point of [`Drawn::Spots`], on the sheet of its sketch.
 - `pub(super) fn lined_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH A LINE OF A SKETCH ON A SETUP: [`sketched_block_on_setup`] of [`Drawn::Line`].
 - `pub(super) fn sketched_block_on_setup(driver: &mut Driver, setup: Setup, drawn: Drawn) -> Result<(), DriverError>` - THE BLOCK WITH A SKETCH ON A SETUP: the block brought into the Machining by a click on its top, the CAD worked in again to draw a sketch on its top holding `drawn`, the Machining chosen again and a setup made by a click on the top of the copy at (35, 25); nothing selected.
+- `fn clicked(driver: &mut Driver, code: qymcad_tool::Code, at: &[qymcad_math::Point2]) -> Result<(), DriverError>` - A shape of the sketch drawn by the clicks of its tool `code`.
 - `pub(super) fn line_selected_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH ITS SKETCH SELECTED ON A SETUP: [`lined_block_on_setup`], the CAD worked in, the sketch of the line selected by its row of the tree, and the Machining chosen again holding it selected.
 - `pub(super) fn sketch_selected_on_setup(driver: &mut Driver, setup: Setup, drawn: Drawn) -> Result<(), DriverError>` - THE BLOCK WITH ITS SKETCH SELECTED ON A SETUP: [`sketched_block_on_setup`] of `drawn`, the CAD worked in, the sketch selected by its row of the tree, and the Machining chosen again holding it selected.
 - `pub(super) fn block_and_drum_in_machining(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK AND A ROUND BODY ROUND IT, BOTH BROUGHT INTO THE MACHINING, as a person makes them: an assembly, the block a part of it brought in by its top; back in the CAD a second part, [`qymcad_tool::kit::DRUM`] round the block, brought in by its top - its copy laid beside the block on the table, as it stands round it in the CAD; the Machining worked in with nothing selected.
@@ -814,11 +836,12 @@ THE DOCUMENTS THE TOOL CONTRACTS START FROM, each built through the driver as a 
 
 - `pub enum Fixture` - A DOCUMENT A CONTRACT STARTS FROM.
 - `impl Fixture`
-  - `pub const ALL: [Fixture; 63]` - Every fixture.
+  - `pub const ALL: [Fixture; 67]` - Every fixture.
   - `pub fn code(self) -> &'static str` - The code a contract names the fixture by.
   - `pub fn of(fixture: &FixtureRef) -> Option<Fixture>` - The fixture a contract names; `None` for a document of a plugin's archive or a code the harness does not build.
   - `pub fn missing(contracts: &[ToolContract]) -> Vec<FixtureRef>` - Every fixture the contracts name that the harness does not build: empty when the catalogue is whole.
   - `pub fn of_curve(kind: CurveKind) -> Fixture` - The sketch of the harness holding one curve of `kind`.
+  - `pub fn of_curve_on_setup(kind: CurveKind) -> Fixture` - The block of the harness on its setup, one curve of `kind` drawn on its top.
   - `pub fn build(self, driver: &mut Driver) -> Result<(), DriverError>` - BUILD THE FIXTURE through the driver, from a new document, as a person builds it.
   - `pub fn build_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - BUILD THE FIXTURE as `setup` places it: in a part of an assembly, in a sub-assembly, with a named value made first, always from the CAD. What the tools keep is forgotten first, as on a fresh home ([`Driver::forget_kept`]): a tool keeps the choices it was put down with until its next take, and the gestures of a fixture take them - a dimension kept on the arc length refuses the line of a block, a rectangle kept from its centre lays a plane 80 x 30 where 40 x 30 was meant, a fillet kept with "Radius per edge" ticked hides the "Add a point" its ordinary clicks press.
   - `fn laid_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The fixture laid as `setup` places it, the choices the tools keep forgotten before ([`Fixture::build_in`]).
@@ -987,6 +1010,8 @@ WHAT A TOOL LEFT BEHIND, MEASURED AS A PERSON SEES IT: the bodies the scene show
 - `fn section(driver: &Driver, code: &str) -> Option<SectionOutcome>` - The section of `code` the document holds, by the side files and the records it holds; `None` for a document that holds none.
 - `struct Placed` - A datum of the timeline and the part whose node holds it.
 - `fn last_datum(driver: &Driver) -> Option<DatumOutcome>` - THE LAST DATUM OF THE TIMELINE as the rebuild placed it, and the kind of the component holding it; `None` with no datum made or none placed.
+- `pub(crate) struct DatumStanding` - A datum as the rebuild placed it, a plane with its axes, and the kind of the component holding it.
+- `pub(crate) fn last_datum_placed(driver: &Driver) -> Option<DatumStanding>` - The last datum of the timeline as the rebuild placed it; `None` with no datum made or none placed.
 - `fn compare_datum(pair: Against<&DatumOutcome>, out: &mut Vec<Mismatch>)` - The datum `pair.got` against `pair.want`: the same level, and standing where it is wanted - a plane holding the plane wanted, an axis through the points of the one wanted and parallel to it, a point at the point - within the sameness of a point, the axes parallel within `tol::PARALLEL`.
 - `fn compare_measured(pair: Against<&Outcome>, slack: &Slack, out: &mut Vec<Mismatch>)` - Every number of `found` against `expected`, of one kind.
 - `fn near(what: Measured, pair: Against<f64>, slack: &Slack) -> bool` - Whether a number found is near the one wanted, by what it counts: a volume or an area within the slack of the contract or a share of it, a count exactly, a length of a line within the solver's tolerance.

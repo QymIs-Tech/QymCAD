@@ -318,3 +318,74 @@ fn the_plan_has_a_folder_of_parts_over_one_of_setups_and_every_tick_hides_what_i
     let apart = crate::pictures_apart(qymcad_harness::Against { want: &before_folder, got: &back });
     assert!(apart <= crate::SAME_SHARE, "the view ticked back is not the one it was: {apart} of the pixels differ");
 }
+
+/// A TICK PUT BACK MOVES NO CAMERA after the table was looked at whole over parts hidden: every part unticked, the
+/// machine tool taken - the view goes onto the whole table - and given up, then the parts ticked back.
+#[test]
+fn parts_ticked_back_after_the_machine_was_looked_at_move_no_camera() {
+    let mut driver = crate::start("machining-tree-machine-looked-at");
+    let tops = crate::machining::two_blocks_brought_in(&mut driver);
+    let run = qymcad_harness::RunOn { aim: &tops[0], command: code!("setup"), ends: qymcad_harness::RunEnds::Applied };
+    qymcad_harness::run_on(&mut driver, run).expect("a setup made");
+    driver.clear_selection().expect("nothing selected");
+    driver.settle().expect("the program comes to rest");
+    let shown = crate::view_picture(&mut driver);
+    let folder = driver.harness().say(&Phrase::new(key!("cam-plan-parts-folder")).with("n", Arg::count(2)));
+    driver.press_row_tick(&folder).expect("the tick pressed");
+    driver.settle().expect("the program comes to rest");
+    let hidden = driver.view().expect("the view").camera;
+    let no_parts = crate::view_picture(&mut driver);
+    driver.run_named(qymcad::harness::MACHINING, code!("machine")).expect("the tool taken");
+    driver.set_mode(&crate::machining::machine("typical-hobby")).expect("a machine chosen");
+    driver.settle().expect("the program comes to rest");
+    let whole = driver.view().expect("the view").camera;
+    driver.put_down().expect("the tool given up");
+    driver.settle().expect("the program comes to rest");
+    let before = driver.view().expect("the view").camera;
+    driver.press_row_tick(&folder).expect("the tick pressed");
+    driver.settle().expect("the program comes to rest");
+    let after = driver.view().expect("the view").camera;
+    let back = crate::view_picture(&mut driver);
+    driver.quit();
+    let gone = crate::pictures_apart(qymcad_harness::Against { want: &shown, got: &no_parts });
+    assert!(gone > crate::SAME_SHARE, "GUARD: the parts unticked stay in the view: {gone} of the pixels moved");
+    let came = crate::pictures_apart(qymcad_harness::Against { want: &no_parts, got: &back });
+    assert!(came > crate::SAME_SHARE, "GUARD: the parts ticked back are not in the view: {came} moved");
+    assert_ne!(whole, hidden, "GUARD: the machine tool does not look at the table whole");
+    assert_eq!(after, before, "the parts ticked back moved the camera");
+}
+
+/// PARTS TICKED OFF AND BACK ONE BY ONE MOVE NO CAMERA with no setup made and no machine of a known table: the plate is
+/// laid round the parts left in the view, so it changes with every tick, and the view stands still over it, read in the
+/// frame of the plate it is seated in ([`qymcad_view::Camera::in_level`]). Each tick takes its part out of the view
+/// or brings it back.
+#[test]
+fn parts_ticked_off_and_back_one_by_one_move_no_camera() {
+    let mut driver = crate::start("machining-tree-one-by-one");
+    let _tops = crate::machining::two_blocks_brought_in(&mut driver);
+    driver.clear_selection().expect("nothing selected");
+    driver.settle().expect("the program comes to rest");
+    let parts = crate::machining::part_rows(&driver);
+    let [first, second] = parts.as_slice() else { panic!("GUARD: two parts, {parts:?}") };
+    let over_plate = |driver: &mut Driver| driver.view().expect("the view").camera.in_level();
+    let camera = over_plate(&mut driver);
+    let mut faults = Vec::new();
+    for (row, left) in [first, second, first, second].into_iter().zip([1, 0, 1, 2]) {
+        driver.press_row_tick(row).expect("the tick pressed");
+        driver.settle().expect("the program comes to rest");
+        let stands = over_plate(&mut driver);
+        let slid = stands.target.distance(camera.target);
+        if slid > tol::WELD.mm || stands.scale != camera.scale || stands.orbit != camera.orbit {
+            faults.push(format!(
+                "{left} parts left: the camera moved by {slid} mm, from {:?} to {:?}",
+                camera.scale, stands.scale
+            ));
+        }
+        let seen = crate::machining::spread(&crate::machining::laid(&mut driver)).copies.len();
+        if seen != left {
+            faults.push(format!("{left} parts left: {seen} copies in the view"));
+        }
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+}

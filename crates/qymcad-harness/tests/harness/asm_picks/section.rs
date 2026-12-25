@@ -2,7 +2,7 @@
 //! in either workbench, left on after Enter it keeps its bar and box until closed, and one of another workbench left
 //! on gives way to this one's at one press.
 
-use qymcad_harness::{Driver, Fixture};
+use qymcad_harness::{Driver, Fixture, NewDoc};
 use qymcad_phrase::{Key, Tone, key};
 use qymcad_tool::{Aim, code};
 
@@ -196,7 +196,7 @@ fn the_section_left_on_after_enter_keeps_its_bar_and_box_until_closed() {
         if over.contains(&"sec-flip-btn") || back != standing || seen(&mut driver).shown.is_none() {
             faults.push(format!("{}: another tool over it {over:?}, put down {back:?}", row.bench));
         }
-        driver.new_document(qymcad_harness::NewDoc::Part).expect("a new document");
+        driver.new_document(NewDoc::Part).expect("a new document");
         driver.settle().expect("settled");
         let fresh = seen(&mut driver);
         let bar = left_on(&mut driver);

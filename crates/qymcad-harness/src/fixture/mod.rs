@@ -162,6 +162,18 @@ pub enum Fixture {
     /// The block brought into the Machining, a sketch on its top holding a circle of radius 3 about (10, 10) and a lone
     /// point at (30, 20) drawn after in the CAD, and a setup of its copy; nothing selected: places of holes to drill.
     SpottedBlockOnSetup,
+    /// [`Fixture::LinedBlockOnSetup`] with an arc of radius 10 about (15, 15) from (5, 15) by
+    /// (15, 5) to (21, 7) in place of the line; every one passes (15, 5).
+    ArcOnSetup,
+    /// [`Fixture::LinedBlockOnSetup`] with a circle of radius 10 about (15, 15) in place of the line;
+    /// every one passes (15, 5).
+    CircleOnSetup,
+    /// [`Fixture::LinedBlockOnSetup`] with an ellipse about (15, 12), its major radius 10 along X and
+    /// its minor 7, in place of the line; every one passes (15, 5).
+    EllipseOnSetup,
+    /// [`Fixture::LinedBlockOnSetup`] with a spline through (5, 2), (11, 7), (19, 3) and (25, 8) in
+    /// place of the line; every one passes (15, 5), the spline between two of its points.
+    SplineOnSetup,
     /// [`Fixture::BlockOnSetup`] with "Contour" applied on the top of its copy: the first operation of the plan,
     /// "Contour 1"; nothing selected.
     ContourOnSetup,
@@ -180,7 +192,7 @@ pub enum Fixture {
 
 impl Fixture {
     /// Every fixture.
-    pub const ALL: [Fixture; 63] = [
+    pub const ALL: [Fixture; 67] = [
         Fixture::RectangleInSketch,
         Fixture::SizedRectangleInSketch,
         Fixture::RectangleSidePicked,
@@ -239,6 +251,10 @@ impl Fixture {
         Fixture::StrokedBlockOnSetup,
         Fixture::StrokeSelectedOnSetup,
         Fixture::SpottedBlockOnSetup,
+        Fixture::ArcOnSetup,
+        Fixture::CircleOnSetup,
+        Fixture::EllipseOnSetup,
+        Fixture::SplineOnSetup,
         Fixture::ContourOnSetup,
         Fixture::ChangedBlockOnSetup,
         Fixture::TemplateChosenOnSetup,
@@ -308,6 +324,10 @@ impl Fixture {
             Fixture::StrokedBlockOnSetup => "stroked-block-on-setup",
             Fixture::StrokeSelectedOnSetup => "stroke-selected-on-setup",
             Fixture::SpottedBlockOnSetup => "spotted-block-on-setup",
+            Fixture::ArcOnSetup => "arced-block-on-setup",
+            Fixture::CircleOnSetup => "circled-block-on-setup",
+            Fixture::EllipseOnSetup => "ellipsed-block-on-setup",
+            Fixture::SplineOnSetup => "splined-block-on-setup",
             Fixture::ContourOnSetup => "contour-on-setup",
             Fixture::ChangedBlockOnSetup => "changed-block-on-setup",
             Fixture::TemplateChosenOnSetup => "template-chosen-on-setup",
@@ -353,6 +373,18 @@ impl Fixture {
             CurveKind::Circle => Fixture::CircleInSketch,
             CurveKind::Ellipse => Fixture::EllipseInSketch,
             CurveKind::Spline => Fixture::SplineInSketch,
+        }
+    }
+
+    /// The block of the harness on its setup, one curve of `kind` drawn on its top.
+    #[must_use]
+    pub fn of_curve_on_setup(kind: CurveKind) -> Fixture {
+        match kind {
+            CurveKind::Line => Fixture::LinedBlockOnSetup,
+            CurveKind::Arc => Fixture::ArcOnSetup,
+            CurveKind::Circle => Fixture::CircleOnSetup,
+            CurveKind::Ellipse => Fixture::EllipseOnSetup,
+            CurveKind::Spline => Fixture::SplineOnSetup,
         }
     }
 
@@ -449,6 +481,10 @@ impl Fixture {
                 machining::sketch_selected_on_setup(driver, setup, machining::Drawn::Stroke)
             }
             Fixture::SpottedBlockOnSetup => machining::sketched_block_on_setup(driver, setup, machining::Drawn::Spots),
+            Fixture::ArcOnSetup => machining::sketched_block_on_setup(driver, setup, machining::Drawn::Arc),
+            Fixture::CircleOnSetup => machining::sketched_block_on_setup(driver, setup, machining::Drawn::Circle),
+            Fixture::EllipseOnSetup => machining::sketched_block_on_setup(driver, setup, machining::Drawn::Ellipse),
+            Fixture::SplineOnSetup => machining::sketched_block_on_setup(driver, setup, machining::Drawn::Spline),
             Fixture::ContourOnSetup => machining::contour_on_setup(driver, setup),
             Fixture::ChangedBlockOnSetup => machining::changed_block_on_setup(driver, setup),
             Fixture::TemplateChosenOnSetup => machining::template_chosen_on_setup(driver, setup),

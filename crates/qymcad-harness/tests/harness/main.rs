@@ -3,6 +3,7 @@
 //! the chain of real use, and generated chains of edits. The contracts of every tool run in a binary of their own
 //! (`tests/contracts`).
 
+mod arrow_box;
 mod asm_bars;
 mod asm_copies;
 mod asm_edit;
@@ -346,52 +347,6 @@ pub(crate) fn tip_on_screen(handles: &qymcad_viewport::ToolHandles, handle: &str
     }
 }
 
-/// An arrow of the tool in hand and the caption of the field its box leads with.
-pub(crate) struct ArrowBox<'a> {
-    /// The handle of the arrow.
-    pub(crate) handle: &'a str,
-    /// The caption of the field.
-    pub(crate) caption: &'a str,
-}
-
-/// THE BOX OF THE TOOL IN HAND STANDS BY THE TIP OF ITS ARROW, clear of the arrow: the box of the field after the
-/// caption stands within `BY_TIP` points of the tip and off the line from the foot to it. A fault in words otherwise.
-pub(crate) fn box_by_arrow(driver: &mut Driver, at: &ArrowBox<'_>) -> Result<(), String> {
-    let ArrowBox { handle, caption } = *at;
-    let handles = laid_handles(driver).ok_or("no tool in hand")?;
-    let arrow = arrow_on_screen(&handles, handle).ok_or_else(|| format!("no arrow {handle} on screen"))?;
-    let foot = qymcad_ui::pos_of(arrow.from);
-    let tip = qymcad_ui::pos_of(arrow.to);
-    // the field of this caption nearest the tip: a box writing the caption twice (an origin and a direction) holds the
-    // one by the arrow and another a few rows down
-    let field = driver
-        .fields_at_geometry(caption)
-        .into_iter()
-        .filter_map(|node| node.bounds)
-        .min_by(|a, b| a.distance_to_pos(tip).total_cmp(&b.distance_to_pos(tip)));
-    let field = field.ok_or_else(|| format!("no field after {caption:?} at the geometry"))?;
-    // the box runs from its first field down to its button, which stands under the fields at the geometry
-    let apply = driver.say(qymcad_phrase::key!("cmd-apply-enter"));
-    let button = driver
-        .widgets(&apply)
-        .into_iter()
-        .filter_map(|node| node.bounds)
-        .filter(|rect| rect.top() > field.bottom())
-        .min_by(|a, b| a.distance_to_pos(field.center()).total_cmp(&b.distance_to_pos(field.center())));
-    let from_tip = button.map_or(field, |button| field.union(button)).distance_to_pos(tip);
-    let over = (0_u8..=10).any(|step| field.contains(foot.lerp(tip, f32::from(step) / 10.0)));
-    if from_tip > BY_TIP || over {
-        return Err(format!(
-            "the box of the field {field:?} stands {from_tip} points from the tip {tip:?} of the arrow from {foot:?}"
-        ));
-    }
-    Ok(())
-}
-
-/// The farthest a box by an arrow stands from the arrow's tip, points: the rings and the arrow it stands clear of reach
-/// some 60 about it.
-const BY_TIP: f32 = 80.0;
-
 /// A press on the arrow `arrow` two thirds of the way to its tip, carried `points` further along it.
 pub(crate) fn along_arrow(arrow: qymcad_pick::ScreenSegment, points: f32) -> qymcad_harness::DragPath {
     let foot = qymcad_ui::pos_of(arrow.from);
@@ -414,6 +369,7 @@ pub(crate) fn tree_shows(driver: &Driver, words: &str) -> bool {
         .any(|node| node.bounds.is_some_and(|rect| rect.left() < TREE_RIGHT))
 }
 
+pub(crate) use arrow_box::{ArrowBox, BoxPlace, BoxStand, box_by_arrow, box_stand};
 pub(crate) use qymcad_harness::CHECK_BOX;
 
 /// THE ROW OF THE TREE of the record `id` ([`Driver::tree_row_of`]); the check stops when the tree does not show it.

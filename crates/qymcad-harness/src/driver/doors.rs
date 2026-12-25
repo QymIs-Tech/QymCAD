@@ -165,13 +165,22 @@ impl Driver {
     /// # Errors
     /// [`DriverError::NoSuchWords`] when the search lists no row of the name.
     pub fn search_for(&mut self, name: &str) -> Result<(), DriverError> {
+        self.search_for_row(name, 0)
+    }
+
+    /// The row at `place` among the rows the search of the commands lists under `name`, pressed: two workbenches may
+    /// name a command alike.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when the search lists no such row.
+    pub(crate) fn search_for_row(&mut self, name: &str, place: usize) -> Result<(), DriverError> {
         // the search of the commands is opened by its key, Ctrl+K, as the released program opened it, the keyboard in
         // its field
         self.key_with(egui::Key::K, egui::Modifiers::COMMAND)?;
         let before = self.widgets(name);
         self.type_text(name)?;
-        // The row the search lists is the widget of the words that was not there before and stands in the window.
-        let listed = self.widgets(name).into_iter().find(|node| !before.contains(node) && on_window(node));
+        // The rows the search lists are the widgets of the words that were not there before and stand in the window.
+        let listed = self.widgets(name).into_iter().filter(|node| !before.contains(node) && on_window(node)).nth(place);
         let Some(at) = listed.and_then(|node| node.bounds).map(|rect| rect.center()) else {
             self.escape()?;
             return Err(DriverError::NoSuchWords { words: name.to_owned() });
