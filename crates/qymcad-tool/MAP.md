@@ -1177,7 +1177,7 @@ The registry: what every workbench that is on contributes, gathered once and che
   - `pub fn grab(&mut self, grab: BodyGrab)` - The tool a click or a drag on a thing of the view takes in this workbench with nothing in hand.
   - `pub fn contract(&mut self, contract: ToolContract)` - The contract of one of its tools.
   - `pub fn section_op(&mut self, op: Arc<dyn SectionOp>)` - An operation on the add-on's own section; refused for a CAD workbench, which keeps no section.
-- `pub struct AddOnRow` - An add-on as its switch shows it in the settings: the one place an add-on switched off is seen.
+- `pub struct AddOnRow` - An add-on as its switch shows it in the settings: all that is known of one switched off.
 - `pub trait ArticleShelf` - Whether the help holds an article.
 - `pub trait WordShelf` - Whether the catalogue holds the words of a key.
 - `pub struct Shelves` - What the registry checks names against.

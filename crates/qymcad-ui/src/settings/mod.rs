@@ -6,7 +6,7 @@
 //! search through the one search rule of the words ([`Words::matches`]), and changed only by the change the window
 //! answers ([`SettingsChange`]), which the caller hands to [`qymcad_settings::SettingsStore::apply`].
 
-use crate::glyph_words;
+use crate::{NoticeSize, glyph_words};
 use std::collections::BTreeSet;
 
 use egui::{Id, RichText, ScrollArea, Ui};
@@ -32,12 +32,15 @@ use row::draw_row;
 /// The width of the list of sections, in points.
 const SECTIONS_WIDTH: f32 = 168.0;
 
-/// What only the caller knows about the window: the name a workbench gives its own section, the rows drawn by a panel
+/// What only the caller knows about the window: the name and the warning of a workbench, the rows drawn by a panel
 /// of their own (icon themes, keys, panel places, bar buttons, the adapter, the profile, a resource chosen among those
 /// on the shelf), which are changed through the same answer as every row, and the folder of the settings file shown.
 pub trait SettingsHost {
     /// The name of a workbench's section.
     fn section_name(&self, bench: &WorkbenchCode) -> Phrase;
+
+    /// What the person is warned of before the workbench is trusted, said at the top of its page.
+    fn caution(&self, bench: &WorkbenchCode) -> Option<Phrase>;
 
     /// Draws a row of kind [`RowKind::Panel`] or [`RowKind::Resource`] from its value; the new value when the person
     /// changed it.
@@ -255,6 +258,7 @@ pub fn settings_window(
                         }
                     });
                     ui.separator();
+                    page_caution(ui, &page, view, &*host);
                     let mut heading = None;
                     for row in on_page {
                         if row.place.group != heading {
@@ -290,6 +294,14 @@ pub fn settings_window(
         });
     }
     changes
+}
+
+/// The warning of the workbench that owns `page`, under its title; nothing for a page of the program's own.
+fn page_caution(ui: &mut Ui, page: &PageId, view: &SettingsView<'_>, host: &dyn SettingsHost) {
+    let Some(phrase) = page.owner().and_then(|bench| host.caution(bench)) else { return };
+    let warned = Notice { tone: Tone::Warning, phrase };
+    let _caution = crate::say(ui, &warned, NoticeSize::Line, view.palette, view.words);
+    ui.separator();
 }
 
 /// The search box over the window.

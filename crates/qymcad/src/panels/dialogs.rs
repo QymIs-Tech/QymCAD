@@ -275,6 +275,11 @@ struct SectionNames<'a> {
 }
 
 impl SettingsHost for SectionNames<'_> {
+    fn caution(&self, bench: &WorkbenchCode) -> Option<Phrase> {
+        let own = self.program.world.registry.add_ons().iter().find(|add_on| add_on.id.settings_code() == bench)?;
+        own.caution.clone().map(Phrase::of_key)
+    }
+
     fn section_name(&self, bench: &WorkbenchCode) -> Phrase {
         let registry = &self.program.world.registry;
         let titled = registry.settings().iter().find(|owned| owned.bench.settings_code() == bench);
@@ -513,8 +518,11 @@ impl Dialog<Ask> for About {
         ui.add_space(10.0);
         let warning = Notice { tone: Tone::Warning, phrase: Phrase::new(key!("about-develop-warning")) };
         let _warned = qymcad_ui::say(ui, &warning, NoticeSize::Line, &world.looks.palette, words);
-        ui.add_space(6.0);
-        ui.label(egui::RichText::new(words.say_key(key!("about-cam"))).weak().small());
+        for caution in world.registry.add_ons().iter().filter_map(|add_on| add_on.caution.clone()) {
+            ui.add_space(6.0);
+            let warning = Notice { tone: Tone::Warning, phrase: Phrase::of_key(caution) };
+            let _warned = qymcad_ui::say(ui, &warning, NoticeSize::Line, &world.looks.palette, words);
+        }
         ui.add_space(10.0);
         ui.separator();
         ui.add_space(8.0);

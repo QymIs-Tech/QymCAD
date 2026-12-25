@@ -35,8 +35,16 @@ pub trait Workbench: Send + Sync {
     /// Its name, icon and help section.
     fn head(&self) -> BenchHead;
 
+    /// WHAT THE PERSON IS WARNED OF BEFORE THE WORKBENCH IS TRUSTED (an add-on in development whose programs move a real
+    /// machine): said as a warning at the top of its page of the settings and in "About the program", there whether the
+    /// add-on is on or off. `None` by default.
+    fn caution(&self) -> Option<MessageKey> {
+        None
+    }
+
     /// Registers everything it contributes. Not called for an add-on switched off, so such an add-on has no word,
-    /// command, key, help section, settings row, icon or card on screen.
+    /// command, key, help section, settings row, icon or card on screen; its name beside its switch and its caution
+    /// ([`Workbench::caution`]) are read without it.
     ///
     /// # Errors
     ///

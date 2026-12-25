@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use qymcad_harness::{Driver, Fixture, ProgramsInto, plan_row_words};
 use qymcad_home::Chooser;
 use qymcad_math::work::{WorkKind, done_here};
-use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_phrase::{Arg, Key, Phrase, key};
 use qymcad_tool::{FieldKey, code};
 
 use crate::machining::{cam_section, enter, reopened};
@@ -86,6 +86,54 @@ pub(crate) fn programs_opened(driver: &mut Driver) {
     driver.settle().expect("the program comes to rest");
     let title = driver.say(key!("cam-programs-title"));
     assert!(driver.window(&title).is_some(), "\"Write programs\" does not open the window of the programs");
+}
+
+/// Whether the warning of the Machining is read whole inside the window titled `title`: every line of it within the
+/// window, marked by the icon of a warning.
+fn warned_in(driver: &Driver, title: Key) -> Result<(), String> {
+    let title = driver.say(title);
+    let caution = format!("{}{}", egui_phosphor::regular::WARNING, driver.say(key!("cam-caution")));
+    let window = driver.window(&title).ok_or_else(|| format!("{title}: not open"))?;
+    let seen = &driver.harness().seen().nodes;
+    let said = seen.iter().filter(|node| qymcad_harness::words_of(node).is_some_and(|words| words.contains(&caution)));
+    let places: Vec<egui::Rect> = said.filter_map(|node| node.bounds).collect();
+    match places.iter().find(|place| window.contains(place.center())) {
+        None => Err(format!("{title}: the warning is not there, it stands at {places:?}")),
+        Some(place) if !window.contains_rect(*place) => Err(format!("{title}: {place:?} runs out of {window:?}")),
+        Some(_) => Ok(()),
+    }
+}
+
+/// THE PERSON IS WARNED THAT THE MACHINING IS IN DEVELOPMENT wherever they come to it: in the window about the program
+/// with the add-on off and on, on its page of the settings and over the programs, the whole warning inside each window.
+#[test]
+fn the_warning_of_the_machining_stands_in_every_window_that_leads_to_a_program() {
+    let mut driver = crate::start("machining-caution");
+    let mut found = Vec::new();
+    let about = [key!("menu-help"), key!("help-about")];
+    driver.menu(&about).expect("Help, About");
+    driver.settle().expect("the program comes to rest");
+    found.push(warned_in(&driver, key!("win-about")));
+    let title = driver.say(key!("win-about"));
+    crate::windows::close_window(&mut driver, &title);
+    let _folder = two_contours_saved(&mut driver);
+    driver.put_down().expect("nothing in hand");
+    programs_opened(&mut driver);
+    found.push(warned_in(&driver, key!("cam-programs-title")));
+    programs_closed(&mut driver);
+    driver.menu(&about).expect("Help, About");
+    driver.settle().expect("the program comes to rest");
+    found.push(warned_in(&driver, key!("win-about")));
+    crate::windows::close_window(&mut driver, &title);
+    driver.settings_page(key!("settings-sec-addons")).expect("the page of the add-ons");
+    let name = driver.say(key!("wb-machining"));
+    let entry = crate::settings_pages::add_on_page_entry(&driver, &name).expect("the page of the Machining");
+    driver.click(entry.center()).expect("the page of the Machining is opened");
+    driver.settle().expect("the program comes to rest");
+    found.push(warned_in(&driver, key!("win-settings")));
+    driver.quit();
+    let faults: Vec<String> = found.into_iter().filter_map(Result::err).collect();
+    assert!(faults.is_empty(), "{faults:#?}");
 }
 
 /// The window "Programs" closed by its cross.

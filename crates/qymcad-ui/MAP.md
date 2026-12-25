@@ -819,7 +819,7 @@ THE PAGE OF THE COLOUR SCHEMES: the schemes side by side (the built-in ones mark
 The settings window, drawn from the rows of the settings ([`SettingRow`]) and never field by field.
 
 - `const SECTIONS_WIDTH: f32` - The width of the list of sections, in points.
-- `pub trait SettingsHost` - What only the caller knows about the window: the name a workbench gives its own section, the rows drawn by a panel of their own (icon themes, keys, panel places, bar buttons, the adapter, the profile, a resource chosen among those on the shelf), which are changed through the same answer as every row, and the folder of the settings file shown.
+- `pub trait SettingsHost` - What only the caller knows about the window: the name and the warning of a workbench, the rows drawn by a panel of their own (icon themes, keys, panel places, bar buttons, the adapter, the profile, a resource chosen among those on the shelf), which are changed through the same answer as every row, and the folder of the settings file shown.
 - `pub struct SettingsView` - What the window is drawn from: read only.
 - `pub struct CardSamples` - THE ANTIALIASING OF THE CARD PLANNED THIS RUN: the sample counts it takes, as probed on it, and the count it draws with.
 - `impl CardSamples`
@@ -835,6 +835,7 @@ The settings window, drawn from the rows of the settings ([`SettingRow`]) and ne
   - `pub fn spread(&self) -> Spread` - Whether the page shown has the whole window.
 - `pub enum SettingsAsk` - What the person asked of the settings window: one change of a row, or the reset of a whole section to its factory values.
 - `pub fn settings_window(ui: &mut Ui, view: &SettingsView<'_>, state: &mut SettingsWindowState, host: &mut dyn SettingsHost) -> Vec<SettingsAsk>` - Draws the settings window's content: the search on top; the pages on the left with the settings file under them, and the rows of the chosen page with the reset of that page under them, or, while something is searched, every row that matches across the pages - a person searches for a setting, not for a section.
+- `fn page_caution(ui: &mut Ui, page: &PageId, view: &SettingsView<'_>, host: &dyn SettingsHost)` - The warning of the workbench that owns `page`, under its title; nothing for a page of the program's own.
 - `fn search_box(ui: &mut Ui, view: &SettingsView<'_>, state: &mut SettingsWindowState)` - The search box over the window.
 - `const SEARCH_SALT: &str` - What the search box is told apart by under the window's id.
 - `const ROWS_SALT: &str` - What the scrolled rows of a section are told apart by under the window's id.

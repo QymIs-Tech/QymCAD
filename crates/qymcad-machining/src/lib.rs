@@ -134,7 +134,7 @@ mod window_rows;
 use std::sync::Arc;
 
 use qymcad_help::{SectionId, WorkbenchHelp};
-use qymcad_phrase::{Notice, Phrase, key};
+use qymcad_phrase::{Key, MessageKey, Notice, Phrase, key};
 use qymcad_tool::kit::{KitFault, bench_id, builtin};
 use qymcad_tool::{
     ActOutcome, ActionCode, AddOnSwitch, BenchAsk, BenchHead, BenchKind, BenchView, CardKey, Claim, DeclaredCard,
@@ -414,6 +414,9 @@ impl MachiningBench {
     }
 }
 
+/// What the person is warned of before a program of the Machining is run on a machine.
+const CAUTION: Key = key!("cam-caution");
+
 impl Workbench for MachiningBench {
     fn id(&self) -> WorkbenchId {
         self.id.clone()
@@ -430,6 +433,10 @@ impl Workbench for MachiningBench {
             icon: IconRef::Builtin(IconId::MachiningBench),
             help: self.help.clone(),
         }
+    }
+
+    fn caution(&self) -> Option<MessageKey> {
+        Some(builtin(CAUTION))
     }
 
     fn register(&self, reg: &mut Registrar) -> Result<(), RegisterRefusal> {

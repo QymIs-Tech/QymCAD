@@ -86,6 +86,7 @@ here for the harness to drive. No egui and no words: the frame is drawn by the i
 - `Commands::search`, `CommandMatch`, `CommandHit`, `MatchRank`, `SEARCH_ROWS` - the command search: a name before a hint, within each the commands of the workbench worked in first, at most `SEARCH_ROWS`
 - `Commands::hotkey_rows`, `Commands::by_action`, `Commands::for_chord` - the table of keys and the command a chord runs
 - `CommandRow`, `Runs`, `Needs`, `Shelf`, `CommandPlace`, `CommandPlace::CadTreeMenu` (a command of an add-on in the menu of a row of the CAD), `CommandPlace::over_canvas`, `CanvasSpot`, `OnPiece` (the menu over a thing: a face, an edge or a vertex of a body counts as the body; `CommandPlace::PieceMenu` over a piece), `MenuPath`, `RunView`, `Ran`, `RunOutcome` - one command, what it does and needs, where it is offered, what running it answers
+- `Workbench::caution`, `AddOnRow` - what the person is warned of before an add-on is trusted, held beside its switch whether it is on or off: its page of the settings and the window about the program say it
 - `Workbench::entered` - what a workbench asks as the person comes to work in it
 - `Workbench::ready` - what a workbench asks once what it waited for stands, asked at every frame of every workbench
   switched on, whichever the person works in: a file asked while its pictures were drawn, written as they stand

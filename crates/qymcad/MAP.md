@@ -641,6 +641,7 @@ THE PROGRAM'S DIALOGS, hosted by the shell: the question about unsaved work and 
 - `pub(crate) fn shown_rows(world: &crate::program::World) -> Vec<SettingRow>` - THE ROWS THE SETTINGS WINDOW SHOWS, in the order of the store: every row but the check of updates where this copy cannot ask, as the menu item of the check stands only there (released).
 - `struct SectionNames` - What the settings window asks the program: the name of a workbench's section, the rows it draws by a panel of their own, and the folder of the settings file shown.
 - `impl SettingsHost for SectionNames<'_>`
+  - `fn caution(&self, bench: &WorkbenchCode) -> Option<Phrase>`
   - `fn section_name(&self, bench: &WorkbenchCode) -> Phrase`
   - `fn fill(&mut self, ui: &mut egui::Ui, row: &SettingRow, value: &SettingValue) -> Option<SettingValue>`
   - `fn show_folder(&mut self)`

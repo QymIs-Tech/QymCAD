@@ -51,7 +51,7 @@ pub(super) fn build(
         let kind = bench.kind();
         if let BenchKind::AddOn(switch) = kind {
             let lit = switches.of(id.settings_code()).map_or(switch.default, Lit::from);
-            gathered.add_ons.push(AddOnRow { id: id.clone(), head: bench.head(), lit });
+            gathered.add_ons.push(AddOnRow { id: id.clone(), head: bench.head(), caution: bench.caution(), lit });
             if lit == Lit::Off {
                 continue;
             }

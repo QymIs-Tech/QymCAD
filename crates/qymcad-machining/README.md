@@ -41,7 +41,7 @@ others aside.
 The program of an operation is written by `output.rs`: its path laid as a program - the tool of the table it names changed
 in (said by its one name, `qymcad_tooling::shown_tool`), the spindle on, turning the way the operation asks, the coolant of the operation on,
 the moves, the coolant and the spindle off - written by `qymcad-post` for the controller of the project, one file an
-operation, named and numbered by its place in its program (`qymcad_cam::CamSection::program_plans`). The window "Programs" (`programs_window.rs`) shows
+operation, named and numbered by its place in its program (`qymcad_cam::CamSection::program_plans`). The window "Programs" (`programs_window.rs`) says at its top that the Machining is in development (`Workbench::caution`) and shows
 every program of the document as a tree (`programs_tree.rs`) - a program over its files, each with its O-number and how it stands in the
 folder of programs: written, out of date, never written, refused with why - and beside it, for a program, its name,
 its first number and its operations ticked, for a file its text by its numbered lines; a change of a program is a step

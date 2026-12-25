@@ -166,13 +166,15 @@ impl Registrar {
     }
 }
 
-/// An add-on as its switch shows it in the settings: the one place an add-on switched off is seen.
+/// An add-on as its switch shows it in the settings: all that is known of one switched off.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AddOnRow {
     /// The add-on.
     pub id: WorkbenchId,
     /// Its name, icon and help section.
     pub head: BenchHead,
+    /// What the person is warned of before it is trusted ([`crate::Workbench::caution`]).
+    pub caution: Option<MessageKey>,
     /// Its switch.
     pub lit: Lit,
 }

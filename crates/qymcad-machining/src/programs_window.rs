@@ -246,10 +246,11 @@ impl ProgramsWindow {
     /// chosen - the columns take all the height left, so a row laid under them would stand below the window.
     pub(crate) fn rows(&self, view: &BenchView<'_>, of: WindowOf<'_>) -> Vec<UiRow> {
         let desk = self.desk(view);
+        let caution = UiRow::Say(Notice { tone: Tone::Warning, phrase: Phrase::new(crate::CAUTION) });
         let made = match programs_seen(of.section, KitFrom::of_view(view, of.own), view) {
             Seen::Ready(made) => made,
-            Seen::Waiting => return vec![UiRow::Note(Phrase::new(key!("cam-programs-making")))],
-            Seen::Refused(phrase) => return vec![UiRow::Say(Notice { tone: Tone::Refusal, phrase })],
+            Seen::Waiting => return vec![caution, UiRow::Note(Phrase::new(key!("cam-programs-making")))],
+            Seen::Refused(phrase) => return vec![caution, UiRow::Say(Notice { tone: Tone::Refusal, phrase })],
         };
         let folder = folder_of(of.section, view);
         let stands = match disk_seen(&made, folder.as_deref(), view) {
@@ -284,6 +285,7 @@ impl ProgramsWindow {
         };
         let columns = vec![Column { share: TREE_SHARE, rows: vec![tree], height: ColumnHeight::Held }, beside];
         vec![
+            caution,
             UiRow::Readout(ReadoutRow {
                 caption: builtin(key!("cam-programs-folder")),
                 reads: folder_words(of.section, view),

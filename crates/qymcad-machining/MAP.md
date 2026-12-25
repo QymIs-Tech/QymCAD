@@ -1488,10 +1488,12 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
   - `fn active_opened(&self, view: &BenchView<'_>) -> BenchAsk` - What "Write programs" opens: the window of the programs, on the program of the active setup.
   - `fn contribute(&self, reg: &mut Registrar) -> Result<(), KitFault>` - Everything the Machining registers: its panels, its tools, the operations of its section of the document and its section of the help.
   - `fn register_commands(&self, reg: &mut Registrar) -> Result<(), KitFault>` - The commands of the Machining in the order of its bar, those of a group together; a tool with its contract.
+- `const CAUTION: Key` - What the person is warned of before a program of the Machining is run on a machine.
 - `impl Workbench for MachiningBench`
   - `fn id(&self) -> WorkbenchId`
   - `fn kind(&self) -> BenchKind` - An add-on, off until the person ticks it: a person who never machines never meets it.
   - `fn head(&self) -> BenchHead`
+  - `fn caution(&self) -> Option<MessageKey>`
   - `fn register(&self, reg: &mut Registrar) -> Result<(), RegisterRefusal>`
   - `fn claims(&self, view: &BenchView<'_>) -> Claim` - Never taking the window by itself: the Machining is worked in when it is the add-on chosen on the path bar, and offered in every other context.
   - `fn act(&self, action: &ActionCode, view: &BenchView<'_>, _origin: &qymcad_tool::Origin) -> ActOutcome` - "Bring part in" brings in what is selected or opens its window, "Open libraries" opens its window, "Write programs" writes the active setup, the commands on what is selected write and copy it; every other command of the Machining takes a tool.

@@ -77,6 +77,10 @@ impl SettingsHost for Host {
         Phrase::new(key!("language-name"))
     }
 
+    fn caution(&self, _bench: &WorkbenchCode) -> Option<Phrase> {
+        None
+    }
+
     fn fill(&mut self, _ui: &mut Ui, _row: &SettingRow, _value: &SettingValue) -> Option<SettingValue> {
         None
     }

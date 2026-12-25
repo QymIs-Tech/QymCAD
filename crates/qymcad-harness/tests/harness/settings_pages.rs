@@ -679,7 +679,7 @@ fn said_on_the_page_alone(driver: &Driver, words: &str) -> egui::Rect {
 }
 
 /// The entry of the page of the add-on named `name` in the list of pages on the left, if it is listed.
-fn add_on_page_entry(driver: &Driver, name: &str) -> Option<egui::Rect> {
+pub(crate) fn add_on_page_entry(driver: &Driver, name: &str) -> Option<egui::Rect> {
     let settings = settings_rect(driver);
     let entry = qymcad_ui::glyph_words(egui_phosphor::regular::PUZZLE_PIECE, name);
     settings_buttons(driver, &entry).into_iter().find(|rect| rect.center().x < settings.min.x + PAGES_LIST)
