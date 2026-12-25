@@ -206,11 +206,14 @@ pub(crate) fn section_draft(state: &ToolState, read: &ToolRead<'_>, ask: DraftAs
     if picks.is_empty() {
         return Draft::Waiting(Wanted::Slot(slot.clone()));
     }
+    if let Some(field) = usual::unread(spec, state, read) {
+        return Draft::Waiting(field);
+    }
     picks.extend(also);
     let values = spec
         .fields
         .iter()
-        .filter(|field| !(field.default == FieldDefault::Derived && state.untouched(&field.key)))
+        .filter(|field| !(field.default.by_hook() && state.untouched(&field.key)))
         .filter_map(|field| {
             let number = usual::field_number(state, &field.key, read)?;
             Some(FieldSet { field: field.key.clone(), input: ValueInput::Literal(number) })

@@ -116,7 +116,7 @@ impl Said for HeightsSaid {
 pub(crate) fn put_on(spec: &mut ToolSpec, slot: &SlotKey, of: HeightsOf) -> Result<(), KitFault> {
     let over = || bounded_spec(Quantity::Length, MOST_HEIGHT);
     let field = |spec: &mut ToolSpec, code: &'static str, caption: Key, value: ValueSpec| {
-        put_field(spec, slot, BoxField { code, caption, value, default: FieldDefault::Derived, when: None })
+        put_field(spec, slot, BoxField { code, caption, value, default: FieldDefault::Offered, when: None })
     };
     let retract = match of {
         HeightsOf::Cycle => key!("cam-retract-plane"),

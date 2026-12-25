@@ -70,7 +70,7 @@ impl BoreRecord {
             holes,
             heights: HelicalHeights::DEFAULT,
             clear: BoreClear::Whole,
-            pitch: Length::mm((tool.diameter().mm * PITCH_SHARE).min(MOST_FRESH_PITCH)),
+            pitch: Length::mm(CamTool::share_of(tool.diameter(), PITCH_SHARE).mm.min(MOST_FRESH_PITCH)),
             direction: Direction::Climb,
             finish: None,
             rates: OpRates::DEFAULT,

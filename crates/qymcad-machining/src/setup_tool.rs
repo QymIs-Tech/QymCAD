@@ -219,6 +219,9 @@ impl SetupTool {
         if parts.is_empty() {
             return Draft::Waiting(Wanted::Slot(self.parts.clone()));
         }
+        if let Some(field) = usual::unread(&self.spec, state, read) {
+            return Draft::Waiting(field);
+        }
         // the body of the stock, the point of the zero and the face set down, read only where the bar asks for them
         let picks: Vec<SlotPut> = parts.into_iter().chain(self.own_slots.iter().flat_map(put)).collect();
         let mut values = Vec::new();

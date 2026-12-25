@@ -89,7 +89,7 @@ pub(super) fn step(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -
         ToolEvent::CancelButton => cancel::pressed(host, view),
         ToolEvent::Undo => take::fresh_again(host, view),
         ToolEvent::CloseButton => take::put_down(host, PutDownWhy::Closed),
-        ToolEvent::Previewed(answer) => previewed(held, answer),
+        ToolEvent::Previewed(answer) => previewed(held, answer, view),
         ToolEvent::Applied(_) => Vec::new(),
     }
 }
@@ -693,7 +693,7 @@ fn tab(held: &mut HeldTool, way: TabWay) {
 }
 
 /// A preview answered: an answer to an older job is dropped.
-fn previewed(held: &mut HeldTool, answer: PreviewAnswer) -> Vec<HostEffect> {
+fn previewed(held: &mut HeldTool, answer: PreviewAnswer, view: &HostView<'_>) -> Vec<HostEffect> {
     let awaited = if let Stage::Checking { ticket } = held.stage { Some(ticket) } else { None };
     if heard(awaited.as_ref(), &answer.ticket) == Heard::Stale {
         return Vec::new();
@@ -701,7 +701,9 @@ fn previewed(held: &mut HeldTool, answer: PreviewAnswer) -> Vec<HostEffect> {
     match answer.preview {
         qymcad_ops::Preview::Refused(refused) => {
             let refusal = refresh::restated(&*held.tool, refused.refusal);
-            let at = usual::refusal_place(held.tool.spec(), &held.state, held.previewed.as_ref(), &refusal);
+            let draft = held.previewed.as_ref();
+            let tool = usual::RefusedTool { spec: held.tool.spec(), state: &held.state, draft, doc: &view.doc };
+            let at = usual::refusal_place(&tool, &refusal);
             // the preview of a result let go; the ghost of a rounding the kernel refused stands while the refusal does
             held.preview = None;
             held.ghost = refused.ghost;
@@ -778,8 +780,9 @@ fn applied(host: &mut ToolHost, answer: ApplyAnswer, view: &HostView<'_>) -> Vec
             let refusal = refresh::restated(&*held.tool, refusal);
             // The place of the refusal is read off the request applied, the draft: a request shown in its place is
             // never applied.
-            let applied = held.product.as_ref().and_then(Product::request);
-            let at = usual::refusal_place(held.tool.spec(), &held.state, applied, &refusal);
+            let draft = held.product.as_ref().and_then(Product::request);
+            let tool = usual::RefusedTool { spec: held.tool.spec(), state: &held.state, draft, doc: &view.doc };
+            let at = usual::refusal_place(&tool, &refusal);
             held.stage = Stage::Refused { refusal, at };
             Vec::new()
         }

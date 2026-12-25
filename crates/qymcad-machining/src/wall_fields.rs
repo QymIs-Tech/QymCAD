@@ -99,7 +99,7 @@ fn fields_of(sort: CutSort) -> Vec<WallField> {
                 code: WIDTH,
                 caption: key!("cam-slot-width"),
                 takes: tol::WELD.mm..=WIDEST_SLOT,
-                default: FieldDefault::Derived,
+                default: FieldDefault::Offered,
                 switch: None,
                 typical: 8.0,
             },

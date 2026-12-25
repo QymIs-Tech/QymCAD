@@ -22,6 +22,7 @@ A workbench: an interface plus what that interface calls. The one job owned here
 - `pub struct BenchView` - What a workbench reads: the document and the numbers of its values, the facts of the derived data, the selection, the component path worked in, the open sketch, the add-on chosen on the path bar and the switches of the path bar.
 - `pub struct BenchLaid` - What a workbench lays in the view ([`Workbench::laid`]).
 - `pub struct Stand` - WHAT IS LAID STANDS ON THIS PLATE, SEEN SO: the plate and the frame the 3D view is seated in over it, one value, so the plate stays where it stands on the screen while what lies on it is moved, turned and turned over.
+- `pub enum PlateHolds` - WHETHER ANYTHING IS THERE TO LIE ON A PLATE, drawn or not: a part hidden by its tick is there still, so the view tells a plate the last part left from one whose parts are all hidden.
 - `pub trait SketchEyes` - THE TICKS OF THE VIEW as the person set them: whether a sketch stands in the view at rest, hidden by the person or, not ticked by them, by the operation made of it ([`qymcad_scene::SketchTicks`]); how the person ticked any item, a record of an add-on too, by the one door of the ticks (`BenchAsk::HandShow`).
 - `pub struct LaidNamed` - A name typed for a record of an add-on.
 - `pub struct LaidShape` - An exact shape a workbench keeps in a side file of its section, laid in the view.
@@ -687,7 +688,12 @@ The stage of the tool in hand worked out again after its state changed: the tool
 - `fn dropped_gesture(held: &mut HeldTool) -> Option<HostEffect>` - THE GESTURE OF A DRAFT NO LONGER TRIED, dropped: the draft came to wait for a pick (the box of a shape closed by Esc, a click on the sheet that starts the next shape, the tool stepped back), so what the gesture laid is taken back and the document is as it was when the gesture began.
 - `fn dropped_view(held: &mut HeldTool) -> Option<HostEffect>` - THE VIEW OF A DRAFT NO LONGER SHOWN, given back: the section whose plane was let go (clicked again, or by Esc) stops cutting the view, as the released section did (`section_pick_click`: the plane let go, the view whole).
 - `fn borrowed(held: &mut HeldTool, borrows: Borrows) -> Vec<HostEffect>` - The view the tool borrows shown or returned: shown when it asks for one it is not shown, returned when it stops asking.
-- `fn waiting(spec: &ToolSpec, state: &ToolState, wanted: Wanted, view: &HostView<'_>) -> Stage` - THE STAGE OF A DRAFT THAT WAITS, in the order of the released gate (`trial_refusal` before the wait of a pick): a field shown whose formula the document does not take (a name it does not hold) stands refused at that field before the tool says it waits for a pick, so a wrong formula is seen as it is typed, the first such field in the order of the spec; then a field whose text does not read, or whose number of one value of its slot does not read ([`crate::FieldValue::PerItem`]), stands refused with the reason; else the tool waits.
+- `fn gives(entry: &crate::FieldEntry, name: &Ident) -> bool` - Whether the field of `entry` is given the name `name` itself.
+- `fn own_circle(entry: &crate::FieldEntry, view: &HostView<'_>) -> Option<Refusal>` - The refusal of a formula in `entry` that reads the name given to its own field; `None` for any other.
+- `fn waiting(spec: &ToolSpec, state: &ToolState, wanted: Wanted, view: &HostView<'_>) -> Stage` - THE STAGE OF A DRAFT THAT WAITS, in the order of the released gate (`trial_refusal` before the wait of a pick): a field shown whose formula the document does not take (a name it does not hold) stands refused at that field before the tool says it waits for a pick, so a wrong formula is seen as it is typed, the first such field in the order of the spec, and so does a formula that reads the name of its own field and a number the person gave past the range of its field; then a field whose text does not read, or whose number of one value of its slot does not read ([`crate::FieldValue::PerItem`]), stands refused with the reason; else the tool waits.
+- `struct Entered` - A field of a draft that waits, what stands in it, and the names the fields of the tool give.
+- `fn entry_refusal(entered: &Entered<'_>, view: &HostView<'_>) -> Option<Refusal>` - Why what stands in a field of a draft that waits is refused at once ([`waiting`]); `None` with nothing wrong yet.
+- `fn past_range(own: Option<ValueSpec>, entry: &crate::FieldEntry, view: &HostView<'_>) -> Option<Refusal>` - The refusal of the number in `entry` by the spec `own`; `None` where there is no spec, no number, or it is taken.
 - `struct Asked` - Where the effects of a refresh go, and the numbering of the jobs asked.
 - `pub(super) fn restated(tool: &dyn crate::Tool, refusal: Refusal) -> Refusal` - A refusal of the tool's own operation in the tool's words ([`crate::FrameHooks::restate`]), whether its check, its trial or its Apply refused: the check of a split tries the kernel, and its refusal of a plane crossing no face stood in the kernel's words while the trial's was restated.
 - `fn ready(held: &mut HeldTool, view: &HostView<'_>, product: &Product, asked: &mut Asked<'_>) -> Stage` - The stage of a complete draft.
@@ -698,7 +704,7 @@ The stage of the tool in hand worked out again after its state changed: the tool
 - `fn ask_preview(held: &mut HeldTool, spec: &ToolSpec, shown: OpRequest, asked: &mut Asked<'_>) -> Stage` - The preview of `shown` asked, a gesture for a draft laid in the document; the stage kept when it is the one shown already.
 - `fn view_stage(held: &mut HeldTool, request: ViewRequest, asked: &mut Asked<'_>) -> Stage` - The stage of the draft of a view: the view shown, once.
 - `fn fits(spec: &ToolSpec, product: &Product) -> bool` - Whether a draft makes what the tool's spec says it makes, one of its kinds for a spec of several; a draft that does not is a fault of the tool, refused rather than applied.
-- `fn own_refusal(spec: &ToolSpec, state: &ToolState, view: &HostView<'_>) -> Option<Stage>` - A refusal the tool's own fields give before the operation is asked: a name that does not read as a name, a number of a field of the tool's own outside its spec, a step of a placement that does not read as a number (the tool turns it into a number of the placement, so its text never reaches the request).
+- `fn own_refusal(spec: &ToolSpec, state: &ToolState, view: &HostView<'_>) -> Option<Stage>` - A refusal the tool's own fields give before the operation is asked: a name that does not read as a name, a number of a field of the tool's own outside its spec, a step of a placement that does not read as a number (the tool turns it into a number of the placement, so its text never reaches the request), a count the person gave past the most a person gives, whatever more the record holds, a formula that reads the name of its own field.
 - `fn with_names(product: Product, spec: &ToolSpec, state: &ToolState, view: &HostView<'_>) -> Product` - The draft with the names typed with the values of its fields: a request of the document carries them ([`OpRequest::Named`]), so the operation checks them with its own check and gives them in its own edit, one undo step with the values.
 - `fn judge_own(spec: &ValueSpec, input: &ValueInput, view: &HostView<'_>) -> Result<f64, Refusal>` - A number of a field of the tool's own judged by its spec over the document's names ([`ValueInput::judged`]).
 - `pub(super) fn apply(held: &mut HeldTool, counter: &Numbers) -> Vec<HostEffect>` - Hands the draft of the tool in hand to the session: one request, one undo step.
@@ -791,7 +797,7 @@ One event of the tool in hand: the transition of the stage machine. Every row of
 - `pub(super) fn esc(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect>` - Esc: a field holding the keyboard gives it up; else the tool steps back one pick, or finishes where it says Esc finishes it (applied as Enter applies); with nothing left it is put down and the document is as it was when the tool was taken.
 - `fn fold_section(held: &mut HeldTool, fold: crate::FoldIs)` - A section of the box folded or opened by its title: a field that held the keyboard and is no longer in the round of the box ([`crate::box_order`]) gives it up.
 - `fn tab(held: &mut HeldTool, way: TabWay)` - Tab and Shift+Tab: the keyboard goes round the fields of the box drawn, in the order a person meets them ([`crate::box_order`]); with none drawn it stays where it is.
-- `fn previewed(held: &mut HeldTool, answer: PreviewAnswer) -> Vec<HostEffect>` - A preview answered: an answer to an older job is dropped.
+- `fn previewed(held: &mut HeldTool, answer: PreviewAnswer, view: &HostView<'_>) -> Vec<HostEffect>` - A preview answered: an answer to an older job is dropped.
 - `fn applied(host: &mut ToolHost, answer: ApplyAnswer, view: &HostView<'_>) -> Vec<HostEffect>` - An Apply answered: an answer to another Apply is dropped; a step made says what it came to, the record it made named by the name it took in the step when the tool asks so ([`crate::Derived::said_made`]).
 
 ## `qymcad_tool::host::table`
@@ -1350,6 +1356,8 @@ A tool as data: its head, its flow, its modes, switches and presses, its pick sl
 - `impl OpField`
   - `pub fn value_field(&self) -> ValueField` - Which number of a record the field writes, without the record: the key of the number is found once the record is known, the one edited or the one made ([`qymcad_ops::value_key_of`]).
 - `pub enum FieldDefault` - What a field starts with on a fresh take.
+- `impl FieldDefault`
+  - `pub fn by_hook(&self) -> bool` - Whether the tool's `derive` hook gives the number until the person types one.
 - `pub struct SettingRef` - A number of a workbench's settings record.
 - `pub enum FieldAnchor` - Where a field stands.
 - `pub enum Naming` - Whether a name can be given with a value.
@@ -1634,6 +1642,7 @@ The inputs of a tool once what it waits for is in: what a `request` hook builds 
 
 - `pub struct Inputs` - The inputs of a tool once every shown required slot is filled and every shown field reads: what a `request` hook builds its request from.
 - `pub fn inputs<'a>(spec: &ToolSpec, state: &'a ToolState) -> Result<Inputs<'a>, Wanted>` - The inputs of `state`, or what it still waits for: the first shown required slot that is empty, in the spec's order, then the first shown field that is empty or does not read (a field of words: that is empty; a number of each value: whose own number of a value does not read).
+- `pub fn unread(spec: &ToolSpec, state: &ToolState, read: &crate::ToolRead<'_>) -> Option<Wanted>` - The first field shown that the person emptied, or typed into what comes to no number: Enter waits for it, as the number the tool offers there is not the one the person asked for.
 - `impl<'a> Inputs<'a>`
   - `pub fn value(&self, field: &FieldKey) -> Option<Value>` - The value of a field, as the record stores it.
   - `pub fn input(&self, field: &FieldKey) -> Option<&ValueInput>` - What a field holds as typed.
@@ -1648,6 +1657,17 @@ The inputs of a tool once what it waits for is in: what a `request` hook builds 
   - `pub fn lit(&self, switch: &SwitchKey) -> Lit` - The state of a switch.
   - `pub fn editing(&self) -> Editing` - What the tool edits.
   - `pub fn memo(&self) -> &crate::Memo` - The tool's own record (a freedom playing, the point a body was grabbed at).
+
+## `qymcad_tool::usual::placed`
+
+WHERE A REFUSAL OF THE OPERATION LANDS IN THE TOOL: the field, the slot or the group of modes whose input or stored
+
+- `fn drafts_datum(draft: Option<&OpRequest>) -> Drafted` - Whether a draft makes or changes a datum: a refusal of one of its numbers not made yet names the field by its caption ([`datum_label`]).
+- `enum Drafted` - What a draft makes, as far as the caption of a refused number goes.
+- `pub struct RefusedTool` - A tool whose request was refused.
+- `pub fn refusal_place(tool: &RefusedTool<'_>, refusal: &Refusal) -> InputRef` - Where a refusal of the operation lands in the tool: the field or slot or mode group whose code the refused input names (for a node or a body move not made yet, a field is also named by its caption in the kind's field table, for a datum not made yet by [`datum_label`]), the field whose stored value the refusal names by the one rule from a field and the record edited to a key ([`value_key`]), else the tool as a whole.
+- `fn input_place(spec: &ToolSpec, state: &ToolState, draft: Option<&OpRequest>, input: &InputSlot) -> InputRef` - The place of a refusal of an input the refusal names by its code: the field, then the slot, then the mode group whose code it is (for a node or a body move not made yet, a field is also named by its caption in the kind's field table, for a datum not made yet by [`datum_label`]), else the tool as a whole.
+- `fn shown_first<'a>(spec: &'a ToolSpec, state: &ToolState, fits: impl Fn(&FieldSpec) -> bool) -> Option<&'a FieldSpec>` - THE FIELD A REFUSAL LANDS AT, A SHOWN ONE FIRST: two fields of one tool may store one value of the record, one shown in each mode (the second leg of a chamfer and its angle), and a refusal of the value lands at the field the person typed it into, the one shown.
 
 ## `qymcad_tool::usual::readout`
 
@@ -1719,17 +1739,11 @@ What most tools do, written once: the state of a fresh take from the selection, 
 - `pub fn field_value_spec(field: &FieldSpec, draft: Option<&OpRequest>, editing: &Editing, doc: &DocView<'_>) -> Option<ValueSpec>` - The spec a field is judged by, from the one place it is declared: the stored value's spec for a record being edited (routed by [`Specs`]), the kind's field table of the node the draft makes, the declaration of a kind before its record exists, or the tool's own spec.
 - `fn stored_field_spec(field: &FieldSpec, draft: Option<&OpRequest>, editing: &Editing, doc: DocView<'_>) -> Option<ValueSpec>` - The spec a field's value is stored by, from the one place it is declared ([`field_value_spec`] less the bound of typing).
 - `fn typed_count(spec: ValueSpec) -> ValueSpec` - THE BOUND OF A COUNT TYPED: a count field of a tool takes at most [`qymcad_value::Limits::MAX_PATTERN_ALONG`] copies, whatever more a document holds and opens with (a file of the released program, a pattern made before).
+- `pub(crate) fn typed_bound(field: &FieldSpec, editing: &Editing, doc: DocView<'_>) -> Option<ValueSpec>` - The bound a count the person gives is held to where it is lower than the bound of the record it is stored by ([`typed_count`]); `None` for every other field, judged by its operation.
 - `pub fn declared_quantity(field: &FieldSpec) -> Option<qymcad_value::Quantity>` - The quantity a field is shown in by its declaration alone, with no document and no draft: the tool's own spec, or the spec its operation field declares for every record.
 - `fn declared_op_spec(op: OpField) -> Option<ValueSpec>` - The spec an operation field declares for every record of it, read from its table alone.
 - `fn heart(draft: &OpRequest) -> &OpRequest` - The change a draft asks at heart: the draft without the names given with it, and of a batch its first step, the steps after it being what that change takes along (as [`crate::OpKind::of`] reads a batch).
 - `fn drafted_kind(draft: Option<&OpRequest>) -> Option<Cow<'_, FeatureKind>>` - The node kind a draft makes or changes to; for a body moved, the move its numbers are judged as, so the fields of a Body-kind tool that moves a body read the move's field table.
-- `fn drafts_datum(draft: Option<&OpRequest>) -> Drafted` - Whether a draft makes or changes a datum: a refusal of one of its numbers not made yet names the field by its caption ([`datum_label`]).
-- `fn changes_datum(draft: Option<&OpRequest>) -> Option<Id<Node>>` - The node a draft changes the datum of.
-- `fn datum_number(value: DatumValue) -> DatumNumber` - Which number of its datum a datum value is.
-- `enum Drafted` - What a draft makes, as far as the caption of a refused number goes.
-- `pub fn refusal_place(spec: &ToolSpec, state: &ToolState, draft: Option<&OpRequest>, refusal: &Refusal) -> InputRef` - Where a refusal of the operation lands in the tool: the field or slot or mode group whose code the refused input names (for a node or a body move not made yet, a field is also named by its caption in the kind's field table, for a datum not made yet by [`datum_label`]), the field whose stored value the refusal names, else the tool as a whole.
-- `fn input_place(spec: &ToolSpec, state: &ToolState, draft: Option<&OpRequest>, input: &InputSlot) -> InputRef` - The place of a refusal of an input the refusal names by its code: the field, then the slot, then the mode group whose code it is (for a node or a body move not made yet, a field is also named by its caption in the kind's field table, for a datum not made yet by [`datum_label`]), else the tool as a whole.
-- `fn shown_first<'a>(spec: &'a ToolSpec, state: &ToolState, fits: impl Fn(&FieldSpec) -> bool) -> Option<&'a FieldSpec>` - THE FIELD A REFUSAL LANDS AT, A SHOWN ONE FIRST: two fields of one tool may store one value of the record, one shown in each mode (the second leg of a chamfer and its angle), and a refusal of the value lands at the field the person typed it into, the one shown.
 - `pub fn makes_nothing(spec: &ToolSpec, state: &ToolState) -> Draft` - THE REQUEST OF A TOOL THAT MAKES NOTHING (a measure): ready with nothing to write once every input it waits for is in, else waiting for the first one missing ([`inputs`]).
 - `pub struct NewAt` - Where a node made by a tool goes.
 - `pub fn feature_request(editing: &Editing, at: &NewAt, spec: FeatureKind) -> OpRequest` - The one request builder of a node: a node made when the tool edits nothing, the same spec put into the node when it edits one.

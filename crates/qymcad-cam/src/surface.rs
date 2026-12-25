@@ -384,7 +384,7 @@ impl SurfaceWay {
 
 /// `share` of the diameter `tool` cuts by: of a tapered ball that of the ball, not of its shank.
 fn share(tool: &CamTool, share: f64) -> Length {
-    Length::mm(tool.record.shape.rated_diameter().mm * share)
+    CamTool::share_of(tool.record.shape.rated_diameter(), share)
 }
 
 impl SurfaceRecord {

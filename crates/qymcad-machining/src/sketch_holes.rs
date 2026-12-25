@@ -8,11 +8,11 @@ use qymcad_cam::{
     SetupId, SketchPick, SketchSource, holes_print,
 };
 use qymcad_doc::{AnyId, Refusal};
-use qymcad_math::{AxisLine, Frame3, Length, Point2, Unit3, tol};
+use qymcad_math::{AxisLine, Frame3, Length, Unit3, tol};
 use qymcad_ops::{SketchRead, SketchSpot, SketchSpots, sketch_spots};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_tool::kit::builtin;
-use qymcad_tool::{Aim, CurveCase, CurveKind, ModeOutcome, RefusalKind};
+use qymcad_tool::{CurveCase, CurveKind, ModeOutcome, Outcome, RefusalKind};
 use qymcad_toolpath::HoleCutter;
 
 use crate::chain::{ChainRead, copy_drawn};
@@ -160,21 +160,15 @@ pub(crate) fn fresh_holes(entry: OperationEntry<'_>, read: ChainRead<'_>) -> Opt
     })
 }
 
-/// THE CASES OF THE CONTRACT of a tool that takes holes of a sketch, a curve of each kind picked in a sketch on no part:
-/// a circle is a place, refused as of no part; a line, an arc, an ellipse and a spline are no place of a hole.
-pub(crate) fn spot_cases() -> Vec<CurveCase> {
-    let case = |curve| {
-        let said = match curve {
-            CurveKind::Circle => key!("cam-sketch-not-of-part"),
-            CurveKind::Line | CurveKind::Arc | CurveKind::Ellipse | CurveKind::Spline => key!("sketch-runs-not-a-spot"),
-        };
-        CurveCase {
-            curve,
-            picks: vec![Aim::OnCurve(Point2 { x: 10.0, y: 0.0 })],
-            outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(said))),
+/// THE CASES OF THE CONTRACT of a tool that takes holes of a sketch, a curve of each kind picked on the part set up: a
+/// circle is a place and makes `made`; a line, an arc, an ellipse and a spline are no place of a hole.
+pub(crate) fn spot_cases(made: &Outcome) -> Vec<CurveCase> {
+    crate::taken::curve_kinds(|curve| match curve {
+        CurveKind::Circle => ModeOutcome::Builds(made.clone()),
+        CurveKind::Line | CurveKind::Arc | CurveKind::Ellipse | CurveKind::Spline => {
+            ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("sketch-runs-not-a-spot"))))
         }
-    };
-    CurveKind::ALL.into_iter().map(case).collect()
+    })
 }
 
 /// THE HOLE A LONE POINT IS CUT AS by `tool`: the hole its cutter is meant for ([`HoleCutter::hole_meant`]) - a tap

@@ -91,7 +91,7 @@ impl PocketRecord {
     /// The stepover a fresh pocket cut with `tool` takes: 0.4 of the width it cuts a floor level by.
     #[must_use]
     pub fn usual_stepover(tool: &CamTool) -> Length {
-        Length::mm(tool.level_width().mm * PocketRecord::STEPOVER_SHARE)
+        CamTool::share_of(tool.level_width(), PocketRecord::STEPOVER_SHARE)
     }
 
     /// A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the

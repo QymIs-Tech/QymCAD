@@ -313,11 +313,27 @@ impl CamTool {
     }
 
     /// The step down of a fresh cut: half the diameter it cuts by, at most the length its flutes run up - a face mill
-    /// of 50 mm with inserts of 4 mm steps 4 mm, not 25.
+    /// of 50 mm with inserts of 4 mm steps 4 mm, not 25; no less than a step may be ([`CamTool::share_of`]).
     #[must_use]
     pub fn step_down(&self) -> Length {
-        let half = Length::mm(self.record.shape.rated_diameter().mm / 2.0);
+        let half = CamTool::share_of(self.record.shape.rated_diameter(), 0.5);
         self.record.shape.flute_length().map_or(half, |flutes| Length::mm(half.mm.min(flutes.mm)))
+    }
+
+    /// THE SIZE A FRESH CUT TAKES AS `share` OF `size` of its cutter - a step, a stepover, a lead, a helix: above 0 it
+    /// is no less than the least size a field of a cut takes. What a cut refuses by its own rule is refused still: a
+    /// pocket cleared by a cutter whose radius is under that size, a helix under its least radius.
+    /// Reported behaviour: a cutter of 0.0001 mm was refused at its step down, a number nobody typed.
+    #[must_use]
+    pub fn share_of(size: Length, share: f64) -> Length {
+        let part = size.mm * share;
+        Length::mm(if part > 0.0 { part.max(tol::WELD.mm) } else { part })
+    }
+
+    /// The lead of a fresh cut: half the cutting diameter.
+    #[must_use]
+    pub fn lead(&self) -> Length {
+        CamTool::share_of(self.diameter(), 0.5)
     }
 
     /// The cutting diameter.
@@ -326,7 +342,7 @@ impl CamTool {
         self.record.shape.diameter()
     }
 
-    /// Half the cutting diameter: the leads of a fresh cut.
+    /// Half the cutting diameter.
     #[must_use]
     pub fn radius(&self) -> Length {
         Length::mm(self.diameter().mm / 2.0)

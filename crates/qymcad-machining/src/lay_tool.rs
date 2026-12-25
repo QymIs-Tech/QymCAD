@@ -184,6 +184,9 @@ impl LayTool {
         let Some(request) = self.request_of(state, read) else {
             return Draft::Waiting(Wanted::Slot(self.part.clone()));
         };
+        if let Some(field) = usual::unread(&self.spec, state, read) {
+            return Draft::Waiting(field);
+        }
         if self.picked(state, read).is_some_and(|picking| picking.laying.lay.is_still()) {
             return usual::makes_nothing(&self.spec, state);
         }

@@ -106,7 +106,7 @@ impl From<&OperationKind> for Rates {
 
 impl Rates {
     /// THE FIELDS OF THE RATES PUT INTO THE BOX OF `spec`, after its own, shown once `slot` is filled: each offered by
-    /// the program until typed ([`Rates::offered`]).
+    /// the program until typed ([`Rates::offered`]), and again once emptied.
     ///
     /// # Errors
     ///
@@ -117,7 +117,7 @@ impl Rates {
                 key: FieldKey::new(rate.code)?,
                 caption: builtin(rate.caption),
                 value: FieldValue::Own(bounded_spec(rate.quantity, rate.most)),
-                default: FieldDefault::Derived,
+                default: FieldDefault::Offered,
                 anchor: FieldAnchor::InBox,
                 naming: Naming::Plain,
                 shown: Shown::When(Condition::Filled(slot.clone())),

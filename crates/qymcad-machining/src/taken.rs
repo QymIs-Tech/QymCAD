@@ -10,15 +10,15 @@ use qymcad_cam::{
 };
 use qymcad_curve2::Closure;
 use qymcad_doc::{AnyId, DocView, Id, ItemRef, NameId, Refusal, SketchRec, TopoKind, item_owner};
-use qymcad_math::{Frame3, Length, Placement, Point2};
+use qymcad_math::{Frame3, Length, Placement, Point3};
 use qymcad_ops::{DerivedFacts, RegionRuns, RunsAsk, RunsRefused, SketchRead, sketch_picked, sketch_runs};
 use qymcad_phrase::{Key, Notice, Phrase, Said, Tone, key};
 use qymcad_pick::{PickScope, SketchKind, WantKind, Wants};
 use qymcad_select::Picked;
 use qymcad_tool::kit::builtin;
 use qymcad_tool::{
-    Aim, CurveCase, CurveKind, ModeOutcome, Need, RefusalKind, Reset, RowCode, RowKind, SectionRequest, Shown, SlotKey,
-    SlotSpec, SlotValue, Takes, TakesBefore, Watched,
+    Aim, CurveCase, CurveKind, ModeOutcome, Need, Outcome, RefusalKind, Reset, RowCode, RowKind, SectionRequest, Shown,
+    SlotKey, SlotSpec, SlotValue, Takes, TakesBefore, Watched,
 };
 
 use crate::chain::{ChainRead, LoopsAsk, LoopsOf, PickedCopy, copies_picked, copy_loops, drawn_copy};
@@ -208,20 +208,33 @@ pub(crate) fn curves_missed() -> Refusal {
     Refusal::said(Phrase::new(key!("cam-cut-missed")), qymcad_doc::RefusalPlace::Whole)
 }
 
-/// THE CASES OF THE CURVES A TOOL TAKES, for its contract: on the sketch of one curve of each kind of the harness, in a
-/// part brought into no machining, the curve clicked is refused in words - its sketch is of no part brought in.
-pub(crate) fn curve_cases() -> Vec<CurveCase> {
-    curves_refused(key!("cam-sketch-not-of-part"))
+/// Where the contract clicks the curve of the harness drawn on the top of the block on its setup: every kind passes it.
+const ON_THE_CURVE: Point3 = Point3 { x: 15.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height };
+
+/// THE CASES OF THE CURVES AN OPERATION TAKES, for the contract of its tool: one curve of each kind drawn on the top of
+/// the block on its setup and clicked there makes `made` - or, where the operation cuts round or inside its curves, a
+/// curve that does not close is refused in words.
+pub(crate) fn curve_cases(sort: OperationSort, made: &Outcome) -> Vec<CurveCase> {
+    let closes = CurvesAsk::of(sort).is_some_and(|ask| ask.open == OpenRuns::Refused);
+    curve_kinds(|curve| match curve {
+        CurveKind::Line | CurveKind::Arc | CurveKind::Spline if closes => {
+            ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("cam-curves-open"))))
+        }
+        CurveKind::Line | CurveKind::Arc | CurveKind::Spline | CurveKind::Circle | CurveKind::Ellipse => {
+            ModeOutcome::Builds(made.clone())
+        }
+    })
 }
 
-/// THE CASES OF THE CURVES A TOOL TAKES, each refused by the words `said`: on the sketch of one curve of each kind of
-/// the harness the curve clicked, the tool stands and Enter is refused so.
+/// THE CASES OF THE CURVES A TOOL TAKES, each refused by the words `said`: the curve clicked, the tool stands and Enter
+/// is refused so.
 pub(crate) fn curves_refused(said: Key) -> Vec<CurveCase> {
-    let case = |curve| CurveCase {
-        curve,
-        picks: vec![Aim::OnCurve(Point2 { x: 10.0, y: 0.0 })],
-        outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(said))),
-    };
+    curve_kinds(|_| ModeOutcome::Refuses(RefusalKind::Said(builtin(said))))
+}
+
+/// The case of each kind of curve, its outcome said by `outcome`.
+pub(crate) fn curve_kinds(outcome: impl Fn(CurveKind) -> ModeOutcome) -> Vec<CurveCase> {
+    let case = |curve| CurveCase { curve, picks: vec![Aim::Edge(ON_THE_CURVE)], outcome: outcome(curve) };
     CurveKind::ALL.into_iter().map(case).collect()
 }
 

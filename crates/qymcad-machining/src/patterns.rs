@@ -49,8 +49,9 @@ pub(crate) const ORDERS: [Offer; 2] = [
     Offer { code: WHOLE, word: key!("cam-copies-order-whole") },
 ];
 
-/// The most copies along one direction a field takes: the law of the copies bounds their product
-/// ([`OpCopies::refused`]).
+/// The most copies along one direction an operation holds: the law of the copies bounds their product
+/// ([`OpCopies::refused`]). A count typed stops sooner, at [`qymcad_value::Limits::MAX_PATTERN_ALONG`], as in every
+/// pattern.
 pub(crate) const MOST_COUNT: u32 = 2_000;
 
 /// The field of the count of a row, or of a turn.

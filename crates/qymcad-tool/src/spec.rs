@@ -407,11 +407,25 @@ pub enum FieldDefault {
     Setting(SettingRef),
     /// What the tool's `derive` hook gives from the picks (a thread's length is the face's span).
     Derived,
+    /// What the hook gives, as [`FieldDefault::Derived`], and given back to it by the field emptied: a feed typed and
+    /// taken out again is the one offered.
+    Offered,
     /// The value kept from the tool's last use, `first` before any use. Only for a tool that remembers.
     Kept {
         /// The number of the first use.
         first: f64,
     },
+}
+
+impl FieldDefault {
+    /// Whether the tool's `derive` hook gives the number until the person types one.
+    #[must_use]
+    pub fn by_hook(&self) -> bool {
+        match self {
+            FieldDefault::Derived | FieldDefault::Offered => true,
+            FieldDefault::Number(_) | FieldDefault::Setting(_) | FieldDefault::Kept { .. } => false,
+        }
+    }
 }
 
 /// A number of a workbench's settings record.

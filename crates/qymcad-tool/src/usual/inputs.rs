@@ -2,8 +2,8 @@
 //! slot or field still wanted.
 
 use super::{
-    ChoiceKey, Editing, FieldKey, FieldOrigin, FieldSpec, FieldValue, Ident, Lit, ModeKey, NameEntry, SlotKey,
-    SlotValue, SwitchKey, ToolSpec, ToolState, Value, ValueInput, Wanted,
+    ChoiceKey, Editing, FieldDefault, FieldKey, FieldOrigin, FieldSpec, FieldValue, Ident, Lit, ModeKey, NameEntry,
+    SlotKey, SlotValue, SwitchKey, ToolSpec, ToolState, Value, ValueInput, Wanted,
 };
 
 /// The inputs of a tool once every shown required slot is filled and every shown field reads: what a `request` hook
@@ -40,6 +40,21 @@ pub fn inputs<'a>(spec: &ToolSpec, state: &'a ToolState) -> Result<Inputs<'a>, W
         return Err(Wanted::Field(field.key.clone()));
     }
     Ok(Inputs { state })
+}
+
+/// The first field shown that the person emptied, or typed into what comes to no number: Enter waits for it, as the
+/// number the tool offers there is not the one the person asked for. A field given back to the tool by being emptied
+/// ([`FieldDefault::Offered`]) is read as that.
+#[must_use]
+pub fn unread(spec: &ToolSpec, state: &ToolState, read: &crate::ToolRead<'_>) -> Option<Wanted> {
+    let left = |field: &&FieldSpec| {
+        field.value != FieldValue::Words
+            && field.shown.holds(state)
+            && !state.untouched(&field.key)
+            && !(field.default == FieldDefault::Offered && state.entry(&field.key).is_some_and(super::is_waiting))
+            && super::field_number(state, &field.key, read).is_none()
+    };
+    spec.fields.iter().find(left).map(|field| Wanted::Field(field.key.clone()))
 }
 
 impl<'a> Inputs<'a> {

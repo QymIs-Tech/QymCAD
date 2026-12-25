@@ -14,7 +14,7 @@ use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, DerivedFacts, Keeps, LastOf, 
 use qymcad_phrase::Phrase;
 use qymcad_scene::{LaidBody, LaidLook, LaidWeight, PlateFramed, ReadyBlock};
 use qymcad_threads::ThreadBudget;
-use qymcad_tool::{LaidBy, Stand};
+use qymcad_tool::{LaidBy, PlateHolds, Stand};
 
 use crate::program::World;
 use crate::program::tool::Holding;
@@ -145,10 +145,25 @@ impl CopiesSeen {
     }
 }
 
+/// Whether the workbench lays its plate with no part to stand on it: the last one left it, not hidden by a tick.
+fn empty_plate(laid: &LaidNow) -> bool {
+    laid.by == LaidBy::Workbench && holds(laid) == Some(PlateHolds::Nothing) && no_copies(laid)
+}
+
+/// Whether anything is there to lie on the plate of what is laid; `None` with no plate.
+fn holds(laid: &LaidNow) -> Option<PlateHolds> {
+    laid.stand.map(|stand| stand.holds)
+}
+
+/// Whether no copy of a part is laid, none still being drawn.
+fn no_copies(laid: &LaidNow) -> bool {
+    laid.waiting.is_empty() && copies(laid).next().is_none()
+}
+
 /// Whether what is laid shows its plate alone, with copies laid `seen` so far: the table standing before any part was
 /// on it; not when every copy is hidden by its tick, so a tick moves no camera.
 fn bare(laid: &LaidNow, seen: CopiesSeen) -> bool {
-    seen == CopiesSeen::Never && laid.waiting.is_empty() && copies(laid).next().is_none()
+    seen == CopiesSeen::Never && no_copies(laid)
 }
 
 /// The box of the plate of what is laid.
@@ -165,21 +180,27 @@ fn plate_whole(laid: &LaidNow) -> bool {
 /// now on ([`PlateFramed::Whole`]), it does, be it the very plate that stood there; looked at still, for another plate
 /// alone. Looked at no more, it does when no step changed the document since it last was - the machine let go, the view
 /// comes back onto the parts - and does not when one did: applied, the table stays in the view whole, be it as large as
-/// the one before. A bare table does as it changes for another.
+/// the one before. A bare table does as it changes for another, and so does the table the last part left,
+/// be it the very table of a machine that lay under the part, the view close on the part; a table whose parts are all
+/// hidden by their ticks moves no camera.
 fn plate_reframes(world: &World, laid: &LaidNow, before: CopiesSeen) -> bool {
     let another = plate_span(laid) != plate_span(&world.laid);
     match (plate_whole(&world.laid), plate_whole(laid)) {
         (false, true) => true,
         (true, true) => another,
         (true, false) => world.laid_whole_at == Some(world.session.read().head().rev),
-        (false, false) => another && (bare(laid, CopiesSeen::of(&world.laid_seen)) || bare(&world.laid, before)),
+        (false, false) => {
+            let left = empty_plate(laid) && holds(&world.laid) == Some(PlateHolds::Parts);
+            left || another && (empty_plate(laid) || bare(&world.laid, before))
+        }
     }
 }
 
 /// WHAT IS LAID NOW becomes `laid`. A copy of a part never laid before while the add-on worked in stays the same - a
 /// part brought in - has the view framed again, so what came in is seen, and so has a body held against a copy each
 /// time it is laid; a copy laid again after a tick hid it, a clamp, a stock or a cutter laid moves no camera, nor does
-/// a shape gone, every copy gone with it; the plate has it framed as [`plate_reframes`] says. The view of the add-on is
+/// a shape gone; the plate has it framed as [`plate_reframes`] says, and the table the last part left is bare again: the
+/// part laid next is the first on it. The view of the add-on is
 /// seated in the frame it asks over them: a part turned over on its table is seen as it lies there.
 pub(crate) fn lay(world: &mut World, laid: LaidNow) {
     let by_bench = world.laid.by == LaidBy::Workbench && laid.by == LaidBy::Workbench;
@@ -197,6 +218,11 @@ pub(crate) fn lay(world: &mut World, laid: LaidNow) {
         world.laid_seen.extend(new_copies);
     }
     let by_plate = plate_reframes(world, &laid, before);
+    // the table looked at whole is reframed over parts hidden by their ticks too: those are still laid before
+    let looked_at_whole = plate_whole(&world.laid) || plate_whole(&laid);
+    if by_plate && !looked_at_whole && empty_plate(&laid) {
+        world.laid_seen.clear();
+    }
     if world.add_on.is_some() && (by_plate || brought || put_beside) {
         world.laid_fit = LaidFit::Wanted;
     }

@@ -175,7 +175,7 @@ impl EngraveTool {
                     FieldDefault::Kept { first: sort.fresh_tool().diameter().mm },
                 ),
                 // the whole depth in one pass, until the person types another step
-                field(&step, key!("cam-step-down"), FieldDefault::Derived),
+                field(&step, key!("cam-step-down"), FieldDefault::Offered),
             ],
             handles: Vec::new(),
             ends: Ends::ApplyCancel,
@@ -417,8 +417,8 @@ impl crate::command::Offered for EngraveTool {
             kernel_refusal: None,
             upstream: None,
             dependency: None,
-            contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made) }],
-            curves: curve_cases(),
+            contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made.clone()) }],
+            curves: curve_cases(self.sort.operation(), &made),
             budget: CONTRACT_BUDGET,
             skips: Vec::new(),
         })

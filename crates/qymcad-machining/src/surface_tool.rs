@@ -400,7 +400,7 @@ impl crate::command::Offered for SurfaceTool {
             upstream: None,
             dependency: None,
             contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: builds() }],
-            curves: if project { curve_cases() } else { Vec::new() },
+            curves: if project { curve_cases(OperationSort::Surface(self.sort), &made) } else { Vec::new() },
             budget: CONTRACT_BUDGET,
             skips: Vec::new(),
         })

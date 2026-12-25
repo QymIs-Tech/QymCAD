@@ -499,7 +499,7 @@ fn fields_of(keys: &CutKeys<'_>) -> Vec<FieldSpec> {
             ask(
                 keys.depth,
                 key!("cam-cut-depth"),
-                FieldDefault::Derived,
+                FieldDefault::Offered,
                 FieldAnchor::AtHandle(keys.depth_arrow.clone()),
             ),
         ),
@@ -507,14 +507,14 @@ fn fields_of(keys: &CutKeys<'_>) -> Vec<FieldSpec> {
             keys,
             ask(keys.diameter, key!("cam-cutter-diameter"), FieldDefault::Kept { first }, FieldAnchor::InBox),
         ),
-        field_of(keys, ask(keys.step, key!("cam-step-down"), FieldDefault::Derived, FieldAnchor::InBox)),
+        field_of(keys, ask(keys.step, key!("cam-step-down"), FieldDefault::Offered, FieldAnchor::InBox)),
     ]
 }
 
 /// The field of the stepover: a share of the diameter, until the person types another.
 fn stepover_field(keys: &CutKeys<'_>, stepover: &FieldKey) -> FieldSpec {
     let caption = key!("cam-stepover");
-    field_of(keys, FieldAsk { key: stepover, caption, default: FieldDefault::Derived, anchor: FieldAnchor::InBox })
+    field_of(keys, FieldAsk { key: stepover, caption, default: FieldDefault::Offered, anchor: FieldAnchor::InBox })
 }
 
 /// The switch "One way" of a facing: off, its rows there and back.
@@ -752,11 +752,13 @@ impl crate::command::Offered for CutTool {
             kernel_refusal: None,
             upstream: None,
             dependency: None,
-            contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made) }],
+            contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made.clone()) }],
             curves: match self.sort {
                 // no curve of a sketch is taken
                 CutSort::Flats => Vec::new(),
-                CutSort::Contour | CutSort::Pocket | CutSort::Face | CutSort::Slot => curve_cases(),
+                CutSort::Contour | CutSort::Pocket | CutSort::Face | CutSort::Slot => {
+                    curve_cases(self.sort.operation(), &made)
+                }
             },
             budget: CONTRACT_BUDGET,
             skips: Vec::new(),

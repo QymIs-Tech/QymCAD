@@ -614,7 +614,6 @@ The tool "Drill holes": the holes of a copy of a part drilled by one cutter fed 
 - `const TYPICAL_DIAMETER: Length` - A diameter the contract types: 10 mm, under the 20 mm of the hole of the block.
 - `const TYPICAL_PECK: Length` - A peck the contract types: 3 mm.
 - `const TYPICAL_DWELL: f64` - A pause the contract types: a second.
-- `const TYPICAL_ACROSS: f64` - A width at the top the contract types: 21 mm, a spot of 0.5 mm about the hole of 20.
 - `const TYPICAL_DEPTH: f64` - A depth the contract types: 5 mm, short of the bottom of the block.
 - `pub(crate) const HOLE_RIM: qymcad_math::Point3` - Where the contract clicks the hole of the block on its setup: the circle of its rim on the top, on its side nearest the front, 20 across about (20, 15).
 - `pub(crate) const BESIDE_THE_HOLE: qymcad_math::Point3` - Where the contract clicks the top of the block on its setup beside the hole, near the corner at the front.
@@ -2090,7 +2089,7 @@ THE FEEDS AND THE SPEED OF AN OPERATION in the box of its tool: the feed along t
 - `impl From<&OperationKind> for Rates`
   - `fn from(kind: &OperationKind) -> Rates`
 - `impl Rates`
-  - `pub(crate) fn put_on(&self, spec: &mut ToolSpec, slot: &SlotKey) -> Result<(), KitFault>` - THE FIELDS OF THE RATES PUT INTO THE BOX OF `spec`, after its own, shown once `slot` is filled: each offered by the program until typed ([`Rates::offered`]).
+  - `pub(crate) fn put_on(&self, spec: &mut ToolSpec, slot: &SlotKey) -> Result<(), KitFault>` - THE FIELDS OF THE RATES PUT INTO THE BOX OF `spec`, after its own, shown once `slot` is filled: each offered by the program until typed ([`Rates::offered`]), and again once emptied.
   - `pub(crate) fn reopened(&self, state: ToolState) -> ToolState` - `state` with the rates typed in their fields, those the program offers left to it: what the reopening of an operation opens on.
   - `pub(crate) fn offered(&self) -> impl Iterator<Item = FieldSet>` - These numbers as the program offers them in their fields: what a field not typed shows.
   - `pub(crate) fn typical(&self, key: &FieldKey) -> Option<f64>` - What the contract of a tool types into the field `key`, if it is one of the rates.
@@ -2362,7 +2361,7 @@ THE COPIES OF OPERATIONS AS THE TOOL "PATTERN" ASKS THEM: the kind chosen - once
 - `pub(crate) const EACH: &str` - Each operation at all its copies.
 - `pub(crate) const WHOLE: &str` - All the operations at one copy, then at the next.
 - `pub(crate) const ORDERS: [Offer; 2]` - The orders, as the bar lists them.
-- `pub(crate) const MOST_COUNT: u32` - The most copies along one direction a field takes: the law of the copies bounds their product ([`OpCopies::refused`]).
+- `pub(crate) const MOST_COUNT: u32` - The most copies along one direction an operation holds: the law of the copies bounds their product ([`OpCopies::refused`]).
 - `pub(crate) const COUNT: &str` - The field of the count of a row, or of a turn.
 - `pub(crate) const STEP_X: &str` - The field of the step of a row along X.
 - `pub(crate) const STEP_Y: &str` - The field of the step of a row along Y.
@@ -3326,7 +3325,7 @@ THE HOLES AT POINTS AND CIRCLES OF A SKETCH on a part brought in: each place the
 - `fn placed(spot: SketchSpot, plane: Frame3, down: Unit3) -> Placed` - The place `spot` of the plane `plane` as the line down it, `down` the way down the Z of the setup in the frame of the part.
 - `pub(crate) fn holes_again(again: Again<'_>, read: ChainRead<'_>) -> Result<HolesTaken, Refusal>` - THE HOLES OF A SKETCH TAKEN AGAIN: what was picked of it ([`SketchSource::picks`]) read as the sketch and the part stand now, on the part they lie on, in the setup of their operation, a lone point as wide as `again.point`.
 - `pub(crate) fn fresh_holes(entry: OperationEntry<'_>, read: ChainRead<'_>) -> Option<Freshness>` - HOW THE HOLES OF A SKETCH OF `entry` STAND after a rebuild: read again ([`holes_again`]) and printed alike, or otherwise, or no longer read; the same while the sketch is unplaced or the copy still drawn, which tell nothing of the depths under the places.
-- `pub(crate) fn spot_cases() -> Vec<CurveCase>` - THE CASES OF THE CONTRACT of a tool that takes holes of a sketch, a curve of each kind picked in a sketch on no part: a circle is a place, refused as of no part; a line, an arc, an ellipse and a spline are no place of a hole.
+- `pub(crate) fn spot_cases(made: &Outcome) -> Vec<CurveCase>` - THE CASES OF THE CONTRACT of a tool that takes holes of a sketch, a curve of each kind picked on the part set up: a circle is a place and makes `made`; a line, an arc, an ellipse and a spline are no place of a hole.
 - `pub(crate) fn point_hole(tool: &CamTool) -> Length` - THE HOLE A LONE POINT IS CUT AS by `tool`: the hole its cutter is meant for ([`HoleCutter::hole_meant`]) - a tap the drill of its thread, a cone a spot narrower than itself - and an end mill, which bores no lone point, its own diameter.
 - `pub(crate) struct Again` - What holes of a sketch are taken again from and where: the sketch and its picks, the copy they lie on, the setup of their operation and the hole a lone point is cut as.
 
@@ -3633,8 +3632,10 @@ THE CURVES PICKED FOR AN OPERATION, whatever they are picked on: a flat face or 
 - `pub(crate) fn loops_slot(key: &SlotKey, ask: Key) -> SlotSpec` - THE SLOT OF THE LOOPS OF AN OPERATION that takes a whole rim by one edge of it, asking with `ask`: the empty middle of a window for its rim, else as [`curves_slot`].
 - `pub(crate) fn faces_slot(key: &SlotKey, ask: Key) -> SlotSpec` - THE SLOT OF THE FACES OF AN OPERATION that takes no curve, asking with `ask`: faces of copies, else as [`curves_slot`].
 - `pub(crate) fn curves_missed() -> Refusal` - What a click on nothing is told while a tool of curves is in hand.
-- `pub(crate) fn curve_cases() -> Vec<CurveCase>` - THE CASES OF THE CURVES A TOOL TAKES, for its contract: on the sketch of one curve of each kind of the harness, in a part brought into no machining, the curve clicked is refused in words - its sketch is of no part brought in.
-- `pub(crate) fn curves_refused(said: Key) -> Vec<CurveCase>` - THE CASES OF THE CURVES A TOOL TAKES, each refused by the words `said`: on the sketch of one curve of each kind of the harness the curve clicked, the tool stands and Enter is refused so.
+- `const ON_THE_CURVE: Point3` - Where the contract clicks the curve of the harness drawn on the top of the block on its setup: every kind passes it.
+- `pub(crate) fn curve_cases(sort: OperationSort, made: &Outcome) -> Vec<CurveCase>` - THE CASES OF THE CURVES AN OPERATION TAKES, for the contract of its tool: one curve of each kind drawn on the top of the block on its setup and clicked there makes `made` - or, where the operation cuts round or inside its curves, a curve that does not close is refused in words.
+- `pub(crate) fn curves_refused(said: Key) -> Vec<CurveCase>` - THE CASES OF THE CURVES A TOOL TAKES, each refused by the words `said`: the curve clicked, the tool stands and Enter is refused so.
+- `pub(crate) fn curve_kinds(outcome: impl Fn(CurveKind) -> ModeOutcome) -> Vec<CurveCase>` - The case of each kind of curve, its outcome said by `outcome`.
 - `pub(crate) struct TakenOn` - Curves picked and the part they were picked on.
 - `pub(crate) fn curves_asked(request: &SectionRequest, read: ChainRead<'_>, ask: CurvesAsk) -> Result<Vec<TakenOn>, Refusal>` - THE CURVES `request` ASKS: those its picks make ([`curves_taken`]), on the parts the operation it changes lies on while they are of them, else on those of the setup it asks.
 - `pub(crate) fn taken_again(id: OperationId, read: ChainRead<'_>) -> Result<OperationChangeAsk, Refusal>` - THE OPERATION `id` WITH ITS CURVES OR ITS HOLES OF A SKETCH TAKEN AGAIN: the curves its picks make ([`picks_of`]) as the part or the sketch stands now, on the part they lie on, or the points and circles of its sketch read again ([`crate::sketch_holes::holes_again`]); everything else of it stays.

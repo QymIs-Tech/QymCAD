@@ -12,7 +12,7 @@ use qymcad_cam::{
     CamOp, CamSection, CamTool, ContourRecord, DeepHole, DrillCycleKind, FaceRecord, FlatsRecord, LibraryRecord,
     OperationDraft, OperationKind, PocketRecord, RecordOp, SlotRecord, ToolOrigin, apply,
 };
-use qymcad_math::{Angle, Length};
+use qymcad_math::{Angle, Length, tol};
 use qymcad_toolpath::{Coolant, CutterMaterial, CutterShape, FaceMillSize, FlatEndMillSize, ToolNumber, ToolRecord};
 
 /// A contour asked with a cutter typed in its bar.
@@ -46,7 +46,9 @@ enum MillKind {
 
 fn mill() -> impl Strategy<Value = Mill> {
     let kind = prop_oneof![Just(MillKind::EndMill), Just(MillKind::FaceMill)];
-    (kind, 1.0_f64..80.0, 0.5_f64..60.0).prop_map(|(kind, diameter, flutes)| Mill { kind, diameter, flutes })
+    // the finest cutters of the table beside the usual ones: their shares are finer than a cut may take
+    let diameter = prop_oneof![1.0_f64..80.0, 0.0001_f64..0.002];
+    (kind, diameter, 0.5_f64..60.0).prop_map(|(kind, diameter, flutes)| Mill { kind, diameter, flutes })
 }
 
 /// The cutter of `mill`, typed.
@@ -107,7 +109,8 @@ proptest! {
     fn a_fresh_cut_steps_down_half_the_cutter_and_never_deeper_than_its_flutes(mill in mill()) {
         let SetUp { parts, .. } = set_up(1);
         let tool = tool_of(mill);
-        let expected = (mill.diameter / 2.0).min(mill.flutes);
+        let half = (mill.diameter / 2.0).max(tol::WELD.mm);
+        let expected = half.min(mill.flutes);
         let curves = chain(parts[0], 4);
         let steps = [
             FaceRecord::of(qymcad_cam::FaceTo::Plane(curves.clone()), &tool).step_down,
@@ -117,6 +120,13 @@ proptest! {
         ];
         for step in steps {
             prop_assert!((step.mm - expected).abs() < 1e-9, "{mill:?}: steps {} mm, not {expected}", step.mm);
+        }
+        // the lead and the stepovers are no less than the least size a field takes, however fine the cutter
+        let lead = ContourRecord::of(vec![chain(parts[0], 4)], &tool).lead_out;
+        prop_assert_eq!(lead, qymcad_cam::OpLead::Arc { radius: Length::mm(half) });
+        let overs = [FaceRecord::usual_stepover(&tool), PocketRecord::usual_stepover(&tool)];
+        for over in overs {
+            prop_assert!(over.mm >= tol::WELD.mm, "{mill:?}: a stepover of {} mm", over.mm);
         }
     }
 

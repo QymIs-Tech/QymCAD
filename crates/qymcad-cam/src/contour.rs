@@ -128,7 +128,6 @@ impl ContourRecord {
     /// course and off it by an arc of half the diameter, climb.
     #[must_use]
     pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> ContourRecord {
-        let half = tool.radius();
         ContourRecord {
             curves,
             side: ContourSide::Outside,
@@ -136,7 +135,7 @@ impl ContourRecord {
             step_down: tool.step_down(),
             rates: OpRates::DEFAULT,
             lead_in: OpLead::Direct,
-            lead_out: OpLead::Arc { radius: half },
+            lead_out: OpLead::Arc { radius: tool.lead() },
             entry: OpEntry::default(),
             start: None,
             corners: InnerCorners::Rounded,

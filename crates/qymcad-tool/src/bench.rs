@@ -442,6 +442,18 @@ pub struct Stand {
     pub frame: qymcad_math::Placement,
     /// The plate what is laid lies on.
     pub plate: qymcad_scene::LaidPlate,
+    /// Whether anything is there to lie on it.
+    pub holds: PlateHolds,
+}
+
+/// WHETHER ANYTHING IS THERE TO LIE ON A PLATE, drawn or not: a part hidden by its tick is there still, so the view
+/// tells a plate the last part left from one whose parts are all hidden.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlateHolds {
+    /// Nothing: the plate stands bare.
+    Nothing,
+    /// Something, shown or hidden.
+    Parts,
 }
 
 /// THE TICKS OF THE VIEW as the person set them: whether a sketch stands in the view at rest, hidden by the person or,

@@ -222,7 +222,10 @@ fn field_points(gathered: &mut Gathered<'_>, spec: &ToolSpec, facts: Facts<'_>) 
         for point in [ContractPoint::InvalidValues, ContractPoint::ByParameter] {
             gathered.add(point, About::Field(field.key.clone()), words.or(hidden));
         }
-        gathered.add(ContractPoint::FormulaKept, About::Field(field.key.clone()), words.or(step).or(hidden));
+        // an operation of an add-on keeps the number its formula came to, not the formula
+        let add_on = facts.not_reopened().filter(|why| *why == SkipWhy::AddOnRecord);
+        let kept = words.or(step).or(hidden).or(add_on);
+        gathered.add(ContractPoint::FormulaKept, About::Field(field.key.clone()), kept);
     }
 }
 

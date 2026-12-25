@@ -97,7 +97,7 @@ fn size_fields(spec: ValueSpec) -> Result<SizeFields, KitFault> {
             key: key.clone(),
             caption: builtin(size.caption),
             value: FieldValue::Own(spec),
-            default: FieldDefault::Derived,
+            default: FieldDefault::Offered,
             anchor: FieldAnchor::AtHandle(HandleKey::new(size.arrow)?),
             naming: Naming::Plain,
             shown: Shown::When(Condition::Any(shown)),
@@ -217,7 +217,7 @@ impl FixtureTool {
             key: over.clone(),
             caption: builtin(key!("cam-fixture-over")),
             value: FieldValue::Own(ValueSpec { zero: ZeroRule::Takes, ..size_spec }),
-            default: FieldDefault::Derived,
+            default: FieldDefault::Offered,
             anchor: FieldAnchor::AtHandle(over_arrow.clone()),
             naming: Naming::Plain,
             shown: Shown::When(StandsOn::Face.chosen()?),
@@ -226,7 +226,7 @@ impl FixtureTool {
             value: |number| FieldValue::Own(place_spec(number)),
             naming: Naming::Plain,
             shown: Shown::Always,
-            default: FieldDefault::Derived,
+            default: FieldDefault::Offered,
         }));
         let spec =
             ToolSpec {
@@ -552,6 +552,9 @@ impl Tool for FixtureTool {
         let named = reopened::<FixtureId>(state.editing).is_some();
         if body && state.values(&self.body).is_empty() && !named {
             return Draft::Waiting(Wanted::Slot(self.body.clone()));
+        }
+        if let Some(field) = usual::unread(&self.spec, state, read) {
+            return Draft::Waiting(field);
         }
         Draft::Ready(Product::Section(self.drafted_request(state, read)))
     }

@@ -311,9 +311,8 @@ impl crate::command::Offered for ChamferTool {
             kernel_refusal: None,
             upstream: None,
             dependency: None,
-            contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made) }],
-            // a curve of a sketch not on a part brought in is refused, as for a contour
-            curves: curve_cases(),
+            contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made.clone()) }],
+            curves: curve_cases(OperationSort::Chamfer, &made),
             budget: CONTRACT_BUDGET,
             skips: Vec::new(),
         })

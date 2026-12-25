@@ -200,7 +200,7 @@ impl StockFields {
                     key: one.field.clone(),
                     caption: builtin(one.of.caption),
                     value: FieldValue::Own(size_spec(one.of.least)),
-                    default: FieldDefault::Derived,
+                    default: FieldDefault::Offered,
                     anchor: FieldAnchor::InBox,
                     naming: Naming::Plain,
                     shown: shown_with(filled, one.of.kinds)?,

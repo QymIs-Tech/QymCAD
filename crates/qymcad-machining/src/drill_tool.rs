@@ -13,12 +13,12 @@ use qymcad_math::Length;
 use qymcad_phrase::key;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, Derived, Draft,
-    Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSet, FieldSpec, FieldValue, FixtureCase, Flow,
-    Follow, FrameHooks, HitAnswer, IconId, Made, ModeOutcome, Naming, OpCode, Outcome, Pick, PressAnswer, PressKey,
-    PreviewKind, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, SectionOutcome, Shown,
-    SlotFill, SlotKey, TakenBy, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId, WrongAim,
-    usual,
+    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, ContractPoint,
+    Derived, Draft, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSet, FieldSpec, FieldValue,
+    FixtureCase, Flow, Follow, FrameHooks, HitAnswer, IconId, Made, ModeOutcome, Naming, OpCode, Outcome, Pick,
+    PressAnswer, PressKey, PreviewKind, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens,
+    SectionOutcome, Shown, Skip, SkipWhy, SlotFill, SlotKey, TakenBy, Tool, ToolContract, ToolRead, ToolSpec,
+    ToolStart, ToolState, WorkbenchId, WrongAim, usual,
 };
 use qymcad_value::Quantity;
 
@@ -112,7 +112,7 @@ impl DrillTool {
             key: key.clone(),
             caption: builtin(caption),
             value: FieldValue::Own(value),
-            default: FieldDefault::Derived,
+            default: FieldDefault::Offered,
             anchor: FieldAnchor::InBox,
             naming: Naming::Plain,
             shown,
@@ -334,8 +334,6 @@ const TYPICAL_DIAMETER: Length = Length::mm(10.0);
 const TYPICAL_PECK: Length = Length::mm(3.0);
 /// A pause the contract types: a second.
 const TYPICAL_DWELL: f64 = 1.0;
-/// A width at the top the contract types: 21 mm, a spot of 0.5 mm about the hole of 20.
-const TYPICAL_ACROSS: f64 = 21.0;
 /// A depth the contract types: 5 mm, short of the bottom of the block.
 const TYPICAL_DEPTH: f64 = 5.0;
 
@@ -407,8 +405,6 @@ impl crate::command::Offered for DrillTool {
                 TYPICAL_PECK.mm
             } else if *key == self.dwell {
                 TYPICAL_DWELL
-            } else if *key == self.across {
-                TYPICAL_ACROSS
             } else if *key == self.depth {
                 TYPICAL_DEPTH
             } else {
@@ -441,6 +437,7 @@ impl crate::command::Offered for DrillTool {
                 .spec
                 .fields
                 .iter()
+                .filter(|spec| spec.key != self.across)
                 .map(|spec| FieldCase { field: spec.key.clone(), typical: typical(&spec.key), outcome: made.clone() })
                 .collect(),
             items: Vec::new(),
@@ -459,10 +456,12 @@ impl crate::command::Offered for DrillTool {
             kernel_refusal: None,
             upstream: None,
             dependency: None,
-            contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made) }],
-            curves: crate::sketch_holes::spot_cases(),
+            contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made.clone()) }],
+            curves: crate::sketch_holes::spot_cases(&made),
             budget: CONTRACT_BUDGET,
-            skips: Vec::new(),
+            // the width at the top is shown by the bottom of a cone, which the fresh drill is refused by its mode case: it
+            // is typed with a countersink in hand by the checks of the window
+            skips: vec![Skip { point: ContractPoint::ValidValues, why: SkipWhy::HiddenByDefault }],
         })
     }
 }

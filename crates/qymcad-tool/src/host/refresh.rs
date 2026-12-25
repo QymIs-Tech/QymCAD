@@ -158,7 +158,12 @@ pub(super) fn refresh(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffec
             held.product = Some(product);
             stage
         }
-        Draft::Refused(refused) => Stage::Refused { refusal: refused.refusal, at: refused.at },
+        // a refusal of the whole draft may speak of a number past the range of its field: it stands at that field
+        Draft::Refused(refused) => match refused.at {
+            InputRef::Whole => own_refusal(spec, &held.state, view),
+            InputRef::Slot(_) | InputRef::Field(_) | InputRef::Mode(_) => None,
+        }
+        .unwrap_or(Stage::Refused { refusal: refused.refusal, at: refused.at }),
         Draft::Settled(phrase) => {
             settled = Some(phrase);
             Stage::Ready { preview: None }
@@ -334,15 +339,27 @@ fn borrowed(held: &mut HeldTool, borrows: Borrows) -> Vec<HostEffect> {
     }
 }
 
+/// Whether the field of `entry` is given the name `name` itself.
+fn gives(entry: &crate::FieldEntry, name: &Ident) -> bool {
+    matches!(&entry.name, NameEntry::Typed { text } if text == name.as_str())
+}
+
+/// The refusal of a formula in `entry` that reads the name given to its own field; `None` for any other.
+fn own_circle(entry: &crate::FieldEntry, view: &HostView<'_>) -> Option<Refusal> {
+    let FieldInput::Parsed(input @ ValueInput::Formula(_)) = &entry.input else { return None };
+    let Err(ExprError::UnknownName { name }) = view.read().number(input) else { return None };
+    gives(entry, &name).then(|| ValueRefusal::Circle { chain: vec![name.clone(), name] }.whole())
+}
+
 /// THE STAGE OF A DRAFT THAT WAITS, in the order of the released gate (`trial_refusal` before the wait of a pick): a
 /// field shown whose formula the document does not take (a name it does not hold) stands refused at that field before
 /// the tool says it waits for a pick, so a wrong formula is seen as it is typed, the first such field in the order of
-/// the spec; then a field whose text does not read, or whose number of one value of its slot does not read
+/// the spec, and so does a formula that reads the name of its own field and a number the person gave past the range of
+/// its field; then a field whose text does not read, or whose number of one value of its slot does not read
 /// ([`crate::FieldValue::PerItem`]), stands refused with the reason; else the tool waits. A field still to come up (at
 /// a slot that holds nothing yet) is not judged, and a name a formula reads that another field of the tool gives is
 /// left to the check of the whole draft, which reads the names given with it.
 fn waiting(spec: &ToolSpec, state: &ToolState, wanted: Wanted, view: &HostView<'_>) -> Stage {
-    let read = view.read();
     let given: Vec<&str> = spec
         .fields
         .iter()
@@ -354,17 +371,8 @@ fn waiting(spec: &ToolSpec, state: &ToolState, wanted: Wanted, view: &HostView<'
     let up = |field: &&FieldSpec| !crate::waits_for_its_slot(field, state);
     for field in spec.fields.iter().filter(|field| field.shown.holds(state)).filter(up) {
         let Some(entry) = state.entry(&field.key) else { continue };
-        let at = InputRef::Field(field.key.clone());
-        match &entry.input {
-            FieldInput::Unreadable(error) => {
-                return Stage::Refused { refusal: ValueRefusal::Expr(error.clone()).whole(), at };
-            }
-            FieldInput::Parsed(input @ ValueInput::Formula(_)) => match read.number(input) {
-                Err(ExprError::UnknownName { name }) if given.contains(&name.as_str()) => {}
-                Err(error) => return Stage::Refused { refusal: ValueRefusal::Expr(error).whole(), at },
-                Ok(_) => {}
-            },
-            FieldInput::Parsed(ValueInput::Literal(_)) | FieldInput::Empty | FieldInput::Words => {}
+        if let Some(refusal) = entry_refusal(&Entered { field, entry, given: &given }, view) {
+            return Stage::Refused { refusal, at: InputRef::Field(field.key.clone()) };
         }
     }
     if let Wanted::Field(field) = &wanted {
@@ -380,6 +388,42 @@ fn waiting(spec: &ToolSpec, state: &ToolState, wanted: Wanted, view: &HostView<'
         }
     }
     Stage::Waiting { wanted }
+}
+
+/// A field of a draft that waits, what stands in it, and the names the fields of the tool give.
+struct Entered<'e> {
+    field: &'e FieldSpec,
+    entry: &'e crate::FieldEntry,
+    given: &'e [&'e str],
+}
+
+/// Why what stands in a field of a draft that waits is refused at once ([`waiting`]); `None` with nothing wrong yet.
+/// The number is judged by the spec its field has whatever is chosen: the kind of the record edited may be changed in
+/// the draft (a chamfer of a leg and an angle made one of two legs), and only the operation reads the draft whole.
+fn entry_refusal(entered: &Entered<'_>, view: &HostView<'_>) -> Option<Refusal> {
+    let Entered { field, entry, given } = entered;
+    if let Some(refusal) = own_circle(entry, view) {
+        return Some(refusal);
+    }
+    match &entry.input {
+        FieldInput::Unreadable(error) => return Some(ValueRefusal::Expr(error.clone()).whole()),
+        FieldInput::Parsed(input @ ValueInput::Formula(_)) => match view.read().number(input) {
+            // a name another field of the tool gives has no number yet: the check of the whole draft reads it
+            Err(ExprError::UnknownName { name }) if given.contains(&name.as_str()) => return None,
+            Err(error) => return Some(ValueRefusal::Expr(error).whole()),
+            Ok(_) => {}
+        },
+        FieldInput::Parsed(ValueInput::Literal(_)) | FieldInput::Empty | FieldInput::Words => {}
+    }
+    let own =
+        entry.origin.given_by_person().then(|| usual::field_value_spec(field, None, &crate::Editing::New, &view.doc));
+    past_range(own.flatten(), entry, view)
+}
+
+/// The refusal of the number in `entry` by the spec `own`; `None` where there is no spec, no number, or it is taken.
+fn past_range(own: Option<ValueSpec>, entry: &crate::FieldEntry, view: &HostView<'_>) -> Option<Refusal> {
+    let FieldInput::Parsed(input) = &entry.input else { return None };
+    judge_own(&own?, input, view).err()
 }
 
 /// Where the effects of a refresh go, and the numbering of the jobs asked.
@@ -404,7 +448,8 @@ fn ready(held: &mut HeldTool, view: &HostView<'_>, product: &Product, asked: &mu
     let checked = match product {
         Product::Operation(request) => view.ops.check(request).map(|refusal| {
             let refusal = restated(&*tool, refusal);
-            let at = usual::refusal_place(spec, &held.state, Some(request), &refusal);
+            let tool = usual::RefusedTool { spec, state: &held.state, draft: Some(request), doc: &view.doc };
+            let at = usual::refusal_place(&tool, &refusal);
             Stage::Refused { refusal, at }
         }),
         Product::Section(_) | Product::View(_) | Product::Clip(_) | Product::Nothing => None,
@@ -554,9 +599,10 @@ fn fits(spec: &ToolSpec, product: &Product) -> bool {
 
 /// A refusal the tool's own fields give before the operation is asked: a name that does not read as a name, a number
 /// of a field of the tool's own outside its spec, a step of a placement that does not read as a number (the tool turns
-/// it into a number of the placement, so its text never reaches the request). The fields the operation stores, and
-/// the names given with them (taken, closing a circle), are judged by the operation alone: the names travel inside its
-/// request.
+/// it into a number of the placement, so its text never reaches the request), a count the person gave past the most a
+/// person gives, whatever more the record holds, a formula that reads the name of its own field. The other fields the
+/// operation stores, and the names given with them (taken, closing a circle), are judged by the operation alone: the
+/// names travel inside its request.
 fn own_refusal(spec: &ToolSpec, state: &ToolState, view: &HostView<'_>) -> Option<Stage> {
     for field in spec.fields.iter().filter(|f| f.shown.holds(state)) {
         let Some(entry) = state.entry(&field.key) else { continue };
@@ -567,11 +613,19 @@ fn own_refusal(spec: &ToolSpec, state: &ToolState, view: &HostView<'_>) -> Optio
             let refusal = ValueRefusal::BadName(error).whole();
             return Some(Stage::Refused { refusal, at: at() });
         }
+        // the operation reads the name before it is given and finds it nowhere: it says no such name, at no field
+        if let Some(refusal) = own_circle(entry, view) {
+            return Some(Stage::Refused { refusal, at: at() });
+        }
         let judged_here = matches!(field.value, FieldValue::Own(_) | FieldValue::Op(OpField::Placement(_)));
-        let own = judged_here.then(|| usual::field_value_spec(field, None, &state.editing, &view.doc)).flatten();
-        if let (Some(own), FieldInput::Parsed(input)) = (own, &entry.input)
-            && let Err(refusal) = judge_own(&own, input, view)
-        {
+        let own = if judged_here {
+            usual::field_value_spec(field, None, &state.editing, &view.doc)
+        } else if entry.origin.given_by_person() {
+            usual::typed_bound(field, &state.editing, view.doc)
+        } else {
+            None
+        };
+        if let Some(refusal) = past_range(own, entry, view) {
             return Some(Stage::Refused { refusal, at: at() });
         }
     }

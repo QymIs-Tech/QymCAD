@@ -10,15 +10,14 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use qymcad_doc::{
-    AnyId, BasePlane, ComponentRec, DatumNumber, DatumValue, DocView, FeatureKind, Id, InputSlot, ItemRef, MoveFeature,
-    Node, NodePlace, Refusal, RefusalPlace, SketchPointRec, SpecSource, TopoKind, Value, ValueInput, ValueKey,
-    display_name, stored_value,
+    AnyId, BasePlane, ComponentRec, DocView, FeatureKind, Id, ItemRef, MoveFeature, NodePlace, Refusal, SketchPointRec,
+    SpecSource, TopoKind, Value, ValueInput, ValueKey, display_name, stored_value,
 };
 use qymcad_math::Point2;
 use qymcad_ops::{
     ChangeFeature, FeatureOp, FieldTable, NewFeature, OpRequest, Specs, StepDoes, comp_pattern_spec, connector_spec,
-    datum_label, datum_spec, dimension_spec, kind_field_spec, param_spec, placement_spec, sketch_item_spec,
-    sketch_size_spec, value_key_of,
+    datum_spec, dimension_spec, kind_field_spec, param_spec, placement_spec, sketch_item_spec, sketch_size_spec,
+    value_key_of,
 };
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_pick::{AxisRef, EmptyPlace, Hit, PlaneRef, SketchHit, WantKind};
@@ -27,19 +26,21 @@ use qymcad_value::{Ident, ValueSpec};
 
 use crate::{
     Back, ChoiceKey, Draft, Editing, FieldDefault, FieldEntry, FieldInput, FieldKey, FieldOrigin, FieldSpec,
-    FieldValue, HitAnswer, InputRef, Lit, ModeKey, NameEntry, OpField, Origin, PerItemField, Pick, PointerPlace,
-    Product, Remember, Remembered, RowKind, SettingNumber, SheetPoint, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue,
+    FieldValue, HitAnswer, Lit, ModeKey, NameEntry, OpField, Origin, PerItemField, Pick, PointerPlace, Product,
+    Remember, Remembered, RowKind, SettingNumber, SheetPoint, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue,
     SpacePoint, SwitchKey, Takes, TakesBefore, ToolSpec, ToolStart, ToolState, Wanted, said,
 };
 
 mod axis;
 mod inputs;
+mod placed;
 mod readout;
 mod reference;
 pub use axis::{
     AxisRead, PickedAxis, axis_hit, axis_start, axis_value_refused, axis_values, body_axis, line_value, picked_axis,
 };
-pub use inputs::{Inputs, inputs};
+pub use inputs::{Inputs, inputs, unread};
+pub use placed::{RefusedTool, refusal_place};
 pub use readout::{SlotNaming, named_readout, slot_asks, slot_readout, slot_said, slot_words, value_words};
 pub use reference::{Referable, lit_of, lock_switched, mode_of, stored_key, value_mode, when_existing};
 
@@ -176,7 +177,7 @@ pub(crate) fn settings_of(spec: &ToolSpec, settings: &crate::ToolSettings) -> Ve
             FieldDefault::Setting(setting) => {
                 settings.setting_number(setting).map(|number| SettingNumber { setting: setting.clone(), number })
             }
-            FieldDefault::Number(_) | FieldDefault::Derived | FieldDefault::Kept { .. } => None,
+            FieldDefault::Number(_) | FieldDefault::Derived | FieldDefault::Offered | FieldDefault::Kept { .. } => None,
         })
         .collect()
 }
@@ -228,7 +229,7 @@ fn default_entry(field: &FieldSpec, start: &ToolStart) -> FieldEntry {
             || FieldEntry::typed("", FieldOrigin::Default, None),
             |s| literal(s.number, FieldOrigin::Default),
         ),
-        FieldDefault::Derived => FieldEntry::typed("", FieldOrigin::Default, None),
+        FieldDefault::Derived | FieldDefault::Offered => FieldEntry::typed("", FieldOrigin::Default, None),
         FieldDefault::Kept { first } => {
             start.kept.iter().flat_map(|kept| kept.fields.iter()).find(|set| set.field == field.key).map_or_else(
                 || literal(*first, FieldOrigin::Default),
@@ -515,6 +516,14 @@ fn typed_count(spec: ValueSpec) -> ValueSpec {
     capped.map_or(spec, |range| ValueSpec { range, ..spec })
 }
 
+/// The bound a count the person gives is held to where it is lower than the bound of the record it is stored by
+/// ([`typed_count`]); `None` for every other field, judged by its operation.
+pub(crate) fn typed_bound(field: &FieldSpec, editing: &Editing, doc: DocView<'_>) -> Option<ValueSpec> {
+    let stored = stored_field_spec(field, None, editing, doc)?;
+    let typed = typed_count(stored);
+    (typed.range.max() < stored.range.max()).then_some(typed)
+}
+
 /// The quantity a field is shown in by its declaration alone, with no document and no draft: the tool's own spec,
 /// or the spec its operation field declares for every record. What a field's number is written in when the tool puts
 /// it there (a default, a kept or reopened value, a dragged one), so the share 0.5 reads `50`; `None` for words and
@@ -590,101 +599,6 @@ fn drafted_kind(draft: Option<&OpRequest>) -> Option<Cow<'_, FeatureKind>> {
     }
 }
 
-/// Whether a draft makes or changes a datum: a refusal of one of its numbers not made yet names the field by its
-/// caption ([`datum_label`]).
-fn drafts_datum(draft: Option<&OpRequest>) -> Drafted {
-    match draft.map(heart) {
-        Some(OpRequest::Feature(FeatureOp::NewDatum(_) | FeatureOp::ChangeDatum(_))) => Drafted::Datum,
-        Some(_) | None => Drafted::Other,
-    }
-}
-
-/// The node a draft changes the datum of.
-fn changes_datum(draft: Option<&OpRequest>) -> Option<Id<Node>> {
-    match draft.map(heart) {
-        Some(OpRequest::Feature(FeatureOp::ChangeDatum(change))) => Some(change.node),
-        Some(_) | None => None,
-    }
-}
-
-/// Which number of its datum a datum value is.
-fn datum_number(value: DatumValue) -> DatumNumber {
-    match value {
-        DatumValue::Plane { field, .. } | DatumValue::Axis { field, .. } | DatumValue::Point { field, .. } => field,
-    }
-}
-
-/// What a draft makes, as far as the caption of a refused number goes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Drafted {
-    /// A datum made or changed.
-    Datum,
-    /// Anything else.
-    Other,
-}
-
-/// Where a refusal of the operation lands in the tool: the field or slot or mode group whose code the refused input
-/// names (for a node or a body move not made yet, a field is also named by its caption in the kind's field table, for
-/// a datum not made yet by [`datum_label`]), the field whose stored value the refusal names, else the tool as a whole.
-#[must_use]
-pub fn refusal_place(spec: &ToolSpec, state: &ToolState, draft: Option<&OpRequest>, refusal: &Refusal) -> InputRef {
-    match &refusal.at {
-        RefusalPlace::Input(input) => input_place(spec, state, draft, input),
-        RefusalPlace::Value(key) => {
-            let Editing::Node(node) = state.editing else { return InputRef::Whole };
-            let answers = |f: &&FieldSpec| match key {
-                ValueKey::Feature(value) => {
-                    value.node == node
-                        && matches!(f.value.op(), Some(OpField::Feature { kind: _, field }) if *field == value.field)
-                }
-                ValueKey::Datum(value) => {
-                    changes_datum(draft) == Some(node)
-                        && matches!(f.value.op(), Some(OpField::Datum(number)) if *number == datum_number(*value))
-                }
-                ValueKey::Param(_)
-                | ValueKey::Dimension(_)
-                | ValueKey::Joint(_)
-                | ValueKey::Connector(_)
-                | ValueKey::Relation(_)
-                | ValueKey::SketchItem(_)
-                | ValueKey::CompPattern(_) => false,
-            };
-            shown_first(spec, state, |f| answers(&f)).map_or(InputRef::Whole, |f| InputRef::Field(f.key.clone()))
-        }
-        RefusalPlace::Record(_) | RefusalPlace::Whole => InputRef::Whole,
-    }
-}
-
-/// The place of a refusal of an input the refusal names by its code: the field, then the slot, then the mode group
-/// whose code it is (for a node or a body move not made yet, a field is also named by its caption in the kind's field
-/// table, for a datum not made yet by [`datum_label`]), else the tool as a whole.
-fn input_place(spec: &ToolSpec, state: &ToolState, draft: Option<&OpRequest>, input: &InputSlot) -> InputRef {
-    let labelled = |field: &FieldSpec| match field.value.op() {
-        Some(OpField::Feature { kind: _, field }) => drafted_kind(draft)
-            .and_then(|kind| kind.decl(*field))
-            .is_some_and(|decl| decl.label.as_str() == input.code.as_str()),
-        Some(OpField::Datum(number)) => {
-            drafts_datum(draft) == Drafted::Datum && datum_label(*number).as_str() == input.code.as_str()
-        }
-        Some(_) | None => false,
-    };
-    if let Some(field) = shown_first(spec, state, |f| f.key.answers(input) || labelled(f)) {
-        return InputRef::Field(field.key.clone());
-    }
-    if let Some(slot) = spec.slots.iter().find(|s| s.key.answers(input)) {
-        return InputRef::Slot(slot.key.clone());
-    }
-    spec.modes.iter().find(|m| m.key.answers(input)).map_or(InputRef::Whole, |m| InputRef::Mode(m.key.clone()))
-}
-
-/// THE FIELD A REFUSAL LANDS AT, A SHOWN ONE FIRST: two fields of one tool may store one value of the record, one shown
-/// in each mode (the second leg of a chamfer and its angle), and a refusal of the value lands at the field the person
-/// typed it into, the one shown. A field no shown one answers for is found among the hidden.
-fn shown_first<'a>(spec: &'a ToolSpec, state: &ToolState, fits: impl Fn(&FieldSpec) -> bool) -> Option<&'a FieldSpec> {
-    let shown = spec.fields.iter().filter(|f| f.shown.holds(state)).find(|f| fits(f));
-    shown.or_else(|| spec.fields.iter().find(|f| fits(f)))
-}
-
 /// THE REQUEST OF A TOOL THAT MAKES NOTHING (a measure): ready with nothing to write once every input it waits for is
 /// in, else waiting for the first one missing ([`inputs`]).
 #[must_use]
@@ -745,7 +659,7 @@ pub fn put_derived_defaults(spec: &ToolSpec, state: &mut ToolState, derived: &cr
     for set in &derived.defaults {
         let by_tool = spec
             .field(&set.field)
-            .is_some_and(|f| matches!(f.default, FieldDefault::Derived | FieldDefault::Setting(_)));
+            .is_some_and(|f| f.default.by_hook() || matches!(f.default, FieldDefault::Setting(_)));
         if by_tool && state.untouched(&set.field) {
             let name = state.entry(&set.field).map_or(NameEntry::None, |e| e.name.clone());
             let shown = spec.field(&set.field).and_then(declared_quantity);

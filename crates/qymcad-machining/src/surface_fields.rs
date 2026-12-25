@@ -182,6 +182,10 @@ impl SurfaceNumber {
             SurfaceNumber::Depth if sort == SurfaceSort::Project => {
                 length(DEPTH, key!("cam-project-depth"), above_nothing, 0.3)
             }
+            // the corner a pencil cuts lies at the foot of a hole 5 deep
+            SurfaceNumber::Depth if sort == SurfaceSort::Pencil => {
+                length(DEPTH, key!("cam-cut-depth"), above_nothing, 7.0)
+            }
             SurfaceNumber::Depth => length(DEPTH, key!("cam-cut-depth"), above_nothing, 3.0),
             SurfaceNumber::StepDown => length(STEP, key!("cam-step-down"), above_nothing, 1.0),
             SurfaceNumber::FineStep => length(FINE_STEP, key!("cam-rough-fine-step"), 0.0..=MOST_LENGTH, 0.5),
@@ -193,6 +197,11 @@ impl SurfaceNumber {
                 length(TOLERANCE, key!("cam-surface-tolerance"), LEAST_TOLERANCE..=MOST_TOLERANCE, 0.1)
             }
             SurfaceNumber::Angle => angle(ANGLE, key!("cam-rows-angle"), -360.0..=360.0, 45.0),
+            // rows are laid over the level top of a block: a slope above 0 leaves nothing of it; the field is read by the
+            // one door of both ways, held with 35 degrees by the check of a waterline reopened
+            SurfaceNumber::LeastSlope if sort == SurfaceSort::Parallel => {
+                angle(LEAST_SLOPE, key!("cam-slope-least"), 0.0..=90.0, 0.0)
+            }
             SurfaceNumber::LeastSlope => angle(LEAST_SLOPE, key!("cam-slope-least"), 0.0..=90.0, 10.0),
             SurfaceNumber::MostSlope => angle(MOST_SLOPE, key!("cam-slope-most"), 0.0..=90.0, 80.0),
             SurfaceNumber::Corner => angle(CORNER, key!("cam-corner-widest"), 90.0..=175.0, 150.0),
@@ -236,7 +245,7 @@ impl SurfaceNumber {
         let number = if quantity == Quantity::Count { NumberKind::Whole } else { NumberKind::Real };
         let value = ValueSpec { quantity, range: field_range(takes), number, zero };
         // what is offered follows the cutter and the part, read off the record made ([`offered`])
-        Ok(BoxField { code, caption, value, default: FieldDefault::Derived, when: self.when(sort)? })
+        Ok(BoxField { code, caption, value, default: FieldDefault::Offered, when: self.when(sort)? })
     }
 
     /// What `record` holds of it, in the unit of its field; `None` for one its way has not.

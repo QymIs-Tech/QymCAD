@@ -10,7 +10,7 @@ use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 use qymcad_post::{Machine, Table, Travels};
 use qymcad_scene::{LaidPlate, PlateFramed};
-use qymcad_tool::Stand;
+use qymcad_tool::{PlateHolds, Stand};
 
 use crate::kit::{KitAt, machine_of};
 
@@ -137,7 +137,11 @@ pub(crate) fn stand_of(stood: &Stood<'_>) -> Stand {
         max: Point3 { x: halves.x, y: halves.y, z: 0.0 },
     };
     let plate = LaidPlate { item: LaidRef::new(TABLE, 0), span, world: frame, framed: PlateFramed::Alone };
-    Stand { frame, plate }
+    let holds = match stood.under {
+        Under::Parts(Box3::Empty) => PlateHolds::Nothing,
+        Under::Setup(_) | Under::Parts(Box3::Spanned(_)) => PlateHolds::Parts,
+    };
+    Stand { frame, plate, holds }
 }
 
 /// WHAT STANDS ON THE TABLE by a part: the frame of the table in the world, and the box of everything on it in its

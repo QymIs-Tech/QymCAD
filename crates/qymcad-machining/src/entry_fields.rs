@@ -136,8 +136,8 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
     let leads = |spec: &mut ToolSpec, both: [&LeadRow; 2]| -> Result<(), KitFault> {
         for LeadRow { by, size, radius, length: _ } in both {
             spec.modes.push(by.spec()?);
-            let led = Condition::Not(Box::new(by.is(LeadBy::Nothing)?));
-            field(spec, size, *radius, FieldDefault::Derived, Some(led))?;
+            let led = Condition::Any(vec![by.is(LeadBy::Line)?, by.is(LeadBy::Arc)?]);
+            field(spec, size, *radius, FieldDefault::Offered, Some(led))?;
         }
         Ok(())
     };
@@ -184,7 +184,7 @@ pub(crate) fn put_down(spec: &mut ToolSpec, picked: &SlotKey) -> Result<(), KitF
 
 /// The field of the radius of a helix put on `spec`, shown while one is chosen.
 fn put_helix(spec: &mut ToolSpec, picked: &SlotKey) -> Result<(), KitFault> {
-    let (default, when) = (FieldDefault::Derived, Some(ENTRY.is(Down::Helix)?));
+    let (default, when) = (FieldDefault::Offered, Some(ENTRY.is(Down::Helix)?));
     put_field(
         spec,
         picked,
@@ -304,7 +304,7 @@ pub(crate) fn cases(sort: CutSort, made: &Outcome) -> Result<Vec<ModeCase>, KitF
 
 /// The radius of the helix offered to `tool`.
 fn helix_offered(tool: &CamTool) -> Length {
-    Length::mm(tool.diameter().mm * HELIX_SHARE)
+    CamTool::share_of(tool.diameter(), HELIX_SHARE)
 }
 
 /// What is offered in the sizes that follow the cutter `tool`: a helix by its diameter, a lead of half of it.
@@ -313,7 +313,7 @@ pub(crate) fn offered(sort: CutSort, tool: &CamTool) -> Vec<FieldSet> {
         Some(FieldSet { field: FieldKey::new(code).ok()?, input: ValueInput::Literal(size.mm) })
     };
     let helix = set(RADIUS, helix_offered(tool));
-    let led = |lead: &LeadRow| set(lead.size, tool.radius());
+    let led = |lead: &LeadRow| set(lead.size, tool.lead());
     match sort {
         CutSort::Contour | CutSort::Pocket | CutSort::Flats => {
             [helix, led(&LEAD_IN), led(&LEAD_OUT)].into_iter().flatten().collect()
@@ -347,7 +347,7 @@ pub(crate) fn entry_asked(request: &SectionRequest, tool: &CamTool) -> Result<Op
 
 /// The lead `lead` `request` asks of the cutter `tool`.
 fn lead_asked(request: &SectionRequest, lead: &LeadRow, tool: &CamTool) -> Result<OpLead, Refusal> {
-    let size = length_typed(request, lead.size)?.unwrap_or_else(|| tool.radius());
+    let size = length_typed(request, lead.size)?.unwrap_or_else(|| tool.lead());
     Ok(match lead.by.asked(request) {
         LeadBy::Nothing => OpLead::Direct,
         LeadBy::Line => OpLead::Straight { length: size },

@@ -287,6 +287,9 @@ impl PatternTool {
             }
             picks.extend(held);
         }
+        if let Some(field) = usual::unread(&self.spec, state, read) {
+            return Draft::Waiting(field);
+        }
         let values = self
             .fields
             .iter()

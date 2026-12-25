@@ -56,7 +56,7 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
                 code: STEPOVER,
                 caption: key!("cam-stepover"),
                 value: bounded_spec(Quantity::Length, WIDEST),
-                default: FieldDefault::Derived,
+                default: FieldDefault::Offered,
                 when: Some(ASIDE.is(AsideBy::StockEdge)?),
             };
             put_field(spec, curves, field)

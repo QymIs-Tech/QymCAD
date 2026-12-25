@@ -1732,9 +1732,11 @@ THE TOOLS OF A SECTION: a cutter of the table of tools of the document - the num
   - `pub fn same(&self, other: &CamTool) -> bool` - WHETHER `other` IS THIS TOOL: the same number and the same cutter, wherever either came from - the one rule a tool asked is found in the table by.
   - `pub(crate) fn is_known_as(&self, held: &CamTool) -> bool` - Whether this cutter asked under any number is `held`: the same cutter, and for one of a library the one copied from there, so that it is kept apart from a cutter typed alike and is updated from its library.
   - `pub fn with_diameter(&self, diameter: Length) -> CamTool` - The same tool with `diameter` in place of its own: what a diameter typed on a bar makes of the tool offered.
-  - `pub fn step_down(&self) -> Length` - The step down of a fresh cut: half the diameter it cuts by, at most the length its flutes run up - a face mill of 50 mm with inserts of 4 mm steps 4 mm, not 25.
+  - `pub fn step_down(&self) -> Length` - The step down of a fresh cut: half the diameter it cuts by, at most the length its flutes run up - a face mill of 50 mm with inserts of 4 mm steps 4 mm, not 25; no less than a step may be ([`CamTool::share_of`]).
+  - `pub fn share_of(size: Length, share: f64) -> Length` - THE SIZE A FRESH CUT TAKES AS `share` OF `size` of its cutter - a step, a stepover, a lead, a helix: above 0 it is no less than the least size a field of a cut takes.
+  - `pub fn lead(&self) -> Length` - The lead of a fresh cut: half the cutting diameter.
   - `pub fn diameter(&self) -> Length` - The cutting diameter.
-  - `pub fn radius(&self) -> Length` - Half the cutting diameter: the leads of a fresh cut.
+  - `pub fn radius(&self) -> Length` - Half the cutting diameter.
   - `pub fn level_width(&self) -> Length` - How wide it cuts a floor level in one way: the flat of the tip of an end mill; its diameter for a cutter with none, which no floor is cut with.
   - `pub fn refused(&self) -> Option<InputRefusal>` - WHY THE TOOL IS NONE, or `None`: a number a program does not take, a cutter that is none - the one check of a tool of the table, for a file read and a tool changed alike.
   - `pub fn tool_number(&self) -> Result<ToolNumber, InputRefusal>` - The number as a program takes it.

@@ -155,7 +155,7 @@ impl FaceRecord {
     /// The stepover a fresh facing cut with `tool` takes: 0.7 of the width it cuts a floor level by.
     #[must_use]
     pub fn usual_stepover(tool: &CamTool) -> Length {
-        Length::mm(tool.level_width().mm * FaceRecord::STEPOVER_SHARE)
+        CamTool::share_of(tool.level_width(), FaceRecord::STEPOVER_SHARE)
     }
 
     /// A fresh facing down to `to` cut with `tool`, with the defaults of a router: the heights and the rates of
